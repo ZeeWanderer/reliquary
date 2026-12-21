@@ -1,6 +1,10 @@
-# Tracker
+<p align="center">
+  <a href="README.md"><img src="resources/tracker.svg" width="112" height="112" alt="Tracker"></a>
+</p>
+<h1 align="center">Tracker</h1>
+<p align="center">A local card catalogue for the stories and shows you follow online.</p>
 
-A local card catalogue for the stories and shows you follow online. Track anime, series, movies, manga and novels, including web serials and fanfiction. Each card can hold multiple sites, alternate titles, notes and independent repeat progress.
+Track anime, series, movies, manga and novels, including web serials and fanfiction. Each card can hold multiple sites, alternate titles, notes and independent repeat progress.
 
 ![Tracker running on Wayland with sample cards](docs/catalogue.png)
 

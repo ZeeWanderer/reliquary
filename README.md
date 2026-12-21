@@ -1,6 +1,14 @@
-# Reliquary
+<p align="center">
+  <a href="apps/library/README.md"><img src="apps/library/resources/icons/library/256.png" width="112" height="112" alt="Library"></a>
+  &emsp;
+  <a href="apps/tracker/README.md"><img src="apps/tracker/resources/tracker.svg" width="112" height="112" alt="Tracker"></a>
+</p>
+<h1 align="center">Reliquary</h1>
+<p align="center">Desktop apps for reading and following stories on KDE Plasma.</p>
 
-[Library](apps/library/README.md) is a bookshelf and ebook reader. [Tracker](apps/tracker/README.md) follows books, shows and other releases with a local card catalogue. The two applications share a Linux build and some Qt components. Each keeps its own settings, data, desktop identity and MCP session.
+[Library](apps/library/README.md) organizes your ebooks on wooden shelves and opens them in a built-in reader. [Tracker](apps/tracker/README.md) keeps your place in books, manga and shows and checks for new releases.
+
+The apps share a Linux build and Qt components. Each keeps its own settings, data, desktop identity and MCP session.
 
 ## Build and run
 
