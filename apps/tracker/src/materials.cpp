@@ -1,0 +1,38 @@
+#include "materials.h"
+#include <QRandomGenerator>
+#include <cmath>
+
+// A repeatable, seamless grain. Small fibres sit above the broad, curved
+// growth rings. Paper and painted steel use the same light at finer scales.
+QImage Materials::requestImage(const QString &name, QSize *size, const QSize &)
+{
+    const bool wood = name == "oak";
+    const int w = wood ? 1536 : 320, h = wood ? 768 : 320;
+    QImage image(w,h,QImage::Format_ARGB32_Premultiplied);
+    QRandomGenerator rng(75);
+    const auto noise = [&] { return rng.generateDouble() - .5; };
+    for (int y = 0; y < h; ++y) {
+        auto line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        const double v = 6.28318530718*y/h;
+        double fibre = 0;
+        for (int x = 0; x < w; ++x) {
+            fibre = .91*fibre + noise();
+            if (wood) {
+                const double u = 6.28318530718*x/w;
+                const double g = v + .045*sin(u + 3*sin(v)) + .028*sin(2*u-v) + .014*sin(3*u+5*v);
+                const double growth = 58*g + 3*sin(g*8+u) + 1.4*sin(6*g-u) + .2*sin(7*u+v);
+                const double ring = pow(.5+.5*cos(growth),9);
+                const double level = 9*sin(g*6) + 5*cos(g*9) - 14*ring + 4*sin(205*g+sin(2*u))
+                                    + 9*fibre+13*noise()+4*sin(309*g);
+                line[x] = qRgb(qBound(0, int(123+level),255), qBound(0,int(71+level*.74),255),
+                               qBound(0,int(42+level*.48),255));
+            } else {
+                const double n = noise()+.2*noise()+.1*fibre;
+                const int alpha = std::min(255,int(std::abs(n)*(name == "paper" ? 29 : 20)));
+                line[x] = qPremultiply(n<0 ? qRgba(65,35,11,alpha) : qRgba(255,255,247,alpha));
+            }
+        }
+    }
+    if (size) *size = image.size();
+    return image;
+}

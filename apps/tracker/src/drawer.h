@@ -1,0 +1,83 @@
+#pragma once
+#include <QAbstractListModel>
+#include <QVariantMap>
+#include <memory>
+class QNetworkAccessManager;
+
+class Drawer final : public QAbstractListModel {
+    Q_OBJECT
+    Q_PROPERTY(bool suspended READ suspended WRITE setSuspended)
+    Q_PROPERTY(QVariantMap current READ current NOTIFY selectionChanged)
+    Q_PROPERTY(int selected READ selected NOTIFY selectionChanged)
+    Q_PROPERTY(int count READ rowCount NOTIFY resultsChanged)
+    Q_PROPERTY(int total READ total NOTIFY resultsChanged)
+    Q_PROPERTY(QVariantMap kindCounts READ kindCounts NOTIFY resultsChanged)
+    Q_PROPERTY(int reviews READ reviews NOTIFY resultsChanged)
+    Q_PROPERTY(QObject *git READ gitPanel CONSTANT)
+    Q_PROPERTY(QString path READ path NOTIFY pathChanged)
+    Q_PROPERTY(bool tmdbConfigured READ tmdbConfigured NOTIFY settingsChanged)
+    Q_PROPERTY(QString activity READ activity NOTIFY activityChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool loading READ loading NOTIFY busyChanged)
+public:
+    explicit Drawer(const QString &root, QNetworkAccessManager *network = nullptr);
+    ~Drawer() override;
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QHash<int,QByteArray> roleNames() const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QVariantMap current() const;
+    int selected() const;
+    int total() const;
+    QVariantMap kindCounts() const;
+    int reviews() const;
+    bool busy() const;
+    bool loading() const;
+    QString path() const;
+    bool tmdbConfigured() const;
+    Q_INVOKABLE bool saveTmdbKey(const QString &key);
+    Q_INVOKABLE void openCatalogue(const QString &directory);
+    Q_INVOKABLE void reload();
+    QObject *gitPanel() const;
+    void watch();
+    bool suspended() const;
+    void setSuspended(bool value);
+    Q_INVOKABLE void filter(const QString &text, const QString &status, const QString &kind, const QString &order);
+    Q_INVOKABLE void selectRow(int row);
+    Q_INVOKABLE void step(int row, bool repeat);
+    Q_INVOKABLE bool progress(QString value, bool repeat);
+    Q_INVOKABLE bool edit(const QVariantMap &changes, bool create = false);
+    Q_INVOKABLE QVariantList project(const QVariantList &parts);
+    Q_INVOKABLE QVariantList previewSites(const QVariantMap &draft) const;
+    Q_INVOKABLE bool checkLinks(const QStringList &links);
+    Q_INVOKABLE void openLink(const QString &address);
+    Q_INVOKABLE void copy(const QString &text);
+    QString activity() const;
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void refreshVisible(bool skipSeries = false);
+    Q_INVOKABLE void stopRefresh();
+    Q_INVOKABLE QVariantList differences(const QVariantList &entries);
+    Q_INVOKABLE bool applyEntry(const QVariantList &entries, QString id, bool changeStatus);
+signals:
+    void pathChanged();
+    void settingsChanged();
+    void tmdbRequired(bool all);
+    void selectionChanged();
+    void resultsChanged();
+    void busyChanged();
+    void activityChanged();
+    void notice(const QString &message);
+    void report(const QString &message);
+    void locate(const QString &id);
+private:
+    struct State;
+    std::unique_ptr<State> d;
+    struct Scan;
+    enum class Read { Reload, Choose, Watch };
+    void rebuild(Scan *scan = nullptr);
+    void projectRows(bool replaced = false);
+    void updateRow(int row);
+    void checkExternalChanges();
+    void readCatalogue(const QString &directory, Read reason);
+    void beginRefresh(bool all, bool skipSeries = false);
+    void nextBatch();
+};

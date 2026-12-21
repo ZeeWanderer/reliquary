@@ -1,0 +1,77 @@
+model {
+  reliquary = system 'Reliquary shared code' {
+    #observed
+    description 'Compiled into independent applications. Each owns its processes and catalog.'
+    build = component 'Make, CMake and Ninja' {
+      metadata {
+        source 'Makefile'
+        targets 'CMakeLists.txt'
+        common 'shared/CMakeLists.txt'
+        library 'apps/library/src/CMakeLists.txt'
+        tracker 'apps/tracker/src/CMakeLists.txt'
+        trackerCore 'apps/tracker/CMakeLists.txt'
+        configure 'tools/configure-linux'
+        qt 'tools/qt-linux'
+        pin 'linux/qt.lock'
+        publish 'tools/publish-linux'
+        presets 'CMakePresets.json'
+        ports 'vcpkg.json'
+      }
+      description 'One pinned Qt kit, vcpkg manifest and Ninja graph. Compile C++23 partitions privately and scan native importers. Each configuration has its own module maps. Publish matching modules and executables to bin/.'
+    }
+    install = component 'Register desktop entries' {
+      metadata { source 'linux/install.cmake' tests 'tests/configure-linux' }
+      description 'Only three desktop files leave the checkout. Each uses Release executables and artwork at absolute paths.'
+    }
+    motion = component 'Reliquary.Motion' {
+      metadata { source 'shared/desktop/wheelmotion.cpp' header 'shared/desktop/wheelmotion.h' }
+      description 'One static QML module calculates wheel travel. Each view owns its bounds, scaling and touchpad handling.'
+    }
+    activation = component 'Session bus ownership' {
+      metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
+      description 'Attempt an atomic service claim, forward the activation token and directory to an existing owner and retry once if it exits.'
+    }
+    stdio = component 'MCP stdio session' {
+      metadata { source 'shared/mcp/stdio.cpp' api 'shared/mcp/stdio.cppm' protocol 'shared/mcp/protocol_p.cppm' tests 'tests/stdio.py' }
+      description 'One handshake per pipe. Bound input, drain oversized messages, negotiate structured output, release free heap pages after bursts on glibc and exit on EOF.'
+    }
+    schema = component 'Tool argument validation' {
+      metadata { source 'shared/mcp/schema.cpp' api 'shared/mcp/schema.cppm' }
+      description 'Check named fields and recursively enforce the subset of JSON Schema published by the apps. Each app supplies its own schemas and text rules.'
+    }
+    loader = component 'Optional module loader' {
+      metadata { source 'shared/mcp/sibling.cpp' api 'shared/mcp/sibling.cppm' }
+      description 'Resolve a versioned factory beside the executable on first use. Keep the resolved implementation loaded for the process lifetime.'
+    }
+    build -> install 'Generate Release entry paths for make install'
+  }
+  reliquary.build -> linuxApp.server 'Publish the matching cover and HTTP modules beside library-mcp'
+  reliquary.build -> linuxApp.art 'Embed artwork and compile shaders'
+  reliquary.build -> linuxApp.engine 'Link MuPDF into the worker'
+  reliquary.install -> linuxApp.launcher 'Register Library and Library Reader'
+  linuxApp.instances -> reliquary.activation 'Claim per display and canonical book path'
+  linuxApp.caseView -> reliquary.motion 'Sample scroll position on animation frames'
+  linuxApp.server -> reliquary.stdio 'Serve one bound library with a 256 KiB limit'
+  linuxApp.curation -> reliquary.schema 'Validate the selected schema and reject empty patches'
+  linuxApp.server -> reliquary.loader 'Resolve optional media operations'
+  reliquary.loader -> linuxApp.codec 'Load only on an image operation'
+  reliquary.loader -> linuxApp.http 'Load only on provider access'
+}
+views {
+  view applications {
+    title 'Two applications built from one checkout'
+    include linuxApp, tracker, reliquary.*
+  }
+  view desktopIntegration {
+    title 'Launchers, session ownership and scrolling'
+    include reliquary.build, reliquary.install, reliquary.activation, reliquary.motion
+    include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.caseView
+    include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
+  }
+  view stdioServers {
+    title 'Separate MCP sessions and optional backends'
+    include reliquary.stdio, reliquary.schema, reliquary.loader
+    include linuxApp.server, linuxApp.curation, linuxApp.core, linuxApp.db, linuxApp.lookup, linuxApp.codec, linuxApp.http
+    include tracker.cli, tracker.server, tracker.store, tracker.files, tracker.http
+  }
+}

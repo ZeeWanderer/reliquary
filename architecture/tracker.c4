@@ -1,0 +1,89 @@
+model {
+  tracker = system 'Tracker' {
+    #observed
+    launcher = component 'Tracker desktop entry' {
+      metadata { source 'linux/tracker.desktop.in' artwork 'apps/tracker/resources/tracker.svg' }
+    }
+    cli = component 'Tracker launcher and CLI' {
+      metadata { source 'apps/tracker/src/main.cpp' options 'apps/tracker/src/commandline.cpp' }
+      description 'Handle --check, --mcp and help in Qt Core. Replace the process with the matching tracker-ui for windowed launches.'
+    }
+    ui = component 'Qt Quick cabinet' {
+      metadata { source 'apps/tracker/src/desktop.cpp' window 'apps/tracker/src/Main.qml' materials 'apps/tracker/src/materials.cpp' tests 'apps/tracker/tests/window.cpp' }
+    }
+    instances = component 'Cabinet activation' {
+      metadata { source 'apps/tracker/src/desktopinstance.cpp' }
+      description 'One cabinet per display. The demo uses its own name. Use a runtime lock if the session bus is unavailable.'
+    }
+    tray = component 'Card tray and editor' {
+      metadata { source 'apps/tracker/src/Tray.qml' clipboard 'apps/tracker/src/IndexCard.qml' editor 'apps/tracker/src/CardEditor.qml' scroll 'apps/tracker/src/ScrollPane.qml' tests 'apps/tracker/tests/scroll.cpp' }
+    }
+    drawer = component 'Card model, filtering and refresh' {
+      metadata { source 'apps/tracker/src/drawer.cpp' index 'apps/tracker/src/catalogue.cpp' api 'apps/tracker/src/catalogue.cppm' tests 'apps/tracker/tests/drawer.cpp' }
+    }
+    account = component 'Account comparison' {
+      metadata { source 'apps/tracker/src/account.cpp' panel 'apps/tracker/src/Compare.qml' }
+    }
+    git = component 'Catalogue and Git' {
+      metadata { source 'apps/tracker/src/git.cpp' panel 'apps/tracker/src/gitpanel.cpp' tests 'apps/tracker/tests/git.cpp' }
+    }
+    server = component 'Tracker MCP tools' {
+      metadata {
+        source 'apps/tracker/src/mcp/server.cpp' api 'apps/tracker/src/mcp/api.cppm'
+        service 'apps/tracker/src/mcp/service_p.cppm' schemas 'apps/tracker/src/mcp/schema.cpp'
+        query 'apps/tracker/src/mcp/query.cpp' edits 'apps/tracker/src/mcp/changes.cpp'
+        providers 'apps/tracker/src/mcp/providers.cpp' tests 'apps/tracker/tests/mcp.py'
+      }
+      description 'Check the existing catalogue on startup. Load rows only on calls. Bind one access mode to the session and preview changes before applying.'
+    }
+    http = component 'Optional MCP HTTP' {
+      metadata { source 'apps/tracker/src/mcp/http.cpp' factory 'apps/tracker/src/mcp/http.h' }
+    }
+    providers = component 'Release requests and comparisons' {
+      metadata { source 'apps/tracker/src/providers.cpp' api 'apps/tracker/src/providers.cppm' comparisons 'apps/tracker/src/comparison.cpp' keys 'apps/tracker/src/providerkeys.h' }
+    }
+    domain = component 'Card validation, progress and release groups' {
+      metadata { source 'apps/tracker/src/domain.cpp' tests 'apps/tracker/tests/core.cpp' }
+    }
+    store = component 'Revision checked card store' {
+      metadata { source 'apps/tracker/src/store.cpp' format 'apps/tracker/docs/format.md' }
+    }
+    files = data 'tracker.json and cards/*.json'
+    launcher -> cli 'Start bin/tracker'
+    cli -> ui 'Execute the sibling UI before consuming activation tokens'
+    cli -> server 'Serve --mcp without creating windows'
+    cli -> store 'Read and validate with --check'
+    ui -> instances 'Claim or forward before opening a catalogue'
+    ui -> tray 'Display the cabinet and current draft'
+    tray -> drawer 'Read filtered rows and submit edits'
+    ui -> git 'Open, clone or publish a catalogue on request'
+    git -> files 'Review and commit local changes'
+    ui -> account 'Compare an account or export'
+    account -> providers 'Match AniList releases to rows'
+    drawer -> providers 'Schedule refresh batches'
+    drawer -> domain 'Project progress and search cards'
+    drawer -> store 'Watch, reload and save by revision'
+    server -> store 'Read current rows and commit explicit effects'
+    server -> providers 'Prepare remote requests and interpret replies'
+    server -> domain 'Validate and apply card progress'
+    server -> http 'Request AniList comparison or release updates'
+    providers -> domain 'Update release metadata'
+    store -> domain 'Validate records on load and save'
+    store -> files 'Check marker and revisions and atomically save under the writer lock'
+  }
+  reliquary.install -> tracker.launcher 'Register Tracker'
+  reliquary.build -> tracker.cli 'Publish Tracker with its UI and HTTP siblings'
+  tracker.instances -> reliquary.activation 'Forward a second launch to the cabinet'
+  tracker.tray -> reliquary.motion 'Animate wheel steps'
+  tracker.server -> reliquary.stdio 'Serve one catalogue with a 1 MiB limit'
+  tracker.server -> reliquary.schema 'Validate tool arguments and batch effects'
+  tracker.server -> reliquary.loader 'Resolve the HTTP factory on demand'
+  reliquary.loader -> tracker.http 'Load Qt Network only for provider calls'
+}
+views {
+  view trackerDesktop of tracker {
+    title 'Tracker cabinet, CLI and card store'
+    include tracker.*
+    include reliquary.activation, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+  }
+}

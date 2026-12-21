@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Tracker
+Comment=Track books, manga, shows and films online
+Type=Application
+Exec="@desktop_exec@"
+Icon=@PROJECT_SOURCE_DIR@/apps/tracker/resources/tracker.svg
+Categories=Office;
+Keywords=Media;Anime;Manga;Novels;Watchlist;
+Terminal=false
+StartupNotify=true

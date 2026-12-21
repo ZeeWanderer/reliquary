@@ -1,0 +1,163 @@
+#include "drawer.h"
+#include <QFile>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLockFile>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTest>
+#include <QTimer>
+#include <QUrlQuery>
+#include <QUuid>
+#include <thread>
+
+#define check(condition) do { if (!(condition)) qFatal("Refresh check failed at %d: %s",__LINE__,#condition); } while (false)
+
+namespace {
+class Reply final : public QNetworkReply {
+    QByteArray body;
+    qint64 pos = 0;
+public:
+    Reply(const QNetworkRequest &request, QByteArray data, QObject *parent) :
+        QNetworkReply(parent), body(std::move(data))
+    {
+        setRequest(request);
+        setUrl(request.url());
+        if (request.url().path().endsWith("/404")) {
+            setAttribute(QNetworkRequest::HttpStatusCodeAttribute,404);
+            setError(QNetworkReply::ContentNotFoundError,"Unknown show");
+        }
+        open(ReadOnly);
+        QTimer::singleShot(15,this,[this] {
+            setFinished(true);
+            emit readyRead();
+            emit finished();
+        });
+    }
+    void abort() override { setFinished(true); }
+    qint64 bytesAvailable() const override { return body.size()-pos+QIODevice::bytesAvailable(); }
+    qint64 readData(char *dest,qint64 size) override {
+        const auto n = std::min(size,static_cast<qint64>(body.size()-pos));
+        if (n<=0) return -1;
+        memcpy(dest,body.constData()+pos,n);
+        pos += n;
+        return n;
+    }
+};
+
+class Provider final : public QNetworkAccessManager {
+    QNetworkReply *createRequest(Operation,const QNetworkRequest &request,QIODevice *payload) override {
+        if (request.url().host()=="api.themoviedb.org") {
+            check(QUrlQuery(request.url()).queryItemValue("api_key")=="sample-key");
+            return new Reply(request,R"({"id":32,"seasons":[],"last_episode_to_air":{"season_number":2,"episode_number":4}})",this);
+        }
+        check(payload && request.url().host()=="graphql.anilist.co");
+        const auto args = QJsonDocument::fromJson(payload->readAll()).object()["variables"].toObject();
+        if (args.contains("name")) {
+            check(args["name"]=="reader");
+            if (args["type"]=="MANGA")
+                return new Reply(request,R"({"data":{"MediaListCollection":{"hasNextChunk":false,"lists":[]}}})",this);
+            QJsonArray titles;
+            int number = 0;
+            for (auto name : {"The Glass Airship","Night Ferry","Somewhere Beyond the Orchard",
+                              "A Cartographer’s Winter","Lantern Street","The Indigo Map","Meridian","Clockwork Coast"}) {
+                ++number;
+                QJsonObject media{{"id",number},{"type","ANIME"},{"episodes",12},
+                                  {"title",QJsonObject{{"english",name}}}};
+                titles << QJsonObject{{"mediaId",number},{"media",media},{"progress",number+3},
+                                      {"status",number==3 ? "REPEATING" : number==4 ? "PAUSED" : "CURRENT"}};
+            }
+            QJsonObject collection{{"hasNextChunk",false},{"lists",QJsonArray{QJsonObject{{"entries",titles}}}}};
+            QJsonObject data{{"MediaListCollection",collection}};
+            return new Reply(request,QJsonDocument(QJsonObject{{"data",data}}).toJson(),this);
+        }
+        QJsonArray entries;
+        for (auto id : args["ids"].toArray())
+            entries << QJsonObject{{"id",id},{"type","MANGA"},{"chapters",50}};
+        check(entries.size()==50);
+        QJsonObject page{{"media",entries}};
+        QJsonObject data{{"Page",page}};
+        return new Reply(request,QJsonDocument(QJsonObject{{"data",data}}).toJson(),this);
+    }
+};
+}
+
+QNetworkAccessManager *testProvider() { return new Provider; }
+
+void checkRefresh(QQuickWindow *window, Drawer &drawer)
+{
+    for (int i=0; i<1311; ++i) {
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QJsonObject card{{"version",1},{"id",id},{"title",QString("Book %1").arg(i,4,10,QLatin1Char('0'))},
+            {"kind","manga"},{"status","active"},{"progress","2"}};
+        if (i<50)
+            card["parts"] = QJsonArray{QJsonObject{{"id",QString::number(i+1)},{"role","season"},{"total",0},{"watched",0}}};
+        QFile file(drawer.path()+"/cards/"+id+".json");
+        check(file.open(QIODevice::WriteOnly));
+        check(file.write(QJsonDocument(card).toJson())>0);
+    }
+    drawer.reload();
+    auto *pane = window->findChild<QQuickItem *>("catalogueScroll");
+    check(pane && QTest::qWaitFor([&]{return pane->property("travel").toDouble()>80000;}));
+    QTest::qWait(120);
+    QSignalSpy resets(&drawer,&Drawer::modelReset);
+    QSignalSpy changes(&drawer,&Drawer::dataChanged);
+    QElapsedTimer gap;
+    qint64 worst = 0;
+    int ticks = 0;
+    QTimer pulse;
+    QObject::connect(&pulse,&QTimer::timeout,[&]{worst=std::max(worst,gap.restart()); ++ticks;});
+    pulse.start(10);
+    gap.start();
+    // Hold the writer lock like a competing process or slow disk. The GUI
+    // must continue drawing and accepting input before the write can finish.
+    QLockFile lock(drawer.path()+"/.write.lock");
+    check(lock.tryLock());
+    std::jthread release([&]{QThread::msleep(220); lock.unlock();});
+    drawer.refreshVisible();
+    check(drawer.busy());
+    check(!drawer.edit({{"title","Do not apply this during refresh"}},false));
+    const auto pt=pane->mapToScene(pane->boundingRect().center()).toPoint();
+    QTest::wheelEvent(window,pt,{0,-120});
+    const bool scrolledDuringWrite=QTest::qWaitFor([&]{return pane->property("offset").toDouble()>1 && drawer.busy();},200);
+    check(QTest::qWaitFor([&]{return !drawer.busy();},15000));
+    pulse.stop();
+    qInfo() << "Worst timer gap (ms)" << worst << "ticks" << ticks << "scroll during contention"
+            << scrolledDuringWrite << "resets" << resets.size() << "change signals" << changes.size();
+    check(scrolledDuringWrite && ticks>=5);
+    check(resets.isEmpty() && !changes.isEmpty());
+    check(drawer.current()["available"]=="50");
+    check(pane->property("offset").toDouble()>1);
+
+    check(drawer.edit({{"title","Show"},{"kind","series"},{"tmdb","32"},{"status","active"}},true));
+    QSignalSpy required(&drawer,&Drawer::tmdbRequired);
+    drawer.refresh();
+    check(!drawer.busy() && required.size()==1);
+    check(drawer.saveTmdbKey("sample-key"));
+    drawer.refresh();
+    check(QTest::qWaitFor([&]{return !drawer.busy();}));
+    check(drawer.current()["available"]=="S2E4");
+    drawer.refresh();
+    drawer.stopRefresh();
+    check(!drawer.busy());
+
+    // One expired TMDB ID or oversized group must not abort other checks.
+    QVariantList parts;
+    for (int i=1; i<=51; ++i)
+        parts << QVariantMap{{"id",QString::number(i)},{"role","season"},{"total",0},{"watched",0}};
+    check(drawer.edit({{"title","Long group"},{"kind","anime"},{"status","planned"},{"parts",parts}},true));
+    check(drawer.edit({{"title","Missing"},{"kind","series"},{"tmdb","404"},{"status","active"}},true));
+    drawer.filter("","","","Title");
+    QSignalSpy reports(&drawer,&Drawer::report);
+    drawer.refreshVisible();
+    check(QTest::qWaitFor([&]{return !drawer.busy();},8000));
+    check(reports.size()==1);
+    const auto report = reports.first().first().toString();
+    check(report.contains("52 of 52 checked") && report.contains("Missing") && report.contains("Long group"));
+    check(drawer.saveTmdbKey("") && !drawer.tmdbConfigured());
+}

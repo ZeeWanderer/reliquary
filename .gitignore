@@ -1,0 +1,8 @@
+/.context/
+/.deps/
+/bin/
+/build/
+/research/
+/CMakeUserPresets.json
+/.tracker/
+/.library/

@@ -1,0 +1,178 @@
+model {
+  linuxApp = system 'Library for KDE on Wayland' {
+    #observed
+    description 'Implemented desktop application. See the managed proposal for the intended catalog, reader, migration, curation and backup design.'
+    launcher = component 'KDE checkout launchers' {
+      metadata { source 'linux/library.desktop.in' reader 'linux/library-reader.desktop.in' }
+      description 'The visible Library and Library Reader launchers use bin/library and bin/library-reader. Both use the Release executable. The entries reference the Honey PNG and reader SVG in the checkout. The reader keeps its separate open-book SVG and accepts a local file or opens its file picker. Debug uses bin/libraryd.'
+    }
+    app = component 'Qt Quick application' {
+      metadata { source 'apps/library/src/main.cpp' tests 'apps/library/tests/qt_stack' }
+      description 'QQmlApplicationEngine loads Library.App. The Qt kit uses qmlcachegen for compiled bindings and bytecode. The separate QML type compiler is disabled.'
+    }
+    instances = component 'Window activation on the KDE session bus' {
+      metadata { source 'apps/library/src/desktopinstance.cpp' header 'apps/library/src/desktopinstance.h' tests 'apps/library/tests/shelf/concurrent.cpp' }
+      description 'Atomically claim one shelf per Wayland display and one reader per canonical file path at startup. If the standalone picker has already opened, resolve the canonical path and negotiate ownership on a worker. Route repeat requests to the owner with an optional one-use xdg activation token. Process exit releases the name. MCP runs independently.'
+    }
+    server = component 'Local stdio MCP' {
+      metadata { source 'apps/library/src/mcp.cpp' loader 'apps/library/src/mcpmedia.cpp' tests 'apps/library/tests/mcp' }
+      description 'Run bin/library-mcp [--read-only] [root] as a dedicated QCoreApplication with Qt Core and SQL. Check and bind one catalog at startup. Expose six tools in read-only mode or nine with editing enabled. Exit on EOF.'
+    }
+    curation = component 'Catalog queries and guarded edits' {
+      metadata { source 'apps/library/src/curation.cpp' schemas 'apps/library/src/schema_p.cppm' api 'apps/library/src/catalog.cppm' tests 'apps/library/tests/mcp' }
+      description 'Page through works by shelf or recent import, inspect editions, file hashes and EPUB inventory, manage collections, edit work fields, edition identifiers and artwork, list watches, update releases and reconcile holdings. A preview binds the explicit intent, current revision and affected records. Confirm with a request ID. Store a digest and compact result to handle retries.'
+    }
+    lookup = component 'Book search and cover review' {
+      metadata { source 'apps/library/src/booksources.cpp' api 'apps/library/src/booksources.cppm' artwork 'apps/library/src/coverimage.cpp' artworkApi 'apps/library/src/coverimage.cppm' editor 'apps/library/src/booklookup.cpp' editorHeader 'apps/library/src/booklookup.h' panel 'apps/library/src/BookSearch.qml' }
+      description 'Query Open Library for works, exact editions and distinct jackets across batches of 50 editions or Crossref for publication data. Limit network and image sizes. Keep a reviewed image in memory until saved. Pace uncached requests without holding the response cache lock. Dismissal or a new selection cancels queued work and aborts an active reply on its network thread.'
+    }
+    codec = component 'Cover image codec' {
+      metadata { source 'apps/library/src/covercodec.cpp' api 'apps/library/src/media.h' }
+      description 'Qt Gui decodes, resizes and encodes JPEG and PNG artwork. A local cover preview needs no network backend.'
+    }
+    http = component 'Provider HTTP client' {
+      metadata { source 'apps/library/src/providerhttp.cpp' api 'apps/library/src/media.h' }
+      description 'Qt Network handles bounded HTTPS requests to allowed book and image providers. Check each redirect and limit request rates.'
+    }
+    guidance = component 'Library guidance' {
+      metadata { source 'apps/library/src/librarian.cpp' defaults 'apps/library/resources/librarian/defaults.json' }
+      description 'Seed AGENTS.md and Apollo under the library root. On refresh compare the guide and each stock record to their prior digests. Preserve custom guidance, additions and deletions of individual records.'
+    }
+    window = component 'Wooden toolbar and desktop popovers' {
+      metadata { source 'apps/library/src/Main.qml' controls 'apps/library/src/WoodButton.qml' hints 'apps/library/src/ShelfHint.qml' surface 'apps/library/src/PopoverSurface.qml' buttons 'apps/library/src/PopoverButton.qml' popover 'apps/library/src/ShelfPopover.qml' listFrame 'apps/library/src/PopoverFrame.qml' menus 'apps/library/src/ActionPopover.qml' collections 'apps/library/src/Collections.qml' actions 'apps/library/src/BookActions.qml' material 'apps/library/src/WoodMaterial.qml' surfaceShader 'apps/library/src/WoodSurface.qml' resize 'apps/library/src/WindowEdges.qml' tests 'apps/library/tests/shelf' }
+      description 'The full-width 44-point toolbar keeps seven points of outer button padding in every mode. WindowEdges confines KWin resize targets to that padding along the toolbar and widens the grips below. Settings selects Apple by default, Japanese cedar or Cherry. The shelf/wood key persists the choice across libraries. Fixed pieces of the cabinet shader cover the toolbar, six-point sides, bottom and three-point rail lip. Settings remembers book and interface percentages separately from 75% to 150%. The plus and minus controls change size by 5 percentage points on click and 2.5 on right-click. Clicking the percentage resets that row to 100%. Book size shortcuts use 5 points. Interface size transforms the whole window scene and its popup overlay relative to KDE scaling. Book size leaves the frame unchanged. Maximizing or entering fullscreen hides the sides and rail. The compositor handles toolbar drags and minimizes. The Wayland app ID matches library.desktop. Plasma supplies the taskbar geometry to KWin. The circular search button sinks on press, then a single well travels to the title and back. Buttons skip keyboard focus. Keep explicit shortcuts and direct text editing. Settings, Collections, book actions and the details editor share cream styling. One continuous Shape includes the menu pointer. QML draws the stepper rims, fills and lower reflection. Loading replaces the Edit label with a white spinner. A single passive hint cancels when an overlay opens, the window deactivates or the shelf moves. The window handles outside clicks once and toggles or switches toolbar popovers. Collection handles drag within the custom rows while footer controls stay fixed.'
+    }
+    caseView = component 'Qt Quick bookcase' {
+      metadata { source 'apps/library/src/Bookshelf.qml' pager 'apps/library/src/CollectionPager.qml' banner 'apps/library/src/NewBanner.qml' tests 'apps/library/tests/shelf' }
+      description 'Swipe, horizontal or Shift wheel and Left/Right move through the fixed Books shelf and the ordered custom collections with end wrapping. A frozen outgoing case and one destination slide by a full viewport width. The picker can jump to any collection. The frame stays fixed. Up/Down and a vertical GridView scroll rows behind the frame. At 100% the grid fits covers in 111 by 150 points with 42-point margins and a minimum 46-point gap. Book size changes the cover box and row pitch, which is cover height plus 42 points. The boards, bindings and shadow depths stay fixed. Whole-point cells keep the layout and GridView column counts equal. Whole and fractional wheel ticks extend a bounded target. WheelMotion extends the curve for slow repeated turns, preserves speed across forward ticks and samples through FrameAnimation while active. Touchpad pixels and dragging remain direct. Travel follows the desktop line count independently of book zoom. Drag and wheel stop at the bounds without an indicator. An open case has at least one row of travel. A stationary long press reserves its original slot. After pointer travel, the held cell centre determines the insertion preview. Keep that preview until the model is replaced. The rail shadow follows the back panel, shelf tops and covers.'
+    }
+    art = data 'Application artwork' {
+      metadata { source 'apps/library/resources' manifest 'apps/library/resources/artwork.cmake' shader 'apps/library/resources/wood/cabinet.frag' credits 'apps/library/resources/wood/credits.txt' circle 'apps/library/resources/toolbar/search-button.svg' shelfIcons 'apps/library/resources/icons/library' renderer 'apps/library/tools/render-library-icon.cpp' }
+      description 'The reader, wood, book, toolbar and popover directories mirror paths under qrc:/resources/. The application bundles five photographic maps and the cabinet and page-turn shaders. The fixed frame and both scrolling pages share a mipmapped backing scan, a long apple board and fine maple detail. Grain on the shelf top meets its front at a common edge. The shader shades each surface in logical points at display density, including the fixed toolbar and rail shadows. QML projects the shadows onto passing covers. SVG provides the cover shadow, binding, selection checkmark, New banner, toolbar caps and popover controls. Above 1× effective UI density, the badge weave and recessed checkmark use the fine SVG variants. The clear control keeps the brighter 1× opacity at every density. Cover resolution accounts for both size settings and screen density. KDE reads the launcher icon from disk.'
+    }
+    settings = data 'XDG library/library.conf'
+    shelf = component 'Shelf model and background changes' {
+      metadata { source 'apps/library/src/shelf.cpp' header 'apps/library/src/shelf.h' tests 'apps/library/tests/shelf' }
+      description 'Restore the selected collection by ID, defaulting to the first populated shelf. Read generation, collections and files in one snapshot. Group adjacent variants and show the preferred file for a match on any original path. Search library-wide by title, author, series, tags, original paths or section. A library visit establishes the initial works as known. Later additions show a blue New corner banner until a successful handoff to a reader or a saved locator on any edition. Load artwork asynchronously. Resolve the preferred file in the expected library. Open EPUB, FB2 and MOBI in the book window. Use the KDE chooser for other files. EPUB also offers direct Calibre launch.'
+    }
+    previews = component 'Asynchronous cover provider' {
+      metadata { source 'apps/library/src/covers.cpp' header 'apps/library/src/covers.h' tests 'apps/library/tests/shelf' }
+      description 'Fit the cover to its rounded physical width and height. Share these dimensions across the visible shelf and prefetch. The details preview has its own box. Both account for interface zoom and display scale. Three readers serve visible work ahead of speculative rows. A separate writer persists completed previews. Cache failures fall back to the source or a title card.'
+    }
+    cache = data 'Disposable cover previews' {
+      description 'A 64 MiB memory cache and lossless PNGs in cache/covers-v1 under the library root. Sweep old previews toward 256 MiB. Exclude the cache from backup.'
+    }
+    core = component 'Catalog and file import' {
+      metadata { source 'apps/library/src/catalog.cpp' api 'apps/library/src/catalog.cppm' tests 'apps/library/tests/catalog' helpers 'apps/library/src/storage_p.cppm' publication 'apps/library/src/publication.cpp' artwork 'apps/library/src/artwork.cpp' collections 'apps/library/src/collections.cpp' positions 'apps/library/src/positions.cpp' }
+      description 'Check the library ID and format on open and before writing. Desktop access alone upgrades v1 or v2 to v3 under the publication lock and a single SQLite transaction. Check integrity, foreign keys and the resulting version before commit. Reconcile interrupted imports and EPUB cover exchanges under the publication lock. The request receipt determines whether recovery restores the old EPUB or releases it. Commit metadata, embedded and original-path viewer positions, receipt and optional confirmed release together. Export a new EPUB outside the library using an independent staged copy with the latest verified position. Never replace an existing destination.'
+    }
+    epub = component 'EPUB metadata, artwork and positions' {
+      metadata { source 'apps/library/src/epub.cpp' api 'apps/library/src/epub.cppm' tests 'apps/library/tests/epub_fixture.h' }
+      description 'Keep package order for standard CFIs and renderer pages. Map Calibre viewer positions through its linear-first order. Match asserted paths against the two orders when they disagree. Count direct text siblings in UTF-16 for Calibre and a single text node for standard CFIs. Verify image targets independently of text anchors. Generate portable Calibre points from normalized passages. Rebind unchanged chapters by unique package path. On changed XHTML invalidate both offsets and require a unique passage from the saved source text.'
+    }
+    db = data 'catalog.sqlite' {
+      metadata { source 'apps/library/src/catalog.sql' migration 'apps/library/src/catalog-v2.sql' positions 'apps/library/src/catalog-v3.sql' }
+      description 'The default Books collection reuses the existing row or receives a stable ID and is stored on the first placement. SQLite application_id identifies Library and user_version 2 adds collection order, preferred files, source observations, shelf notes, release details and curation receipts. Version 3 keeps one row per file and source and adds a text fallback, surrounding source text, spine path and XHTML fingerprint. Earlier rows retain their timestamps and locators. Edition bibliography, reader marks and cover choices are optional tables created on edit. Existing external covers remain valid.'
+    }
+    files = data 'Managed books, attachments and cover images'
+    app -> server 'Existing library --mcp launches use exec to preserve the PID and stdio'
+    lookup -> codec 'Link directly on desktop. In MCP load the adjacent codec on first image operation.'
+    lookup -> http 'Link directly on desktop. In MCP load the adjacent HTTP module on first provider request.'
+    launcher -> app 'Runs bin/library in Release without a terminal'
+    launcher -> art 'Uses the shelf and open-book icons under resources/icons'
+    server -> settings 'Uses lastLibrary only when no root is specified'
+    server -> curation 'Dispatches typed tool calls and returns structured results over standard output'
+    window -> lookup 'Review a local file or a requested search. Single EPUB imports can opt into a lookup by unambiguous ISBN.'
+    curation -> lookup 'Request sources and stage cover bytes by SHA-256. Resampling is optional.'
+    core -> guidance 'Refresh on creation, desktop open or explicit --refresh-instructions'
+    core -> files 'Verify and exchange a staged managed EPUB for a cover edit. Use a shared attachment for protected or unsupported files. Retire only unreferenced old artwork after commit.'
+    curation -> core 'Rechecks identity and revisions and commits the edit, generation and receipt in one SQLite transaction. File hashes and EPUB inventories run after the read snapshot closes'
+    db -> shelf 'File changes schedule a coalesced generation check with a five-second fallback. Refresh one consistent snapshot. Retain the current collection by ID and the scroll offset. Rebase drafts only when the edited fields do not conflict. Keep conflicting drafts open and guard saves by revision.'
+    app -> instances 'Resolve shelf and book launches before creating a window'
+    instances -> window 'Restore or focus an existing shelf and queue explicit library paths while busy'
+    instances -> bookWindow 'Activate the existing reader even if its launching shelf is gone'
+    app -> window 'Loads the compiled QML module with Vulkan preferred'
+    window -> app 'Quit once the shelf and all book windows have closed'
+    app -> shelf 'Provides the library model'
+    app -> previews 'Registers the Qt Quick covers image provider'
+    app -> settings 'Reads lastLibrary when launched without a path'
+    sessions = component 'Managed reader sessions' {
+      metadata { source 'apps/library/src/readerlaunch.cpp' header 'apps/library/src/readerlaunch.h' tests 'apps/library/tests/shelf' }
+      description 'One QProcess for each open managed file path. Forward the Wayland activation token for the clicked shelf. Receive reading readiness asynchronously through the child output pipe. Keep the shelf process alive while its readers are open. Closing the reader leaves the shelf window state alone.'
+    }
+    loose = data 'Loose local ebooks'
+    looseState = data 'Reader state per file digest' {
+      description 'Private cursor, timestamp, bookmarks and notes under the library configuration directory. Identical bytes keep the same state after a rename. Carry this state to the new digest after a Reader position update. No catalog is opened.'
+    }
+    bookWindow = component 'Library Reader process' {
+      metadata { source 'apps/library/src/ReaderWindow.qml' controls 'apps/library/src/ReaderControls.qml' themes 'apps/library/src/ReaderThemes.qml' menu 'apps/library/src/ActionPopover.qml' surface 'apps/library/src/readersurface.cpp' surfaceHeader 'apps/library/src/readersurface.h' shader 'apps/library/resources/reader/page-turn.frag' tests 'apps/library/tests/shelf' }
+      description 'Each book owns its Wayland identity, Qt event loop and Vulkan device. Accumulate signed vertical mouse wheel angles across events. A complete step turns one spread in reading order. Touchpad gestures and popovers do not turn pages. The rendering worker holds a shared EPUB lock until the session ends. Closing it cannot block the shelf on graphics teardown. Restore the display-based window size independently of the saved type size or the density-aware default applied before first layout. Narrow outer taps turn pages. Interior taps and the shared action menu toggle reading controls. Freeform curls begin after the system drag threshold. The shelf and reader share popover components. The appearance grid aligns two type controls and a resettable point size with the six palettes. Indicate the display default under the size. It tints the existing page textures, curl and binding without pagination or new page rasters. All dark themes share the night popovers. The binding fills the hardcover and the fullscreen viewport. Text uses the full available type area at a constant reading size, switching between a spread and one leaf on resize. The directory shares the same binding. ReaderSurface reserves translucent Wayland shadow margins for maximum sheet travel. Only the hardcover receives input. The shader keeps the bend clear of the spine and shades the two faces separately. The same paper contour follows the lifted sheet. The fore-edge has six stepped groups of leaves with separate spread and portrait dimensions. Each palette shades the paper fold separately from the woven spine and lining. The rigid boards end inside the cloth wrap, which projects below them in windowed mode and meets the screen edge in fullscreen. Fullscreen and maximized views paint a backdrop inside the scene and let the curl continue beyond the viewport.'
+    }
+    pagination = component 'Page cache and reading position' {
+      metadata { source 'apps/library/src/reader.cpp' header 'apps/library/src/reader.h' index 'apps/library/src/readerindex.cpp' api 'apps/library/src/rendering.cppm' tests 'apps/library/tests/shelf' }
+      description 'Read the outline, spine boundaries and text off the UI thread. Cache eight nearby leaves and retain the visible pair while a jump loads. Map a passage, search hit, bookmark or note by EPUB spine document and text offset where available, otherwise by continuous text or fallback page. Relocate a cursor from the old Windows-1252 decoding only when its exact passage is unique in the corrected section. Reevaluate the visible pair, pending jumps and nearby leaves after each streamed pair. Stop superseded layouts and searches. Serialize state writes on a separate queue that drains at exit. For a fresh start or a scoped EPUB cursor, paint the first or current spread before requesting total pages, outline and search text. Keep the displayed spread until its replacement arrives. Keep the previous layout index and visible pair for fullscreen toggles. Reuse the text index when only display density changes. Managed progress stays in the catalog as a portable CFI where possible and a text cursor for reflow. Convert an older text save on first successful resume, conditional on unchanged evidence. If the latest point fails, show the best earlier page with a warning and suspend writes until acknowledged. On close, save the last committed passage to a standalone EPUB only when the file already has Calibre progress.'
+    }
+    renderer = component 'Document render thread' {
+      metadata { source 'apps/library/src/readerrenderer.cpp' api 'apps/library/src/rendering.cppm' client 'apps/library/src/readerprocess.cpp' tests 'apps/library/tests/shelf/concurrent.cpp' }
+      description 'One Qt thread per open document owns the worker process and its pipes. Resolve only the section boundaries needed for a saved text offset before counting all pages. Validate each response and read pixels into a premultiplied QImage. Prefer two samples per axis within the transfer budget. Discard an interrupted connection before issuing new work. Density changes reuse the same layout. A changed source invalidates the session.'
+    }
+    engine = component 'Native MuPDF worker' {
+      metadata { source 'apps/library/src/readerworker.c' protocol 'apps/library/src/readerwire.h' port 'ports/libmupdf/portfile.cmake' encoding 'ports/libmupdf/xml-utf8.patch' tests 'apps/library/tests/shelf/engine.cpp' }
+      description 'library-render owns one MuPDF context and document. Honor explicit XML UTF-8 over conflicting HTML metadata before layout so text extraction, pagination and pixels agree. Keep native errors in C and outside the Qt process. Reuse the book between requests, relayout in points on a geometry or type change, and apply inherited leading and page margins only for flowing books. Return outline and spine metadata, stream text per page and render directly to RGBA. Embed hyphenation patterns and the private color engine. Exit on closed input.'
+    }
+    readers = component 'KDE application chooser' {
+      description 'Resolve the library identity and file and open a descriptor on a worker. Subscribe to the predicted request path before sending OpenFile asynchronously with ask enabled. Handle older portals returning a different path. Only success clears New.'
+    }
+    shelf -> sessions 'Resolve a managed file on a worker and request its book by stable IDs'
+    sessions -> instances 'Ask the compositor for a grant to focus the book and route repeat clicks'
+    sessions -> bookWindow 'Launch the reader with its managed identity and listen for readiness'
+    sessions -> window 'Signal when the last reader exits'
+    launcher -> bookWindow 'Start directly from the menu or with a local file via Open With'
+    pagination -> settings 'Recognize an exact managed path in the last known library before opening a local file. Confirm library and file identity against SQLite.'
+    bookWindow -> loose 'Select a local EPUB, FB2 or MOBI file without importing it'
+    pagination -> looseState 'Resolve progress on open and serialize state writes on a process-owned queue'
+    bookWindow -> settings 'Remember text size and paper theme'
+    bookWindow -> art 'Samples both spreads in the page-turn shader and shades the binding'
+    bookWindow -> pagination 'Request pages, search text, navigate contents and reflow around a stable passage'
+    pagination -> core 'Save progress and marks in short identity-checked transactions without changing shelf generation or work revisions'
+    pagination -> calibre.annotations 'Compare the matching viewer record on EPUB open'
+    pagination -> epub 'Map Calibre positions to and from a passage in the spine document. Resolve an image coordinate only for one unambiguous plate. Check for blank padding around a full-height illustration on the render thread.'
+    epub -> loose 'Update an existing Calibre position on a private copy and atomically replace the unchanged writable source. Preserve unrelated annotations.'
+    pagination -> renderer 'Queue the visible spread, then bounded lookahead'
+    renderer -> engine 'Launch the sibling binary and exchange bounded, versioned requests and replies over private pipes'
+    engine -> files 'Read the book in place'
+    engine -> loose 'Read a standalone file at its existing location'
+    shelf -> readers 'Open in… for any edition and default for PDF, CBZ and unsupported formats'
+    shelf -> calibre.reader 'Open in Calibre passes the stable managed EPUB pathname directly to ebook-viewer'
+    calibre.reader -> files 'Can save embedded progress in writable EPUBs'
+    shelf -> settings 'Remembers the path and records known work IDs by library for local New banners'
+    window -> settings 'Restores and saves independent book and interface sizes'
+    window -> art 'Draws the fixed wooden frame and toolbar and uses five-point button caps, a circular idle button, the expanding search well and an inset list frame. Qt rasterizes SVG at display density.'
+    window -> caseView 'Shares the selected wood, sets zoom and viewport and shows the opening prompt only before a library is open'
+    caseView -> art 'Draws the backing, recessed walls and ledges with the cabinet shader and overlays the bindings, cover shadows and status artwork.'
+    caseView -> shelf 'Requests works, opens the preferred edition and submits held-cover drops by stable work ID within the source collection'
+    caseView -> window 'Toggles stable work IDs in Edit and routes secondary clicks to book actions'
+    caseView -> previews 'Requests a zoom and screen density dependent box for each visible cover'
+    window -> shelf 'Searches, imports and submits edits. Books accepts all formats including PDFs. Every work has one collection. Imports and Move place incoming works at the front and open the destination. Only a search spans shelves. Empty shelves have no placeholder card.'
+    shelf -> curation 'Uses the same preview and revision checks as MCP for collection names and book details'
+    shelf -> core 'Loads the catalog, moves selected works or reorders works and collections in generation-checked transactions'
+    shelf -> previews 'Publishes source identities and warms the next rows in the direction of travel'
+    core -> files 'Records the staged file identity and hash before rename. Rolls back only a verified, uncommitted copy.'
+    core -> epub 'Read metadata and Calibre positions. Resolve or add a safe cover slot, retain resource paths and verify the staged image.'
+    core -> calibre.annotations 'Read the original path on import and the current path on export'
+    core -> loose 'Publish an independent EPUB with the latest compatible Calibre position'
+    core -> db 'SQLite serializes short writes. Catalog edits and imports acquire the publication lock first. Reader saves yield to announced edits before taking the SQLite writer slot.'
+    previews -> cache 'Reuses scaled covers and writes through an atomic file replacement'
+    previews -> files 'Reads managed artwork on a cache miss'
+    previews -> epub 'Requests embedded art on a cache miss'
+    epub -> files 'Read cover bytes directly from ZIP or replace them in a private staged copy'
+  }
+}
+views {
+  view currentDesktop of linuxApp {
+    title 'Library desktop and catalog'
+    include linuxApp.*
+    include calibre.reader, calibre.annotations
+    include reliquary.activation, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+  }
+}

@@ -1,0 +1,128 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: editor
+    required property var ui
+    required property int paperInset
+    readonly property int endMargin: 14 + partsScroll.overhang
+    readonly property var drawer: ui.drawer
+    readonly property var card: drawer.current
+    property bool opened: false
+    visible: opened
+    spacing: 9
+    ListModel { id: parts; dynamicRoles: true }
+    function populate(items) {
+        parts.clear()
+        for (let item of items) parts.append(JSON.parse(JSON.stringify(item)))
+    }
+    function start() {
+        populate(card.parts || [])
+        track.checked = !!card.trackParts
+        opened = true
+        releases.positionViewAtBeginning()
+    }
+    function close() { opened = false }
+    function values() {
+        const result = []
+        for (let i=0; i<parts.count; i++) result.push(JSON.parse(JSON.stringify(parts.get(i))))
+        return result
+    }
+    function save() {
+        if (drawer.edit({parts:values(),trackParts:track.checked},false)) close()
+    }
+    Ink { Layout.rightMargin: editor.endMargin; Layout.fillWidth: true; text: editor.card.title || ""; serif: true; font.bold: true; font.pixelSize: 22 }
+    Ink {
+        Layout.rightMargin: editor.endMargin; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 13
+        text: editor.card.duplicate ? "Another card shares an AniList ID. Check the mapping before saving." :
+              "A cour continues a season. Extras are tracked separately. Use 0 for an unknown length."
+    }
+    ScrollPane {
+        id: partsScroll; objectName: "partsScroll"
+        paperInset: editor.paperInset
+        view: releases
+        Layout.fillHeight: true; Layout.fillWidth: true
+        ListView {
+            id: releases; model: parts; clip: true
+            anchors.fill: parent; pixelAligned: false; boundsBehavior: Flickable.StopAtBounds
+            delegate: Column {
+                id: row
+                required property int index
+                required property var model
+                width: releases.width; height: 115; spacing: 4
+                Rectangle { color: "#70909b97"; width: parent.width; height: 1 }
+                RowLayout {
+                    width: parent.width; spacing: 3
+                    ActionKey {
+                        flatInk: true; size: 14; Layout.fillWidth: true; Layout.preferredWidth: 100
+                        text: "↗  "+(row.model.name || "AniList · "+(row.index+1))
+                        enabled: /^[1-9][0-9]*$/.test(row.model.id)
+                        hint: text+(row.model.providerTotal ? " · "+row.model.providerTotal+" episodes" : "")
+                        onClicked: editor.drawer.openLink("https://anilist.co/anime/"+row.model.id)
+                    }
+                    ActionKey { text: "↑"; flatInk: true; hint: "Move up"; enabled: row.index > 0; onClicked: parts.move(row.index,row.index-1,1) }
+                    ActionKey { text: "↓"; flatInk: true; hint: "Move down"; enabled: row.index < parts.count-1; onClicked: parts.move(row.index,row.index+1,1) }
+                    ActionKey { text: "×"; flatInk: true; hint: "Remove from draft"; onClicked: parts.remove(row.index) }
+                }
+                RowLayout {
+                    width: parent.width; spacing: 9
+                    Column {
+                        Layout.fillWidth: true; Layout.preferredWidth: 80; spacing: 6
+                        Ink { caps: true; text: "AniList ID" }
+                        PaperField {
+                            width: parent.width; text: row.model.id || ""; placeholderText: "ID"
+                            onTextEdited: parts.set(row.index,{id:text.trim(),role:row.model.role,total:0,watched:row.model.watched,
+                                                              name:"",format:"",released:0,providerTotal:0})
+                        }
+                    }
+                    Column {
+                        Layout.preferredWidth: 82; spacing: 4
+                        Ink { caps: true; text: "Role" }
+                        ActionKey {
+                            flatInk: true; size: 14; height: 26; width: parent.width
+                            text: row.model.role+" ▾"; onClicked: roles.open()
+                            PaperMenu {
+                                id: roles; width: 145
+                                Repeater {
+                                    model: ["season","cour","extra"]
+                                    PaperItem {
+                                        required property string modelData
+                                        text: modelData; marked: row.model.role===modelData
+                                        onTriggered: parts.setProperty(row.index,"role",modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Column {
+                        Layout.preferredWidth: 56; spacing: 6
+                        Ink { caps: true; text: "Length"; font.pixelSize: 10 }
+                        PaperField { width: parent.width; text: row.model.total; validator: IntValidator { bottom: 0; top: 9999 }
+                            onTextEdited: parts.setProperty(row.index,"total",Number(text)) }
+                    }
+                    Column {
+                        Layout.preferredWidth: 65; spacing: 6
+                        Ink { caps: true; text: "Watched"; font.pixelSize: 10 }
+                        PaperField { width: parent.width; text: row.model.watched; validator: IntValidator { bottom: 0; top: 9999 }
+                            onTextEdited: parts.setProperty(row.index,"watched",Number(text)) }
+                    }
+                }
+            }
+        }
+    }
+    RowLayout {
+        Layout.rightMargin: editor.endMargin
+        ActionKey { text: "+  Release"; onClicked: { parts.append({id:"",role:"season",total:0,watched:0}); releases.positionViewAtEnd() } }
+        Item { Layout.fillWidth: true }
+        ActionKey {
+            visible: !!editor.card.progress && !editor.card.trackParts; size: 13
+            text: "Map " + (editor.card.progress || "") + " into draft"
+            onClicked: {
+                let items = editor.drawer.project(editor.values())
+                if (items.length) { editor.populate(items); track.checked = true }
+            }
+        }
+    }
+    PaperCheck { Layout.rightMargin: editor.endMargin; id: track; text: "Use watched counts for progress" }
+}

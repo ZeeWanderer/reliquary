@@ -1,0 +1,121 @@
+#include "drawer.h"
+#include <QCoreApplication>
+#include <QTemporaryDir>
+#include <QAbstractItemModelTester>
+#include <QElapsedTimer>
+#include <QLockFile>
+#include <QSignalSpy>
+#include <QTest>
+
+#define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
+
+int main(int argc,char **argv)
+{
+    QCoreApplication app(argc,argv);
+    QTemporaryDir temp;
+    Drawer drawer(temp.path());
+    QAbstractItemModelTester tester(&drawer,QAbstractItemModelTester::FailureReportingMode::Fatal);
+    QString error;
+    QObject::connect(&drawer,&Drawer::notice,[&](QString text){error=text;});
+    drawer.reload();
+    QVariantList ids;
+    for (auto id : {"23","97","142"}) ids << QVariantMap{{"id",id},{"role","season"},{"total",12},{"watched",0}};
+    check(drawer.edit({{"title","Three seasons"},{"status","active"},{"kind","anime"},
+                       {"parts",ids},{"progress","2x4"}},true));
+    check(drawer.rowCount()==1 && drawer.reviews()==1);
+    check(drawer.edit({{"status","on-hold"}},false));
+    check(drawer.current()["position"]=="S2E4");
+    auto parts = drawer.project(ids);
+    check(parts.size()==3 && parts[0].toMap()["watched"]==12 && parts[1].toMap()["watched"]==4);
+    check(drawer.edit({{"trackParts",true},{"parts",parts}},false));
+    check(drawer.reviews()==0);
+    drawer.step(0,false);
+    check(drawer.current()["position"]=="S2E5");
+    check(drawer.progress("2x4",true));
+    drawer.step(0,true);
+    check(!drawer.current().contains("repeat"));
+    drawer.filter("https://anilist.co/anime/97/example","on-hold","anime","Title");
+    check(drawer.rowCount()==1);
+    drawer.filter("anilist:9","","","Recent");
+    check(drawer.rowCount()==0);
+    drawer.filter("","","","Recent");
+    check(drawer.edit({{"archived",true}},false) && !drawer.rowCount());
+    drawer.filter("","archive","","Type");
+    check(drawer.rowCount()==1 && drawer.current()["position"]=="S2E5");
+    drawer.step(0,false);
+    check(drawer.current()["position"]=="S2E5");
+    check(drawer.edit({{"archived",false}},false));
+    drawer.filter("","","","Recent");
+    check(drawer.edit({{"title","Fiction"},{"kind","novel"},{"progress","7.39"},{"status","active"}},true));
+    check(drawer.rowCount()==2 && drawer.selected()==0);
+    drawer.step(0,false);
+    check(drawer.current()["position"]=="7.40");
+    Drawer other(temp.path());
+    other.reload();
+    other.filter("Fiction","","","Title");
+    check(other.current()["position"]=="7.40");
+    other.step(0,false);
+    drawer.step(0,false);
+    check(error.contains("changed on disk"));
+    drawer.reload();
+    check(drawer.current()["position"]=="7.41");
+
+    // An ordinary edit keeps delegates alive, even when it changes order.
+    drawer.filter("","","","Title");
+    drawer.selectRow(0);
+    QSignalSpy resets(&drawer,&Drawer::modelReset);
+    QSignalSpy changes(&drawer,&Drawer::dataChanged);
+    QSignalSpy moves(&drawer,&Drawer::rowsMoved);
+    QPersistentModelIndex book(drawer.index(0));
+    check(drawer.edit({{"title","Zoo"}},false));
+    check(book.row()==1 && drawer.selected()==1 && moves.size()==1);
+    check(drawer.edit({{"title","Aardvark"}},false));
+    check(book.row()==0 && drawer.selected()==0 && moves.size()==2);
+    drawer.step(0,false);
+    check(book.data(Qt::UserRole).toMap()["position"]=="7.42");
+    check(resets.isEmpty() && changes.size()==3);
+
+    // Leaving a filter selects the neighbouring card and invalidates
+    // the edited card's search text, even with the same query.
+    drawer.filter("a","","","Title");
+    check(drawer.rowCount()==2);
+    QSignalSpy removes(&drawer,&Drawer::rowsRemoved);
+    check(drawer.edit({{"title","Zinc"}},false));
+    check(removes.size()==1 && drawer.rowCount()==1 && drawer.current()["title"]=="Three seasons");
+    drawer.filter("zinc","","","Title");
+    check(drawer.rowCount()==1 && drawer.selected()==0);
+    drawer.filter("","active","","Recent");
+    check(drawer.edit({{"status","planned"}},false));
+    check(!drawer.rowCount() && drawer.selected()==-1);
+    drawer.filter("","planned","","Recent");
+    drawer.step(0,false);
+    check(!drawer.rowCount());
+    drawer.filter("","active","","Recent");
+    check(drawer.current()["position"]=="7.43");
+
+    QLockFile lock(drawer.path()+"/.write.lock");
+    check(lock.tryLock());
+    QElapsedTimer elapsed;
+    elapsed.start();
+    check(!drawer.progress("42",false) && elapsed.elapsed()<500);
+    check(drawer.current()["position"]=="7.43" && error.contains("busy"));
+    lock.unlock();
+
+    QTemporaryDir destination;
+    Drawer fixture(destination.path());
+    check(fixture.edit({{"title","Another catalogue"},{"kind","movie"},{"status","planned"}},true));
+    other.watch();
+    other.openCatalogue(destination.path());
+    check(other.loading() && other.busy() && other.path()==temp.path());
+    check(!other.edit({{"title","Never written"}},false));
+    check(QTest::qWaitFor([&]{return !other.busy();}));
+    check(other.path()==destination.path() && other.current()["title"]=="Another catalogue");
+    QSignalSpy reports(&other,&Drawer::report);
+    other.openCatalogue(destination.filePath("tracker.json"));
+    check(QTest::qWaitFor([&]{return !other.busy();}));
+    check(reports.size()==1 && other.path()==destination.path() && other.rowCount()==1);
+    QSignalSpy reloads(&other,&Drawer::modelReset);
+    other.reload();
+    check(other.loading() && QTest::qWaitFor([&]{return !other.loading();}));
+    check(reloads.isEmpty());
+}

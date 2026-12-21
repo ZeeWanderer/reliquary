@@ -1,0 +1,639 @@
+#include "providerkeys.h"
+#include "drawer.h"
+#include "gitpanel.h"
+#include <QSettings>
+#include <QClipboard>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileSystemWatcher>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
+#include <atomic>
+#include <QSaveFile>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QSet>
+#include <QPointer>
+#include <QTimer>
+#include <QUrl>
+#include <algorithm>
+#include <stdexcept>
+import tracker.store;
+import tracker.catalogue;
+import tracker.providers;
+import tracker.comparison;
+
+using namespace tracker;
+
+struct Drawer::State {
+    explicit State(QString path) : store(path) {}
+    Store store;
+    GitPanel history;
+    QList<Record> rows;
+    QList<int> visible;
+    CatalogueIndex catalogue;
+    QList<int> visiblePosition;
+    QList<QVariantMap> summaries;
+    std::shared_ptr<std::atomic_bool> cancel;
+    bool applying = false;
+    QString selectedId, text, status, kind, order = "Recent";
+    CardQuery query;
+    void clearFilters() {
+        text.clear();
+        status.clear();
+        kind.clear();
+        order = "Recent";
+        query = CardQuery{};
+    }
+    QNetworkAccessManager *network = nullptr;
+    QPointer<QNetworkReply> pending;
+    QTimer timer, debounce;
+    std::unique_ptr<QFileSystemWatcher> watcher;
+    bool suspended = false, dirty = false, reading = false;
+    quint64 generation = 0;
+    QList<QList<Record>> batches;
+    int jobSize = 0, processed = 0, updated = 0;
+    QStringList failures;
+    int selected = -1;
+    bool busy = false, loading = false;
+    bool accepts(int source) {
+        return catalogue.accepts(source,rows.at(source).card,kind,status,query);
+    }
+    void positions() {
+        visiblePosition.fill(-1,rows.size());
+        for (int i=0; i<visible.size(); ++i) visiblePosition[visible.at(i)] = i;
+    }
+    const Record &at(int row) const { return rows.at(visible.at(row)); }
+    const Record &current() const {
+        if (selected < 0) fail("Select a card first.");
+        return at(selected);
+    }
+    void save(int index, Card card)
+    {
+        card["updated"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+        // Never sleep on another writer's lock on the GUI thread.
+        auto record = store.save(card,index < 0 ? QByteArray{} : rows.at(index).revision,0);
+        ++generation;
+        selectedId = record.card["id"].toString();
+        if (index < 0) rows.append(record);
+        else rows[index] = record;
+    }
+};
+
+Drawer::Drawer(const QString &root, QNetworkAccessManager *network) : d(std::make_unique<State>(root))
+{
+    d->network = network ? network : new QNetworkAccessManager(this);
+    connect(&d->history,&GitPanel::warning,this,&Drawer::notice);
+    connect(&d->history,&GitPanel::openRequested,this,[this](const QString &directory) {
+        if (!busy()) readCatalogue(directory,Read::Choose);
+    });
+    d->debounce.setSingleShot(true);
+    d->debounce.setInterval(150);
+    connect(&d->debounce,&QTimer::timeout,this,&Drawer::checkExternalChanges);
+    connect(this,&Drawer::busyChanged,this,&Drawer::checkExternalChanges);
+    d->timer.setSingleShot(true);
+    connect(&d->timer,&QTimer::timeout,this,&Drawer::nextBatch);
+}
+Drawer::~Drawer()
+{
+    if (d->cancel) d->cancel->store(true);
+}
+QString Drawer::path() const { return d->store.path(); }
+bool Drawer::tmdbConfigured() const { return !tmdbKey().isEmpty(); }
+
+bool Drawer::saveTmdbKey(const QString &key)
+{
+    const auto path = keyPath();
+    const auto bytes = key.trimmed().toUtf8();
+    if (bytes.isEmpty()) {
+        if (QFile::exists(path) && !QFile::remove(path)) return false;
+    } else {
+        QSaveFile output(path);
+        if (!QDir().mkpath(QFileInfo(path).absolutePath()) || !output.open(QIODevice::WriteOnly) ||
+            !output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
+            output.write(bytes)!=bytes.size() || !output.commit()) return false;
+    }
+    emit settingsChanged();
+    return true;
+}
+
+void Drawer::openCatalogue(const QString &directory)
+{
+    if (!busy() && !directory.isEmpty()) readCatalogue(directory,Read::Reload);
+}
+int Drawer::selected() const { return d->selected; }
+int Drawer::reviews() const { return d->catalogue.reviews(d->kind); }
+int Drawer::total() const { return d->catalogue.total; }
+QVariantMap Drawer::kindCounts() const { return d->catalogue.counts; }
+bool Drawer::busy() const { return d->busy || d->loading; }
+bool Drawer::loading() const { return d->loading; }
+int Drawer::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : d->visible.size(); }
+QHash<int,QByteArray> Drawer::roleNames() const { return {{Qt::UserRole,"summary"}}; }
+
+static QVariantMap describe(const Card &card, bool duplicate)
+{
+    // Do not marshal full notes, URLs or release graphs for scrolling rows.
+    QVariantMap map;
+    for (const auto *key : {"title","kind","archived","author","year","status","repeat"})
+        map.insert(key,card[key].toVariant());
+    auto trial = card;
+    map["canStep"] = advance(trial);
+    map["label"] = progressLabel(card);
+    map["position"] = position(card);
+    map["available"] = latest(card);
+    map["fresh"] = hasNew(card);
+    map["review"] = needsReview(card);
+    map["duplicate"] = duplicate;
+    return map;
+}
+
+QVariant Drawer::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= rowCount() || role != Qt::UserRole) return {};
+    const int source = d->visible.at(index.row());
+    auto &summary = d->summaries[source];
+    if (summary.isEmpty()) {
+        const auto &card = d->rows.at(source).card;
+        summary = describe(card,d->catalogue.duplicate(source));
+    }
+    return summary;
+}
+QVariantMap Drawer::current() const
+{
+    if (selected() < 0) return {};
+    auto result = d->current().card.toVariantMap();
+    const auto summary = data(index(selected()),Qt::UserRole).toMap();
+    for (auto it=summary.cbegin(); it!=summary.cend(); ++it)
+        if (it.value().isValid()) result.insert(it.key(),it.value());
+    result["sites"] = sites(d->current().card).toVariantList();
+    return result;
+}
+
+void Drawer::reload()
+{
+    if (!busy()) readCatalogue(path(),Read::Reload);
+}
+
+QObject *Drawer::gitPanel() const { return &d->history; }
+
+// Watch the directory, because each save atomically replaces a file. A scan
+// that overlaps a local edit must never install its older snapshot.
+void Drawer::watch()
+{
+    d->history.attach(path(),d->store.created());
+    d->watcher = std::make_unique<QFileSystemWatcher>();
+    connect(d->watcher.get(),&QFileSystemWatcher::directoryChanged,this,[this] {
+        d->dirty = true;
+        d->debounce.start();
+    });
+    if (!d->watcher->addPath(path()+"/cards"))
+        emit notice("Automatic updates unavailable. Use Reload from disk.");
+}
+
+bool Drawer::suspended() const { return d->suspended; }
+
+void Drawer::setSuspended(bool value)
+{
+    d->suspended = value;
+    if (!value && d->dirty) d->debounce.start();
+}
+
+void Drawer::checkExternalChanges()
+{
+    if (!d->dirty || d->reading || busy() || suspended()) return;
+    readCatalogue(path(),Read::Watch);
+}
+
+struct Drawer::Scan {
+    Store store;
+    QList<Record> rows;
+    QStringList errors;
+    bool failed = false;
+};
+
+void Drawer::readCatalogue(const QString &directory, Read reason)
+{
+    const bool background = reason == Read::Watch;
+    const bool switching = QDir(directory) != QDir(path());
+    // Background scans are optimistic. A foreground read keeps the old
+    // catalogue available for browsing but prevents edits until it finishes.
+    if (background) d->reading = true;
+    else {
+        d->loading = true;
+        emit busyChanged();
+        emit activityChanged();
+    }
+    if (!switching) d->dirty = false;
+    auto read = [store=d->store,directory,switching,previous=switching ? QList<Record>{} : d->rows] {
+        Scan scan{store};
+        try {
+            if (switching) scan.store = Store(directory);
+            scan.rows = scan.store.load(scan.errors,previous);
+        } catch (const std::exception &e) {
+            scan.failed = true;
+            scan.errors << e.what();
+        }
+        return scan;
+    };
+    auto apply = [this,switching,reason,background,generation=d->generation](Scan scan) {
+        if (background) {
+            d->reading = false;
+            if (d->dirty || generation != d->generation || busy() || suspended()) {
+                d->dirty = true;
+                d->debounce.start();
+                return;
+            }
+        }
+        if (!scan.failed) {
+            const auto differs = [this](const Record &row) {
+                const int i = d->catalogue.byId.value(row.card["id"].toString(),-1);
+                return i<0 || d->rows.at(i).revision != row.revision;
+            };
+            const bool changed = switching || scan.rows.size() != d->rows.size() ||
+                std::any_of(scan.rows.cbegin(),scan.rows.cend(),differs);
+            if (switching) {
+                d->store = std::move(scan.store);
+                d->selectedId.clear();
+                d->clearFilters();
+                if (d->watcher) watch();
+            }
+            if (changed) {
+                ++d->generation;
+                rebuild(&scan);
+            }
+            if (switching) emit pathChanged();
+            if (reason == Read::Choose) {
+                QSettings settings("tracker","tracker");
+                settings.setValue("catalogue",path());
+                settings.sync();
+                if (settings.status()!=QSettings::NoError) emit notice("Opened for this session. Could not save the location.");
+            }
+        }
+        if (!background) {
+            d->loading = false;
+            emit busyChanged();
+            emit activityChanged();
+        }
+        if (!scan.errors.isEmpty()) emit report(scan.errors.join('\n'));
+    };
+    // Unwatched sample and capture sessions need a populated first frame.
+    if (!d->watcher) return apply(read());
+    auto *task = new QFutureWatcher<Scan>(this);
+    connect(task,&QFutureWatcher<Scan>::finished,this,[task,apply] {
+        task->deleteLater();
+        apply(task->future().takeResult());
+    });
+    task->setFuture(QtConcurrent::run(std::move(read)));
+}
+
+void Drawer::filter(const QString &text, const QString &status, const QString &kind, const QString &order)
+{
+    const auto term = text.trimmed().toCaseFolded();
+    if (d->text == term && d->status == status && d->kind == kind && d->order == order) return;
+    d->text = term;
+    d->query = CardQuery(term);
+    d->status = status;
+    d->kind = kind;
+    d->order = order;
+    projectRows();
+}
+
+void Drawer::rebuild(Scan *scan)
+{
+    // Qt consumers may still inspect the old rows during modelAboutToBeReset.
+    beginResetModel();
+    if (scan) d->rows = std::move(scan->rows);
+    d->catalogue = CatalogueIndex(d->rows);
+    d->summaries.fill({},d->rows.size());
+    projectRows(true);
+}
+
+void Drawer::projectRows(bool replaced)
+{
+    QList<int> visible;
+    visible.reserve(d->rows.size());
+    for (int source : d->catalogue.sorted(d->order))
+        if (d->accepts(source)) visible << source;
+    if (!replaced && visible == d->visible) {
+        emit resultsChanged();
+        return;
+    }
+    if (!replaced) beginResetModel();
+    d->visible = std::move(visible);
+    d->positions();
+    const int source = d->catalogue.byId.value(d->selectedId,-1);
+    d->selected = d->visiblePosition.value(source,-1);
+    if (d->selected < 0 && rowCount()) d->selected = 0;
+    if (d->selected >= 0) d->selectedId = d->current().card["id"].toString();
+    endResetModel();
+    emit resultsChanged();
+    emit selectionChanged();
+}
+
+// Only one visible record changed. Keep the delegates and the reader's
+// place in the list, including when a status change removes the row.
+void Drawer::updateRow(int row)
+{
+    const int source = d->visible.at(row);
+    d->summaries[source].clear();
+    d->catalogue.update(source,d->rows.at(source).card);
+    if (!d->accepts(source)) {
+        beginRemoveRows({},row,row);
+        d->visible.removeAt(row);
+        d->positions();
+        d->selected = std::min(row,rowCount()-1);
+        if (d->selected >= 0) d->selectedId = d->current().card["id"].toString();
+        endRemoveRows();
+        emit resultsChanged();
+    } else {
+        // The remaining rows are sorted. Find the insertion point on
+        // either side without searching through the changed key itself.
+        auto before = [this](int a,int b){return d->catalogue.before(a,b);};
+        const auto begin = d->visible.cbegin(), here = begin+row;
+        const auto target = row && before(source,*(here-1))
+            ? std::lower_bound(begin,here,source,before)
+            : std::lower_bound(here+1,d->visible.cend(),source,before);
+        const int insertion = target-begin;
+        const int next = insertion > row ? insertion-1 : insertion;
+        if (next != row) {
+            beginMoveRows({},row,row,{},insertion);
+            d->visible.move(row,next);
+            d->positions();
+            d->selected = next;
+            endMoveRows();
+        } else d->selected = row;
+        emit dataChanged(index(next),index(next),{Qt::UserRole});
+    }
+    emit selectionChanged();
+}
+
+void Drawer::selectRow(int row)
+{
+    if (row < 0 || row >= rowCount() || row == selected()) return;
+    d->selected = row;
+    d->selectedId = d->current().card["id"].toString();
+    emit selectionChanged();
+}
+
+void Drawer::step(int row, bool repeat)
+{
+    if (busy() || row < 0 || row >= rowCount() || d->at(row).card["archived"].toBool()) return;
+    try {
+        auto card = d->at(row).card;
+        if (!advance(card,repeat)) fail("Edit the position manually for this card.");
+        d->save(d->visible[row],card);
+        updateRow(row);
+    } catch (const std::exception &e) { emit notice(e.what()); }
+}
+
+bool Drawer::progress(QString text, bool repeat)
+{
+    if (busy()) return false;
+    try {
+        auto card = d->current().card;
+        setProgress(card,text,repeat);
+        d->save(d->visible[selected()],card);
+        updateRow(selected());
+        return true;
+    } catch (const std::exception &e) { emit notice(e.what()); return false; }
+}
+
+bool Drawer::edit(const QVariantMap &changes, bool create)
+{
+    if (busy()) return false;
+    try {
+        const auto card = editCard(create ? Card{} : d->current().card,QJsonObject::fromVariantMap(changes));
+        const bool structural = create || card["archived"] != d->current().card["archived"] ||
+            card["kind"] != d->current().card["kind"] || card["parts"] != d->current().card["parts"] ||
+            card["trackParts"] != d->current().card["trackParts"];
+        d->save(create ? -1 : d->visible[selected()],card);
+        if (create) {
+            d->clearFilters();
+            emit locate(d->selectedId);
+        }
+        if (structural) rebuild();
+        else updateRow(selected());
+        return true;
+    } catch (const std::exception &e) { emit notice(e.what()); return false; }
+}
+
+QVariantList Drawer::project(const QVariantList &parts)
+{
+    try {
+        const auto mark = parseEpisode(d->current().card["progress"].toString());
+        if (!mark) fail("There is no saved season position.");
+        return distribute(QJsonArray::fromVariantList(parts),mark).toVariantList();
+    } catch (const std::exception &e) { emit notice(e.what()); return {}; }
+}
+
+QVariantList Drawer::previewSites(const QVariantMap &draft) const
+{
+    return sites(QJsonObject::fromVariantMap(draft)).toVariantList();
+}
+
+bool Drawer::checkLinks(const QStringList &links)
+{
+    for (const auto &address : links) {
+        if (safeUrl(address)) continue;
+        emit notice("Each link must be a full http or https address.");
+        return false;
+    }
+    return true;
+}
+
+void Drawer::openLink(const QString &address)
+{
+    if (!safeUrl(address) || !QDesktopServices::openUrl(QUrl(address))) emit notice("Could not open this address.");
+}
+void Drawer::copy(const QString &text) { QGuiApplication::clipboard()->setText(text); emit notice("Copied."); }
+
+void Drawer::refresh()
+{
+    if (busy() || selected() < 0 || d->current().card["archived"].toBool()) return;
+    beginRefresh(false);
+}
+
+void Drawer::refreshVisible(bool skipSeries)
+{
+    if (!busy()) beginRefresh(true,skipSeries);
+}
+
+void Drawer::beginRefresh(bool all, bool skipSeries)
+{
+    QList<Record> records;
+    QStringList skipped;
+    if (!all) records << d->current();
+    else for (int index : std::as_const(d->visible)) {
+        const auto &row = d->rows.at(index);
+        if (row.card["archived"].toBool() || (skipSeries && row.card["kind"]=="series")) continue;
+        if (row.card["kind"]=="series") {
+            if (!row.card["tmdb"].toString().isEmpty()) records << row;
+        } else if (row.card["parts"].toArray().size()>50) {
+            skipped << row.card["title"].toString()+" — More than 50 AniList IDs. Skipped this card.";
+        } else if (!row.card["parts"].toArray().isEmpty()) records << row;
+    }
+    if (records.isEmpty()) {
+        if (skipped.isEmpty()) emit notice("No linked releases in these results.");
+        else emit report(skipped.join('\n'));
+        return;
+    }
+    if (std::any_of(records.cbegin(),records.cend(),[](const Record &row) {
+        return row.card["kind"]=="series" && !row.card["tmdb"].toString().isEmpty();
+    }) && !tmdbConfigured()) {
+        emit tmdbRequired(all);
+        return;
+    }
+    d->batches = releaseBatches(records);
+    d->jobSize = records.size();
+    d->processed = d->updated = 0;
+    d->failures = std::move(skipped);
+    d->busy = true;
+    d->cancel = std::make_shared<std::atomic_bool>(false);
+    emit busyChanged();
+    emit activityChanged();
+    nextBatch();
+}
+
+void Drawer::stopRefresh()
+{
+    if (!d->jobSize) return;
+    d->cancel->store(true);
+    d->timer.stop();
+    if (auto *reply = d->pending.data()) {
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+        d->pending.clear();
+    }
+    d->batches.clear();
+    // The worker returns all revisions already committed, even after Stop.
+    if (!d->applying) nextBatch();
+}
+
+QString Drawer::activity() const
+{
+    if (d->loading) return "Reading catalogue…";
+    if (!d->busy) return {};
+    return QString("%1 / %2 checked").arg(d->processed).arg(d->jobSize);
+}
+
+void Drawer::nextBatch()
+{
+    if (d->batches.isEmpty()) {
+        const int count = d->jobSize;
+        d->busy = false;
+        d->jobSize = 0;
+        d->cancel.reset();
+        emit busyChanged();
+        emit activityChanged();
+        // Only release status and provider names can change filter membership.
+        if (d->updated && (d->status=="new" || !d->text.isEmpty())) projectRows();
+        const auto message = QString("%1 of %2 checked, %3 updated.").arg(d->processed).arg(count).arg(d->updated);
+        if (d->failures.isEmpty()) emit notice(message);
+        else emit report(message+"\n"+d->failures.join('\n'));
+        return;
+    }
+    const auto batch = d->batches.takeFirst();
+    const bool series = batch.first().card["kind"] == "series";
+    try {
+        const auto query = batchRequest(batch,series ? tmdbKey() : QString{});
+        QNetworkRequest request(query.url);
+        if (series) request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::SameOriginRedirectPolicy);
+        request.setTransferTimeout(20000);
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        auto *reply = query.body.isEmpty() ? d->network->get(request) : d->network->post(request,query.body);
+        d->pending = reply;
+        connect(reply,&QNetworkReply::finished,this,[this,reply,batch,series] {
+            reply->deleteLater();
+            d->pending.clear();
+            const auto code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (reply->error() != QNetworkReply::NoError) {
+                if (series && code==404) {
+                    d->failures << batch.first().card["title"].toString()+" — Check the TMDB series ID.";
+                    ++d->processed;
+                    emit activityChanged();
+                    d->timer.start(d->batches.isEmpty() ? 0 : 250);
+                    return;
+                }
+                d->failures << (series && (code==401 || code==403)
+                    ? QString("TMDB rejected the API key. Check it in Settings.")
+                    : QString("Provider unavailable. HTTP %1. Refresh stopped.").arg(code));
+                d->batches.clear();
+                nextBatch();
+                return;
+            }
+            // One in-flight reply or commit, never a backlog of writes.
+            // The worker receives value snapshots only. All model access
+            // and notifications stay on the GUI thread.
+            d->applying = true;
+            auto *watcher = new QFutureWatcher<RefreshResult>(this);
+            connect(watcher,&QFutureWatcher<RefreshResult>::finished,this,[this,watcher,series] {
+                watcher->deleteLater();
+                d->applying = false;
+                const auto result = watcher->result();
+                d->failures.append(result.failures);
+                d->processed += result.checked;
+                d->updated += result.saved.size();
+                QList<int> changed;
+                if (!result.saved.isEmpty()) ++d->generation;
+                for (const auto &record : result.saved) {
+                    const int source = d->catalogue.byId.value(record.card["id"].toString(),-1);
+                    if (source<0) continue;
+                    d->rows[source] = record;
+                    d->catalogue.update(source,record.card);
+                    d->summaries[source].clear();
+                    const int row = d->visiblePosition.at(source);
+                    if (row>=0) changed << row;
+                }
+                std::sort(changed.begin(),changed.end());
+                for (int i=0; i<changed.size(); ++i) {
+                    const int first = changed[i];
+                    while (i+1<changed.size() && changed[i+1]==changed[i]+1) ++i;
+                    emit dataChanged(index(first),index(changed[i]),{Qt::UserRole});
+                }
+                if (changed.contains(selected())) emit selectionChanged();
+                emit activityChanged();
+                d->timer.start(d->batches.isEmpty() ? 0 : series ? 250 : 2100);
+            });
+            watcher->setFuture(QtConcurrent::run(commitRefresh,d->store,batch,reply->readAll(),d->cancel));
+        });
+    } catch (const std::exception &e) {
+        d->failures << e.what();
+        d->batches.clear();
+        nextBatch();
+    }
+}
+
+QVariantList Drawer::differences(const QVariantList &entries)
+{
+    QVariantList result;
+    try {
+        for (const auto &offer : compareAccount(d->rows,QJsonArray::fromVariantList(entries)))
+            result << offer.description;
+    } catch (const std::exception &e) { emit notice(e.what()); }
+    return result;
+}
+
+bool Drawer::applyEntry(const QVariantList &entries, QString id, bool changeStatus)
+{
+    if (busy()) return false;
+    try {
+        // Re-evaluate against current rows, including previous changes to a
+        // different part of the same card. Store checks the on-disk revision.
+        for (auto offer : compareAccount(d->rows,QJsonArray::fromVariantList(entries))) {
+            const auto &view = offer.description;
+            if (view["id"] != id || view.contains("warning")) continue;
+            if (changeStatus && view["statusChoice"].toBool()) offer.change["status"]=view["state"].toString();
+            else if (!view.contains("action")) break;
+            d->save(offer.row,offer.change);
+            rebuild();
+            return true;
+        }
+        fail("No applicable change. Refresh the comparison.");
+    } catch (const std::exception &e) { emit notice(e.what()); return false; }
+}

@@ -1,0 +1,126 @@
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QDir>
+#include <QFile>
+#include <QUrl>
+#include <atomic>
+#include <memory>
+#include <stdexcept>
+import tracker.store;
+import tracker.providers;
+import tracker.comparison;
+using namespace tracker;
+#define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
+template<class F> void rejects(F action) {
+    try { action(); } catch (const std::exception &) { return; }
+    qFatal("Expected an error");
+}
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc,argv);
+    Card book{{"version",1},{"title","Title"},{"kind","novel"},{"status","active"},{"progress","7.19"},{"repeat","7.18"}};
+    check(advance(book,true) && !book.contains("repeat"));
+    check(advance(book) && position(book)=="7.20");
+    setProgress(book,"ch 2.E");
+    check(!advance(book));
+    book["kind"]="manga";
+    setProgress(book,"42.5");
+    check(advance(book) && position(book)=="43");
+    check(!safeUrl("file:///etc/passwd") && safeUrl("https://example.com"));
+    QTemporaryDir temp;
+    QDir base(temp.path());
+    const auto missing = base.filePath(".tracker");
+    rejects([&]{Store absent(missing, Store::Mode::Existing);});
+    check(!QDir(missing).exists());
+    Store store(missing);
+    check(QFile::remove(missing+"/.gitignore"));
+    Store existingOnly(missing,Store::Mode::Existing);
+    check(!QFile::exists(missing+"/.gitignore"));
+    auto invalid = book;
+    invalid["aliases"]=QJsonArray{42};
+    rejects([&]{validate(invalid);});
+    Card boundary{{"kind","series"},{"progress","S1E9999999"}};
+    check(!advance(boundary));
+    check(QDir(store.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot)==QStringList{"cards"});
+    QJsonArray releases;
+    for (auto id : {"20","30","40"})
+        releases << Card{{"id",id},{"role","season"},{"total",0},{"watched",0}};
+    store.save(Card{{"version",1},{"title","Test"},{"kind","anime"},{"status","active"},
+                    {"progress","S1E14"},{"parts",releases},{"notes","Body"}});
+    QStringList errors;
+    auto first = store.load(errors).first();
+    auto card = first.card;
+    check(needsReview(card) && position(card)=="S1E14" && card["notes"]=="Body");
+    auto parts = card["parts"].toArray();
+    auto set = [&](int i,QString role,int total,int count) {
+        auto p = parts[i].toObject(); p["role"]=role; p["total"]=total; p["watched"]=count; parts[i]=p;
+    };
+    set(1,"extra",1,1); set(2,"cour",12,0);
+    rejects([&]{distribute(parts,{1,14});});
+    set(0,"season",12,0);
+    card["parts"]=distribute(parts,{1,14});
+    card["trackParts"]=true;
+    auto linked = card;
+    linked["imdb"]="tt1234567";
+    linked["links"]=QJsonArray{"https://www.royalroad.com/fiction/100","https://reader.example.org/story?id=55"};
+    const auto badges = sites(linked);
+    check(badges.size()==6 && badges[0].toObject()["name"]=="Royal Road");
+    check(badges[1].toObject()["name"]=="reader.example.org" && badges[2].toObject()["name"]=="IMDb");
+    check(badges[3].toObject()["name"]=="AniList" && badges[3].toObject()["detail"]=="Season 1");
+    check(badges[4].toObject()["detail"]=="Extra 1" && badges[5].toObject()["detail"]=="S1 · Cour 2");
+    check(position(card)=="S1E14" && card["parts"].toArray()[1].toObject()["watched"]==1);
+    check(advance(card) && position(card)=="S1E15");
+    rejects([&]{ distribute(parts,{1,25}); });
+    rejects([&]{ applyMetadata(card,{}); });
+    store.save(card,first.revision);
+    rejects([&]{ store.save(first.card,first.revision); });
+    check(position(store.load(errors).first().card)=="S1E15");
+    check(errors.isEmpty());
+
+    rejects([&]{parseExport({});});
+    const auto exported = parseExport(Card{{"lists",QJsonArray{
+        Card{{"series_id",40},{"status",0},{"progress",9},{"progress_volume",0}}}}});
+    auto entry = exported.first().toObject();
+    entry["media"] = Card{{"id",40},{"type","ANIME"},{"episodes",12},{"title",Card{{"english","Release"}}}};
+    const auto existing = store.load(errors);
+    auto offers = compareAccount(existing,{entry});
+    check(offers.size()==1 && offers[0].description["action"]=="Keep furthest");
+    check(offers[0].description["part"]==3 && offers[0].description["localProgress"]=="Ep 3");
+    check(offers[0].description["localState"]=="active" && offers[0].description["localName"]=="Test");
+    check(position(offers[0].change)=="S1E21");
+    check(compareAccount({existing.first(),existing.first()},{entry}).first().description.contains("warning"));
+    check(compareAccount({first},{entry}).first().description.contains("warning"));
+    check(compareAccount({},{entry}).first().description["action"]=="Add card");
+    entry["progress"]=1;
+    check(compareAccount(existing,{entry}).isEmpty());
+    const auto media = QJsonDocument::fromJson(R"({"data":{"Page":{"media":[
+        {"id":20,"type":"ANIME","episodes":12,"status":"FINISHED"},
+        {"id":30,"type":"ANIME","episodes":1,"status":"FINISHED"},
+        {"id":40,"type":"ANIME","episodes":12,"status":"RELEASING","nextAiringEpisode":{"episode":7}}
+    ]}}})").object();
+    const auto refreshed = applyMetadata(card,media);
+    check(position(refreshed)=="S1E15" && latest(refreshed)=="S1E18" && hasNew(refreshed));
+    check(metadataRequest(refreshed,{}).url.host()=="graphql.anilist.co");
+    const auto bytes = QJsonDocument(media).toJson();
+    auto cancel = std::make_shared<std::atomic_bool>(true);
+    const auto stopped = commitRefresh(store,existing,bytes,cancel);
+    check(!stopped.checked && stopped.saved.isEmpty());
+    cancel->store(false);
+    const auto stale = commitRefresh(store,{first},bytes,cancel);
+    check(stale.checked==1 && stale.saved.isEmpty() && stale.failures.size()==1);
+    check(stale.failures.first().contains("changed on disk"));
+    check(store.load(errors).first().revision==existing.first().revision);
+
+    QList<Record> requests(18,existing.first());
+    const auto batches = releaseBatches(requests);
+    check(batches.size()==2 && batches.at(0).size()==16 && batches.at(1).size()==2);
+    check(!batchRequest(batches.at(0),{}).body.isEmpty());
+    const Card series{{"kind","series"},{"tmdb","32"}};
+    rejects([&]{metadataRequest(series,{});});
+    const auto tmdb = QJsonDocument::fromJson(R"({"id":32,"seasons":[{"season_number":1,"episode_count":8}],
+        "last_episode_to_air":{"season_number":1,"episode_number":7}})").object();
+    check(latest(applyMetadata(series,tmdb))=="S1E7");
+}

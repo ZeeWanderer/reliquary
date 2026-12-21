@@ -1,0 +1,125 @@
+module;
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLockFile>
+#include <QSaveFile>
+#include <QUuid>
+#include <stdexcept>
+module tracker.store;
+
+namespace tracker {
+namespace {
+QByteArray readFile(const QString &path)
+{
+    QFile f(path);
+    if (QFileInfo(path).isSymLink() || !f.open(QIODevice::ReadOnly)) fail("Cannot read " + path);
+    const auto bytes = f.readAll();
+    if (f.error() != QFile::NoError) fail(f.errorString());
+    return bytes;
+}
+void writeFile(const QString &path, const QByteArray &bytes)
+{
+    QSaveFile f(path);
+    if (QFileInfo(path).isSymLink() || !f.open(QIODevice::WriteOnly)
+        || f.write(bytes) != bytes.size() || !f.commit()) fail(path + " — " + f.errorString());
+}
+void guard(const QString &root, QLockFile &lock, int timeoutMs = 2000)
+{
+    if (!lock.tryLock(timeoutMs)) fail("Catalogue is busy or read-only. Try again after the other write finishes.");
+    if (QFileInfo(root + "/cards").isSymLink()) fail("Use a real directory for cards.");
+}
+QByteArray revision(const QByteArray &bytes) { return QCryptographicHash::hash(bytes,QCryptographicHash::Sha256); }
+QString checkedId(const QString &id)
+{
+    if (QUuid(id).isNull() || QUuid(id).toString(QUuid::WithoutBraces) != id) fail("Invalid card ID.");
+    return id;
+}
+}
+
+static void checkCatalogue(const QString &root)
+{
+    if (QJsonDocument::fromJson(readFile(root + "/tracker.json")).object()["version"].toInt() != 1)
+        fail("Unrecognized catalogue version in " + root);
+    const QFileInfo cards(root + "/cards");
+    if (cards.isSymLink() || !cards.isDir() || !cards.isReadable() || !cards.isExecutable())
+        fail("Cannot read the catalogue cards directory.");
+}
+
+Store::Store(QString directory, Mode mode) : root(QDir(directory).absolutePath())
+{
+    if (mode == Mode::Existing) {
+        if (directory.isEmpty()) fail("Missing catalogue directory.");
+        checkCatalogue(root);
+        return;
+    }
+    if (directory.isEmpty() || !QDir().mkpath(root)) fail("Cannot open catalogue at " + root);
+    QLockFile lock(root + "/.write.lock");
+    guard(root,lock);
+    const QString marker = root + "/tracker.json";
+    if (!QFileInfo::exists(marker)) {
+        const auto contents = QDir(root).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
+        for (const auto &entry : contents)
+            if (entry != ".write.lock" && entry != ".git" && entry != ".gitignore" && entry != ".gitattributes")
+                fail("Choose an empty folder or an existing Tracker catalogue.");
+        initialized = true;
+        writeFile(marker, "{\n    \"version\": 1\n}\n");
+    }
+    if (QJsonDocument::fromJson(readFile(marker)).object()["version"].toInt() != 1)
+        fail("Unrecognized catalogue version in " + root);
+    if (!QDir(root).mkpath("cards")) fail("Cannot create catalogue folders.");
+    if (!QFileInfo::exists(root + "/.gitattributes"))
+        writeFile(root + "/.gitattributes", "*.json text eol=lf\n");
+    if (!QFileInfo::exists(root + "/.gitignore")) writeFile(root + "/.gitignore", "/.write.lock\n");
+}
+
+QList<Record> Store::load(QStringList &issues, const QList<Record> &previous) const
+{
+    checkCatalogue(root);
+    // A watcher event can be our own atomic save. Reuse validated records
+    // only on an exact match, even for edits of identical size and timestamp.
+    QHash<QString,const Record *> known;
+    known.reserve(previous.size());
+    for (const auto &row : previous) known.insert(row.card["id"].toString(),&row);
+    QList<Record> records;
+    const auto entries = QDir(root + "/cards").entryInfoList({"*.json"}, QDir::Files);
+    records.reserve(entries.size());
+    for (const auto &entry : entries) {
+        try {
+            const auto bytes = readFile(entry.absoluteFilePath());
+            const auto hash = revision(bytes);
+            const auto *old = known.value(entry.completeBaseName());
+            if (old && old->revision == hash) {
+                records.append(*old);
+                continue;
+            }
+            const auto card = QJsonDocument::fromJson(bytes).object();
+            if (checkedId(card["id"].toString()) != entry.completeBaseName()) fail("Mismatched filename.");
+            validate(card);
+            records.append(Record{card,hash});
+        } catch (const std::exception &e) {
+            issues << entry.fileName() + " — " + e.what();
+        }
+    }
+    return records;
+}
+
+Record Store::save(Card card, const QByteArray &expected, int lockTimeoutMs) const
+{
+    if (card["id"].toString().isEmpty()) card["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    validate(card);
+    const QString file = root + "/cards/" + checkedId(card["id"].toString()) + ".json";
+    QLockFile lock(root + "/.write.lock");
+    guard(root,lock,lockTimeoutMs);
+    checkCatalogue(root);
+    const auto current = QFileInfo::exists(file) ? revision(readFile(file)) : QByteArray{};
+    if (current != expected) fail("Card changed on disk. Reload before editing.");
+    const auto bytes = QJsonDocument(card).toJson();
+    writeFile(file,bytes);
+    return {card, revision(bytes)};
+}
+}

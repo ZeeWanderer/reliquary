@@ -1,0 +1,5 @@
+{
+    "screens": [
+        { "name": "Desktop", "width": 2560, "height": 1440 }
+    ]
+}

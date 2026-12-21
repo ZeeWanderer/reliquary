@@ -1,0 +1,243 @@
+#!/usr/bin/env bash
+# Test the real wrapper against an isolated miniature CMake project. No SDK
+# changes, real system package updates or full Qt rebuilds are necessary.
+set -euo pipefail
+source_dir=$1
+sandbox=$(mktemp -d "$2/configure-test.XXXXXXXX")
+trap 'rm -rf -- "$sandbox"' EXIT
+cd "$sandbox"
+unset MAKEFLAGS MFLAGS MAKEOVERRIDES FORCE_CONFIGURE PREFIX DESTDIR XDG_DATA_HOME
+export QT_ROOT_DIR="$PWD/kit" VCPKG_ROOT="$PWD/vcpkg"
+export HOME="$PWD/user" PRESET=linux
+export CMAKE_PREFIX_PATH="$PWD/local" PKG_CONFIG_PATH="$PWD/pc"
+export CXX="$PWD/compiler"
+mkdir -p tools linux kit/lib/cmake/Qt6 local/lib/cmake pc vcpkg/scripts/buildsystems
+mkdir -p "$HOME"
+touch kit/lib/cmake/Qt6/Qt6Config.cmake
+cp "$source_dir/Makefile" .
+cp "$source_dir"/tools/{configure,publish,qt}-linux tools/
+cp "$source_dir"/linux/{qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in} linux/
+printf '#!/bin/bash\nexec c++ "$@"\n' >compiler
+chmod +x compiler
+echo '{}' >vcpkg.json
+echo 'original' >sample
+cat >CMakePresets.json <<'JSON'
+{
+  "version": 5,
+  "configurePresets": [{
+    "name":"linux","generator":"Ninja Multi-Config","binaryDir":"${sourceDir}/build/linux",
+    "environment":{"QT_ROOT_DIR":"${sourceDir}/stale-preset-kit"},
+    "cacheVariables":{"CMAKE_CONFIGURATION_TYPES":"Release;Debug",
+                      "CMAKE_PREFIX_PATH":"$penv{QT_ROOT_DIR}"}
+  }],
+  "buildPresets": [{"name":"linux","configurePreset":"linux"}]
+}
+JSON
+cat >CMakeLists.txt <<'CMAKE'
+cmake_minimum_required(VERSION 3.24)
+project(Fixture NONE)
+file(APPEND "${CMAKE_SOURCE_DIR}/count" "configured\n")
+file(WRITE "${CMAKE_SOURCE_DIR}/selected" "${CMAKE_PREFIX_PATH}")
+foreach(name IN ITEMS library library-render library-mcp library-cover library-http)
+    set(output "${CMAKE_BINARY_DIR}/bin/${name}$<$<CONFIG:Debug>:d>")
+    if(name MATCHES "library-(cover|http)$")
+        string(APPEND output ".so")
+    endif()
+    add_custom_command(OUTPUT "${output}" COMMAND "${CMAKE_COMMAND}" -E copy
+        "${CMAKE_SOURCE_DIR}/sample" "${output}" DEPENDS sample)
+    list(APPEND products "${output}")
+endforeach()
+add_custom_target(library ALL DEPENDS ${products})
+set(tracker_products "")
+foreach(suffix IN ITEMS "" "-ui" "-http.so")
+    set(output "${CMAKE_BINARY_DIR}/bin/tracker$<$<CONFIG:Debug>:d>${suffix}")
+    add_custom_command(OUTPUT "${output}" COMMAND "${CMAKE_COMMAND}" -E copy
+        "${CMAKE_SOURCE_DIR}/sample" "${output}" DEPENDS sample)
+    list(APPEND tracker_products "${output}")
+endforeach()
+add_custom_target(tracker ALL DEPENDS ${tracker_products})
+include(linux/install.cmake)
+CMAKE
+
+check() {
+    make "$2"
+    if [[ $(wc -l <count) != "$1" ]]; then
+        echo "Unexpected number of CMake runs after $3" >&2
+        exit 1
+    fi
+}
+
+check_launchers() {
+    grep -Fx "Exec=\"$PWD/bin/library\"" "$1/applications/library.desktop"
+    grep -Fx "Exec=\"$PWD/bin/library-reader\" --reader %f" "$1/applications/library-reader.desktop"
+    grep -Fx "Icon=$PWD/apps/library/resources/icons/library/256.png" "$1/applications/library.desktop"
+    grep -Fx "Icon=$PWD/apps/library/resources/icons/library-reader.svg" "$1/applications/library-reader.desktop"
+    grep -Fx "Exec=\"$PWD/bin/tracker\"" "$1/applications/tracker.desktop"
+    grep -Fx "Icon=$PWD/apps/tracker/resources/tracker.svg" "$1/applications/tracker.desktop"
+    test ! -e "$1/icons"
+    test ! -e "$1/licenses"
+}
+
+check 1 install creation
+check_launchers "$HOME/.local/share"
+test ! -e bin/libraryd
+test ! -e "$HOME/.local/bin"
+test ! -e "$HOME/.local/lib"
+for name in library-render library-mcp library-cover.so library-http.so tracker tracker-ui tracker-http.so; do
+    cmp "bin/$name" "build/linux/bin/$name"
+done
+test bin/library-reader -ef bin/library
+test -x bin/library
+test ! -L bin/library
+cmp bin/library build/linux/bin/library
+test ! -e research
+cmake --install build/linux --config Release --prefix "$PWD/direct"
+check_launchers "$PWD/direct/share"
+test "$(find direct ! -type d | wc -l)" = 3
+# Simulate an obsolete checkout symlink and verify that publishing is atomic.
+ln -sfnT ../unavailable bin/library
+check 1 build both
+test -x bin/libraryd
+test ! -L bin/libraryd
+test ! -L bin/library
+test ! -L bin/library-reader
+cmp bin/libraryd build/linux/bin/libraryd
+for name in library-renderd library-mcpd library-coverd.so library-httpd.so trackerd trackerd-ui trackerd-http.so; do
+    cmp "bin/$name" "build/linux/bin/$name"
+done
+before=$(stat -c '%i' bin/library)
+check 1 build unchanged
+test "$(stat -c '%i' bin/library)" = "$before"
+export XDG_DATA_HOME="$PWD/custom data"
+PREFIX="$PWD/install" check 1 install staged
+check_launchers "$PWD/install/share"
+test "$(find install ! -type d | wc -l)" = 3
+test ! -e "$XDG_DATA_HOME"
+check 1 desktop launcher
+check_launchers "$XDG_DATA_HOME"
+PREFIX=/usr DESTDIR="$PWD/stage" check 1 install destdir
+check_launchers "$PWD/stage/usr/share"
+test "$(find stage ! -type d | wc -l)" = 3
+echo 'changed' >sample
+check 1 install source-edit
+check_launchers "$XDG_DATA_HOME"
+cmp sample bin/library
+cmp sample bin/library-reader
+cmp sample bin/library-render
+grep -Fx original bin/libraryd
+check 1 debug debug-only
+cmp sample bin/libraryd
+test ! -e install/bin
+test ! -e install/lib
+echo 'both' >sample
+check 1 build both-updated
+cmp sample bin/library
+cmp sample bin/library-reader
+cmp sample bin/libraryd
+echo 'v1' >pc/foo.pc
+check 2 build pkgconfig
+echo 'v2' >local/lib/cmake/ExampleConfig.cmake
+check 3 install local-package
+echo 'v3' >kit/lib/fixture.so
+check 4 build qt-kit
+echo '{"name":"example"}' >vcpkg.json
+check 5 build manifest
+mkdir -p build/linux/vcpkg_installed/x64-linux/include
+touch build/linux/vcpkg_installed/x64-linux/include/example.h
+check 6 install vcpkg-header
+echo '# updated executable' >>compiler
+check 7 install compiler
+check 7 build unchanged
+echo '# updated rules' >>CMakeLists.txt
+check 8 build cmakelists
+echo 'message(FATAL_ERROR "deliberate failure")' >>CMakeLists.txt
+if make FORCE_CONFIGURE=1 configure >failure.log 2>&1; then exit 1; fi
+grep -q 'deliberate failure' failure.log
+sed -i '$d' CMakeLists.txt
+# Count the failed run as well as the retry.
+check 10 install recovery
+check 10 install unchanged
+mkdir -p build/linux/vcpkg_installed/x64-linux/debug/lib
+touch build/linux/vcpkg_installed/x64-linux/debug/lib/debug.a
+check 11 build debug-library
+check 11 build unchanged
+rm build/linux/build-Debug.ninja
+check 12 build missing-debug-rules
+mkdir -p ports/libmupdf
+echo 'original' >ports/libmupdf/portfile.cmake
+check 13 build reader-port
+echo 'modified' >ports/libmupdf/portfile.cmake
+check 14 build reader-port-changed
+test "$(cat selected)" = "$PWD/kit"
+test ! -e .deps
+mkdir -p kit/libexec
+echo 'changed' >kit/libexec/moc
+check 15 build qt-host-tool
+
+# Run the real download and extraction path offline with tiny kit archives.
+unset QT_ROOT_DIR
+mkdir -p mock sdk/{bin,libexec,lib/cmake/{Qt6,Qt6GuiPrivate},qml/QtQuick/Controls/Basic} \
+    sdk/plugins/{platforms,sqldrivers,imageformats} icu
+touch sdk/bin/qsb sdk/libexec/{moc,rcc,qmlcachegen}
+chmod +x sdk/bin/qsb sdk/libexec/{moc,rcc,qmlcachegen}
+touch sdk/lib/cmake/{Qt6/Qt6Config,Qt6GuiPrivate/Qt6GuiPrivateConfig}.cmake \
+    sdk/qml/QtQuick/Controls/Basic/qmldir icu/libicu{uc,i18n,data}.so.73 \
+    sdk/plugins/{platforms/libqwayland,sqldrivers/libqsqlite,imageformats/libqsvg}.so
+(cd icu && cmake -E tar cf ../icu-linux-test.7z .)
+cat >mock/curl <<'SH'
+#!/bin/bash
+set -eu
+while [[ $1 != --output ]]; do shift; done
+echo "$3" >>downloads
+cp "${3##*/}" "$2"
+SH
+chmod +x mock/curl
+export PATH="$PWD/mock:$PATH"
+pin() {
+    touch sdk/lib/libQt6{Core,Quick,Svg,ShaderTools}.so."$1"
+    (cd sdk && cmake -E tar cf ../desktop.7z .)
+    { echo "$1"; sha256sum desktop.7z icu-linux-test.7z; } >linux/qt.lock
+}
+pin 6.1.0
+check 16 install fetch
+first=$(cat selected)
+test "$first" = "$PWD/.deps/qt/6.1.0"
+test -f "$first/lib/libicuuc.so.73"
+grep -Fx 'Prefix=..' "$first/libexec/qt.conf"
+check 16 build warm
+test "$(wc -l <downloads)" = 2
+pin 6.1.1
+cp desktop.7z valid
+echo corrupt >desktop.7z
+if make configure >failure.log 2>&1; then exit 1; fi
+grep -q 'SHA-256 mismatch' failure.log
+test ! -e .deps/qt/6.1.1
+test -x "$first/bin/qsb"
+mv valid desktop.7z
+check 17 build pin-update
+second=$(cat selected)
+test "$second" = "$PWD/.deps/qt/6.1.1"
+test "$(wc -l <downloads)" = 4
+rm "$second/bin/qsb"
+check 18 install repair-from-cache
+test -x "$second/bin/qsb"
+test "$(wc -l <downloads)" = 4
+# A republished module can change the pin without changing the Qt version.
+echo new >sdk/bin/qsb
+pin 6.1.1
+check 19 build revised-package
+test "$(cat selected)" != "$second"
+cmp sdk/bin/qsb "$(cat selected)/bin/qsb"
+test ! -s "$second/bin/qsb"
+test "$(wc -l <downloads)" = 5
+test ! -e research
+cmake --install build/linux --config Release --prefix "$PWD/direct"
+check_launchers "$PWD/direct/share"
+test "$(find direct ! -type d | wc -l)" = 3
+# The published programs must survive disposal of the entire build tree.
+mv build old-build
+cmp sample bin/library
+cmp sample bin/libraryd
+cmp sample bin/library-reader
+check 20 build offline
+test "$(wc -l <downloads)" = 5

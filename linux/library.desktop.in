@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Library
+Comment=Browse your personal bookshelf
+Type=Application
+Exec="@desktop_exec@"
+Icon=@PROJECT_SOURCE_DIR@/apps/library/resources/icons/library/256.png
+Categories=Office;Viewer;
+Keywords=Books;EPUB;Reading;
+Terminal=false
+StartupNotify=true

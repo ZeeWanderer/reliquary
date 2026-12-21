@@ -1,0 +1,140 @@
+diff managed 'Managed library and one current backup' {
+  views {
+    dynamic view acquireBook {
+      variant sequence
+      title 'Import a book or resume an interrupted import'
+      managed.importer -> library 'Inventory source paths, local metadata, formats and companion files'
+      managed.importer -> calibre.annotations 'Resolve old path-based locators before relocation'
+      managed.importer -> managed.core 'Match the source item, prior decision and current revision'
+      alt {
+        when 'Same input already committed' {
+          managed.core -> managed.catalog 'Return the prior work and file IDs'
+        }
+        when 'Ambiguous edition, grouping or release' {
+          managed.core -> managed.catalog 'Record candidates for review without merging or removing a watch'
+        }
+        else {
+          managed.importer -> managed.files 'Stream to local staging, check space, validate and hash'
+          managed.core -> managed.files 'Publish at a new path under the library write lock'
+          managed.core -> managed.catalog 'Commit holding, source mapping, confirmed release match and receipt together'
+        }
+      }
+    }
+
+    dynamic view concurrentEdit {
+      variant sequence
+      title 'Two clients editing the same book'
+      managed.mcp -> managed.core 'Preview a metadata patch for a specific edition and revision'
+      managed.ui -> managed.core 'Change the same field while the model is working'
+      managed.core -> managed.catalog 'Commit the manual edit and advance its revision'
+      managed.mcp -> managed.core 'Apply the reviewed patch with a request ID and expected revision'
+      managed.core -> managed.catalog 'Check request digest and current revision inside the write transaction'
+      alt {
+        when 'Previously committed request with the same input' {
+          managed.mcp <- managed.core 'Return the prior result without another write'
+        }
+        when 'Reused ID with different input or stale revision' {
+          managed.mcp <- managed.core 'Return a conflict and the changed fields for review'
+        }
+        else {
+          managed.core -> managed.catalog 'Commit only the selected fields, provenance, revision and receipt'
+          managed.ui -> managed.core 'Refresh changed rows using stable IDs'
+        }
+      }
+    }
+
+    dynamic view reopenLibrary {
+      variant sequence
+      title 'Admit a client or select an upgrade path'
+      managed.ui -> managed.recovery 'Open an existing root without creating a missing catalog'
+      managed.recovery -> managed.catalog 'Read application ID, library ID and portable format before any updates'
+      managed.recovery -> managed.files 'Check for an interrupted upgrade or publication'
+      alt {
+        when 'Foreign, unsupported, inconsistent or missing a migration step' {
+          managed.ui <- managed.recovery 'Stop without guessing a layout or downgrading'
+        }
+        when 'Client cannot upgrade or recover a pending operation' {
+          managed.ui <- managed.recovery 'Ask to reopen in the desktop application. Leave the source untouched.'
+        }
+        when 'Interrupted file conversion' {
+          managed.recovery -> managed.catalog 'Under exclusive access check the version and matching upgrade receipt'
+          managed.recovery -> managed.files 'Keep the old set before commit or verify the new set after commit. Stop on conflicts.'
+          managed.ui <- managed.recovery 'Recheck compatibility before admitting any client'
+        }
+        when 'Current format' {
+          managed.recovery -> managed.files 'Reconcile pending publications under the publication lock'
+          managed.ui <- managed.recovery 'Admit a shared session. Report missing files separately.'
+        }
+        when 'Only automatic catalog steps remain' {
+          managed.recovery -> managed.catalog 'Lock and recheck the source. Apply ordered steps in one transaction.'
+          managed.recovery -> managed.catalog 'Check identity, target schema, integrity and foreign keys before commit'
+          managed.ui <- managed.recovery 'Reopen the upgraded catalog or report rollback'
+        }
+        else {
+          managed.ui <- managed.recovery 'Preview affected files, required space and recovery plan for explicit approval'
+        }
+      }
+    }
+
+    dynamic view upgradeLibraryFiles {
+      variant sequence
+      title 'Convert a portable file layout without overwriting the source'
+      managed.ui -> managed.recovery 'Approve a specific library, source version and conversion plan'
+      managed.recovery -> managed.files 'Require exclusive access. Drain readers, writes and backups. Resolve pending publications.'
+      managed.recovery -> managed.catalog 'Recheck library ID, version, generation and the approved plan'
+      managed.recovery -> managed.files 'Check paths and free space. Persist an operation ID and a manifest of owned paths.'
+      managed.recovery -> managed.catalog 'Make a consistent local rollback copy including progress and annotations'
+      managed.recovery -> managed.files 'Stage only changed files at fresh paths. Verify live bytes, hashes and references. Sync to disk.'
+      managed.recovery -> managed.catalog 'Rehearse the steps on a copy and reopen it read-only'
+      alt {
+        when 'Source changed or checks failed' {
+          managed.recovery -> managed.files 'Preserve the source and discard only verified, unreferenced outputs of this operation'
+          managed.ui <- managed.recovery 'Report the conflict without switching formats'
+        }
+        else {
+          managed.recovery -> managed.files 'Confirm the source bytes and staged files still match the plan'
+          managed.recovery -> managed.catalog 'Commit references, format, generation and operation receipt in one transaction'
+          managed.recovery -> managed.catalog 'Reopen and verify the active catalog before releasing exclusive access'
+          managed.recovery -> managed.files 'Retire superseded files only after verification. Retain recovery data on failure.'
+          managed.ui <- managed.recovery 'Refresh clients after success or stop for recovery'
+        }
+      }
+    }
+
+    dynamic view publishMirror {
+      variant sequence
+      title 'Replace the current mirror without overwriting its only valid copy'
+      managed.ui -> managed.backup 'Request a one-way backup'
+      managed.backup -> managed.catalog 'Capture a consistent catalog copy and library ID'
+      managed.backup -> managed.files 'Pin matching book and artwork files and stage stable bytes'
+      managed.backup -> transfer 'Check bound destination, last accepted manifest, quota and changed objects'
+      alt {
+        when 'Wrong library, conflicting remote, incomplete input or insufficient space' {
+          managed.ui <- managed.backup 'Stop before changing the mirror'
+        }
+        else {
+          managed.ui <- managed.backup 'Show transfer size and removals before publication'
+          managed.backup -> transfer 'Copy only missing content under immutable digest keys'
+          transfer -> mirror 'Verify uploaded objects while preserving the current set'
+          managed.backup -> transfer 'Recheck the parent and publish a checksummed manifest last'
+          transfer -> mirror 'Read back the complete manifest and validate its references'
+          managed.backup -> transfer 'Remove only superseded objects after successful verification'
+          managed.ui <- managed.backup 'Report success, interrupted transfer or pending cleanup distinctly'
+        }
+      }
+    }
+
+    dynamic view restoreLibrary {
+      variant sequence
+      title 'Restore to a fresh location without syncing an empty local folder'
+      managed.ui -> managed.backup 'Choose restore and an empty destination'
+      managed.backup -> transfer 'Read the last complete manifest and verify library identity'
+      transfer -> mirror 'Fetch only the referenced catalog and objects'
+      managed.backup -> managed.files 'Validate relative paths, hashes and sizes in a separate staging area'
+      managed.backup -> managed.recovery 'Open the staged copy without modifying the current library'
+      managed.recovery -> managed.catalog 'Check schema, integrity, foreign keys and asset references'
+      managed.recovery -> managed.files 'Confirm every required book, attachment and cover is present'
+      managed.ui <- managed.recovery 'Offer the verified copy or identify exactly what failed'
+    }
+  }
+}
