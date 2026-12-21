@@ -2,8 +2,9 @@
 
 ## Project knowledge
 
-- Start in Apollo with the chat handoff, the `agent-workflow` tag and `reliquary:architecture`. Library and Tracker share the repository's local store. Records from their earlier checkouts may describe the old paths.
+- Start in Apollo with the chat handoff, the `agent-workflow` tag and `reliquary:architecture`. Library and Tracker share the tracked records in `.context/records/`. Keep private paths, account details, catalog contents and session history out of these records. Cite files that are available in a fresh checkout. Apollo's local state stays ignored.
 - Keep durable decisions, evidence and unfinished goals in Apollo. Use a short Codex goal pointing to the owning Apollo record when requested.
+- Commit only when explicitly requested. Otherwise leave edits in the working tree without asking for a commit.
 - Maintain the shared LikeC4 model in `architecture/` and verify changed views in Daedalus. Start with `applications`, `currentDesktop`, `trackerDesktop` and `stdioServers`. Library's `managed` proposal describes intended behavior.
 - Keep standalone guides useful without local tools. Avoid duplicate research journals and task lists.
 

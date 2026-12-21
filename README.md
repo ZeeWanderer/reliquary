@@ -46,3 +46,4 @@ Run `python3 tests/stdio.py --profile bin/library-mcp bin/tracker` to measure fi
 - [Library](apps/library/src) owns SQLite, EPUBs, the shelf and the isolated MuPDF worker. See its [licensing and artwork notes](apps/library/README.md#license).
 - [Tracker](apps/tracker/src) owns the [card format](apps/tracker/docs/format.md), cabinet, release metadata and catalogue Git operations.
 - [Architecture](architecture) contains one LikeC4 model. Start with `applications`, `desktopIntegration` or `stdioServers` for the shared components. `currentDesktop` and `trackerDesktop` show each app in detail.
+- [Project decisions](.context/records) are shared Apollo records. The build and both apps work without Apollo.

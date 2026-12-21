@@ -1,4 +1,9 @@
-/.context/
+/.context/*
+!/.context/records/
+/.context/records/*
+!/.context/records/.gitattributes
+!/.context/records/format.json
+!/.context/records/*.jsonl
 /.deps/
 /bin/
 /build/
