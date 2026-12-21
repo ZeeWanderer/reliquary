@@ -12,6 +12,8 @@ struct Request { QUrl url; QByteArray body; };
 
 inline const QString mediaFields = "id type format episodes chapters title {english romaji native} synonyms";
 
+QString keyPath();
+QString tmdbKey();
 Request accountPage(const QString &name,bool anime,int page);
 QJsonArray accountEntries(const Card &collection,bool anime);
 Request metadataRequest(const Card &card, const QString &key);

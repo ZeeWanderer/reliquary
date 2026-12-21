@@ -58,7 +58,7 @@ Item {
             objectName: "paperSheet"
             width: board.paperWidth; height: parent.height
             radius: 4; color: "#fbf1d7"; border.color: "#cfb88c"
-            Image { anchors.fill: parent; source: "image://materials/paper"; fillMode: Image.Tile }
+            Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
             Rectangle { x: board.inset-16; height: parent.height; width: 1; color: "#54b7473a" }
             Rectangle { x: board.inset-13; height: parent.height; width: 1; color: "#43b7473a" }
             Rectangle { y: 70; height: 2; width: parent.width; color: "#99ab4733" }
@@ -167,7 +167,7 @@ Item {
                 GradientStop { position: 0.92; color: "#fff2b2" }
                 GradientStop { position: 1; color: "#755129" }
             }
-            Image { anchors.fill: parent; source: "image://materials/steel"; fillMode: Image.Tile }
+            Image { anchors.fill: parent; source: "qrc:/materials/steel.png"; fillMode: Image.Tile }
             Repeater {
                 model: 3
                 Rectangle { required property int index; x: 21; y: 12+index*5; width: parent.width-42; height: 2; color: "#85542d"; radius: 1

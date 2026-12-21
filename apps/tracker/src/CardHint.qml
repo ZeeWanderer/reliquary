@@ -33,7 +33,7 @@ T.ToolTip {
                 GradientStop { position: 0.85; color: "#f9e8be" }
                 GradientStop { position: 1; color: "#dec38d" }
             }
-            Image { anchors.fill: parent; anchors.margins: 1; source: "image://materials/paper"; fillMode: Image.Tile }
+            Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
             Rectangle { x: 9; y: 1; width: 1; height: parent.height-2; color: "#b5b45e44" }
             Rectangle { x: 12; y: 1; width: 1; height: parent.height-2; color: "#60b45e44" }
         }

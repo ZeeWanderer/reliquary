@@ -20,6 +20,12 @@ inline const QStringList formats{"epub","pdf","cbz","fb2","mobi","azw3","djvu","
 inline constexpr int currentFormat = 3;
 inline const QString pendingName = ".publish-pending.json";
 
+bool isBookPath(const QString &id, const QString &relative)
+{
+    return !QUuid(id).isNull() && relative.count('/') == 2
+        && relative.startsWith("books/" + id.left(2) + "/" + id + ".");
+}
+
 // A path alone cannot identify a file across a mount or directory swap.
 QString fileIdentity(const QString &path)
 {

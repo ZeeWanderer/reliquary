@@ -1,4 +1,7 @@
 module;
+#include <QDir>
+#include <QFile>
+#include <QSettings>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -11,6 +14,19 @@ module tracker.providers;
 import tracker.store;
 
 namespace tracker {
+QString keyPath()
+{
+    return QFileInfo(QSettings("tracker","tracker").fileName()).dir().filePath("tmdb.key");
+}
+
+QString tmdbKey()
+{
+    QFile file(keyPath());
+    if (file.symLinkTarget().isEmpty() && file.open(QIODevice::ReadOnly))
+        return QString::fromUtf8(file.readAll()).trimmed();
+    return {};
+}
+
 Request accountPage(const QString &name,bool anime,int page)
 {
     const auto query = "query($name:String!, $type:MediaType!, $chunk:Int!) { "

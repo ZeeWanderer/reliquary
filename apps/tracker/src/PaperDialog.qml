@@ -39,7 +39,7 @@ Dialog {
         }
         Rectangle {
             anchors.fill: parent; radius: 5; color: "#fbf1d7"; border.color: "#987c4d"
-            Image { anchors.fill: parent; anchors.margins: 1; source: "image://materials/paper"; fillMode: Image.Tile }
+            Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
             Rectangle { x: 19; y: 1; width: 1; height: parent.height-2; color: "#78b7473a" }
             Rectangle { x: 22; y: 1; width: 1; height: parent.height-2; color: "#52b7473a" }
         }

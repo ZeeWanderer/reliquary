@@ -4,6 +4,7 @@ module;
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QLockFile>
 #include <QSet>
 #include <QSqlQuery>
@@ -227,21 +228,33 @@ QList<Book> Catalog::books() const
                       "w.position NULLS LAST,w.title COLLATE NOCASE,"
                       "w.id,(f.id=w.preferred_file) DESC,f.id");
     QList<Book> out;
+    // Each snapshot shares the same few parent directories across many files.
+    // Cache only their canonicality for this read. Always check the leaf and
+    // keep the independent full path checks at launch and image decode.
+    QHash<QString,bool> directories;
+    const auto regularFile = [&](const QString &relative) -> QFileInfo {
+        const QFileInfo file(root.absoluteFilePath(relative));
+        const QString parent = file.absolutePath();
+        auto it = directories.constFind(parent);
+        if (it == directories.cend())
+            it = directories.insert(parent,QFileInfo(parent).canonicalFilePath() == parent);
+        if (!it.value() || file.isSymLink() || !file.isFile()) return {};
+        return file;
+    };
     while (rows.next()) {
         auto col = [&](int i) { return rows.value(i).toString(); };
-        const auto path = checkedFile(col(2),col(6));
+        const auto file = isBookPath(col(2),col(6)) ? regularFile(col(6)) : QFileInfo{};
+        const auto path = file.filePath();
         const auto embedded = col(16);
         const auto coverFile = embedded.isEmpty() || embedded == col(2) ? path : filePath(embedded);
         const auto artwork = [&](const QString &relative) -> QPair<QString,QString> {
-            QString art;
-            if (relative.startsWith("attachments/covers/") && QDir::cleanPath(relative) == relative) {
-                QFileInfo info(root.absoluteFilePath(relative));
-                if (info.isFile() && info.canonicalFilePath() == info.absoluteFilePath())
-                    art = info.absoluteFilePath();
-            }
+            QFileInfo source;
+            if (relative.startsWith("attachments/covers/") && QDir::cleanPath(relative) == relative)
+                source = regularFile(relative);
+            QString art = source.filePath();
             if (art.isEmpty() && !coverFile.endsWith(".epub"))
                 return {};
-            const QFileInfo source(art.isEmpty() ? coverFile : art);
+            if (art.isEmpty()) source = coverFile == path ? file : QFileInfo(coverFile);
             // Calibre can rewrite an EPUB after import.
             auto identity = art.isEmpty() ? rows.value(14).toByteArray() + col(17).toUtf8() : relative.toUtf8();
             identity += ':' + QByteArray::number(source.size()) + ':'

@@ -1,15 +1,18 @@
 #pragma once
 
 #include "booklookup.h"
-#include "covers.h"
 #include <QObject>
 #include <QFileSystemWatcher>
 #include <QSet>
+#include <QSize>
 #include <QTimer>
 #include <QThreadPool>
 #include <QUrl>
 #include <functional>
 
+import library.catalog;
+
+class Covers;
 class Shelf final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString root READ root NOTIFY changed)
@@ -42,7 +45,7 @@ public:
     Q_INVOKABLE void openCalibre(const QString &fileId);
     Q_INVOKABLE void markOpened(const QString &fileId);
     Q_INVOKABLE void filter(const QString &section, const QString &query);
-    Q_INVOKABLE void anticipate(const QStringList &keys, QSize box) { covers->anticipate(keys,box); }
+    Q_INVOKABLE void anticipate(const QStringList &keys, QSize box);
     Q_INVOKABLE void saveCollection(const QString &original, const QString &name, qint64 snapshot);
     Q_INVOKABLE void reorderWork(const QString &work, const QString &target, qint64 snapshot);
     Q_INVOKABLE void shiftCollection(const QString &name, int offset, qint64 snapshot);

@@ -39,7 +39,8 @@ set_target_properties(library_core library_media library_mcp_media library-mcp
 target_link_libraries(library-mcp PRIVATE library_core library_mcp_media reliquary_mcp)
 
 add_library(library_shelf OBJECT shelf.cpp shelf.h desktopinstance.cpp desktopinstance.h
-    readerlaunch.cpp readerlaunch.h covers.cpp covers.h booklookup.cpp booklookup.h)
+    readerlaunch.cpp readerlaunch.h covers.cpp booklookup.cpp booklookup.h)
+target_sources(library_shelf PUBLIC FILE_SET CXX_MODULES FILES covers.cppm)
 qt_add_qml_module(library_reader STATIC
     URI Library.Reader
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Library/Reader"

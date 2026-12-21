@@ -1,0 +1,25 @@
+<RCC>
+    <qresource prefix="/resources">
+        <file>icons/library-reader.svg</file>
+        <file>book/binding.svg</file>
+        <file>book/shadow.svg</file>
+        <file>book/selection-checkmark.svg</file>
+        <file>book/selection-checkmark-fine.svg</file>
+        <file>book/new-banner.svg</file>
+        <file>book/new-banner-fine.svg</file>
+        <file>wood/apple-panel.png</file>
+        <file>wood/apple-plank.png</file>
+        <file>wood/japanese-cedar.png</file>
+        <file>wood/cherry.png</file>
+        <file>wood/maple-detail.png</file>
+        <file>wood/credits.txt</file>
+        <file>toolbar/button.svg</file>
+        <file>toolbar/button-pressed.svg</file>
+        <file>toolbar/search-button.svg</file>
+        <file>toolbar/search-clear.svg</file>
+        <file>toolbar/search-field.svg</file>
+        <file>toolbar/search-magnifier.svg</file>
+        <file>popover/list-frame.svg</file>
+        <file>popover/divider.svg</file>
+    </qresource>
+</RCC>

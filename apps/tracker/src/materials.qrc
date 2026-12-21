@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/materials">
+        <file>oak.png</file>
+        <file>steel.png</file>
+        <file>paper.png</file>
+    </qresource>
+</RCC>

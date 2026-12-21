@@ -1,4 +1,3 @@
-#include "providerkeys.h"
 #include "drawer.h"
 #include "gitpanel.h"
 #include <QSettings>
@@ -192,7 +191,9 @@ void Drawer::watch()
         d->debounce.start();
     });
     if (!d->watcher->addPath(path()+"/cards"))
-        emit notice("Automatic updates unavailable. Use Reload from disk.");
+        QMetaObject::invokeMethod(this,[this] {
+            emit notice("Automatic updates unavailable. Use Reload from disk.");
+        },Qt::QueuedConnection);
 }
 
 bool Drawer::suspended() const { return d->suspended; }

@@ -19,6 +19,8 @@
 #include <algorithm>
 #include <optional>
 
+import library.covers;
+
 Shelf::Shelf(Covers *covers) : covers(covers)
 {
     // SQLite uses a rollback journal. Coalesce database writes until the
@@ -36,6 +38,11 @@ Shelf::Shelf(Covers *covers) : covers(covers)
     recheck.setTimerType(Qt::VeryCoarseTimer);
     recheck.setInterval(5000);
     connect(&recheck,&QTimer::timeout,this,&Shelf::requestRefresh);
+}
+
+void Shelf::anticipate(const QStringList &keys, QSize box)
+{
+    covers->anticipate(keys,box);
 }
 
 void Shelf::requestRefresh()

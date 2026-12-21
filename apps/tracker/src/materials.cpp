@@ -1,10 +1,11 @@
-#include "materials.h"
+#include <QDir>
+#include <QImage>
 #include <QRandomGenerator>
 #include <cmath>
 
 // A repeatable, seamless grain. Small fibres sit above the broad, curved
 // growth rings. Paper and painted steel use the same light at finer scales.
-QImage Materials::requestImage(const QString &name, QSize *size, const QSize &)
+static QImage texture(const QString &name)
 {
     const bool wood = name == "oak";
     const int w = wood ? 1536 : 320, h = wood ? 768 : 320;
@@ -33,6 +34,21 @@ QImage Materials::requestImage(const QString &name, QSize *size, const QSize &)
             }
         }
     }
-    if (size) *size = image.size();
     return image;
+}
+
+// The cabinet has no runtime inputs. Bake lossless tiles once per build.
+int main(int argc, char **argv)
+{
+    if (argc != 2) return 1;
+    const QDir output(QString::fromLocal8Bit(argv[1]));
+    if (!output.mkpath(".")) return 1;
+    for (const QString name : {"oak", "steel", "paper"}) {
+        const auto file = output.filePath(name + ".png");
+        if (!texture(name).save(file, "PNG")) {
+            qCritical("Failed to write %s", qPrintable(file));
+            return 1;
+        }
+    }
+    return 0;
 }

@@ -11,13 +11,14 @@ model {
         tracker 'apps/tracker/src/CMakeLists.txt'
         trackerCore 'apps/tracker/CMakeLists.txt'
         configure 'tools/configure-linux'
+        artwork 'linux/artwork.cmake'
         qt 'tools/qt-linux'
         pin 'linux/qt.lock'
         publish 'tools/publish-linux'
         presets 'CMakePresets.json'
         ports 'vcpkg.json'
       }
-      description 'One pinned Qt kit, vcpkg manifest and Ninja graph. Compile C++23 partitions privately and scan native importers. Each configuration has its own module maps. Publish matching modules and executables to bin/.'
+      description 'One pinned Qt kit, vcpkg manifest and Ninja graph. Compile C++23 partitions privately and scan native importers. Each configuration has its own module maps and two-pass Qt resource objects. Publish matching modules and executables to bin/.'
     }
     install = component 'Register desktop entries' {
       metadata { source 'linux/install.cmake' tests 'tests/configure-linux' }

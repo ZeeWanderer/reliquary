@@ -9,10 +9,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
+#include <QQuickAsyncImageProvider>
 #include <QQuickWindow>
 #include <QSettings>
 
 #include <unistd.h>
+
+import library.covers;
 
 int main(int argc, char **argv)
 {
@@ -96,6 +99,10 @@ int main(int argc, char **argv)
     app.setQuitOnLastWindowClosed(false);
     auto *covers = new Covers;
     Shelf shelf(covers);
+    // Resolve the live snapshot while Qt constructs the shelf. Results are
+    // delivered to the GUI thread through the future watcher.
+    const QString root = directory.isEmpty() ? QSettings().value("lastLibrary").toString() : directory;
+    if (!root.isEmpty()) shelf.open(QUrl::fromLocalFile(root));
     ReaderSessions sessions(&shelf);
     QQmlApplicationEngine engine;
     engine.addImageProvider("covers", covers);
@@ -104,8 +111,6 @@ int main(int argc, char **argv)
     engine.loadFromModule("Library.App", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
-    const QString root = directory.isEmpty() ? QSettings().value("lastLibrary").toString() : directory;
-    if (!root.isEmpty()) shelf.open(QUrl::fromLocalFile(root));
     instance.attach(qobject_cast<QQuickWindow *>(engine.rootObjects().first()),&shelf);
     return app.exec();
 }

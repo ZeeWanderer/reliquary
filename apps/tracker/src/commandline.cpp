@@ -1,9 +1,13 @@
-#include "commandline.h"
+module;
+#include <QCommandLineParser>
+#include <QTemporaryDir>
+#include <memory>
 #include <QCoreApplication>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSettings>
+module tracker.commandline;
 import tracker.store;
 
 namespace {

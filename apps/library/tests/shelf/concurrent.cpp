@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QNetworkProxy>
 #include <QQmlApplicationEngine>
+#include <QQuickAsyncImageProvider>
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSettings>
@@ -17,6 +18,8 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtConcurrent/QtConcurrentRun>
+
+import library.covers;
 
 class ConcurrentTest final : public QObject {
     Q_OBJECT

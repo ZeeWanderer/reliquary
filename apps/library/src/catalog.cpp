@@ -260,8 +260,7 @@ QString Catalog::checkedFile(const QString &id, const QString &relative) const
 {
     const QString path = root.absoluteFilePath(relative);
     const QFileInfo info(path);
-    if (QUuid(id).isNull() || !relative.startsWith("books/" + id.left(2) + "/" + id + ".")
-        || relative.count('/') != 2 || !info.isFile() || info.canonicalFilePath() != path)
+    if (!isBookPath(id,relative) || !info.isFile() || info.canonicalFilePath() != path)
         return {};
     return path;
 }

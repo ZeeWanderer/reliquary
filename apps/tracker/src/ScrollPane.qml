@@ -126,7 +126,7 @@ Item {
                     GradientStop { position: 0.8; color: pane.cabinet ? "#32534a" : "#edd6a5" }
                     GradientStop { position: 1; color: pane.cabinet ? "#517268" : "#f6eac5" }
                 }
-                Image { anchors.fill: parent; anchors.margins: 1; source: "image://materials/steel"; fillMode: Image.Tile }
+                Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/steel.png"; fillMode: Image.Tile }
                 Rectangle {
                     anchors.centerIn: parent
                     height: parent.height - 12; width: pane.cabinet ? 6 : 4; radius: 3
@@ -163,7 +163,7 @@ Item {
                         GradientStop { position: .82; color: "#467567" }
                         GradientStop { position: 1; color: "#376452" }
                     }
-                    Image { anchors.fill: parent; anchors.margins: 1; source: "image://materials/paper"; fillMode: Image.Tile }
+                    Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
                     Rectangle { x: 1; y: 1; width: parent.width-4; height: 1; color: "#84fff4be" }
                     Grid {
                         anchors.centerIn: parent; anchors.horizontalCenterOffset: -3
@@ -206,7 +206,7 @@ Item {
                             GradientStop { position: 1; color: "#b15c3818" }
                         }
                     }
-                    Image { anchors.fill: parent; anchors.margins: 1; source: "image://materials/steel"; fillMode: Image.Tile }
+                    Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/steel.png"; fillMode: Image.Tile }
                     Column {
                         anchors.centerIn: parent; spacing: 2
                         Repeater {

@@ -1,17 +1,16 @@
-#pragma once
+module;
 
 #include <QCache>
 #include <QMutex>
 #include <QQuickAsyncImageProvider>
 #include <QThreadPool>
 
-// This is also the catalog import for shelf.h and its consumers. Duplicate
-// imports produce duplicate Ninja dyndep inputs on incremental module builds.
+export module library.covers;
 import library.catalog;
 
 class CoverResponse;
 
-class Covers final : public QQuickAsyncImageProvider {
+export class Covers final : public QQuickAsyncImageProvider {
 public:
     Covers();
     ~Covers() override;

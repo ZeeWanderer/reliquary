@@ -20,6 +20,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
+#include <QQuickAsyncImageProvider>
 #include <QQuickWindow>
 #include <QQuickTextureFactory>
 #include <QScopeGuard>
@@ -34,6 +35,7 @@
 #include <qpa/qwindowsysteminterface.h>
 #include <stop_token>
 
+import library.covers;
 import library.epub;
 
 static QQuickItem *visibleControl(QQuickItem *item, const QString &name)

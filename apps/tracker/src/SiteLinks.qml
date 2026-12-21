@@ -59,7 +59,7 @@ Flow {
                             font.pixelSize: site.imdb ? 17 : 13; font.bold: true
                             font.letterSpacing: site.imdb ? -0.8 : 0.4
                         }
-                        Image { anchors.fill: parent; anchors.margins: 1; source: "image://materials/paper"; fillMode: Image.Tile }
+                        Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
                     }
                     Ink {
                         visible: !!text

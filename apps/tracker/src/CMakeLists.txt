@@ -1,9 +1,23 @@
-add_library(tracker_desktop OBJECT catalogue.cpp gitpanel.cpp gitpanel.h git.cpp desktopinstance.cpp desktopinstance.h account.cpp account.h drawer.cpp drawer.h materials.cpp materials.h)
+add_library(tracker_desktop OBJECT catalogue.cpp gitpanel.cpp gitpanel.h git.cpp desktopinstance.cpp desktopinstance.h account.cpp account.h drawer.cpp drawer.h)
 target_sources(tracker_desktop PUBLIC FILE_SET CXX_MODULES FILES git.cppm catalogue.cppm)
 target_include_directories(tracker_desktop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(tracker_desktop PUBLIC tracker_core reliquary_motionplugin reliquary_activation Qt6::Quick Qt6::QuickControls2
     Qt6::Network Qt6::Concurrent Qt6::DBus Qt6::Svg)
 qt_add_resources(tracker_desktop artwork PREFIX "/" BASE "../resources" FILES ../resources/tracker.svg)
+
+# The launcher and MCP never need cabinet textures. Share one generated
+# resource object between the desktop and its window tests.
+add_executable(tracker_tiles materials.cpp)
+set_target_properties(tracker_tiles PROPERTIES AUTOMOC OFF AUTOUIC OFF DEBUG_POSTFIX d)
+target_link_libraries(tracker_tiles PRIVATE Qt6::Gui)
+set(tiles "${CMAKE_CURRENT_BINARY_DIR}/tiles/$<CONFIG>")
+add_custom_command(OUTPUT "${tiles}/oak.png" "${tiles}/paper.png" "${tiles}/steel.png" "${tiles}/materials.qrc"
+    COMMAND tracker_tiles "${tiles}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/materials.qrc" "${tiles}/materials.qrc"
+    DEPENDS tracker_tiles materials.qrc VERBATIM)
+reliquary_artwork(tracker_desktop tracker_cabinet "${tiles}/materials.qrc"
+    "${tiles}/oak.png" "${tiles}/paper.png" "${tiles}/steel.png")
 
 add_library(tracker_http MODULE mcp/http.cpp mcp/http.h)
 target_link_libraries(tracker_http PRIVATE Qt6::Network)
@@ -18,7 +32,8 @@ target_compile_definitions(tracker_mcp PRIVATE TRACKER_HTTP="$<TARGET_FILE_NAME:
 add_dependencies(tracker_mcp tracker_http)
 set_target_properties(tracker_mcp PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 
-add_library(tracker_cli STATIC commandline.cpp commandline.h)
+add_library(tracker_cli STATIC commandline.cpp)
+target_sources(tracker_cli PUBLIC FILE_SET CXX_MODULES FILES commandline.cppm)
 target_link_libraries(tracker_cli PUBLIC tracker_core)
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
     set_source_files_properties(

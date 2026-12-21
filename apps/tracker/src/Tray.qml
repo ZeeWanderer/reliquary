@@ -48,7 +48,7 @@ Item {
             GradientStop { position: 0.99; color: "#2a4742" }
             GradientStop { position: 1; color: "#152d28" }
         }
-        Image { anchors.fill: parent; source: "image://materials/steel"; fillMode: Image.Tile }
+        Image { anchors.fill: parent; source: "qrc:/materials/steel.png"; fillMode: Image.Tile }
     }
     Row {
         id: tabs
@@ -90,7 +90,7 @@ Item {
                         y: 2; x: 5; width: parent.width-10; height: 4
                         color: tab.index ? tray.ui.tint(tab.modelData) : "#306359"; radius: 2
                     }
-                    Image { anchors.fill: parent; source: "image://materials/paper"; fillMode: Image.Tile }
+                    Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
                 }
                 contentItem: Item {
                     Row {
@@ -118,7 +118,7 @@ Item {
         y: 38; x: 9; width: parent.width-18; height: 51
         radius: 4; color: "#faecc8"; border.color: "#b59f78"
         Item { id: joins; anchors.fill: parent }
-        Image { anchors.fill: parent; source: "image://materials/paper"; fillMode: Image.Tile }
+        Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
         RowLayout {
             anchors.fill: parent; anchors.margins: 8; spacing: 2
             Repeater {
@@ -250,7 +250,7 @@ Item {
                             GradientStop { position: 0.94; color: row.picked ? "#f6d991" : hit.containsMouse ? "#fff2d3" : "#eee4cc" }
                             GradientStop { position: 1; color: "#b7a990" }
                         }
-                        Image { anchors.fill: parent; source: "image://materials/paper"; fillMode: Image.Tile }
+                        Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
                         Rectangle { x: 0; width: row.picked ? 8 : 4; height: parent.height; color: row.ink; topLeftRadius: 4 }
                         Rectangle { x: 81; width: 1; height: parent.height; color: "#66ac573f" }
                         Rectangle { x: 84; width: 1; height: parent.height; color: "#44ac573f" }

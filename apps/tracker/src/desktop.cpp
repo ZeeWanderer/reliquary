@@ -1,8 +1,6 @@
 #include "drawer.h"
 #include "desktopinstance.h"
 #include "account.h"
-#include "materials.h"
-#include "commandline.h"
 #include <QDir>
 #include <QGuiApplication>
 #include <QIcon>
@@ -11,6 +9,7 @@
 #include <QQuickWindow>
 #include <QTimer>
 #include <stdexcept>
+import tracker.commandline;
 
 int main(int argc, char **argv)
 {
@@ -41,15 +40,19 @@ int main(int argc, char **argv)
             QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
         QQuickStyle::setStyle("Basic");
         Drawer drawer(root);
+        // Watch before scanning so changes during window construction are observed.
+        const bool interactive = !parser.isSet("capture") && !parser.isSet("demo");
+        if (interactive) {
+            drawer.watch();
+            drawer.reload();
+        }
         Account account;
         QQmlApplicationEngine engine;
-        engine.addImageProvider("materials",new Materials);
         engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},{"demo",parser.isSet("demo")}});
         engine.loadFromModule("Tracker.App","Main");
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         if (!window) return 1;
-        if (!parser.isSet("capture") && !parser.isSet("demo")) drawer.watch();
-        drawer.reload();
+        if (!interactive) drawer.reload();
         instance.attach(window);
         if (parser.isSet("capture")) QTimer::singleShot(650,window,[&] {
             app.exit(window->grabWindow().save(parser.value("capture")) ? 0 : 1);

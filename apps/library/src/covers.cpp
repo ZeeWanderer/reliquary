@@ -1,4 +1,7 @@
-#include "covers.h"
+module;
+#include <QQuickAsyncImageProvider>
+#include <QMutex>
+#include <QThreadPool>
 
 #include <QBuffer>
 #include <QDir>
@@ -11,6 +14,8 @@
 #include <algorithm>
 #include <atomic>
 
+module library.covers;
+import library.catalog;
 import library.epub;
 
 class CoverResponse final : public QQuickImageResponse {

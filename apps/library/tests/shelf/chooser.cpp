@@ -6,6 +6,7 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusUnixFileDescriptor>
+#include <QQuickAsyncImageProvider>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSqlDatabase>
@@ -13,6 +14,8 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QTemporaryDir>
+
+import library.covers;
 
 // Run on a private session bus. No real desktop handler sees the fixture.
 class Portal final : public QObject, protected QDBusContext {

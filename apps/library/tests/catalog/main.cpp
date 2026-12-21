@@ -936,7 +936,31 @@ private slots:
         QVERIFY(outside.isEmpty());
         QVERIFY(catalog.books().isEmpty());
         QVERIFY(QFile::remove(root + "/books"));
-        QVERIFY(!catalog.importFile(request).isEmpty());
+        const auto id = catalog.importFile(request);
+        QVERIFY(!id.isEmpty());
+        const auto original = catalog.filePath(id);
+        QVERIFY(!original.isEmpty());
+        QCOMPARE(catalog.books().first().path,original);
+        // Never reuse a directory check across snapshots. The new symlink
+        // resolves to the original file, so existence alone is insufficient.
+        const auto folder = QFileInfo(original).absolutePath();
+        const auto moved = outside.filePath("moved");
+        QVERIFY(QDir().rename(folder,moved));
+        QVERIFY(QFile::link(moved,folder));
+        QVERIFY(catalog.books().first().path.isEmpty());
+        QVERIFY(QFile::remove(folder));
+        QVERIFY(QDir().rename(moved,folder));
+        QCOMPARE(catalog.books().first().path,original);
+        const auto art = root + "/attachments/covers/sample.png";
+        QVERIFY(QFile::copy(file.fileName(),art));
+        execute(root,"UPDATE work SET cover_path='attachments/covers/sample.png'");
+        QCOMPARE(catalog.books().first().coverPath,art);
+        QVERIFY(QFile::remove(art));
+        QVERIFY(QFile::link(file.fileName(),art));
+        QVERIFY(catalog.books().first().coverPath.isEmpty());
+        QVERIFY(QFile::remove(original));
+        QVERIFY(QFile::link(file.fileName(),original));
+        QVERIFY(catalog.books().first().path.isEmpty());
     }
 
     void variantsAndAmbiguousNames()

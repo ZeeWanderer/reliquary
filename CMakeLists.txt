@@ -38,6 +38,7 @@ if(BUILD_TESTING)
         "${PROJECT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}")
 endif()
 
+include(linux/artwork.cmake)
 add_subdirectory(shared)
 add_subdirectory(apps/library)
 add_subdirectory(apps/tracker)

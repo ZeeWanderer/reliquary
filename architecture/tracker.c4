@@ -5,11 +5,11 @@ model {
       metadata { source 'linux/tracker.desktop.in' artwork 'apps/tracker/resources/tracker.svg' }
     }
     cli = component 'Tracker launcher and CLI' {
-      metadata { source 'apps/tracker/src/main.cpp' options 'apps/tracker/src/commandline.cpp' }
+      metadata { source 'apps/tracker/src/main.cpp' options 'apps/tracker/src/commandline.cpp' api 'apps/tracker/src/commandline.cppm' }
       description 'Handle --check, --mcp and help in Qt Core. Replace the process with the matching tracker-ui for windowed launches.'
     }
     ui = component 'Qt Quick cabinet' {
-      metadata { source 'apps/tracker/src/desktop.cpp' window 'apps/tracker/src/Main.qml' materials 'apps/tracker/src/materials.cpp' tests 'apps/tracker/tests/window.cpp' }
+      metadata { source 'apps/tracker/src/desktop.cpp' window 'apps/tracker/src/Main.qml' materials 'apps/tracker/src/materials.cpp' textures 'apps/tracker/src/materials.qrc' tests 'apps/tracker/tests/window.cpp' }
     }
     instances = component 'Cabinet activation' {
       metadata { source 'apps/tracker/src/desktopinstance.cpp' }
@@ -40,7 +40,7 @@ model {
       metadata { source 'apps/tracker/src/mcp/http.cpp' factory 'apps/tracker/src/mcp/http.h' }
     }
     providers = component 'Release requests and comparisons' {
-      metadata { source 'apps/tracker/src/providers.cpp' api 'apps/tracker/src/providers.cppm' comparisons 'apps/tracker/src/comparison.cpp' keys 'apps/tracker/src/providerkeys.h' }
+      metadata { source 'apps/tracker/src/providers.cpp' api 'apps/tracker/src/providers.cppm' comparisons 'apps/tracker/src/comparison.cpp' }
     }
     domain = component 'Card validation, progress and release groups' {
       metadata { source 'apps/tracker/src/domain.cpp' tests 'apps/tracker/tests/core.cpp' }
@@ -54,6 +54,7 @@ model {
     cli -> server 'Serve --mcp without creating windows'
     cli -> store 'Read and validate with --check'
     ui -> instances 'Claim or forward before opening a catalogue'
+    ui -> drawer 'Start the watcher and read the catalogue while constructing the interactive window'
     ui -> tray 'Display the cabinet and current draft'
     tray -> drawer 'Read filtered rows and submit edits'
     ui -> git 'Open, clone or publish a catalogue on request'
@@ -72,6 +73,7 @@ model {
     store -> files 'Check marker and revisions and atomically save under the writer lock'
   }
   reliquary.install -> tracker.launcher 'Register Tracker'
+  reliquary.build -> tracker.ui 'Bake oak, paper and steel tiles into the desktop resources'
   reliquary.build -> tracker.cli 'Publish Tracker with its UI and HTTP siblings'
   tracker.instances -> reliquary.activation 'Forward a second launch to the cabinet'
   tracker.tray -> reliquary.motion 'Animate wheel steps'

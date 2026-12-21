@@ -46,7 +46,7 @@ Item {
     Image {
         anchors.fill: parent; anchors.margins: cabinet.framed ? 4 : 0
         anchors.bottomMargin: cabinet.framed ? 6 : 0
-        source: "image://materials/steel"; fillMode: Image.Tile
+        source: "qrc:/materials/steel.png"; fillMode: Image.Tile
     }
 
     Rectangle {
@@ -68,7 +68,7 @@ Item {
         objectName: "oakSurface"
         anchors.fill: parent; anchors.margins: cabinet.rim
         anchors.bottomMargin: cabinet.base; anchors.topMargin: cabinet.headerHeight
-        Image { anchors.fill: parent; source: "image://materials/oak"; fillMode: Image.Tile }
+        Image { anchors.fill: parent; source: "qrc:/materials/oak.png"; fillMode: Image.Tile }
         Rectangle {
             anchors.fill: parent
             gradient: Gradient {

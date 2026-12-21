@@ -9,5 +9,5 @@ Rectangle {
         Ink { text: "A"; font.bold: true; font.pixelSize: Math.round(badge.height*0.76); color: "#fff5d6" }
         Ink { text: "L"; font.bold: true; font.pixelSize: Math.round(badge.height*0.76); color: "#76c6d8" }
     }
-    Image { anchors.fill: parent; anchors.margins: 1; source: "image://materials/paper"; fillMode: Image.Tile }
+    Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
 }

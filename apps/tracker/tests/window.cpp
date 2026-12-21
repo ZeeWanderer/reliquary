@@ -1,10 +1,10 @@
 #include "account.h"
 #include "drawer.h"
-#include "materials.h"
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
+#include <QImageReader>
 #include <QNetworkAccessManager>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -79,6 +79,10 @@ int main(int argc, char **argv)
         return tracker::mcp::serve(catalogue.path(),false,mock.get());
     }
     QGuiApplication app(argc,argv);
+    // The interactive window, demo and captures share the baked cabinet.
+    check(QImageReader(":/materials/oak.png").size()==QSize(1536,768));
+    check(QImageReader(":/materials/steel.png").size()==QSize(320,320));
+    check(QImageReader(":/materials/paper.png").size()==QSize(320,320));
     app.setDesktopFileName("tracker");
     QQuickStyle::setStyle("Basic");
     if (app.platformName()=="wayland")
@@ -91,7 +95,6 @@ int main(int argc, char **argv)
     const bool comparing = app.arguments().contains("--comparison");
     const bool testingGit = app.arguments().contains("--git");
     QQmlApplicationEngine engine;
-    engine.addImageProvider("materials",new Materials);
     engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},{"demo",!comparing && !testingGit}});
     engine.load(QUrl::fromLocalFile(app.arguments().at(1)));
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));

@@ -1,4 +1,3 @@
-#include "commandline.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -9,6 +8,7 @@
 #include <cstdio>
 #include <stdexcept>
 #include <unistd.h>
+import tracker.commandline;
 import tracker.store;
 import tracker.mcp;
 
