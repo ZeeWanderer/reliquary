@@ -7,7 +7,8 @@ export module multitap.local;
 export namespace multitap::local
 {
 QString steamRoot();
-// A live client returns its PID. Zero means absent, negative means unknown.
+// Only a registered client has a positive PID. Zero means confirmed absent.
+constexpr int Unknown = -1, Starting = -2;
 int clientPid();
 int registeredPid();
 QString title(const QString &root, const QString &app);

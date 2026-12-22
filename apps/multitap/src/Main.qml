@@ -284,7 +284,9 @@ ApplicationWindow {
     Invite { id: sheet; host: win }
     Popup {
         id: toast
-        x: 32; width: win.width-64; y: win.height-height-78; padding: 12
+        x: 32; width: win.width-64; padding: 12
+        // Leave the directory actions reachable even at minimum height.
+        y: win.session.connected ? win.height-height-78 : bank.y+(bank.height-height)/2
         background: PopupPanel { radius: 9; face: "#252531" }
         contentItem: Legend { id: info; color: "#eeeefa"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
         Timer { id: timer; interval: 3800; onTriggered: toast.close() }

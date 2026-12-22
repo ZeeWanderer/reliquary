@@ -10,7 +10,7 @@ model {
         source 'apps/multitap/src/launch.cpp' display 'apps/multitap/src/worker.cpp'
         tests 'apps/multitap/tests/guest_mouse.py'
       }
-      description 'Start desktop Steam and the game together inside Gamescope. Only the nested Xwayland server keeps guest motion on its XTEST pointer. Steam retains game capture, input permissions and local mouse priority.'
+      description 'Experimental launches only. Start desktop Steam and the game together inside Gamescope. Only the nested Xwayland server keeps guest motion on its XTEST pointer. Steam retains game capture, input permissions and local mouse priority.'
     }
     ui = component 'Qt Quick controller' {
       metadata {
@@ -44,11 +44,11 @@ model {
     }
     connection = component 'Steam connection state' {
       metadata { source 'apps/multitap/src/connection.cpp' status 'apps/multitap/src/DirectoryStatus.qml' tests 'apps/multitap/tests/window.cpp' }
-      description 'Panel owns one helper and one retry schedule. Distinguish closed, starting, connected, reconnecting and unavailable. Check local Steam processes off the UI thread. A new PID resets the budget of six attempts. Treat unknown presence as unavailable. Retire the old helper before retrying and ignore late results. Stop discovery while connected. Retry never starts Steam.'
+      description 'Panel owns one helper and one retry schedule. Distinguish closed, starting, connected, reconnecting and unavailable. Check local Steam processes off the UI thread. Wait for registration before starting a helper. Confirm absence twice after a live client. Keep a stable waiting card during transient attempts. A new PID resets the budget of six attempts. Treat unknown presence as unavailable. Retire the old helper before retrying and ignore late results. Stop discovery while connected. Retry never starts Steam.'
     }
     picker = component 'Host a game dialog' {
       metadata { source 'apps/multitap/src/HostGame.qml' choices 'apps/multitap/src/Choice.qml' }
-      description 'Open from the empty friends panel only. Keep the controller display, sockets, divider, Find a friend field, filter, Guest link and End in place. The dialog has its own game query and selection. Escape cancels. Launch is explicit. Ordinary Steam is the default.'
+      description 'Only available with MULTITAP_EXPERIMENTAL_HOSTING=1 and Steam closed. Show the display and cache warning before launch. Keep the controller display, sockets, divider, Find a friend field, filter, Guest link and End in place. The dialog has its own game query and selection. Escape cancels. Launch is explicit. Ordinary Steam is the default.'
     }
     games = component 'Installed Steam games' {
       metadata { source 'apps/multitap/src/local.cpp' api 'apps/multitap/src/local.cppm' }
@@ -60,7 +60,7 @@ model {
     }
     launch = component 'Game launch coordinator' {
       metadata { source 'apps/multitap/src/launch.cpp' tests 'apps/multitap/tests/guest_mouse.py' }
-      description 'Accept one explicit launch at a time. Recheck client presence before dispatch. Preserve the usual Steam environment. Track the intended app ID separately from actual game readiness. No automatic restart, shutdown, invitation or permission change.'
+      description 'Gate both launch actions with MULTITAP_EXPERIMENTAL_HOSTING=1. Accept one explicit launch at a time. Recheck client presence before dispatch. Preserve the usual Steam environment. Track the intended app ID separately from actual game readiness. No automatic restart, shutdown, invitation or permission change.'
     }
     display = component 'Gamescope display settings' {
       metadata { source 'apps/multitap/src/launch.cpp' dialog 'apps/multitap/src/HostGame.qml' }

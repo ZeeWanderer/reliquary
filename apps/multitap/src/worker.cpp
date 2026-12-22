@@ -8,7 +8,7 @@ int main(int argc, char **argv)
 {
     // Gamescope runs WLR_XWAYLAND as the server executable. Keep synthetic
     // input on XTEST in this display only, preserving each original argument.
-    if (qEnvironmentVariableIntValue("MULTITAP_XWAYLAND") == 1) {
+    if (qgetenv("MULTITAP_EXPERIMENTAL_HOSTING") == "1" && qgetenv("MULTITAP_XWAYLAND") == "1") {
         unsetenv("LIBEI_SOCKET");
         unsetenv("WLR_XWAYLAND");
         unsetenv("MULTITAP_XWAYLAND");

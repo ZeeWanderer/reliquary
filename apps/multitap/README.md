@@ -27,40 +27,50 @@ Use `--guests 0` to start with empty sockets or `--desktop-demo` to see the warn
 
 **Experimental.** Live hosting uses private interfaces in the native x86-64 Linux Steam client. The helper checks the installed client before connecting. A guest can join successfully even if Steam cannot capture the game. Check that the Steam overlay opens in the game before inviting.
 
-1. Open Multitap. With Steam closed, choose **Open Steam** to start the normal client or **Host a game…** to search installed Steam games. Select a game and choose **Launch**. Sign in if needed. Run `bin/multitap-steam --check` to check client access without starting a session.
-2. If Steam is already running, start the game there. Check the title on Multitap’s display before inviting. **Non-Steam games can share the whole desktop, including other windows.**
+1. Start Steam from your desktop, sign in and launch the game in Steam. Multitap connects automatically. If you opened Multitap first, **Retry** checks again immediately. Run `bin/multitap-steam --check` to check the installed client without starting a session.
+2. Check the title on Multitap’s display before inviting. **Non-Steam games can share the whole desktop, including other windows.**
 3. Choose **Invite** beside a friend and confirm. The socket stays **Pending** while Multitap requests a link and submits it to Steam chat. If the message never arrives, open the pending socket and **Copy link**. **Guest link** creates a separate invitation. Keep links private.
 4. When Steam reports a matching live guest, Multitap shows **Joined** and asks Steam to disable all three devices. A lit key means Steam reported permission for that device. **Input on** tells you a device is enabled. Verify with your guest that the game receives it.
 5. **End** asks Steam to disconnect guests and cancel invitations created here. Check Steam if the helper disconnects or the session fails to close.
-
-The game picker reads local Steam libraries when you open it. It lists recent games first and skips missing installations and known tools. Use **Open Steam** for titles the picker cannot find. Multitap remembers the last game and its display choice only after Steam reports the selected title. Escape or **Cancel** discards the selection.
 
 The number of sockets follows the roster. Actual group capacity depends on Steam and the game. A live launch activates the existing window if one is already open.
 
 ## Local files
 
-`~/.config/Reliquary/multitap.conf` stores favorites by Steam account, the last confirmed game, display choices and window preferences. A manually resized controller keeps its size. Double-click the divider to return to automatic sizing. Demo runs leave the saved window alone.
+`~/.config/Reliquary/multitap.conf` stores favorites by Steam account, window preferences and any confirmed experimental game and display choices. A manually resized controller keeps its size. Double-click the divider to return to automatic sizing. Demo runs leave the saved window alone.
 
 Multitap checks `~/.steam/steam.pid` and looks for Steam libraries under `~/.steam/steam` or `~/.local/share/Steam`. The directory, guest names and invitation links stay in memory. See [Windows and local files](../../README.md#windows-and-local-files) for XDG overrides and cache locations.
 
 ## Guest mouse on Wayland
 
-Leave **Guest mouse fix** off for gamepads. If guest mouse movement jumps about once a second on **both screens**, try a dedicated Gamescope display. This requires native Steam, Gamescope and Xwayland on your path.
+Try guest mouse control in the game first. It can work normally in one game and jump or stall in another. On some Wayland desktops Steam can mistake guest mouse movement for local input. If that happens, try a gamepad where supported. Keyboard access still shares one keyboard.
+
+### Experimental launch controls
+
+**Use at your own risk.** Multitap leaves Steam startup to your desktop by default. The optional Gamescope setup has shown display glitches, erratic frame counters and shutdown failures. Steam may also download large caches on restart.
+
+To try the launcher, close Multitap and start a new instance from the repository root.
+
+```sh
+MULTITAP_EXPERIMENTAL_HOSTING=1 bin/multitap
+```
+
+With Steam closed, this enables **Open Steam** and **Host a game…**. Both prefer `bazzite-steam` when available and otherwise use `steam`. Ordinary mode uses Steam’s own display settings. The optional **Guest mouse fix** requires native Steam, Gamescope and Xwayland on your path.
+
+The game picker reads local Steam libraries when you open it. It lists recent games first and skips missing installations and known tools. Use **Open Steam** for titles the picker cannot find. Multitap remembers the last game and its display choice only after Steam reports the selected title. Escape or **Cancel** discards the selection.
 
 1. Exit Steam from its tray menu. Wait until Multitap shows **Steam closed**.
 2. Choose **Host a game…**, select a game and enable **Guest mouse fix**. The default is fullscreen at the controller screen’s pixel size with a 60 Hz game display. Other choices include matching the monitor refresh rate and using 1080p at 60 Hz on larger screens. The game and guest video can run at different resolutions or frame rates.
 3. Choose **Launch**. Steam and the game open together inside Gamescope. Multitap stays on Plasma. Check **Shift+Tab** in the game, invite through the overlay or switch back to Multitap, then refocus the game.
-4. Grant mouse input separately and keep your mouse still while the guest plays. The game can respond to the guest while your desktop pointer stays put. Moving your mouse takes control back. Keyboard access still shares one keyboard.
+4. Grant mouse input separately and keep your mouse still while the guest plays. The game can respond to the guest while your desktop pointer stays put. Moving your mouse takes control back.
 
-**End** ends sharing. Closing Multitap leaves Steam and the game running. Exit Steam and open it normally to return to your usual display. The launcher leaves desktop settings and Steam startup files alone and uses the native `steam` command from your path.
-
-On affected Wayland desktops, guest moves can return through the compositor as local input. Steam then gives the host priority for about a second after every move. The [nested Xwayland process](src/worker.cpp) keeps guest motion on the XTEST pointer Steam recognizes. A live guest test confirmed this approach in a window. The integrated launcher produced a 2560×1440 game display at 125% Plasma scaling in a virtual desktop test. Gamescope crashed during shutdown after the test window closed. Live fullscreen capture and shutdown remain unverified.
+**End** ends sharing. Closing Multitap leaves Steam and the game running. Exit Steam and open it normally to return to your usual display. Reopen Multitap without the variable to hide both launch actions. The [nested Xwayland process](src/worker.cpp) also requires the opt-in.
 
 ## Check a session
 
 **Syncing** means Multitap is waiting for input settings from Steam. After three seconds without confirmation, **Check input** and amber icons identify uncertain permissions. Verify them in Steam. You can still request a revoke. **Watching** means Steam reported all three inputs off.
 
-If Steam loses the guest, the socket clears even if the disconnect notification goes missing. After five seconds without helper updates, the window clears guests and links. Multitap watches for Steam to restart and reconnects automatically. It restores your search, filter and scroll position for the same account. **Retry** checks immediately without starting Steam. If sign-in takes a while or automatic attempts stop, try it after Steam is ready. An unsupported client needs a compatibility review.
+If Steam loses the guest, the socket clears even if the disconnect notification goes missing. After five seconds without helper updates, the window clears guests and links. Multitap watches for Steam to restart and reconnects automatically. It restores your search, filter and scroll position for the same account. **Retry** checks immediately without starting Steam. If sign-in takes a while or automatic attempts stop, try it after Steam is ready. Startup checks run in the background. The waiting message stays in place across transient failures.
 
 Check whether sharing is still active in Steam after a disconnect. Multitap can only manage invitations it owns.
 

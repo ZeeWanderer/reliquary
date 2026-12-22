@@ -2,7 +2,7 @@ views {
   dynamic view multitapLaunchUX {
     variant sequence
     title 'Multitap launch controls by Steam state'
-    description 'The friend directory owns its search, All / Online / Favorites filter, favorites and scroll position. The game dialog never repurposes those controls.'
+    description 'The friend directory owns its search, All / Online / Favorites filter, favorites and scroll position. Default behavior is observation and Retry. MULTITAP_EXPERIMENTAL_HOSTING=1 enables the two launch actions.'
     multitap.ui -> multitap.panel 'Open the controller or return after a disconnect'
     multitap.panel -> multitap.connection 'Resolve the client state'
     multitap.connection -> steamClient 'Check presence independently of the helper'
@@ -11,7 +11,10 @@ views {
       when 'Steam is connected' {
         multitap.ui <- multitap.panel 'Show the usual directory and detected title. Keep invitation and device controls unchanged'
       }
-      when 'Steam is confirmed closed' {
+      when 'Steam is closed without experimental hosting' {
+        multitap.ui <- multitap.panel 'Keep search and filter visible but disabled. Offer Retry and wait for an external Steam start'
+      }
+      when 'Steam is closed with experimental hosting enabled' {
         multitap.ui <- multitap.panel 'Keep search and filter visible but disabled. Offer Open Steam, Host a game and Retry in the empty list'
         alt {
           when 'Open Steam' {
@@ -19,7 +22,7 @@ views {
             multitap.panel -> multitap.launch 'Request ordinary Steam'
           }
           when 'Host a game' {
-            multitap.ui -> multitap.picker 'Open a modal over the existing controller'
+            multitap.ui -> multitap.picker 'Show the experimental launch warning and game picker'
             multitap.picker -> multitap.games 'Search titles and select an installed game'
             multitap.picker -> multitap.preferences 'Load saved settings or default to ordinary Steam'
             opt 'Guest mouse fix enabled' {
@@ -50,7 +53,7 @@ views {
     variant sequence
     title 'Start Steam and observe the requested game'
     description 'Starting a process does not make a game ready. Keep Multitap on Plasma and allow Steam to outlive the controller.'
-    multitap.panel -> multitap.launch 'Accept one request and disable repeat launches'
+    multitap.panel -> multitap.launch 'Require the experimental flag for both Steam and game launches. Disable repeat launches'
     opt 'Game selected' {
       multitap.launch -> multitap.games 'Recheck the installed app ID'
     }
@@ -65,11 +68,11 @@ views {
       else 'Ready to dispatch' {
         alt {
           when 'Ordinary Steam' {
-            multitap.launch -> steamClient 'Open Steam with the optional title and its own game settings'
+            multitap.launch -> steamClient 'Prefer bazzite-steam, falling back to steam. Supply a title only when selected'
           }
           else 'Guest mouse fix' {
             multitap.launch -> multitap.guestMouse 'Pass the chosen mode and game ID'
-            multitap.guestMouse -> steamClient 'Start the client and game on the dedicated display with the desktop overlay and per-game capture'
+            multitap.guestMouse -> steamClient 'Run the same launcher and game on the dedicated display with the desktop overlay and per-game capture'
           }
         }
         multitap.panel <- multitap.launch 'Wait up to 45 seconds for Steam alone or 90 seconds for the requested title'
@@ -106,24 +109,30 @@ views {
       }
       alt {
         when 'Confirmed closed' {
-          multitap.ui <- multitap.panel 'Show launch choices and Retry. Wait for Steam without spawning the helper repeatedly'
+          multitap.ui <- multitap.panel 'Offer Retry after confirming closure. Show launch choices only with explicit opt-in'
         }
-        when 'Client starting or present' {
+        when 'Starting without a registered Steam process' {
+          multitap.ui <- multitap.panel 'Keep waiting without starting a helper'
+        }
+        when 'Registered client' {
           multitap.panel <- multitap.connection 'Allow one helper attempt with bounded backoff for transient failures'
           multitap.panel -> multitap.session 'Start one fresh helper after the previous one exits'
-          multitap.session -> steamClient 'Verify client compatibility and sign-in'
+          multitap.session -> steamClient 'Verify the versioned interfaces and sign-in'
+          multitap.session -> multitap.client 'Open the session adapter independently of the friend directory'
+          multitap.client -> multitap.compatibility 'Check method identity and arguments in the loaded manager'
+          multitap.session <- multitap.client 'Return the available session, desktop and device controls'
           multitap.panel <- multitap.session 'Accept only current connection results'
           alt {
             when 'Signed in' {
-              multitap.panel -> multitap.connection 'Stop retries on a fresh connected snapshot'
+              multitap.panel -> multitap.connection 'Publish only after a successful live poll. Renew the retry budget on heartbeat'
               multitap.ui <- multitap.panel 'Restore the same account’s search, filter and clamped scroll position. Never replay invitations or device grants'
             }
             else 'Waiting for readiness' {
-              multitap.ui <- multitap.panel 'Keep Retry accessible. Coalesce repeated clicks'
+              multitap.ui <- multitap.panel 'Keep one waiting state through all transient failures and coalesce Retry clicks'
             }
           }
         }
-        else 'Unknown presence, incompatible client or exhausted attempts' {
+        else 'Unknown presence, unavailable base interface or exhausted attempts' {
           multitap.ui <- multitap.panel 'Show a reason and Retry. Wait for manual retry or a new client before another helper attempt'
         }
       }

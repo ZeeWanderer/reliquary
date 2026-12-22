@@ -48,7 +48,7 @@ QVariantMap Panel::display() const
 
 void Panel::discover()
 {
-    if (sample || !state.value("closed").toBool()) return;
+    if (sample || !experimental || !state.value("closed").toBool()) return;
     const auto current = ++scan;
     QtConcurrent::run(multitap::local::games, environment.root).then(this, [this, current](QVariantList games) {
         if (current != scan) return;
@@ -65,18 +65,20 @@ void Panel::discover()
 
 void Panel::launch(const QString &app, const QString &profile)
 {
-    if (sample || !state.value("closed").toBool() || dispatchRequested || launchDeadline.isActive()) return;
+    if (sample || !experimental || !state.value("closed").toBool() || dispatchRequested ||
+        launchDeadline.isActive()) return;
     if (app.isEmpty() && profile != "ordinary") return;
     requestedApp = app;
     requestedProfile = profile;
     dispatchRequested = true;
-    status({{"title", "Checking Steam…"}, {"waiting", "Checking Steam…"}});
+    waiting();
     probe();
 }
 
 void Panel::dispatch()
 {
-    const auto steam = QStandardPaths::findExecutable("steam");
+    auto steam = QStandardPaths::findExecutable("bazzite-steam");
+    if (steam.isEmpty()) steam = QStandardPaths::findExecutable("steam");
     if (steam.isEmpty()) return finishLaunch("Couldn’t find the native steam command.");
     QProcess launcher;
     QStringList args;
@@ -108,6 +110,7 @@ void Panel::dispatch()
                 "-H", QString::number(screen.pixels.height()), "-w", QString::number(inner.width()),
                 "-h", QString::number(inner.height()), "-r", QString::number(hz), "-S", "fit", "--",
                 "/usr/bin/env", "-u", "WLR_XWAYLAND", "-u", "MULTITAP_XWAYLAND",
+                "-u", "MULTITAP_EXPERIMENTAL_HOSTING",
                 "-u", "GAMESCOPE_WAYLAND_DISPLAY", "-u", "GAMESCOPE_LIMITER_FILE",
                 "-u", "ENABLE_GAMESCOPE_WSI", "XDG_CURRENT_DESKTOP=" + env.value("XDG_CURRENT_DESKTOP", "KDE"),
                 steam};

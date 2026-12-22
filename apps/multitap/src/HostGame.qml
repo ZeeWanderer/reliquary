@@ -86,7 +86,11 @@ Popup {
     }
     contentItem: Column {
         spacing: 14
-        Legend { text: "Host a game"; font.pixelSize: 21; font.bold: true; color: "#f5f3ff" }
+        Legend { text: "Host a game · Experimental"; font.pixelSize: 21; font.bold: true; color: "#f5f3ff" }
+        Legend {
+            width: parent.width; wrapMode: Text.WordWrap; color: "#ffcc99"; font.pixelSize: 14
+            text: "Use at your own risk. Gamescope can cause display glitches. Steam may download large caches."
+        }
         Recess {
             width: parent.width; height: 39; radius: 9; depth: 5; liningColor: "#202127"
             Glyph { x: 10; anchors.verticalCenter: parent.verticalCenter; symbol: "search"; ink: "#bfbfcd"; width: 18 }
@@ -105,7 +109,7 @@ Popup {
             }
         }
         Recess {
-            width: parent.width; height: Math.min(215,Math.max(92,picker.host.height-330)); radius: 12
+            width: parent.width; height: Math.min(215,Math.max(92,picker.host.height-385)); radius: 12
             ListView {
                 id: list
                 objectName: "games"

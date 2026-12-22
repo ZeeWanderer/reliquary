@@ -17,6 +17,10 @@ with TemporaryDirectory(prefix="multitap hosting ") as directory:
         path.write_text("#!/bin/sh\nset -eu\n" + code)
         path.chmod(0o755)
 
+    stub("bazzite-steam", """
+        echo bazzite >> "$HOME/wrappers"
+        exec steam "$@"
+    """)
     stub("gamescope", """
         echo "$*" >> "$HOME/display"
         while test "$1" != --; do shift; done
@@ -66,4 +70,10 @@ with TemporaryDirectory(prefix="multitap hosting ") as directory:
                MULTITAP_FIXTURE=directory, QT_SCALE_FACTOR="1.25", QT_QUICK_BACKEND="software",
                QT_QPA_PLATFORM=f"offscreen:configfile={root}/screen.json",
                MULTITAP_FRAMES=os.environ.get("MULTITAP_FRAMES", ""))
+    subprocess.run([sys.argv[1], "ordinary"], env=env, cwd=root, timeout=10, check=True)
+    assert not (root/"wrappers").exists() and not (root/"launches").exists()
+    subprocess.run([sys.argv[2], "--demo", "--check"], env={**env, "MULTITAP_XWAYLAND":"1"},
+                   cwd=root, check=True, timeout=5)
+    assert not (root/"server").exists()
+    env["MULTITAP_EXPERIMENTAL_HOSTING"]="1"
     subprocess.run([sys.argv[1], "hosting"], env=env, cwd=root, timeout=25, check=True)

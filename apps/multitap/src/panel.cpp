@@ -64,6 +64,7 @@ void Panel::receive()
                 line << obj.value("time").toString();
             }
         } else if (obj.value("heartbeat").toBool() && state.value("connected").toBool()) {
+            attempts = 0;
             watchdog.start(5000);
         } else if (obj.contains("friends")) {
             const auto account = obj.value("owner").toString();
@@ -90,10 +91,8 @@ void Panel::receive()
                 continue;
             }
             if (!sample) watchdog.start(5000);
-            attempts = 0;
-            state = obj.toVariantMap();
+            status(obj.toVariantMap());
             confirmLaunch();
-            emit changed();
             if (!message.isEmpty()) emit notice(message);
         }
     }

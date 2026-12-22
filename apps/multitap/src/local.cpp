@@ -49,10 +49,10 @@ int clientPid()
     for (const auto &entry : entries) {
         if (entry.ownerId() != getuid()) continue;
         const auto pid = steamProcess(entry.fileName().toInt());
-        if (pid > 0) return pid;
+        if (pid > 0) return Starting;
         if (pid < 0) unknown = true;
     }
-    return unknown ? -1 : 0;
+    return unknown ? Unknown : 0;
 }
 
 namespace

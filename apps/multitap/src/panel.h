@@ -14,6 +14,7 @@ class Panel final : public QObject
     Q_CLASSINFO("D-Bus Interface", "org.reliquary.Multitap")
     Q_PROPERTY(QVariantMap session READ session NOTIFY changed)
     Q_PROPERTY(QVariantList friends READ friends NOTIFY filtered)
+    Q_PROPERTY(bool experimentalHosting READ experimentalHosting CONSTANT)
     Q_PROPERTY(bool demo READ demo CONSTANT)
   public:
     struct Environment {
@@ -26,6 +27,7 @@ class Panel final : public QObject
     ~Panel() override;
     QVariantMap session() const { return state; }
     QVariantList friends() const { return visible; }
+    bool experimentalHosting() const { return experimental; }
     bool demo() const { return sample; }
     Q_INVOKABLE QString normalized(const QString &s) const;
     Q_INVOKABLE void search(const QString &query, int mode);
@@ -57,11 +59,14 @@ class Panel final : public QObject
     void startHelper();
     void offline(const QString &message, bool retryable = true);
     void status(const QVariantMap &snapshot);
+    void waiting();
     void dispatch();
     void confirmLaunch();
     void finishLaunch(const QString &message = {});
     const Environment environment;
     const bool sample;
+    const bool experimental = qgetenv("MULTITAP_EXPERIMENTAL_HOSTING") == "1";
+    bool confirmingExit = false;
     QProcess helper;
     QTimer watchdog{this}, poll{this}, launchDeadline{this};
     bool checking = false, listening = false, dispatchRequested = false;

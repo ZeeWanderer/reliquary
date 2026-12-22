@@ -222,6 +222,39 @@ private slots:
         QTRY_COMPARE(offset(friends), 0.);
     }
 
+    void ordinary()
+    {
+        const auto root = qEnvironmentVariable("MULTITAP_FIXTURE");
+        if (root.isEmpty()) QSKIP("Needs the isolated Steam fixture.");
+        QCOMPARE(root, qEnvironmentVariable("PATH"));
+        Panel panel({root, root + "/helper", [] { return 0; }});
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        panel.window = win;
+        QTRY_VERIFY(win->isExposed());
+        QTRY_VERIFY(panel.session().value("closed").toBool());
+        QVERIFY(findItem(win->contentItem(), "retry"));
+        QVERIFY(!findItem(win->contentItem(), "openSteam") && !findItem(win->contentItem(), "hostGame"));
+        QSignalSpy scans(&panel, &Panel::discovered);
+        QSignalSpy states(&panel, &Panel::changed);
+        click(win, "retry");
+        panel.discover();
+        panel.launch("", "ordinary");
+        panel.launch("2", "ordinary");
+        panel.launch("2", "native");
+        panel.launch("", "native");
+        QTest::qWait(100);
+        QCOMPARE(scans.size(), 0);
+        QCOMPARE(states.size(), 0);
+        QVERIFY(!QFile::exists("launches") && !QFile::exists("display"));
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty()) QVERIFY(win->grabWindow().save(frames + "/ordinary.png"));
+        QVERIFY(!QFile::exists("wrappers") && !QFile::exists("checks"));
+    }
+
     void hosting()
     {
         const auto root = qEnvironmentVariable("MULTITAP_FIXTURE");
@@ -257,7 +290,11 @@ private slots:
         auto deadline = panel.findChild<QTimer *>("launchDeadline");
         auto watchdog = panel.findChild<QTimer *>("sessionWatchdog");
         QVERIFY(poll && deadline && watchdog);
-        const auto tick = [&] { QTRY_VERIFY(poll->isActive()); poll->start(1); };
+        const auto tick = [&] {
+            QTRY_VERIFY(poll->isActive());
+            poll->stop();
+            QVERIFY(QMetaObject::invokeMethod(poll, "timeout"));
+        };
         QTRY_VERIFY(item("hostGame"));
         QCOMPARE(panel.display().value("size").toString(), "2560 × 1440");
         QVERIFY(!item("filter")->isEnabled() && !item("search")->isEnabled());
@@ -311,10 +348,14 @@ private slots:
         // presence timer keeps running afterwards without starting helpers.
         write("session", R"({"players":[],"connected":false,"message":"Sign in","retryable":true})" "\n");
         *pid = 7;
+        QSignalSpy states(&panel, &Panel::changed);
+        QSignalSpy resets(&panel, &Panel::refreshing);
         for (int attempt = 1; attempt <= 6; ++attempt) {
             tick();
             QTRY_COMPARE(read("checks").count('\n'), 1 + attempt);
             QTRY_VERIFY(poll->isActive());
+            QCOMPARE(states.size(), attempt == 6 ? 2 : 1);
+            QCOMPARE(resets.size(), 0);
         }
         tick();
         QTRY_VERIFY(poll->interval() == 3000 && poll->isActive());
@@ -323,10 +364,18 @@ private slots:
         QTRY_VERIFY(poll->isActive());
         QCOMPARE(read("checks").count('\n'), 8);
 
+        *pid = -2; // Running but no registered pipe yet.
+        tick();
+        QTRY_VERIFY(poll->isActive());
+        QCOMPARE(read("checks").count('\n'), 8);
         *pid = 0;
+        tick();
+        QTRY_VERIFY(poll->isActive());
+        QVERIFY(!item("openSteam"));
         tick();
         click(win, "openSteam");
         QTRY_COMPARE(read("launches"), "0 \n");
+        QCOMPARE(read("wrappers"), "bazzite\n");
         QVERIFY(!item("openSteam") && !item("hostGame") && item("retry"));
         panel.launch("", "ordinary");
         // The detached stub exits without creating a Steam client. This
@@ -347,6 +396,7 @@ private slots:
         QVERIFY(!QSettings().contains("hosting/recent"));
 
         win->resize(450, 550);
+        save("compact");
         click(win, "hostGame");
         QTRY_VERIFY(item("game0"));
         click(win, "mouseFix");
@@ -366,7 +416,9 @@ private slots:
         write("session", R"({"players":[],"connected":false,"message":"Sign in","retryable":true})" "\n");
         *pid = 9;
         tick();
-        QTRY_COMPARE(panel.session().value("reason").toString(), "Sign in");
+        QTRY_VERIFY(poll->isActive());
+        QVERIFY(panel.session().contains("waiting"));
+        save("waiting");
         QVERIFY(item("retry") && !item("hostGame"));
         const auto online = [&](const char *owner) {
             QJsonArray friends;
@@ -413,6 +465,8 @@ private slots:
         watchdog->start(1);
         QTRY_VERIFY(panel.friends().isEmpty());
         tick();
+        QTRY_VERIFY(poll->isActive());
+        tick();
         click(win, "hostGame");
         QTRY_VERIFY(item("profile") && item("profile")->property("displayText").toString().startsWith("1080p"));
         *pid = 12;
@@ -427,7 +481,11 @@ private slots:
         watchdog->start(1);
         QTRY_VERIFY(panel.friends().isEmpty());
         tick();
+        QTRY_VERIFY(poll->isActive());
+        tick();
         QTRY_VERIFY(item("hostGame"));
+        QCOMPARE(read("wrappers").count('\n'), 3);
+        QVERIFY(QFile::remove("bazzite-steam")); // Other distributions use steam directly.
         panel.launch("3", "native");
         QTRY_COMPARE(read("launches").count('\n'), 4);
         QVERIFY(read("display").contains("-f -W 2560 -H 1440 -w 2560 -h 1440 -r 60 -S fit -- "));

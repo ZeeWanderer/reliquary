@@ -58,6 +58,7 @@ Panel::Panel(Environment local, bool demo, int guests, bool desktopDemo)
         }
     });
     helper.setStandardErrorFile(QProcess::nullDevice());
+    waiting();
     retry();
 }
 
@@ -100,45 +101,57 @@ void Panel::probe()
 
 void Panel::attach(int pid)
 {
-    if (pid < 0) {
+    // A bootstrap handoff can briefly look like an exit. Keep the same
+    // card and retry budget until absence has been observed twice.
+    if (pid == 0) {
+        if (launcherPid > 0 && launchDeadline.interval() - launchDeadline.remainingTime() >= 5000 &&
+            !QFile::exists("/proc/" + QString::number(launcherPid)))
+            finishLaunch("The launcher exited before Steam appeared.");
+        if (launchDeadline.isActive() || (client != 0 && !confirmingExit)) {
+            confirmingExit = true;
+            poll.start(1000);
+            return;
+        }
+        client = attempts = 0;
+        status({{"title", "Steam closed"}, {"closed", true}});
+        poll.start(3000);
+        return;
+    }
+    confirmingExit = false;
+    if (pid == multitap::local::Unknown) {
         status({{"title", "Steam unavailable"}, {"reason", "Couldn’t check whether Steam is running."}});
         poll.start(3000);
         return;
     }
+    if (pid == multitap::local::Starting) {
+        if (!client) client = pid;
+        if (attempts < maxAttempts) waiting();
+        poll.start(1000);
+        return;
+    }
     if (pid != client) {
         attempts = 0;
-        // During startup the bootstrap process can hand off to another PID.
-        if (client && !pid && launchDeadline.isActive()) finishLaunch("Steam closed before the game was ready.");
         client = pid;
     }
-    if (!pid) {
-        // A detached launcher may fork. Give Steam time to appear before
-        // diagnosing an early exit and never signal the detached process.
-        if (launcherPid > 0 && launchDeadline.interval() - launchDeadline.remainingTime() >= 5000 &&
-            !QFile::exists("/proc/" + QString::number(launcherPid)))
-            finishLaunch("The launcher exited before Steam appeared.");
-        if (launchDeadline.isActive()) {
-            status({{"title", "Starting Steam…"}, {"waiting", "Starting Steam…"}});
-            poll.start(1000);
-        } else {
-            status({{"title", "Steam closed"}, {"closed", true}});
-            poll.start(3000);
-        }
-    } else if (attempts >= maxAttempts) {
+    if (attempts >= maxAttempts) {
         poll.start(3000);
-    } else {
-        ++attempts;
-        startHelper();
+        return;
     }
+    ++attempts;
+    waiting();
+    startHelper();
 }
 
 void Panel::startHelper()
 {
     listening = true;
-    status({{"title", owner.isEmpty() ? "Connecting…" : "Reconnecting…"},
-            {"waiting", owner.isEmpty() ? "Connecting to Steam…" : "Reconnecting to Steam…"}});
     if (!sample) watchdog.start(15000);
     helper.start(environment.helper, arguments);
+}
+
+void Panel::waiting()
+{
+    status({{"title", "Waiting for Steam"}, {"waiting", "Waiting for Steam…"}});
 }
 
 void Panel::status(const QVariantMap &snapshot)
@@ -153,12 +166,16 @@ void Panel::offline(const QString &message, bool retryable)
 {
     listening = false;
     watchdog.stop();
-    if (!retryable) {
-        attempts = maxAttempts;
+    if (!retryable) attempts = maxAttempts;
+    if (sample || attempts >= maxAttempts) {
         finishLaunch();
+        status({{"title", "Steam offline"}, {"reason", message}});
+    } else {
+        waiting();
     }
-    emit refreshing();
-    source.clear();
-    update();
-    status({{"title", "Steam offline"}, {"reason", message}});
+    if (!source.isEmpty()) {
+        emit refreshing();
+        source.clear();
+        update();
+    }
 }
