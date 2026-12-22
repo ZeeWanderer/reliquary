@@ -88,6 +88,13 @@ class ShelfTest final : public QObject {
 public:
     QString qml;
 private slots:
+    void init()
+    {
+        // Each fixture has its own settings directory. Isolate KWin's
+        // toplevel state too, since these fixtures share one Qt session.
+        QGuiApplication::setDesktopFileName(QString("shelf-test-%1").arg(QTest::currentTestFunction()));
+    }
+
     void importLookupPrivacy()
     {
         QTemporaryDir temp;
@@ -159,6 +166,43 @@ private slots:
             QCOMPARE(QImageReader(":/resources/wood/" + name + ".png").size(), size);
         QVERIFY(QFile::exists(":/resources/wood/cabinet.frag.qsb"));
         QVERIFY(QFile::exists(":/resources/wood/credits.txt"));
+    }
+
+    void minimizeFullscreen()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temp.path());
+        auto *covers = new Covers;
+        Shelf shelf(covers);
+        QQmlApplicationEngine engine;
+        engine.addImageProvider("covers", covers);
+        engine.setInitialProperties({{"shelf", QVariant::fromValue(&shelf)}});
+        engine.load(QUrl::fromLocalFile(qml));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *trim = window->findChild<QQuickItem *>("windowFrame");
+        auto *button = window->findChild<QQuickItem *>("minimizeButton");
+        QVERIFY(trim && button);
+        const auto normal = window->size();
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleFullScreen"));
+        QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+        QTRY_VERIFY(window->size() != normal);
+        QVERIFY(!trim->isVisible());
+        QSignalSpy frameChanges(trim, &QQuickItem::visibleChanged);
+        QSignalSpy visibility(window, &QWindow::visibilityChanged);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          button->mapToScene(button->boundingRect().center()).toPoint());
+        // KWin may immediately acknowledge the request with another
+        // fullscreen configure, even while the surface stays minimized.
+        QTRY_VERIFY(visibility.contains({QVariant::fromValue(QWindow::Minimized)}));
+        QTest::qWait(150);
+        QVERIFY(frameChanges.isEmpty());
+        QVERIFY(window->property("fullScreen").toBool());
+        window->hide();
+        QVERIFY(QSettings().value("windows/shelf/fullscreen").toBool());
+        QCOMPARE(QSettings().value("windows/shelf/size").toSize(), normal);
     }
 
     void woodSettings()
@@ -2219,6 +2263,9 @@ private slots:
         QTest::mouseRelease(view,Qt::LeftButton,{},leftFrom);
         QTRY_COMPARE(target(),0);
         QCOMPARE(first(),3);
+        // Keep one chapter per leaf at the fixture's fixed portrait size,
+        // including when a large monitor chose a larger default type size.
+        view->setProperty("textSize",19);
         QVERIFY(resizeWindow(view,{618,872}));
         QCOMPARE(view->property("columns").toInt(),1);
         QCOMPARE(first(),3);
@@ -2243,6 +2290,8 @@ private slots:
         QTest::qWait(240);
         QVERIFY(view->grabWindow().save("reader-search.png"));
         QTest::keyClick(view,Qt::Key_Escape);
+        QVERIFY(QMetaObject::invokeMethod(view,"resetTextSize"));
+        QTRY_VERIFY(view->property("ready").toBool());
         click("readerAppearance");
         QTRY_COMPARE(controls->property("panel").toString(),"appearance");
         QTest::qWait(100);
@@ -2357,9 +2406,14 @@ private slots:
 
     void resume()
     {
-        QCOMPARE(first(),3);
-        QVERIFY(resizeWindow(view,{618,872}));
+        // The previous process closed on one leaf. Shadow margins are
+        // recalculated on this surface and must not inflate its viewport.
+        QCOMPARE(view->width(),618);
+        QCOMPARE(view->property("viewportHeight").toInt(),872);
         QCOMPARE(first(),4);
+        QVERIFY(resizeWindow(view,view->property("openingSize").toSize()));
+        QTRY_COMPARE(view->property("columns").toInt(),2);
+        QTRY_COMPARE(first(),3);
     }
 
     void calibre() { QCOMPARE(first(),5); }
@@ -2489,8 +2543,9 @@ private slots:
         QTRY_COMPARE(hits.size(),1);
         QCOMPARE(hits.takeFirst().first().toList().value(0).toMap()["page"].toInt(),doc->position());
         const auto location = doc->location();
-        const QSize opening(view->width(),view->property("viewportHeight").toInt());
-        QVERIFY(resizeWindow(view,{540,690}));
+        const QSize opening = view->property("openingSize").toSize();
+        QCOMPARE(view->width(),540);
+        QCOMPARE(view->property("viewportHeight").toInt(),690);
         QTRY_COMPARE(view->property("columns").toInt(),1);
         QTest::qWait(100);
         QTRY_VERIFY(doc->available());
@@ -2571,12 +2626,11 @@ private slots:
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
-    app.setDesktopFileName("library");
     app.styleHints()->setWheelScrollLines(3);
     QCoreApplication::setOrganizationName("LibraryTests");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
     if (argc == 5 && QByteArrayView(argv[1]) == "--reader-test") {
-        app.setDesktopFileName("library-reader");
+        app.setDesktopFileName("shelf-test-reader");
         ReaderTest reader;
         reader.qml = app.arguments().at(2);
         reader.book = QJsonDocument::fromJson(argv[4]).object().toVariantMap();
@@ -2589,7 +2643,7 @@ int main(int argc, char **argv)
     }
     if (argc == 3 && QByteArrayView(argv[1]) == "--managed-reader") {
         // Close independently after the parent hides the shelf.
-        app.setDesktopFileName("library-reader");
+        app.setDesktopFileName("shelf-test-reader");
         QQmlApplicationEngine engine;
         engine.setInitialProperties(QJsonDocument::fromJson(argv[2]).object().toVariantMap());
         engine.load(QUrl::fromLocalFile(qEnvironmentVariable("LIBRARY_TEST_QML")));

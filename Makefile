@@ -11,58 +11,98 @@ export CC CXX
 PRESET ?= $(if $(QT_ROOT_DIR),linux,$(if $(shell grep -l '"local"' CMakeUserPresets.json 2>/dev/null),local,linux))
 BUILD_DIR := $(CURDIR)/build/$(PRESET)
 JOBS ?= $(or $(CMAKE_BUILD_PARALLEL_LEVEL),6)
-TEST_TMPDIR := $(or $(TMPDIR),/tmp)
 DATA_DIR := $(if $(PREFIX),$(PREFIX)/share,$(or $(XDG_DATA_HOME),$(HOME)/.local/share))
 APPLICATIONS := $(DESTDIR)$(DATA_DIR)/applications
 export VCPKG_DISABLE_METRICS := 1
 
 apps := library tracker multitap
-app_tests := $(addprefix test-,$(apps))
-build_targets := build release debug test $(apps) $(app_tests)
-compile_targets := $(build_targets) configure install icons
+actions := build release debug test install run configure icons desktop help
+requested := $(sort $(filter $(apps),$(MAKECMDGOALS)))
+unknown := $(filter-out $(actions) $(apps),$(MAKECMDGOALS))
 
-# Keep compiler scratch settings out of the launched desktop processes.
+# Validate the entire command before an unrecognized selector can turn a
+# scoped install into an install of every app.
+ifneq ($(unknown),)
+$(error Unknown action or app "$(unknown)". Try make help)
+endif
+ifneq ($(and $(filter run,$(MAKECMDGOALS)),$(word 2,$(requested))),)
+$(error Run one app at a time with make run APP)
+endif
+ifneq ($(and $(filter icons,$(MAKECMDGOALS)),$(filter-out library,$(requested))),)
+$(error Only Library has generated icons)
+endif
+
+# App names after an action select its scope. By themselves they still
+# request a Release build. A bare "make run" opens Library as before.
+selected_apps := $(or $(requested),$(apps))
+ifeq ($(MAKECMDGOALS),run)
+selected_apps := library
+endif
+.PHONY: $(actions) $(apps)
+ifeq ($(filter $(actions),$(MAKECMDGOALS)),)
+$(apps): release
+else
+$(apps): ; @:
+endif
+
+help:
+	@echo 'make [build|release|debug|test|install] [APP ...]'
+	@echo 'make run APP'
+	@echo 'Available apps are $(apps).'
+	@echo 'Omit app names to build, test or install all apps.'
+	@echo 'Build creates Release and Debug. Install builds Release and registers desktop entries.'
+	@echo 'Use make configure for the workspace or make icons library for the shelf artwork.'
+
+# Ninja owns build parallelism. Keep its configurations and publishing
+# steps sequential even under make -j, with one configure per invocation.
+.NOTPARALLEL:
+compile_targets := configure release debug icons
 $(compile_targets): export TMPDIR := $(BUILD_DIR)/tmp
 $(compile_targets): export XDG_CACHE_HOME := $(CURDIR)/build/cache
 $(compile_targets): export CCACHE_DIR := $(CURDIR)/build/cache/ccache
 
-.PHONY: $(compile_targets) run $(addprefix run-,$(apps)) desktop
 configure:
 	@mkdir -p "$(TMPDIR)" "$(XDG_CACHE_HOME)"
 	@bash tools/configure-linux "$(PRESET)" "$(BUILD_DIR)"
 
-# Keep producers and consumers in the same Ninja invocation. Multi-config
-# module maps must be generated separately for each configuration.
 library_products = library-cover$(1).so library-http$(1).so library-mcp$(1) library-render$(1) library$(1)
 multitap_products = multitap$(1) multitap-steam$(1)
 tracker_products = tracker$(1)-http.so tracker$(1)-ui tracker$(1)
-selected_apps := $(apps)
 products = $(foreach app,$(selected_apps),$(call $(app)_products,$(1)))
-build: configs := Release Debug
-release $(apps) test $(app_tests): configs := Release
-debug: configs := Debug
-$(apps) $(app_tests): selected_apps = $(patsubst test-%,%,$@)
 
-# Ninja and CTest both mirror the CMake directory tree. An app's subtree
-# includes its nested tests and pulls in shared build dependencies as needed.
-test: targets := all
-test: test_scope := --preset "$(PRESET)"
-$(app_tests): targets = apps/$(selected_apps)/all
-$(app_tests): test_scope = --test-dir "$(BUILD_DIR)/apps/$(selected_apps)"
-$(build_targets): configure
-	@for config in $(configs); do \
-		cmake --build --preset "$(PRESET)" --config "$$config" --parallel "$(JOBS)" --target $(or $(targets),$(selected_apps)) || exit $$?; \
+build: release debug
+release: config := Release
+release: suffix :=
+debug: config := Debug
+debug: suffix := d
+targets := $(selected_apps)
+# Directory targets include the app's nested tests and shared dependencies.
+# Only a repository-wide test builds and runs the cross-app checks.
+ifneq ($(filter test,$(MAKECMDGOALS)),)
+release: targets := $(if $(requested),$(foreach app,$(requested),apps/$(app)/all),all)
+endif
+release debug: configure
+	cmake --build --preset "$(PRESET)" --config $(config) --parallel "$(JOBS)" --target $(targets)
+	@bash tools/publish-linux "$(BUILD_DIR)/bin" $(call products,$(suffix))
+
+test: release
+ifneq ($(requested),)
+	@for app in $(requested); do \
+		ctest --test-dir "$(BUILD_DIR)/apps/$$app" -C Release --no-tests=error --output-on-failure || exit $$?; \
 	done
-	@bash tools/publish-linux "$(BUILD_DIR)/bin" $(if $(filter Release,$(configs)),$(call products,)) $(if $(filter Debug,$(configs)),$(call products,d))
-	$(if $(filter test $(app_tests),$@),TMPDIR="$(TEST_TMPDIR)" ctest $(test_scope) -C Release --no-tests=error --output-on-failure)
+else
+	ctest --preset "$(PRESET)" -C Release --no-tests=error --output-on-failure
+endif
 
-run: run-library
-$(addprefix run-,$(apps)): run-%: %
-	"$(CURDIR)/bin/$*"
+run: release
+	"$(CURDIR)/bin/$(or $(requested),library)"
 
 icons: configure
 	cmake --build --preset "$(PRESET)" --config Release --parallel "$(JOBS)" --target icons
 
+# A launcher is named after its app, with extra entry points such as
+# library-reader using the same prefix. Select templates, never stale outputs.
+entries := $(foreach app,$(selected_apps),$(app) $(patsubst linux/%.desktop.in,%,$(wildcard linux/$(app)-*.desktop.in)))
 desktop: install
 install: release
-	install -DCm644 -t "$(APPLICATIONS)" "$(BUILD_DIR)"/{library,library-reader,tracker,multitap}.desktop
+	install -DCm644 -t "$(APPLICATIONS)" $(foreach name,$(entries),"$(BUILD_DIR)/$(name).desktop")

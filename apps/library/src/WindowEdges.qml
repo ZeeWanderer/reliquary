@@ -6,7 +6,6 @@ Item {
     required property Window window
     required property int toolbarPadding
     required property int toolbarHeight
-    visible: window.visibility === Window.Windowed
     z: 10
 
     readonly property int thickness: 6

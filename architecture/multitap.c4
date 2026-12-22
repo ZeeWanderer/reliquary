@@ -91,7 +91,7 @@ model {
   reliquary.install -> multitap.launcher 'Register Multitap'
   reliquary.build -> multitap.ui 'Publish Multitap with its matching helper'
   multitap.ui -> reliquary.activation 'Forward a second live launch'
-  multitap.ui -> reliquary.motion 'Fit the window and scroll the directory and players independently'
+  multitap.ui -> reliquary.motion 'Restore manual sizing or fit rows automatically. Scroll the directory and players independently'
 }
 views {
   view multitapDesktop of multitap {

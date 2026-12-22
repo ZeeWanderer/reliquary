@@ -19,20 +19,22 @@ model {
         presets 'CMakePresets.json'
         ports 'vcpkg.json'
       }
-      description 'One pinned Qt kit, vcpkg manifest and Ninja graph. Compile C++23 partitions privately and scan native importers. Each configuration has its own module maps and two-pass Qt resource objects. Publish matching modules and executables to bin/.'
+      description 'Make selects all apps or the names following an action. One pinned Qt kit, vcpkg manifest and Ninja graph. Compile C++23 partitions privately and scan native importers. Each configuration has its own module maps and two-pass Qt resource objects. Publish the selected executables and modules to bin/. Scoped tests use each app’s CTest directory. The full suite adds shared checks.'
     }
     install = component 'Register desktop entries' {
       metadata { source 'linux/install.cmake' tests 'tests/configure-linux' }
-      description 'Only four desktop files leave the checkout. Each uses Release executables and artwork at absolute paths.'
+      description 'After the selected Release targets build and publish, install only their desktop files. Library includes Library Reader. Each launcher uses absolute checkout paths for its executable and artwork.'
     }
     motion = component 'Reliquary.Desktop' {
       metadata {
         source 'shared/desktop/ScrollSurface.qml' rail 'shared/desktop/ScrollRail.qml'
         opening 'shared/desktop/WindowFit.qml' animation 'shared/desktop/wheelmotion.cpp'
         registration 'shared/desktop/wheelmotion.h'
+        placement 'shared/desktop/windowplacement.cpp' properties 'shared/desktop/windowplacement.h'
+        session 'shared/desktop/placement.cpp' placementTests 'shared/tests/placement.cpp'
         curve 'shared/desktop/wheel.cpp' api 'shared/desktop/wheel.cppm'
       }
-      description 'Fit opening sizes to the logical display. Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Tracker and Multitap share the draggable rail behavior. Each app supplies its own artwork.'
+      description 'Restore normal size and display mode per window in app settings. Fit the logical display and request placement from the Wayland compositor. Preserve the visible frame while minimized. Demo and capture windows bypass saved placement. Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Tracker and Multitap share the draggable rail behavior. Each app supplies its own artwork.'
     }
     activation = component 'Session bus ownership' {
       metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
@@ -50,13 +52,15 @@ model {
       metadata { source 'shared/mcp/sibling.cpp' api 'shared/mcp/sibling.cppm' }
       description 'Resolve a versioned factory beside the executable on first use. Keep the resolved implementation loaded for the process lifetime.'
     }
-    build -> install 'Generate Release entry paths for make install'
+    build -> install 'Refresh selected Release products before installing launchers'
   }
   reliquary.build -> linuxApp.server 'Publish the matching cover and HTTP modules beside library-mcp'
   reliquary.build -> linuxApp.art 'Embed artwork and compile shaders'
   reliquary.build -> linuxApp.engine 'Link MuPDF into the worker'
   reliquary.install -> linuxApp.launcher 'Register Library and Library Reader'
   linuxApp.instances -> reliquary.activation 'Claim per display and canonical book path'
+  linuxApp.window -> reliquary.motion 'Remember shelf size and mode'
+  linuxApp.bookWindow -> reliquary.motion 'Remember reader geometry without transparent curl margins'
   linuxApp.caseView -> reliquary.motion 'Scroll the shelf and route horizontal wheel input to collections'
   linuxApp.server -> reliquary.stdio 'Serve one bound library with a 256 KiB limit'
   linuxApp.curation -> reliquary.schema 'Validate the selected schema and reject empty patches'
@@ -70,9 +74,9 @@ views {
     include linuxApp, tracker, multitap, steamClient, reliquary.*
   }
   view desktopIntegration {
-    title 'Launchers, session ownership and scrolling'
+    title 'Launchers, window restoration and scrolling'
     include reliquary.build, reliquary.install, reliquary.activation, reliquary.motion
-    include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.caseView
+    include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.window, linuxApp.bookWindow, linuxApp.caseView
     include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
     include multitap.launcher, multitap.ui, multitap.panel
   }

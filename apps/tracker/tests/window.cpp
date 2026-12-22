@@ -234,6 +234,13 @@ int main(int argc, char **argv)
     checkState(QWindow::Maximized);
     QTest::keyClick(window,Qt::Key_F11);
     checkState(QWindow::FullScreen);
+    if (app.platformName()=="offscreen") {
+        press("minimizeButton");
+        check(QTest::qWaitFor([&]{return window->visibility()==QWindow::Minimized;}));
+        check(!grips->isVisible() && wood->x()==0);
+        window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
+        checkState(QWindow::FullScreen);
+    }
     QTest::keyClick(window,Qt::Key_F11);
     checkState(QWindow::Maximized);
     press("maximizeButton");

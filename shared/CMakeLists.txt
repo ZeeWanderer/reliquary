@@ -21,11 +21,14 @@ qt_add_qml_module(reliquary_desktop STATIC
     URI Reliquary.Desktop
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Reliquary/Desktop"
     QML_FILES ${desktop_qml}
-    SOURCES desktop/wheelmotion.cpp desktop/wheelmotion.h)
+    SOURCES desktop/wheelmotion.cpp desktop/wheelmotion.h
+            desktop/windowplacement.cpp desktop/windowplacement.h)
 target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/wheel.cppm
-    PRIVATE desktop/wheel.cpp)
-# Only the native code and generated units including wheelmotion.h import the curve.
+    PRIVATE FILE_SET placement TYPE CXX_MODULES FILES desktop/placement.cppm
+    PRIVATE desktop/wheel.cpp desktop/placement.cpp)
+# Scan native module consumers and generated units that include wheelmotion.h.
 set_source_files_properties(desktop/wheel.cpp desktop/wheelmotion.cpp
+    desktop/placement.cpp desktop/windowplacement.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_qmltyperegistrations.cpp"
     PROPERTIES CXX_SCAN_FOR_MODULES ON)
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
@@ -33,5 +36,13 @@ foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
         "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_autogen/mocs_compilation_${config}.cpp"
         PROPERTIES CXX_SCAN_FOR_MODULES ON)
 endforeach()
-target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick)
+target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate)
 target_include_directories(reliquary_desktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/desktop")
+
+if(BUILD_TESTING)
+    add_executable(test-placement tests/placement.cpp)
+    target_include_directories(test-placement PRIVATE desktop)
+    target_link_libraries(test-placement PRIVATE reliquary_desktop Qt6::Test)
+    add_test(NAME placement COMMAND test-placement)
+    set_tests_properties(placement PROPERTIES TIMEOUT 20 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

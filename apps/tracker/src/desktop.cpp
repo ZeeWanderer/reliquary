@@ -48,7 +48,8 @@ int main(int argc, char **argv)
         }
         Account account;
         QQmlApplicationEngine engine;
-        engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},{"demo",parser.isSet("demo")}});
+        engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},
+                                     {"demo",parser.isSet("demo")},{"rememberWindow",interactive}});
         engine.loadFromModule("Tracker.App","Main");
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         if (!window) return 1;

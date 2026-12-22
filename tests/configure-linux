@@ -17,14 +17,15 @@ touch kit/lib/cmake/Qt6/Qt6Config.cmake
 cp "$source_dir/Makefile" .
 cp "$source_dir"/tools/{configure,publish,qt}-linux tools/
 cp "$source_dir"/linux/{qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in} linux/
-printf '#!/bin/bash\nexec c++ "$@"\n' >compiler
+printf '#!/bin/bash\nexec clang++ "$@"\n' >compiler
 chmod +x compiler
 echo '{}' >vcpkg.json
 echo 'original' >sample
 for app in library tracker multitap; do
     mkdir -p "apps/$app"
     cat >"apps/$app/CMakeLists.txt" <<'CMAKE'
-add_custom_target(${app}-fixture ALL)
+add_custom_target(${app}-fixture ALL
+    COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_SOURCE_DIR}/built-${app}-tests")
 add_dependencies(${app}-fixture ${app})
 add_test(NAME fixture-${app} COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_SOURCE_DIR}/ran-${app}")
 CMAKE
@@ -38,7 +39,8 @@ cat >CMakePresets.json <<'JSON'
     "cacheVariables":{"CMAKE_CONFIGURATION_TYPES":"Release;Debug",
                       "CMAKE_PREFIX_PATH":"$penv{QT_ROOT_DIR}"}
   }],
-  "buildPresets": [{"name":"linux","configurePreset":"linux"}]
+  "buildPresets": [{"name":"linux","configurePreset":"linux"}],
+  "testPresets": [{"name":"linux","configurePreset":"linux"}]
 }
 JSON
 cat >CMakeLists.txt <<'CMAKE'
@@ -72,7 +74,7 @@ foreach(name IN ITEMS multitap multitap-steam)
 endforeach()
 add_custom_target(multitap ALL DEPENDS ${multitap_products})
 enable_testing()
-add_test(NAME other COMMAND "${CMAKE_COMMAND}" -E false)
+add_test(NAME other COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_SOURCE_DIR}/ran-other")
 foreach(app IN ITEMS library tracker multitap)
     add_subdirectory(apps/${app})
 endforeach()
@@ -80,7 +82,7 @@ include(linux/install.cmake)
 CMAKE
 
 check() {
-    make "$2"
+    make "$2" "${@:4}"
     if [[ $(wc -l <count) != "$1" ]]; then
         echo "Unexpected number of CMake runs after $3" >&2
         exit 1
@@ -100,17 +102,88 @@ check_launchers() {
     test ! -e "$1/licenses"
 }
 
-# Use the fixture products to check build, publish and test isolation.
+# Reject misspelled selectors before configure or install can have side effects.
+make help
+if make install trackre >failure.log 2>&1; then exit 1; fi
+grep -Fq 'trackre' failure.log
+if make run library tracker >failure.log 2>&1; then exit 1; fi
+if make icons tracker >failure.log 2>&1; then exit 1; fi
+test ! -e count
+test ! -e "$HOME/.local"
+
+# Install is also a cold build. Update only the requested app and its helpers,
+# even when an unselected app has the same newer input.
+single="$PWD/one app"
+PREFIX="$single" check 1 install cold multitap
+test -f "$single/share/applications/multitap.desktop"
+test "$(find "$single" -type f | wc -l)" = 1
+cmp sample bin/multitap
+cmp sample bin/multitap-steam
+test ! -e build/linux/bin/tracker
+test ! -e build/linux/bin/library
+test ! -e bin/multitapd
+check 1 tracker shorthand
+test ! -e bin/library
+echo updated >sample
+PREFIX="$single" check 1 install incremental multitap
+cmp sample bin/multitap
+cmp sample bin/multitap-steam
+grep -Fx original bin/tracker
+grep -Fx original build/linux/bin/tracker-ui
+test "$(find "$single" -type f | wc -l)" = 1
+rm bin/multitap-steam
+PREFIX="$single" check 1 install republish multitap
+cmp sample bin/multitap-steam
+
+# Debug and run must not trigger a second build via the app name.
+check 1 debug scoped-debug tracker
+cmp sample bin/trackerd
+grep -Fx original bin/tracker
+test ! -e bin/multitapd
+test ! -e bin/libraryd
+printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$0" >ran-program' >sample
+check 1 run scoped-run tracker
+grep -Fx "$PWD/bin/tracker" ran-program
+rm ran-program
+grep -Fx updated bin/multitap
+echo original >sample
+check 1 build scoped-both multitap
+cmp sample bin/multitap
+cmp sample bin/multitap-steamd
+grep -Fx updated bin/trackerd
+test ! -e bin/library
+
+PREFIX=/opt DESTDIR="$PWD/reader" check 1 install reader library
+test -f reader/opt/share/applications/library.desktop
+test -f reader/opt/share/applications/library-reader.desktop
+test "$(find reader -type f | wc -l)" = 2
+test bin/library-reader -ef bin/library
+XDG_DATA_HOME="$PWD/pair" check 1 install pair tracker multitap
+test -f pair/applications/tracker.desktop
+test -f pair/applications/multitap.desktop
+test "$(find pair -type f | wc -l)" = 2
+
+# A failed build must never register a launcher for stale binaries.
+mv sample missing
+if PREFIX="$PWD/failed" make install tracker >failure.log 2>&1; then exit 1; fi
+test ! -e failed
+mv missing sample
+
 for app in multitap tracker library; do
-    check 1 "test-$app" "individual $app"
+    check 1 test "individual $app" "$app"
     test -f "bin/$app"
     test "$(printf '%s ' ran-*)" = "ran-$app "
-    rm "ran-$app"
-    if [[ $app == multitap ]]; then
-        test ! -e build/linux/bin/library && test ! -e build/linux/bin/tracker
-        test ! -e bin/library && test ! -e bin/tracker
-    fi
+    test "$(printf '%s ' built-*)" = "built-$app-tests "
+    rm "ran-$app" "built-$app-tests"
 done
+check 1 test pair tracker multitap
+test "$(printf '%s ' ran-*)" = 'ran-multitap ran-tracker '
+test "$(printf '%s ' built-*)" = 'built-multitap-tests built-tracker-tests '
+rm ran-multitap ran-tracker built-multitap-tests built-tracker-tests
+check 1 test global
+test "$(printf '%s ' ran-*)" = 'ran-library ran-multitap ran-other ran-tracker '
+test "$(printf '%s ' built-*)" = 'built-library-tests built-multitap-tests built-tracker-tests '
+rm ran-library ran-multitap ran-other ran-tracker built-library-tests built-multitap-tests built-tracker-tests
 check 1 install creation
 check_launchers "$HOME/.local/share"
 test ! -e bin/libraryd

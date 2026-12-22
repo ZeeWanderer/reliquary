@@ -5,7 +5,7 @@ Item {
     id: cabinet
     required property Window host
     required property int headerHeight
-    readonly property bool framed: host.visibility === Window.Windowed
+    required property bool framed
     readonly property int rim: framed ? 15 : 0
     readonly property int base: framed ? 21 : 0
     readonly property int corner: framed ? 10 : 0

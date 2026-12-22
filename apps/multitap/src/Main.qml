@@ -24,7 +24,8 @@ ApplicationWindow {
     property int preferredRows: 0
     readonly property int rows: Math.min(largest,preferredRows||largest)
     readonly property bool more: needed>rows
-    property bool userSized: false
+    WindowPlacement { id: placement; manual: false }
+    property alias userSized: placement.manual
     property int previousCount: -1
     property bool confirmedClose: false
     readonly property size available: WindowFit.available(win.screen)
@@ -38,7 +39,7 @@ ApplicationWindow {
     palette.highlight: "#675583"; palette.base: "#353540"; palette.text: "#f6f4ff"
     palette.window: "#32323d"; palette.windowText: "#eeeef6"; palette.buttonText: "#eeeef6"
     function fitRows() {
-        if (userSized || visibility===Window.Maximized || visibility===Window.FullScreen) return
+        if (userSized || !placement.framed) return
         const opening=WindowFit.opening(win,464,782)
         const cap=Math.max(minimumHeight,available.height-48)
         height=Math.min(cap,Math.max(Math.min(782,opening.height),reservedHeight+needed*rowHeight))
@@ -60,7 +61,7 @@ ApplicationWindow {
         if (visible || (panel.demo && !session.connected && !session.reason)) return
         width=Math.min(464,WindowFit.opening(win,464,782).width)
         fitRows()
-        show()
+        placement.open(win, panel.demo ? "" : "panel", Qt.size(width,height))
     }
     Component.onCompleted: openPanel()
     onSessionChanged: {
@@ -103,7 +104,7 @@ ApplicationWindow {
     Key {
         objectName: "minimizeButton"
         x: parent.width-96; y: 20; width: 30; height: 26; corners: 10
-        glyph: "minimize"; hint: "Minimize"; onClicked: win.showMinimized()
+        glyph: "minimize"; hint: "Minimize"; onClicked: placement.minimize()
     }
     Key {
         objectName: "closeButton"

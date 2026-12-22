@@ -44,7 +44,8 @@ void Panel::Activate(const QString &token, const QString &)
 {
     if (!window) return;
     if (!token.isEmpty()) qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
-    if (window->visibility() == QWindow::Minimized) window->showNormal();
+    if (window->windowStates().testFlag(Qt::WindowMinimized))
+        window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
     window->raise();
     window->requestActivate();
 }

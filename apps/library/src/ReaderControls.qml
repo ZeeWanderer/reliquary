@@ -503,7 +503,7 @@ Item {
             case "readerFullscreen": ui.reader.toggleFullscreen(); break
             case "readerMaximize": ui.reader.full ? ui.reader.showNormal() : ui.reader.showMaximized(); break
             case "readerResetWindow": ui.reader.resetWindowSize(); break
-            case "readerMinimize": ui.reader.showMinimized(); break
+            case "readerMinimize": ui.reader.minimize(); break
             case "readerClose": ui.reader.close(); break
             }
         }

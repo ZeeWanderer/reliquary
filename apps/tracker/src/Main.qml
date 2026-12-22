@@ -10,36 +10,14 @@ ApplicationWindow {
     required property bool demo
     required property var account
     minimumWidth: 990; minimumHeight: 650
-    // Use Library's opening limits in Qt's logical pixels. Size the cabinet
-    // once so moving between screens leaves a manual resize intact.
-    Component.onCompleted: {
-        const baseWidth = 1320
-        const baseHeight = 842
-        const opening = WindowFit.opening(win, baseWidth, baseHeight)
-        width = opening.width
-        height = opening.height
-    }
+    property bool rememberWindow: !demo
+    WindowPlacement { id: windowPlacement }
+    Component.onCompleted: windowPlacement.open(win, rememberWindow ? "cabinet" : "",
+                                          WindowFit.opening(win, 1320, 842))
     title: demo ? "Tracker  •  Sample catalogue" : "Tracker"
-    visible: true
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
-    property bool wasMaximized: false
-    function toggleMaximized() {
-        if (visibility === Window.FullScreen) toggleFullScreen()
-        else if (visibility === Window.Maximized) showNormal()
-        else showMaximized()
-    }
-    function toggleFullScreen() {
-        if (visibility === Window.FullScreen) {
-            // Leaving full screen must precede the maximize request on KWin.
-            showNormal()
-            if (wasMaximized) showMaximized()
-        } else {
-            wasMaximized = visibility === Window.Maximized
-            showFullScreen()
-        }
-    }
-    Shortcut { sequence: "F11"; onActivated: win.toggleFullScreen() }
+    Shortcut { sequence: "F11"; onActivated: windowPlacement.toggleFullscreen() }
     Shortcut { sequences: [StandardKey.Quit]; onActivated: win.close() }
     font.family: "Lato"; font.pixelSize: 15
     palette.dark: "#dbcbac"; palette.mid: "#dbcba9"; palette.light: "#fff6e2"
@@ -54,6 +32,7 @@ ApplicationWindow {
         id: cabinet
         anchors.fill: parent
         host: win
+        framed: windowPlacement.framed
         headerHeight: header.height
     }
     function compareLists() { comparison.open() }
@@ -133,7 +112,7 @@ ApplicationWindow {
                     return hit !== search && hit !== createKey && hit !== menuKey && hit !== windowKeys
                 }
             }
-            TapHandler { onDoubleTapped: win.toggleMaximized() }
+            TapHandler { onDoubleTapped: windowPlacement.toggleMaximized() }
             DragHandler {
                 objectName: "headerDrag"
                 target: null
@@ -217,7 +196,7 @@ ApplicationWindow {
             WindowKeys {
                 id: windowKeys
                 host: win
-                onToggleMaximized: win.toggleMaximized()
+                placement: windowPlacement
             }
         }
     }

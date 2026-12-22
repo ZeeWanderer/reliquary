@@ -2,7 +2,7 @@
 
 Run `bin/tracker --mcp [--read-only] [directory]` over [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). The process opens an existing catalogue without creating any files on startup. It runs independently of the desktop window. An explicit directory, also accepted as `--root directory`, stays fixed for that process. Omit it to use the configured catalogue or `~/.tracker`.
 
-Build with `make release`. In `~/.codex/config.toml`, use absolute paths for the executable, its checkout and the catalogue. Keep the working directory fixed so Codex can reuse tool discovery across projects.
+Build with `make release tracker`. In `~/.codex/config.toml`, use absolute paths for the executable, its checkout and the catalogue. Keep the working directory fixed so Codex can reuse tool discovery across projects.
 
 ```toml
 [mcp_servers.tracker]

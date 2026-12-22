@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Dialogs
 import Library.Reader
+import Reliquary.Desktop
 import QtCore as Core
 
 Window {
@@ -17,7 +18,6 @@ Window {
     readonly property bool managed: libraryRoot.length > 0
     signal read()
     title: bookTitle
-    visible: true
     flags: Qt.Window | Qt.FramelessWindowHint
     transientParent: null
     // Keep the Wayland surface translucent for its entire lifetime. Changing
@@ -34,14 +34,13 @@ Window {
     readonly property real openingScale: Math.min(2,
         (Screen.desktopAvailableWidth*0.90-60)/1024, (Screen.desktopAvailableHeight*0.81-124)/748)
     readonly property size openingSize: Qt.size(Math.round(1024*openingScale)+60,Math.round(748*openingScale)+124)
-    width: openingSize.width
-    height: openingSize.height
     minimumWidth: 396
     minimumHeight: 490 + 2*surface.margin
 
-    readonly property bool full: visibility === Window.FullScreen || visibility === Window.Maximized
-    readonly property bool fullscreen: visibility === Window.FullScreen
-    property bool restoreMaximized: false
+    WindowPlacement { id: placement; verticalMargins: 2*surface.margin }
+    readonly property bool full: !placement.framed
+    readonly property bool fullscreen: placement.fullscreen
+    readonly property bool restoreMaximized: placement.maximized
     readonly property int padX: full ? 0 : Math.round(Math.min(30,width*0.035))
     ReaderSurface { id: surface }
     readonly property int viewportHeight: height - 2*surface.margin
@@ -115,13 +114,8 @@ Window {
         resizeDelay.stop()
         layoutText()
     }
-    function toggleFullscreen() {
-        if (!fullscreen) {
-            restoreMaximized = visibility === Window.Maximized
-            showFullScreen()
-        } else if (restoreMaximized) showMaximized()
-        else showNormal()
-    }
+    function toggleFullscreen() { placement.toggleFullscreen() }
+    function minimize() { placement.minimize() }
     function updateSurface() {
         surface.fit(reader, full ? Qt.rect(0,0,0,0) : coverRect, Math.ceil(maxLift))
     }
@@ -170,6 +164,7 @@ Window {
         book.open(file,"","","")
     }
     Component.onCompleted: {
+        placement.open(reader, "reader", openingSize)
         textSize = settings.size > 0 ? Math.max(13,Math.min(31,settings.size)) : initialFont()
         initialized = true
         updateSurface()

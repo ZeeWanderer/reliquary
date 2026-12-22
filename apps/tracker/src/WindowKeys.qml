@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import Reliquary.Desktop
 
 Rectangle {
     id: keys
     required property Window host
-    signal toggleMaximized()
-    readonly property bool restore: host.visibility === Window.Maximized || host.visibility === Window.FullScreen
+    required property WindowPlacement placement
+    readonly property bool restore: !placement.framed
     implicitWidth: buttons.width + 8
     implicitHeight: 40
     radius: 6; color: "#122925"; border.color: "#536f68"
@@ -50,7 +51,7 @@ Rectangle {
             id: minimize
             objectName: "minimizeButton"
             label: "Minimize"
-            onClicked: keys.host.showMinimized()
+            onClicked: keys.placement.minimize()
             Rectangle {
                 anchors.centerIn: parent; anchors.verticalCenterOffset: minimize.down ? 3 : 1
                 width: 13; height: 2; color: minimize.ink
@@ -59,8 +60,8 @@ Rectangle {
         Key {
             id: maximize
             objectName: "maximizeButton"
-            label: keys.host.visibility === Window.FullScreen ? "Exit full screen" : keys.restore ? "Restore" : "Maximize"
-            onClicked: keys.toggleMaximized()
+            label: keys.placement.fullscreen ? "Exit full screen" : keys.restore ? "Restore" : "Maximize"
+            onClicked: keys.placement.toggleMaximized()
             Item {
                 anchors.centerIn: parent; anchors.verticalCenterOffset: maximize.down ? 1 : -1
                 width: 14; height: 12

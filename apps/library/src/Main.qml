@@ -10,9 +10,9 @@ ApplicationWindow {
     required property var shelf
     readonly property bool opened: shelf.root.length > 0
     readonly property string caption: shelf.root.split("/").pop().replace(/\.library$/, "") || "Library"
-    readonly property bool maximized: visibility === Window.Maximized
-    readonly property bool fullScreen: visibility === Window.FullScreen
-    property bool restoreMaximized: false
+    WindowPlacement { id: placement }
+    readonly property bool maximized: placement.maximized
+    readonly property bool fullScreen: placement.fullscreen
     readonly property string currentSection: shelf.selectedSection
     flags: Qt.Window | Qt.FramelessWindowHint
     // Match Reader's opening limits in KDE logical pixels. Set the size once
@@ -20,14 +20,11 @@ ApplicationWindow {
     Component.onCompleted: {
         const baseWidth = 1024 + 2 * frame.thickness
         const baseHeight = 812 + frame.thickness + shelves.endClearance
-        const opening = WindowFit.opening(win, baseWidth, baseHeight)
-        width = opening.width
-        height = opening.height
+        placement.open(win, "shelf", WindowFit.opening(win, baseWidth, baseHeight))
     }
     minimumWidth: Math.ceil((640 + 2 * frame.thickness) * interfaceScale)
     minimumHeight: Math.ceil(400 * interfaceScale)
     title: caption
-    visible: true
     color: "#d19f5e"
     font.pixelSize: 14
     palette.highlight: "#905537"
@@ -77,18 +74,8 @@ ApplicationWindow {
         if (height < minimumHeight) height = minimumHeight
         shelves.currentPage.restoreAnchor(anchor)
     }
-    function toggleMaximized() {
-        if (fullScreen) toggleFullScreen()
-        else if (maximized) showNormal()
-        else showMaximized()
-    }
-    function toggleFullScreen() {
-        if (!fullScreen) {
-            restoreMaximized = maximized
-            showFullScreen()
-        } else if (restoreMaximized) showMaximized()
-        else showNormal()
-    }
+    function toggleMaximized() { placement.toggleMaximized() }
+    function toggleFullScreen() { placement.toggleFullscreen() }
     function showSection(name: string) {
         shelf.filter(name, search.text)
         shelves.home()
@@ -225,6 +212,7 @@ ApplicationWindow {
             id: frame
             objectName: "windowFrame"
             window: win
+            visible: placement.framed
             toolbarPadding: bar.padding
             toolbarHeight: bar.height
             anchors.fill: parent
@@ -388,9 +376,10 @@ ApplicationWindow {
                         hint: Accessible.name
                     }
                     WindowButton {
+                        objectName: "minimizeButton"
                         text: "−"
                         Accessible.name: "Minimize"
-                        onClicked: win.showMinimized()
+                        onClicked: placement.minimize()
                     }
                     WindowButton {
                         objectName: "maximizeButton"
