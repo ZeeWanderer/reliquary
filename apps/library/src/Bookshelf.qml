@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
-import Reliquary.Motion
+import Reliquary.Desktop
 
 Item {
     id: surface
@@ -19,7 +19,7 @@ Item {
     property ShelfHint hints
     property bool frozen: false
     readonly property bool reordering: grid.grabbed >= 0
-    readonly property bool moving: frozen || grid.moving || wheelMotion.running || keyMotion.running
+    readonly property bool moving: frozen || grid.moving || wheelMotion.coasting || keyMotion.running
     onMovingChanged: if (moving) hints?.clear()
     onZoomChanged: {
         hints?.clear()
@@ -88,15 +88,6 @@ Item {
         duration: 100
         easing.type: Easing.OutCubic
     }
-    WheelMotion { id: wheelMotion }
-    FrameAnimation {
-        running: wheelMotion.running
-        onTriggered: {
-            if (wheelMotion.running)
-                grid.contentY = wheelMotion.advance()
-        }
-    }
-
     // Use the toolbar's falloff as a reusable soft edge. Each surface
     // receives its own projection, so the front of a ledge stays lit.
     component Shadow: Rectangle {
@@ -490,49 +481,16 @@ Item {
             }
         }
 
-        // Handle the whole wheel gesture over the viewport. Clicks and drags
-        // still go to the books and GridView underneath.
-        MouseArea {
+        ScrollSurface {
+            id: wheelMotion
             anchors.fill: parent
-            acceptedButtons: Qt.NoButton
-            onWheel: (event) => {
-                event.accepted = true
-                if (grid.dragging || surface.frozen || surface.reordering) return
-
-                // Qt Wayland can report both units for a mouse wheel. Use
-                // its signed 120ths of a notch. Finger gestures have phases
-                // and keep their pixel distance, including rounded zeroes.
-                const angles = event.angleDelta
-                const pixels = event.pixelDelta
-                const phased = event.phase !== Qt.NoScrollPhase
-                const units = phased || (!angles.x && !angles.y) ? pixels : angles
-                const horizontal = Math.abs(units.x) > Math.abs(units.y)
-                if (event.phase === Qt.ScrollBegin || event.phase === Qt.ScrollEnd)
-                    surface.pageWheel(0, true, event.phase)
-                if (horizontal || (event.modifiers & Qt.ShiftModifier)) {
-                    const travel = horizontal ? units.x : units.y
-                    if (travel)
-                        surface.pageWheel(-travel, phased || (!angles.x && !angles.y), event.phase)
-                    return
-                }
-                const angle = angles.y
-                const wheel = event.phase === Qt.NoScrollPhase && angle !== 0
-                if (event.phase === Qt.ScrollBegin)
-                    surface.stopMotion()
-                // KWin already accounts for speed and direction.
-                const step = Application.styleHints.wheelScrollLines * 32
-                const delta = -(wheel ? angle / 120 * step : event.pixelDelta.y) / surface.interfaceScale
-                if (!delta) return
-
-                if (grid.flicking) grid.cancelFlick()
-                keyMotion.stop()
-                if (wheel) {
-                    wheelMotion.turn(grid.contentY, delta, grid.originY, grid.endY, surface.interfaceScale)
-                } else {
-                    wheelMotion.stop()
-                    grid.contentY = Math.max(grid.originY, Math.min(grid.endY, grid.contentY + delta))
-                }
-            }
+            view: grid
+            blocked: surface.frozen || surface.reordering
+            interfaceScale: surface.interfaceScale
+            endMargin: grid.bottomMargin
+            pageGestures: true
+            onPageWheel: (delta, continuous, phase) => surface.pageWheel(delta, continuous, phase)
+            onVerticalInput: keyMotion.stop()
         }
     }
 }

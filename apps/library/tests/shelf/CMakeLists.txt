@@ -1,6 +1,6 @@
 set_source_files_properties(main.cpp chooser.cpp concurrent.cpp engine.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 qt_add_executable(shelf-test main.cpp)
-target_link_libraries(shelf-test PRIVATE reliquary_motion library_shelf library_reader library_core Qt6::Test Qt6::GuiPrivate)
+target_link_libraries(shelf-test PRIVATE reliquary_desktop library_shelf library_reader library_core Qt6::Test Qt6::GuiPrivate)
 add_test(NAME shelf COMMAND shelf-test "${library_source}/src/Main.qml")
 # Allow for the complete set of catalog writes, reader checks and Wayland
 # captures on slower storage. QtTest still times each interaction separately.

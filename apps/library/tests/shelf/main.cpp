@@ -1,7 +1,6 @@
 #include "shelf.h"
 #include "readerlaunch.h"
 #include "reader.h"
-#include "wheelmotion.h"
 #include "../epub_fixture.h"
 
 #include <QBuffer>
@@ -37,6 +36,7 @@
 
 import library.covers;
 import library.epub;
+import reliquary.wheel;
 
 static QQuickItem *visibleControl(QQuickItem *item, const QString &name)
 {
@@ -389,6 +389,7 @@ private slots:
 
     void wheelCurve()
     {
+        using reliquary::WheelSegment;
         // Replay a steady stream without depending on the compositor clock.
         for (double zoom : {0.75, 1.0, 1.5}) {
             const auto step = 96.0 / zoom;

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Reliquary.Desktop
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
@@ -14,10 +15,9 @@ ApplicationWindow {
     Component.onCompleted: {
         const baseWidth = 1320
         const baseHeight = 842
-        const scale = Math.min(2, 0.90 * Math.min(Screen.width, Screen.desktopAvailableWidth) / baseWidth,
-                               0.81 * Math.min(Screen.height, Screen.desktopAvailableHeight) / baseHeight)
-        width = Math.max(minimumWidth, Math.round(baseWidth * scale))
-        height = Math.max(minimumHeight, Math.round(baseHeight * scale))
+        const opening = WindowFit.opening(win, baseWidth, baseHeight)
+        width = opening.width
+        height = opening.height
     }
     title: demo ? "Tracker  •  Sample catalogue" : "Tracker"
     visible: true

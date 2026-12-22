@@ -74,7 +74,7 @@ set_target_properties(library-render PROPERTIES AUTOMOC OFF AUTOUIC OFF LINKER_L
 target_link_libraries(library-render PRIVATE MuPDF::fitz)
 target_compile_definitions(library_reader PRIVATE LIBRARY_READER_WORKER="$<TARGET_FILE_NAME:library-render>")
 add_dependencies(library_reader library-render)
-target_link_libraries(library_shelf PUBLIC library_core library_media reliquary_motionplugin reliquary_activation library_readerplugin Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent Qt6::DBus)
+target_link_libraries(library_shelf PUBLIC library_core library_media reliquary_desktopplugin reliquary_activation library_readerplugin Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent Qt6::DBus)
 include(../resources/artwork.cmake)
 qt_add_executable(library main.cpp)
 target_compile_definitions(library PRIVATE LIBRARY_MCP="$<TARGET_FILE_NAME:library-mcp>")

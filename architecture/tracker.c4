@@ -76,7 +76,7 @@ model {
   reliquary.build -> tracker.ui 'Bake oak, paper and steel tiles into the desktop resources'
   reliquary.build -> tracker.cli 'Publish Tracker with its UI and HTTP siblings'
   tracker.instances -> reliquary.activation 'Forward a second launch to the cabinet'
-  tracker.tray -> reliquary.motion 'Animate wheel steps'
+  tracker.tray -> reliquary.motion 'Scroll the tray and paper with wheel, touchpad or grip'
   tracker.server -> reliquary.stdio 'Serve one catalogue with a 1 MiB limit'
   tracker.server -> reliquary.schema 'Validate tool arguments and batch effects'
   tracker.server -> reliquary.loader 'Resolve the HTTP factory on demand'

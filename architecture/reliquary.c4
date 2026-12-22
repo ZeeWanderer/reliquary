@@ -24,9 +24,14 @@ model {
       metadata { source 'linux/install.cmake' tests 'tests/configure-linux' }
       description 'Only three desktop files leave the checkout. Each uses Release executables and artwork at absolute paths.'
     }
-    motion = component 'Reliquary.Motion' {
-      metadata { source 'shared/desktop/wheelmotion.cpp' header 'shared/desktop/wheelmotion.h' }
-      description 'One static QML module calculates wheel travel. Each view owns its bounds, scaling and touchpad handling.'
+    motion = component 'Reliquary.Desktop' {
+      metadata {
+        source 'shared/desktop/ScrollSurface.qml' rail 'shared/desktop/ScrollRail.qml'
+        opening 'shared/desktop/WindowFit.qml' animation 'shared/desktop/wheelmotion.cpp'
+        registration 'shared/desktop/wheelmotion.h'
+        curve 'shared/desktop/wheel.cpp' api 'shared/desktop/wheel.cppm'
+      }
+      description 'Fit opening sizes to the logical display. Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Each app supplies its own artwork.'
     }
     activation = component 'Session bus ownership' {
       metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
@@ -51,7 +56,7 @@ model {
   reliquary.build -> linuxApp.engine 'Link MuPDF into the worker'
   reliquary.install -> linuxApp.launcher 'Register Library and Library Reader'
   linuxApp.instances -> reliquary.activation 'Claim per display and canonical book path'
-  linuxApp.caseView -> reliquary.motion 'Sample scroll position on animation frames'
+  linuxApp.caseView -> reliquary.motion 'Scroll the shelf and route horizontal wheel input to collections'
   linuxApp.server -> reliquary.stdio 'Serve one bound library with a 256 KiB limit'
   linuxApp.curation -> reliquary.schema 'Validate the selected schema and reject empty patches'
   linuxApp.server -> reliquary.loader 'Resolve optional media operations'

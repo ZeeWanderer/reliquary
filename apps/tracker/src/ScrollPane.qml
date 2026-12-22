@@ -1,12 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Reliquary.Motion
+import Reliquary.Desktop
 
-// One wheel handler covers both the content and the entire grip, including
-// the folded portion that protrudes past the edge of the paper.
-Item {
+ScrollSurface {
     id: pane
-    required property Flickable view
+    blocked: rail.pressed
     default property alias contents: viewport.data
     property bool cabinet: false
     // A sheet already has a writing margin. The tab shares it without
@@ -14,34 +12,6 @@ Item {
     property int paperInset: 0
     readonly property bool onPaper: paperInset > 0
     readonly property int overhang: onPaper ? 8 : 0
-    readonly property real travel: Math.max(0, view.contentHeight-view.height)
-    readonly property real offset: view.contentY-view.originY
-    readonly property bool coasting: motion.running
-
-    function stop() {
-        motion.stop()
-        if (view.flicking) view.cancelFlick()
-    }
-    function seek(distance: real) {
-        view.contentY = view.originY + Math.max(0, Math.min(travel, distance))
-    }
-    function home() {
-        stop()
-        seek(0)
-    }
-    onVisibleChanged: if (!visible) motion.stop()
-    Connections {
-        target: pane.view
-        function onDragStarted() { motion.stop() }
-        function onHeightChanged() { motion.stop() }
-        function onContentHeightChanged() { motion.stop() }
-        function onOriginYChanged() { motion.stop() }
-    }
-    WheelMotion { id: motion }
-    FrameAnimation {
-        running: motion.running
-        onTriggered: if (motion.running) pane.seek(motion.advance())
-    }
 
     Item {
         id: viewport
@@ -50,38 +20,16 @@ Item {
     }
 
     // The full travel of either grip maps to the first and last visible positions.
-    MouseArea {
+    ScrollRail {
         id: rail
-        objectName: "scrollRail"
+        surface: pane
+        handle: grip
+        inset: 3
         anchors.right: parent.right
         width: pane.onPaper ? 18 + pane.overhang : pane.cabinet ? 24 : 16
         height: parent.height
         visible: pane.cabinet || pane.travel > 0
-        enabled: pane.travel > 0
-        hoverEnabled: true
-        preventStealing: true
-        cursorShape: pressed ? Qt.ClosedHandCursor : overGrip ? Qt.OpenHandCursor : Qt.PointingHandCursor
-        readonly property bool overGrip: containsMouse && mouseY >= grip.y && mouseY <= grip.y + grip.height
-        readonly property int inset: 3
-        readonly property real run: Math.max(0, height - grip.height - 2*inset)
-        property real grab: 0
-        function scrub(y: real) {
-            if (run > 0) pane.seek((y-grab-inset) * pane.travel / run)
-        }
-        onPressed: mouse => {
-            pane.stop()
-            if (mouse.y >= grip.y && mouse.y <= grip.y+grip.height) {
-                grab = mouse.y-grip.y
-            } else {
-                grab = grip.height/2
-                scrub(mouse.y)
-            }
-        }
-        onPositionChanged: mouse => { if (pressed) scrub(mouse.y) }
-        Accessible.role: Accessible.ScrollBar
         Accessible.name: pane.cabinet ? "Catalogue position" : "Scroll position"
-        Accessible.onIncreaseAction: { pane.stop(); pane.seek(pane.offset + pane.view.height) }
-        Accessible.onDecreaseAction: { pane.stop(); pane.seek(pane.offset - pane.view.height) }
 
         Loader {
             anchors.fill: parent
@@ -96,7 +44,6 @@ Item {
             height: Math.min(Math.max(0, rail.height-2*rail.inset),
                              Math.max(pane.cabinet ? 48 : 32, Math.min(pane.cabinet ? 82 : 54,
                                  rail.height*pane.view.height/Math.max(1,pane.view.contentHeight))))
-            y: rail.inset + (pane.travel > 0 ? rail.run*Math.min(1,Math.max(0,pane.offset/pane.travel)) : 0)
             sourceComponent: pane.onPaper ? foldedTab : brassGrip
         }
         Component {
@@ -222,30 +169,6 @@ Item {
                         color: rail.pressed ? "#382b1803" : rail.overGrip ? "#44fffbd0" : "transparent"
                     }
                 }
-            }
-        }
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.NoButton
-        onWheel: event => {
-            event.accepted = true
-            if (!pane.travel || pane.view.dragging || rail.pressed) return
-            if (event.phase === Qt.ScrollBegin) pane.stop()
-            // KWin applies the device's direction and speed. An unphased
-            // wheel can carry both units. Count its signed angle only once.
-            const angle = event.angleDelta
-            const discrete = event.phase === Qt.NoScrollPhase && (angle.x || angle.y)
-            const units = discrete ? angle : event.pixelDelta
-            if (!units.y || Math.abs(units.x) > Math.abs(units.y)) return
-            if (pane.view.flicking) pane.view.cancelFlick()
-            if (discrete) {
-                const step = Application.styleHints.wheelScrollLines * 32
-                motion.turn(pane.offset, -angle.y / 120 * step, 0, pane.travel, 1)
-            } else {
-                motion.stop()
-                pane.seek(pane.offset - units.y)
             }
         }
     }

@@ -11,8 +11,27 @@ target_sources(reliquary_activation PUBLIC FILE_SET CXX_MODULES FILES desktop/ac
 target_link_libraries(reliquary_activation PUBLIC Qt6::DBus)
 set_target_properties(reliquary_activation PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 
-qt_add_qml_module(reliquary_motion STATIC
-    URI Reliquary.Motion
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Reliquary/Motion"
+set(desktop_qml desktop/ScrollSurface.qml desktop/ScrollRail.qml desktop/WindowFit.qml)
+foreach(file IN LISTS desktop_qml)
+    get_filename_component(name "${file}" NAME)
+    set_source_files_properties("${file}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
+endforeach()
+set_source_files_properties(desktop/WindowFit.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_add_qml_module(reliquary_desktop STATIC
+    URI Reliquary.Desktop
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Reliquary/Desktop"
+    QML_FILES ${desktop_qml}
     SOURCES desktop/wheelmotion.cpp desktop/wheelmotion.h)
-target_include_directories(reliquary_motion PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/desktop")
+target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/wheel.cppm
+    PRIVATE desktop/wheel.cpp)
+# Only the native code and generated units including wheelmotion.h import the curve.
+set_source_files_properties(desktop/wheel.cpp desktop/wheelmotion.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_qmltyperegistrations.cpp"
+    PROPERTIES CXX_SCAN_FOR_MODULES ON)
+foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
+    set_source_files_properties(
+        "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_autogen/mocs_compilation_${config}.cpp"
+        PROPERTIES CXX_SCAN_FOR_MODULES ON)
+endforeach()
+target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick)
+target_include_directories(reliquary_desktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/desktop")
