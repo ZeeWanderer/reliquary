@@ -91,12 +91,13 @@ model {
   reliquary.install -> multitap.launcher 'Register Multitap'
   reliquary.build -> multitap.ui 'Publish Multitap with its matching helper'
   multitap.ui -> reliquary.activation 'Forward a second live launch'
-  multitap.ui -> reliquary.motion 'Restore manual sizing or fit rows automatically. Scroll the directory and players independently'
+  multitap.ui -> reliquary.placement 'Restore manual sizing or fit rows automatically'
+  multitap.ui -> reliquary.motion 'Scroll the directory and players independently'
 }
 views {
   view multitapDesktop of multitap {
     title 'Multitap controller and Steam session'
-    include multitap.*, steamClient, reliquary.activation, reliquary.motion
+    include multitap.*, steamClient, reliquary.activation, reliquary.placement, reliquary.motion
   }
   dynamic view multitapUX {
     variant sequence

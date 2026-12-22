@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# == 0 ]]; then
+    export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
+    for phase in enter leave reopen legacy recover; do
+        PLACEMENT_TEST_PHASE="$phase" "$PLACEMENT_TEST" waylandRestart
+    done
+    touch "$HOME/passed"
+    exit
+fi
+
+# The test needs a compositor that lives across app restarts. Keep
+# its session bus, display socket, KWin state and app settings disposable.
+work=$(mktemp -d "$PWD/placement-XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir -m 700 "$work/runtime"
+env -i PATH="$PATH" HOME="$work" LANG=C.UTF-8 XDG_RUNTIME_DIR="$work/runtime" XDG_SESSION_TYPE=wayland \
+    QT_NO_XDG_DESKTOP_PORTAL=1 PLACEMENT_TEST="$3" PLACEMENT_TEST_CONFIG="$work/config" \
+    "$1" -- "$2" --virtual --width 1600 --height 900 --no-lockscreen --no-global-shortcuts \
+    --no-kactivities --socket placement --exit-with-session "$0"
+test -f "$work/passed"

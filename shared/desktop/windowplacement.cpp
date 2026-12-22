@@ -1,5 +1,6 @@
 #include "windowplacement.h"
 
+#include <QEvent>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QSettings>
@@ -12,12 +13,23 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
     if (!host || window) return;
     window = host;
     normal = opening;
+    bool resumeSession = true;
     if (!role.isEmpty()) {
         group = "windows/" + role;
         QSettings settings;
         settings.beginGroup(group);
-        const auto size = settings.value("size").toSize();
-        if (size.isValid() && !size.isEmpty()) {
+        auto size = settings.value("normalSize").toSize();
+        if (size.isEmpty()) {
+            // Older versions could save a fullscreen configure as the normal
+            // size. Only discard this ambiguous value during migration.
+            size = settings.value("size").toSize();
+            if (size == host->screen()->size()) {
+                size = {};
+                // KWin also retained the same incorrect geometry.
+                resumeSession = false;
+            }
+        }
+        if (!size.isEmpty()) {
             normal = size;
             if (!manual) {
                 manual = true;
@@ -31,11 +43,11 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
         emit modeChanged();
     }
 
-    const auto area = host->screen()->availableGeometry();
-    normal = normal.boundedTo(area.size()).expandedTo(host->minimumSize());
-    host->resize(normal);
+    applyNormalSize();
     if (!group.isEmpty()) {
-        reliquary::restorePlacement(host, group);
+        if (awaitingNormal && QGuiApplication::platformName().startsWith("wayland"))
+            host->installEventFilter(this);
+        reliquary::restorePlacement(host, group, resumeSession);
         connect(host, &QWindow::visibleChanged, this, [this](bool visible) {
             if (!visible) save();
         });
@@ -67,16 +79,40 @@ void WindowPlacement::observeMode(QWindow::Visibility visibility)
     fromMaximized = mode == QWindow::Maximized;
     mode = visibility;
     emit modeChanged();
-    // A window mapped directly at full size has no previous normal
-    // geometry in Qt. Finish processing the first restore before resizing,
-    // including a possible transition through Windowed back to Maximized.
-    if (awaitingNormal && framed()) {
-        QTimer::singleShot(0, this, [this] {
-            if (!window || !framed() || !awaitingNormal) return;
-            awaitingNormal = false;
-            window->resize(normal + QSize(0, verticalMargins));
-        });
-    }
+    if (awaitingNormal && framed() && !QGuiApplication::platformName().startsWith("wayland"))
+        restoreAfterStateChange();
+}
+
+void WindowPlacement::applyNormalSize()
+{
+    // Fit when applying, so opening fullscreen on a smaller monitor and
+    // closing there leaves the saved logical viewport intact.
+    const auto viewport = normal.boundedTo(window->screen()->availableGeometry().size());
+    window->resize((viewport + QSize(0, verticalMargins)).expandedTo(window->minimumSize()));
+}
+
+bool WindowPlacement::eventFilter(QObject *watched, QEvent *event)
+{
+    // On Wayland showNormal() changes visibility immediately. KWin can
+    // still configure the old fullscreen extent before Qt delivers the
+    // platform state change. Resizing on visibility alone loses that race.
+    if (watched == window && event->type() == QEvent::WindowStateChange
+        && window->windowState() == Qt::WindowNoState)
+        restoreAfterStateChange();
+    return false;
+}
+
+void WindowPlacement::restoreAfterStateChange()
+{
+    // Finish processing the configure and any intermediate Windowed
+    // state on the way from fullscreen back to maximized.
+    QMetaObject::invokeMethod(this, [this] {
+        if (!window || !awaitingNormal || !framed() || window->windowState() != Qt::WindowNoState)
+            return;
+        window->removeEventFilter(this);
+        applyNormalSize();
+        awaitingNormal = false;
+    }, Qt::QueuedConnection);
 }
 
 void WindowPlacement::rememberSize()
@@ -92,8 +128,9 @@ void WindowPlacement::save()
     rememberSize();
     QSettings settings;
     settings.beginGroup(group);
-    if (!manual) settings.remove("size");
-    else settings.setValue("size", normal);
+    settings.remove("size");
+    if (!manual) settings.remove("normalSize");
+    else settings.setValue("normalSize", normal);
     settings.setValue("maximized", maximized());
     settings.setValue("fullscreen", fullscreen());
     if (framed() && !QGuiApplication::platformName().startsWith("wayland"))

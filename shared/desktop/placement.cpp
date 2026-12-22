@@ -18,7 +18,7 @@ module;
 
 module reliquary.placement;
 
-void reliquary::restorePlacement(QWindow *window, const QString &group)
+void reliquary::restorePlacement(QWindow *window, const QString &group, bool resumeSession)
 {
     QSettings settings;
     settings.beginGroup(group);
@@ -47,7 +47,7 @@ void reliquary::restorePlacement(QWindow *window, const QString &group)
     // until activation has selected the primary instance, before the first
     // surface gets its role, so forwarding a launch cannot steal its session.
     const auto id = settings.value("session").toString();
-    if (!id.isEmpty() && id.toUtf8().size() < 4096 && !qGuiApp->isSessionRestored()
+    if (resumeSession && !id.isEmpty() && id.toUtf8().size() < 4096 && !qGuiApp->isSessionRestored()
         && id != qGuiApp->sessionId()) {
         auto *app = QGuiApplicationPrivate::instance();
         if (!app->session_manager) return;

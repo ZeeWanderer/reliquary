@@ -39,7 +39,7 @@ Installation writes only `.desktop` files to `$XDG_DATA_HOME/applications/` (nor
 
 ## Windows and local files
 
-The shelf, reader, cabinet and controller remember their window sizes separately. Reopening a maximized or fullscreen window restores that mode. Closing a minimized window restores the view you minimized.
+The shelf, reader, cabinet and controller each remember their windowed size separately from the display mode. Reopening a fullscreen window restores fullscreen. Leaving it returns to the previous windowed size or to maximized if you maximized first. Closing a minimized window restores the view you minimized.
 
 On Wayland, the compositor controls placement. When it supports session restoration, each app asks it to remember the window's position. KWin may center a window when you leave full screen after restarting the app.
 

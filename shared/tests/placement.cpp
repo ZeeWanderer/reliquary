@@ -1,4 +1,5 @@
 #include "windowplacement.h"
+#include <QQuickWindow>
 #include <QScreen>
 #include <QSettings>
 #include <QSignalSpy>
@@ -14,7 +15,8 @@ private slots:
         QVERIFY(config.isValid());
         QCoreApplication::setOrganizationName("WindowTests");
         QSettings::setDefaultFormat(QSettings::IniFormat);
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, config.path());
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                           qEnvironmentVariable("PLACEMENT_TEST_CONFIG", config.path()));
     }
 
     void reopen()
@@ -38,7 +40,7 @@ private slots:
             QVERIFY(state.fullscreen());
             window.close();
         }
-        QCOMPARE(QSettings().value("windows/shelf/size").toSize(), size);
+        QCOMPARE(QSettings().value("windows/shelf/normalSize").toSize(), size);
         QWindow window;
         WindowPlacement state;
         state.open(&window, "shelf", {350, 290});
@@ -51,6 +53,98 @@ private slots:
         QTRY_COMPARE(window.size(), size);
         QVERIFY(state.framed());
         window.close();
+        QCOMPARE(QSettings().value("windows/shelf/normalSize").toSize(), size);
+    }
+
+    void waylandRestart()
+    {
+        // Run each stage in a fresh process on the same private compositor.
+        const auto phase = qEnvironmentVariable("PLACEMENT_TEST_PHASE");
+        if (phase.isEmpty()) QSKIP("Run through placement_wayland");
+        QCOMPARE(QGuiApplication::platformName(), "wayland");
+        QGuiApplication::setDesktopFileName("placement-test");
+        QQuickWindow window;
+        window.setFlags(Qt::Window | Qt::FramelessWindowHint);
+        WindowPlacement state;
+        const QSize opening(600, 420);
+        const QSize normal(790, 530);
+        state.open(&window, "test", opening);
+        // The first exposure can precede KWin's session configure.
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto expected = normal;
+        if (phase == "enter") {
+            window.resize(normal);
+            QTRY_COMPARE(window.size(), normal);
+            state.toggleFullscreen();
+            QTRY_VERIFY(state.fullscreen());
+            QTRY_COMPARE(window.size(), window.screen()->size());
+        } else if (phase == "leave") {
+            QTRY_VERIFY(state.fullscreen());
+            QTRY_COMPARE(window.size(), window.screen()->size());
+            state.toggleFullscreen();
+            QTRY_VERIFY(state.framed());
+        } else if (phase == "legacy") {
+            // Simulate a normal window accidentally left at display size
+            // in both the old settings and KWin's own session.
+            expected = window.screen()->size();
+            window.resize(expected);
+        } else if (phase == "recover") {
+            expected = opening;
+        } else {
+            QCOMPARE(phase, "reopen");
+            QVERIFY(state.framed());
+        }
+        // A single successful size comparison can precede the compositor's
+        // configure. Check the settled size and what the next launch reads.
+        QTest::qWait(250);
+        if (phase != "enter") {
+            QVERIFY(state.framed());
+            QCOMPARE(window.size(), expected);
+        }
+        window.close();
+        QSettings settings;
+        QCOMPARE(settings.value("windows/test/normalSize").toSize(), expected);
+        QCOMPARE(settings.value("windows/test/fullscreen").toBool(), phase == "enter");
+        if (phase == "legacy") {
+            settings.setValue("windows/test/size", expected);
+            settings.remove("windows/test/normalSize");
+        }
+    }
+
+    void migration()
+    {
+        QWindow window;
+        const auto full = window.screen()->size();
+        QSettings settings;
+        settings.setValue("windows/legacy/size", full);
+        WindowPlacement state;
+        state.open(&window, "legacy", {418, 319});
+        QCOMPARE(window.size(), QSize(418, 319));
+        window.close();
+        QVERIFY(!settings.contains("windows/legacy/size"));
+        QCOMPARE(settings.value("windows/legacy/normalSize").toSize(), QSize(418, 319));
+
+        // A deliberate screen-sized window remains a valid normal size.
+        settings.setValue("windows/legacy/normalSize", full);
+        QWindow fresh;
+        WindowPlacement saved;
+        saved.open(&fresh, "legacy", {418, 319});
+        QCOMPARE(fresh.size(), full);
+        fresh.close();
+    }
+
+    void expandedOnSmallerScreen()
+    {
+        QWindow window;
+        const auto size = window.screen()->size() + QSize(110, 50);
+        QSettings settings;
+        settings.setValue("windows/expanded/size", size);
+        settings.setValue("windows/expanded/fullscreen", true);
+        WindowPlacement state;
+        state.open(&window, "expanded", {356, 294});
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.close();
+        QCOMPARE(settings.value("windows/expanded/normalSize").toSize(), size);
     }
 
     void normalSize()
@@ -64,7 +158,7 @@ private slots:
         QTRY_COMPARE(window.size(), QSize(430, 440));
         QCoreApplication::processEvents();
         window.close();
-        QCOMPARE(QSettings().value("windows/reader/size").toSize(), QSize(430, 360));
+        QCOMPARE(QSettings().value("windows/reader/normalSize").toSize(), QSize(430, 360));
     }
 
     void fitting()
@@ -80,6 +174,7 @@ private slots:
         state.setProperty("manual", false);
         window.close();
         QVERIFY(!QSettings().contains("windows/panel/size"));
+        QVERIFY(!QSettings().contains("windows/panel/normalSize"));
 
         const auto keys = QSettings().allKeys();
         QWindow demo;

@@ -202,7 +202,7 @@ private slots:
         QVERIFY(window->property("fullScreen").toBool());
         window->hide();
         QVERIFY(QSettings().value("windows/shelf/fullscreen").toBool());
-        QCOMPARE(QSettings().value("windows/shelf/size").toSize(), normal);
+        QCOMPARE(QSettings().value("windows/shelf/normalSize").toSize(), normal);
     }
 
     void woodSettings()

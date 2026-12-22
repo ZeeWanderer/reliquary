@@ -115,6 +115,11 @@ Window {
         layoutText()
     }
     function toggleFullscreen() { placement.toggleFullscreen() }
+    function toggleMaximized() {
+        // The separate Restore menu item always goes straight to windowed.
+        if (fullscreen) showNormal()
+        else placement.toggleMaximized()
+    }
     function minimize() { placement.minimize() }
     function updateSurface() {
         surface.fit(reader, full ? Qt.rect(0,0,0,0) : coverRect, Math.ceil(maxLift))

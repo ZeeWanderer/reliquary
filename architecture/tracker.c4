@@ -76,7 +76,7 @@ model {
   reliquary.build -> tracker.ui 'Bake oak, paper and steel tiles into the desktop resources'
   reliquary.build -> tracker.cli 'Publish Tracker with its UI and HTTP siblings'
   tracker.instances -> reliquary.activation 'Forward a second launch to the cabinet'
-  tracker.ui -> reliquary.motion 'Restore the cabinet and keep its rim stable through minimization'
+  tracker.ui -> reliquary.placement 'Restore the cabinet and keep its rim stable through minimization'
   tracker.tray -> reliquary.motion 'Scroll the tray and paper with wheel, touchpad or grip'
   tracker.server -> reliquary.stdio 'Serve one catalogue with a 1 MiB limit'
   tracker.server -> reliquary.schema 'Validate tool arguments and batch effects'
@@ -87,6 +87,6 @@ views {
   view trackerDesktop of tracker {
     title 'Tracker cabinet, CLI and card store'
     include tracker.*
-    include reliquary.activation, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+    include reliquary.activation, reliquary.placement, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
   }
 }

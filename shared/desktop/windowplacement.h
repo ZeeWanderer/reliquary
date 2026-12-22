@@ -26,7 +26,10 @@ signals:
     void manualChanged();
     void marginsChanged();
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void observeMode(QWindow::Visibility visibility);
+    void applyNormalSize();
+    void restoreAfterStateChange();
     void rememberSize();
     void save();
 
