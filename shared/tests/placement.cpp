@@ -63,7 +63,18 @@ private slots:
         if (phase.isEmpty()) QSKIP("Run through placement_wayland");
         QCOMPARE(QGuiApplication::platformName(), "wayland");
         QGuiApplication::setDesktopFileName("placement-test");
-        QQuickWindow window;
+        struct Window : QQuickWindow {
+            QSize firstNormal;
+            bool event(QEvent *event) override
+            {
+                // Capture the platform transition before a queued corrective
+                // resize can hide a fullscreen-sized windowed buffer.
+                if (event->type() == QEvent::WindowStateChange &&
+                    windowState() == Qt::WindowNoState && firstNormal.isEmpty())
+                    firstNormal = size();
+                return QQuickWindow::event(event);
+            }
+        } window;
         window.setFlags(Qt::Window | Qt::FramelessWindowHint);
         WindowPlacement state;
         const QSize opening(600, 420);
@@ -73,16 +84,31 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(&window));
         auto expected = normal;
         if (phase == "enter") {
+            QSignalSpy rendered(&window, &QQuickWindow::frameSwapped);
             window.resize(normal);
             QTRY_COMPARE(window.size(), normal);
+            QTRY_VERIFY(!rendered.isEmpty());
             state.toggleFullscreen();
+            QTRY_VERIFY(state.fullscreen());
+            QTRY_COMPARE(window.size(), window.screen()->size());
+        } else if (phase == "repeat") {
             QTRY_VERIFY(state.fullscreen());
             QTRY_COMPARE(window.size(), window.screen()->size());
         } else if (phase == "leave") {
             QTRY_VERIFY(state.fullscreen());
             QTRY_COMPARE(window.size(), window.screen()->size());
+            window.firstNormal = {};
+            bool framedAtDisplaySize = false;
+            const auto capture = connect(&window, &QQuickWindow::afterAnimating, this, [&] {
+                if (state.framed() && window.size() == window.screen()->size())
+                    framedAtDisplaySize = true;
+            });
             state.toggleFullscreen();
             QTRY_VERIFY(state.framed());
+            QTRY_VERIFY_WITH_TIMEOUT(!window.firstNormal.isEmpty(), 1000);
+            QCOMPARE(window.firstNormal, normal);
+            disconnect(capture);
+            QVERIFY(!framedAtDisplaySize);
         } else if (phase == "legacy") {
             // Simulate a normal window accidentally left at display size
             // in both the old settings and KWin's own session.
@@ -97,14 +123,18 @@ private slots:
         // A single successful size comparison can precede the compositor's
         // configure. Check the settled size and what the next launch reads.
         QTest::qWait(250);
-        if (phase != "enter") {
+        const bool expanded = phase == "enter" || phase == "repeat";
+        if (!expanded) {
             QVERIFY(state.framed());
             QCOMPARE(window.size(), expected);
         }
         window.close();
+        // QtTest exits directly after this slot. Flush the unmap and session
+        // requests that a running application sends through its event loop.
+        QGuiApplication::sync();
         QSettings settings;
         QCOMPARE(settings.value("windows/test/normalSize").toSize(), expected);
-        QCOMPARE(settings.value("windows/test/fullscreen").toBool(), phase == "enter");
+        QCOMPARE(settings.value("windows/test/fullscreen").toBool(), expanded);
         if (phase == "legacy") {
             settings.setValue("windows/test/size", expected);
             settings.remove("windows/test/normalSize");

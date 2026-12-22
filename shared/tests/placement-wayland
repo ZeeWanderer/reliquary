@@ -3,7 +3,7 @@ set -euo pipefail
 
 if [[ $# == 0 ]]; then
     export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
-    for phase in enter leave reopen legacy recover; do
+    for phase in enter repeat leave reopen legacy recover; do
         PLACEMENT_TEST_PHASE="$phase" "$PLACEMENT_TEST" waylandRestart
     done
     touch "$HOME/passed"

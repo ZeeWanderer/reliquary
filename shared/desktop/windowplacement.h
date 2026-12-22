@@ -15,7 +15,7 @@ class WindowPlacement : public QObject {
 public:
     bool fullscreen() const { return mode == QWindow::FullScreen; }
     bool maximized() const { return mode == QWindow::Maximized || (fullscreen() && fromMaximized); }
-    bool framed() const { return mode == QWindow::Windowed; }
+    bool framed() const { return mode == QWindow::Windowed && !awaitingNormal; }
 
     Q_INVOKABLE void open(QWindow *host, const QString &role, QSize opening);
     Q_INVOKABLE void minimize();
@@ -28,7 +28,8 @@ signals:
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void observeMode(QWindow::Visibility visibility);
-    void applyNormalSize();
+    QSize normalSurfaceSize() const;
+    void acceptNormalSize();
     void restoreAfterStateChange();
     void rememberSize();
     void save();

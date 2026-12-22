@@ -31,7 +31,7 @@ model {
         resize 'shared/desktop/ResizeHandle.qml' properties 'shared/desktop/windowplacement.h' session 'shared/desktop/placement.cpp'
         tests 'shared/tests/placement.cpp' wayland 'shared/tests/placement-wayland'
       }
-      description 'Persist each role’s normal viewport in logical pixels separately from fullscreen and the underlying normal or maximized mode. Fit the viewport to the current screen when applying it. For a window opened expanded, protect its saved size until the compositor confirms the first return to windowed mode. Reapply the viewport with current surface margins before accepting normal resizes. Keep the last frame through minimization. Map edge masks to cursors and system resize requests. Apps choose the hit areas. KWin owns positioning through the Wayland session. Demo and capture windows bypass saved placement.'
+      description 'Persist the normal viewport separately from fullscreen and the underlying maximized state. On hide, release the expanded Wayland state before KWin saves the session. Reopen in the app’s saved mode. On first return to windowed mode, reveal the rim with the restored geometry so KWin animates directly to the saved bounds. Refit the viewport and surface margins if the platform cannot restore them. Preserve the last frame through minimization. Apps choose resize hit areas and share edge cursors and system resize requests. Demo and capture windows bypass saved placement.'
     }
     popups = component 'On-demand dialogs' {
       metadata { source 'shared/desktop/PopupLoader.qml' }

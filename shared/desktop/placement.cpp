@@ -13,6 +13,7 @@ module;
 #include <QtGui/private/qsessionmanager_p.h>
 #include <QtGui/qpa/qplatformintegration.h>
 #include <QtGui/qpa/qplatformsessionmanager.h>
+#include <QtGui/qpa/qplatformwindow.h>
 #include <QtGui/qpa/qplatformwindow_p.h>
 #endif
 
@@ -46,7 +47,11 @@ void reliquary::restorePlacement(QWindow *window, const QString &group, bool res
     // The pinned Qt kit accepts -session only at application startup. Wait
     // until activation has selected the primary instance, before the first
     // surface gets its role, so forwarding a launch cannot steal its session.
-    const auto id = settings.value("session").toString();
+    // Older expanded sessions stored the display-sized rectangle as KWin's
+    // restore target. Only migrate a session last closed in windowed mode.
+    auto id = settings.value("normalSession").toString();
+    if (id.isEmpty() && !settings.value("fullscreen").toBool() && !settings.value("maximized").toBool())
+        id = settings.value("session").toString();
     if (resumeSession && !id.isEmpty() && id.toUtf8().size() < 4096 && !qGuiApp->isSessionRestored()
         && id != qGuiApp->sessionId()) {
         auto *app = QGuiApplicationPrivate::instance();
@@ -70,6 +75,17 @@ void reliquary::restorePlacement(QWindow *window, const QString &group, bool res
         }
     }
     native->setSessionRestoreId(role);
-    settings.setValue("session", qGuiApp->sessionId());
+    settings.remove("session");
+    settings.setValue("normalSession", qGuiApp->sessionId());
+
+    // KWin snapshots the requested geometry when the xdg_toplevel is
+    // destroyed. Release the expanded state just before unmapping so the
+    // compositor retains the normal position and size. Leave Qt's public
+    // state and the last rendered frame untouched during the close.
+    QObject::connect(window, &QWindow::visibleChanged, window, [window](bool visible) {
+        if (!visible && window->handle() &&
+            (window->windowStates() & (Qt::WindowFullScreen | Qt::WindowMaximized)))
+            window->handle()->setWindowState(Qt::WindowNoState);
+    });
 #endif
 }

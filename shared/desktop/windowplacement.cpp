@@ -39,11 +39,11 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
         fromMaximized = settings.value("maximized", false).toBool();
         if (settings.value("fullscreen", false).toBool()) mode = QWindow::FullScreen;
         else if (fromMaximized) mode = QWindow::Maximized;
-        awaitingNormal = !framed();
+        awaitingNormal = mode != QWindow::Windowed;
         emit modeChanged();
     }
 
-    applyNormalSize();
+    window->resize(normalSurfaceSize());
     if (!group.isEmpty()) {
         if (awaitingNormal && QGuiApplication::platformName().startsWith("wayland"))
             host->installEventFilter(this);
@@ -79,45 +79,56 @@ void WindowPlacement::observeMode(QWindow::Visibility visibility)
     fromMaximized = mode == QWindow::Maximized;
     mode = visibility;
     emit modeChanged();
-    if (awaitingNormal && framed() && !QGuiApplication::platformName().startsWith("wayland"))
+    if (awaitingNormal && mode == QWindow::Windowed && !QGuiApplication::platformName().startsWith("wayland"))
         restoreAfterStateChange();
 }
 
-void WindowPlacement::applyNormalSize()
+QSize WindowPlacement::normalSurfaceSize() const
 {
     // Fit when applying, so opening fullscreen on a smaller monitor and
     // closing there leaves the saved logical viewport intact.
     const auto viewport = normal.boundedTo(window->screen()->availableGeometry().size());
-    window->resize((viewport + QSize(0, verticalMargins)).expandedTo(window->minimumSize()));
+    return (viewport + QSize(0, verticalMargins)).expandedTo(window->minimumSize());
+}
+
+void WindowPlacement::acceptNormalSize()
+{
+    window->removeEventFilter(this);
+    awaitingNormal = false;
+    emit modeChanged();
 }
 
 bool WindowPlacement::eventFilter(QObject *watched, QEvent *event)
 {
-    // On Wayland showNormal() changes visibility immediately. KWin can
-    // still configure the old fullscreen extent before Qt delivers the
-    // platform state change. Resizing on visibility alone loses that race.
-    if (watched == window && event->type() == QEvent::WindowStateChange
-        && window->windowState() == Qt::WindowNoState)
-        restoreAfterStateChange();
+    if (watched == window && window->windowState() == Qt::WindowNoState) {
+        // showNormal() changes visibility before Wayland supplies geometry.
+        // Add the frame on the first correctly sized buffer, never on the
+        // outgoing fullscreen image that KWin uses for its crossfade.
+        if (event->type() == QEvent::Resize && mode == QWindow::Windowed &&
+            window->size() == normalSurfaceSize())
+            acceptNormalSize();
+        else if (event->type() == QEvent::WindowStateChange)
+            restoreAfterStateChange();
+    }
     return false;
 }
 
 void WindowPlacement::restoreAfterStateChange()
 {
-    // Finish processing the configure and any intermediate Windowed
-    // state on the way from fullscreen back to maximized.
+    // Fallback for an unchanged extent, a different screen or a backend
+    // without placement restoration. Allow intermediate states to settle.
     QMetaObject::invokeMethod(this, [this] {
-        if (!window || !awaitingNormal || !framed() || window->windowState() != Qt::WindowNoState)
+        if (!window || !awaitingNormal || mode != QWindow::Windowed || window->windowState() != Qt::WindowNoState)
             return;
-        window->removeEventFilter(this);
-        applyNormalSize();
-        awaitingNormal = false;
+        acceptNormalSize();
+        const auto target = normalSurfaceSize();
+        if (window->size() != target) window->resize(target);
     }, Qt::QueuedConnection);
 }
 
 void WindowPlacement::rememberSize()
 {
-    if (!window || awaitingNormal || !framed() || window->windowState() != Qt::WindowNoState) return;
+    if (!window || !framed() || window->windowState() != Qt::WindowNoState) return;
     const auto size = window->size() - QSize(0, verticalMargins);
     if (!size.isEmpty()) normal = size;
 }
