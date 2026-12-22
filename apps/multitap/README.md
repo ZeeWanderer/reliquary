@@ -6,14 +6,16 @@
 
 Multitap puts guests, invitations and input switches above a searchable list of friends. The player section fits three sockets per row at the default width. Widen the window for more columns. Drag the divider to set the number of visible rows, or double-click it to restore automatic sizing. When a group outgrows the screen, the two lists scroll independently.
 
-The player grid and friend list use the same wheel settings as Library and Tracker. Touchpad movement follows the gesture directly. You can also drag either grip or click its track to jump through a long list.
+The player grid and friend list follow the desktop wheel settings. Touchpad movement follows the gesture directly. You can also drag either grip or click its track to jump through a long list.
 
 ## Try the controller
 
-Follow the [Reliquary build instructions](../../README.md#build-and-run) and run these commands from the checkout root.
+Follow the [Reliquary build instructions](../../README.md#build-and-run) and run `make install multitap` from the repository root to build Multitap and register its desktop launcher. Use `make run multitap` to open the controller.
+
+To try the demo without installing, run the following from the same directory.
 
 ```sh
-make multitap
+make release multitap
 bin/multitap --demo --guests 12
 ```
 
@@ -33,7 +35,13 @@ Use `--guests 0` to start with empty sockets or `--desktop-demo` to see the warn
 
 The game picker reads local Steam libraries when you open it. It lists recent games first and skips missing installations and known tools. Use **Open Steam** for titles the picker cannot find. Multitap remembers the last game and its display choice only after Steam reports the selected title. Escape or **Cancel** discards the selection.
 
-The number of sockets follows the roster. Actual group capacity depends on Steam and the game. A live launch activates the existing window if one is already open. Favorites are stored locally in Qt settings. The directory, guest names and invitation links stay in memory.
+The number of sockets follows the roster. Actual group capacity depends on Steam and the game. A live launch activates the existing window if one is already open.
+
+## Local files
+
+`~/.config/Reliquary/multitap.conf` stores favorites by Steam account, the last confirmed game, display choices and window preferences. A manually resized controller keeps its size. Double-click the divider to return to automatic sizing. Demo runs leave the saved window alone.
+
+Multitap checks `~/.steam/steam.pid` and looks for Steam libraries under `~/.steam/steam` or `~/.local/share/Steam`. The directory, guest names and invitation links stay in memory. See [Windows and local files](../../README.md#windows-and-local-files) for XDG overrides and cache locations.
 
 ## Guest mouse on Wayland
 
@@ -72,7 +80,7 @@ Lines prefixed with `Multitap` include local time and omit names, Steam IDs and 
 
 ## Tests and client updates
 
-`make test-multitap` builds the Release app and runs its window, helper and compatibility tests. To save a sample frame, run `bin/multitap --demo --guests 6 --capture build/multitap.png`.
+`make test multitap` builds the Release app and runs its window, helper and compatibility tests. To save a sample frame, run `bin/multitap --demo --guests 6 --capture build/multitap.png`.
 
 The [game picker](src/HostGame.qml), [launcher](src/launch.cpp) and [connection logic](src/connection.cpp) run in the controller. The [launch sequences](../../architecture/multitap-launch.c4) describe manual and automatic connection paths. The [launcher test](tests/guest_mouse.py) runs the window against disposable local commands.
 

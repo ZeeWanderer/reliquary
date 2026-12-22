@@ -10,15 +10,16 @@ Track anime, series, movies, manga and novels, including web serials and fanfict
 
 ## Linux desktop
 
-Follow the [Reliquary build instructions](../../README.md#build-and-run). Run these commands from the repository root.
+Follow the [Reliquary build instructions](../../README.md#build-and-run). From the repository root, run `make install tracker` to build Tracker and register its desktop launcher. Use `make run tracker` to open the catalogue.
+
+To try the sample catalogue without installing, run the following from the same directory.
 
 ```sh
-make tracker
+make release tracker
 bin/tracker --demo
-make run-tracker
 ```
 
-Keep `bin/tracker` and `bin/trackerd` beside their matching `-ui` desktop and `-http.so` MCP provider module. Only windowed launches load the desktop. `make install` registers Tracker, Library, Library Reader and Multitap. The shared build and wheel motion code came from [Library](../library/LICENSE).
+Keep `bin/tracker` and `bin/trackerd` beside their matching `-ui` desktop and `-http.so` MCP provider module. Only windowed launches load the desktop. The shared build and wheel motion code came from [Library](../library/LICENSE).
 
 ## Use the catalogue
 
@@ -39,11 +40,17 @@ Launching Tracker again brings the existing cabinet forward on that desktop. Use
 - **New releases** filters by the last known release data. **Refresh** checks one card. **Refresh results** checks linked cards matching the filters at the time you start. Browse, search and scroll while updates run. **Stop** cancels remaining work and keeps completed updates.
 - Open **Anime**, **Manga** or **Novels** to use **Compare AniList**. Enter a public username or choose an AniList JSON export. Tracker sends only the media IDs from an export to AniList for metadata. Compare progress and status side by side and click a title’s number to open it on AniList. **Keep furthest** updates progress on one card. Select **Use status** to adopt the AniList status as well. Shared IDs, unconfirmed groupings and volume-only progress need manual review. Tracker never writes to AniList.
 
+## Local files
+
+Back up your catalogue folder (normally `~/.tracker/`) to keep the cards, notes and progress. `~/.config/tracker/tracker.conf` remembers the catalogue location and cabinet window. Demo and capture runs leave window preferences alone. See [Windows and local files](../../README.md#windows-and-local-files) for XDG overrides and cache locations.
+
+The optional TMDB key is plain text in an owner-only file (`0600`) at `~/.config/tracker/tmdb.key`. Keep it out of the catalogue and any shared settings repository.
+
 ## Release data and Settings
 
 AniList checks use the release IDs on each card. TV episode checks use a numeric TMDB series ID and your TMDB API key. Open **☰ → Settings** or press **Ctrl+,** to save, replace or remove a key. If a refresh needs a missing key, choose **Save and refresh** or **Skip series** for a mixed batch. No shell setup is needed.
 
-The key is stored as plain text in an owner-only file (`0600`) at `$XDG_CONFIG_HOME/tracker/tmdb.key`, normally `~/.config/tracker/tmdb.key`. It stays outside the catalogue. The settings window masks input and never displays a saved key.
+The settings window masks input and never displays a saved key.
 
 Network requests start on demand. Tracker paces provider requests and processes one response at a time. A Qt Concurrent worker parses metadata and saves changed cards with a revision check. The window updates affected rows in place. Searches and the new release filter can change membership, so they are checked again at the end.
 
@@ -57,7 +64,7 @@ Run `bin/tracker --mcp /path/to/.tracker` to serve an existing catalogue over st
 
 Tracker claims a session D-Bus service per display before opening the catalogue. The window accepts `org.tracker.Window.Activate(token, directory)` at `/org/tracker/Window`. With no session bus, a runtime lock prevents duplicate windows, but activation forwarding is unavailable.
 
-`make test-tracker` uses Python 3, Qt and Git to exercise the desktop, local repositories, simulated providers, concurrent catalogue access and the MCP protocol. To test second launches, catalogue switching and restart on a private bus, run `dbus-run-session -- python3 apps/tracker/tests/instance.py bin/tracker`. The tests use disposable catalogues.
+`make test tracker` uses Python 3, Qt and Git to exercise the desktop, local repositories, simulated providers, concurrent catalogue access and the MCP protocol. To test second launches, catalogue switching and restart on a private bus, run `dbus-run-session -- python3 apps/tracker/tests/instance.py bin/tracker`. The tests use disposable catalogues.
 
 To measure synchronous work with the desktop bindings active, run the following from the checkout. Replace `local` with the configured build preset if needed. The test copies the supplied cards into a temporary catalogue before exercising tab changes, searches, progress updates and reloads. It reports median call times and model resets. Frame presentation and the search typing delay are excluded.
 

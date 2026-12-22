@@ -18,28 +18,38 @@ The apps share a Linux build and Qt components. Each keeps its own settings, dat
 
 Use KDE on Wayland, GNU Make, CMake 3.28+, Ninja 1.11+, Clang with C++23 and matching `clang-scan-deps`, OpenGL and Vulkan development files, Python 3 and Git. Set `VCPKG_ROOT` to a bootstrapped vcpkg checkout. The first x86-64 build uses curl to provision the [pinned Qt desktop kit](linux/qt.lock) in `.deps/qt/`. Set `QT_ROOT_DIR` to use an existing matching kit with Shader Tools and private GUI headers.
 
-Run commands from the repository root.
+From the repository root, build the Release apps and register their desktop launchers with one command.
 
 ```sh
 export VCPKG_ROOT=/path/to/vcpkg
-make release
-bin/library
-bin/tracker --demo
-bin/multitap --demo
+make install
 ```
 
 | Command | Result |
 | --- | --- |
-| `make` | Build and publish Release and Debug into `bin/` |
-| `make library`, `make tracker`, `make multitap` | Build one Release app and its helpers |
-| `make run-library`, `make run-tracker`, `make run-multitap` | Build and launch the selected app |
-| `make debug` | Build all Debug apps |
-| `make test` | Build the Release apps and tests together and run CTest |
-| `make test-library`, `make test-tracker`, `make test-multitap` | Build and test one Release app with its dependencies |
-| `make install PREFIX="$PWD/build/stage"` | Stage the four desktop entries under `build/stage/share/applications` |
-| `make install` | Register Library, Library Reader, Tracker and Multitap in the user applications directory |
+| `make` or `make build` | Build Release and Debug and publish them to `bin/` |
+| `make release` or `make debug` | Build and publish one configuration |
+| `make test` | Build Release and run all app and shared tests |
+| `make install` | Bring Release up to date and register all desktop launchers |
+| `make help` | List actions and app names |
 
-Use `JOBS=4` to limit compilation. `make install` writes only the four desktop files outside this checkout. They refer directly to the Release programs and icons here. Keep the checkout in place or repeat the install after moving it. Run `make icons` only when regenerating the Library shelf icons.
+Append one or more app names to scope a build, test or install. For example, `make install tracker` registers Tracker alone, and `make test tracker multitap` runs just those apps’ suites. Use `make run tracker` to build and launch one app.
+
+Installation writes only `.desktop` files to `$XDG_DATA_HOME/applications/` (normally `~/.local/share/applications/`). They point to the Release programs and icons in this checkout. Keep it in place or repeat the install after moving it. To stage launchers under `build/stage/share/applications`, use `make install PREFIX="$PWD/build/stage"`. Set `JOBS=4` to limit build parallelism.
+
+## Windows and local files
+
+The shelf, reader, cabinet and controller remember their window sizes separately. Reopening a maximized or fullscreen window restores that mode. Closing a minimized window restores the view you minimized.
+
+On Wayland, the compositor controls placement. When it supports session restoration, each app asks it to remember the window's position. KWin may center a window when you leave full screen after restarting the app.
+
+| App | Settings and private state | Rebuildable Qt caches |
+| --- | --- | --- |
+| [Library and Reader](apps/library/README.md#local-files) | `~/.config/library/` | `~/.cache/library/library/` |
+| [Tracker](apps/tracker/README.md#local-files) | `~/.config/tracker/` | `~/.cache/tracker/tracker/` |
+| [Multitap](apps/multitap/README.md#local-files) | `~/.config/Reliquary/` | `~/.cache/Reliquary/multitap/` |
+
+`XDG_CONFIG_HOME` and `XDG_CACHE_HOME` override the two base directories, `~/.config` and `~/.cache`. Temporary window locks live under `$XDG_RUNTIME_DIR`. The apps keep no screenshots for startup. Back up your catalogues separately and keep settings private.
 
 ## MCP
 
@@ -56,7 +66,7 @@ Run `python3 tests/stdio.py --profile bin/library-mcp bin/tracker` to measure fi
 
 ## Source map
 
-- [Shared code](shared) owns stdio, schema validation, loading optional modules, session bus activation, opening window sizes and scrolling. Each app supplies its own artwork, commands and provider policies.
+- [Shared code](shared) owns stdio, schema validation, loading optional modules, session bus activation, window restoration and scrolling. Each app supplies its own artwork, commands and provider policies.
 - [Library](apps/library/src) owns SQLite, EPUBs, the shelf and the isolated MuPDF worker. See its [licensing and artwork notes](apps/library/README.md#license).
 - [Tracker](apps/tracker/src) owns the [card format](apps/tracker/docs/format.md), cabinet, release metadata and catalogue Git operations.
 - [Multitap](apps/multitap/src) owns the player grid, friend directory and isolated Steam helper.

@@ -14,9 +14,20 @@ Read EPUB, FB2, and MOBI books from the shelf or open files directly. Turn pages
 
 ## Build on Linux
 
-Follow the [Reliquary build instructions](../../README.md#build-and-run) from the repository root. Use `make library` to build Library alone, `make test-library` to run its tests or `make run-library` to launch it. The [MuPDF overlay](../../ports/libmupdf) pins 1.28.7 with hyphenation and ICC color management. The native `library-render` worker runs beside the app.
+Follow the [Reliquary build instructions](../../README.md#build-and-run). From the repository root, run `make install library` to build Library and register both the shelf and Library Reader. Open a book with `bin/library-reader /path/to/book.epub` or omit the path to use the file picker.
 
-`make install` registers Library, Library Reader, Tracker and Multitap. Library Reader opens a file with `bin/library-reader /path/to/book.epub` or shows the file picker when started without a path.
+Use `make release library` to build without installing, `make run library` to open the shelf and `make test library` to run its tests. Use `make icons library` only when regenerating the shelf icons.
+
+The [MuPDF overlay](../../ports/libmupdf) pins 1.28.7 with hyphenation and ICC color management. The native `library-render` worker runs beside the app.
+
+## Local files
+
+- Back up the entire `.library` folder you chose. It contains `catalog.sqlite`, the managed books and their associated files. The catalogue holds reading progress for managed books.
+- `~/.config/library/library.conf` remembers the last library, shelf and reader preferences and each window's size and mode. **F11** toggles full screen. Choose **Reset window size** in the windowed reader to fit the current display again.
+- For books opened outside a library, `~/.config/library/reader/<digest>.ini` stores progress, bookmarks and notes. The digest follows the file's contents, so renaming the book preserves its place. If a loose EPUB already has embedded Calibre progress, the reader can also update that position in the EPUB.
+- Library can read Calibre annotations under `~/.config/calibre/viewer/annots/` or `~/.var/app/com.calibre_ebook.calibre/config/calibre/viewer/annots/`.
+
+See [Windows and local files](../../README.md#windows-and-local-files) for XDG overrides and cache locations.
 
 ## Local MCP server
 
