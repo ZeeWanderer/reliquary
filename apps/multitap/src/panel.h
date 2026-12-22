@@ -75,7 +75,13 @@ class Panel final : public QObject
     QString owner, requestedApp, requestedProfile;
     QStringList arguments;
     QVariantMap state;
-    QVariantList source, visible;
+    struct Friend {
+        QVariantMap fields;
+        QString search;
+        bool online, starred;
+    };
+    QList<Friend> source;
+    QVariantList visible;
     QSet<QString> stars;
     QString query;
     int mode = 0;

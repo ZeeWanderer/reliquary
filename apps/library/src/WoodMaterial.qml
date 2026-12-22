@@ -28,12 +28,12 @@ Item {
     }
     Image {
         id: plank
-        source: "qrc:/resources/wood/apple-plank.png"
+        source: "image://wood/apple-plank"
         mipmap: true
     }
     Image {
         id: detail
-        source: "qrc:/resources/wood/maple-detail.png"
+        source: "image://wood/maple-detail"
         mipmap: true
     }
 }

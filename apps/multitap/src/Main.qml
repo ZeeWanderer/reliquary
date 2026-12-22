@@ -68,13 +68,13 @@ ApplicationWindow {
     Component.onCompleted: openPanel()
     onSessionChanged: {
         if (!visible) Qt.callLater(openPanel)
-        if (sheet?.visible) sheet.validate(session)
+        if (sheet?.showing) sheet.item.validate(session)
     }
-    function manage(seat) { sheet.ask(seat.pending?"pending":"guest",seat) }
+    function manage(seat) { sheet.get().ask(seat.pending?"pending":"guest",seat) }
     function contact(friend) {
         const current=people.find(s=>s.id===friend.id)
         if (current) manage(current)
-        else if (ready) sheet.ask("invite",friend)
+        else if (ready) sheet.get().ask("invite",friend)
     }
     function findFriend() { directory.find() }
     function adjust(n) { preferredRows=Math.max(1,Math.min(largest,n)) }
@@ -83,10 +83,10 @@ ApplicationWindow {
     onClosing: event => {
         if (!panel.demo && !confirmedClose && (people.length || session.reserved)) {
             event.accepted=false
-            sheet.ask("quit",{})
+            sheet.get().ask("quit",{})
         }
     }
-    Shortcut { sequences: [StandardKey.Find]; onActivated: if (!sheet.visible) win.findFriend() }
+    Shortcut { sequences: [StandardKey.Find]; onActivated: if (!sheet.showing) win.findFriend() }
     Shortcut { sequences: [StandardKey.Quit]; onActivated: win.close() }
     Connections {
         target: win.panel
@@ -260,7 +260,7 @@ ApplicationWindow {
         width: 130; height: 34; corners: 18
         glyph: "link"; text: win.session.reserved?(win.session.link?"Link ready":"Creating…"):"Guest link"
         enabled: win.ready
-        onClicked: sheet.ask(win.session.reserved?"linkOptions":"link",{})
+        onClicked: sheet.get().ask(win.session.reserved?"linkOptions":"link",{})
     }
     Key {
         objectName: "end"
@@ -268,22 +268,23 @@ ApplicationWindow {
         width: 87; height: 34; corners: 18
         glyph: "power"; text: "End"; ink: "#ffb8b7"
         enabled: win.people.length>0 || !!win.session.reserved
-        onClicked: sheet.ask("end",{})
+        onClicked: sheet.get().ask("end",{})
     }
     Repeater {
         model: [Qt.LeftEdge,Qt.RightEdge,Qt.TopEdge,Qt.BottomEdge,Qt.BottomEdge|Qt.RightEdge]
-        MouseArea {
-            required property int modelData
-            readonly property bool corner: modelData===(Qt.BottomEdge|Qt.RightEdge)
-            readonly property bool side: modelData===Qt.LeftEdge || modelData===Qt.RightEdge
-            x: corner?parent.width-28:side?(modelData===Qt.LeftEdge?0:parent.width-8):36
-            y: corner?parent.height-28:side?40:modelData===Qt.TopEdge?0:parent.height-10
-            width: corner?22:side?8:parent.width-72; height: corner?22:side?parent.height-80:10
-            cursorShape: corner?Qt.SizeFDiagCursor:side?Qt.SizeHorCursor:Qt.SizeVerCursor
-            onPressed: { win.userSized=true; win.startSystemResize(modelData) }
+        ResizeHandle {
+            host: win
+            x: diagonal ? parent.width-28 : horizontal ? (isLeft ? 0 : parent.width-8) : 36
+            y: diagonal ? parent.height-28 : horizontal ? 40 : isTop ? 0 : parent.height-10
+            width: diagonal ? 22 : horizontal ? 8 : parent.width-72
+            height: diagonal ? 22 : horizontal ? parent.height-80 : 10
+            onResizeStarted: win.userSized = true
         }
     }
-    Invite { id: sheet; host: win }
+    PopupLoader {
+        id: sheet
+        sourceComponent: Invite { host: win; parent: win.contentItem }
+    }
     Popup {
         id: toast
         x: 32; width: win.width-64; padding: 12

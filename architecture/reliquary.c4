@@ -28,10 +28,14 @@ model {
     placement = component 'Window placement' {
       metadata {
         opening 'shared/desktop/WindowFit.qml' source 'shared/desktop/windowplacement.cpp'
-        properties 'shared/desktop/windowplacement.h' session 'shared/desktop/placement.cpp'
+        resize 'shared/desktop/ResizeHandle.qml' properties 'shared/desktop/windowplacement.h' session 'shared/desktop/placement.cpp'
         tests 'shared/tests/placement.cpp' wayland 'shared/tests/placement-wayland'
       }
-      description 'Persist each role’s normal viewport in logical pixels separately from fullscreen and the underlying normal or maximized mode. Fit the viewport to the current screen when applying it. For a window opened expanded, protect its saved size until the compositor confirms the first return to windowed mode. Reapply the viewport with current surface margins before accepting normal resizes. Keep the last frame through minimization. KWin owns positioning through the Wayland session. Demo and capture windows bypass saved placement.'
+      description 'Persist each role’s normal viewport in logical pixels separately from fullscreen and the underlying normal or maximized mode. Fit the viewport to the current screen when applying it. For a window opened expanded, protect its saved size until the compositor confirms the first return to windowed mode. Reapply the viewport with current surface margins before accepting normal resizes. Keep the last frame through minimization. Map edge masks to cursors and system resize requests. Apps choose the hit areas. KWin owns positioning through the Wayland session. Demo and capture windows bypass saved placement.'
+    }
+    popups = component 'On-demand dialogs' {
+      metadata { source 'shared/desktop/PopupLoader.qml' }
+      description 'Create a dialog synchronously on its first command. Retain the instance to preserve state and ongoing operations. The app supplies its contents, owner and focus policy.'
     }
     motion = component 'Scrolling' {
       metadata {
@@ -41,9 +45,9 @@ model {
       }
       description 'Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Tracker and Multitap share the draggable rail behavior. Each app supplies its own artwork.'
     }
-    activation = component 'Session bus ownership' {
+    activation = component 'Window activation' {
       metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
-      description 'Attempt an atomic service claim, forward the activation token and directory to an existing owner and retry once if it exits.'
+      description 'Attempt an atomic service claim, forward the activation token and directory to an existing owner and retry once if it exits. Restore a minimized window before requesting activation and clear the forwarded token after use.'
     }
     stdio = component 'MCP stdio session' {
       metadata { source 'shared/mcp/stdio.cpp' api 'shared/mcp/stdio.cppm' protocol 'shared/mcp/protocol_p.cppm' tests 'tests/stdio.py' }
@@ -64,6 +68,7 @@ model {
   reliquary.build -> linuxApp.engine 'Link MuPDF into the worker'
   reliquary.install -> linuxApp.launcher 'Register Library and Library Reader'
   linuxApp.instances -> reliquary.activation 'Claim per display and canonical book path'
+  linuxApp.window -> reliquary.popups 'Open online book search on demand'
   linuxApp.window -> reliquary.placement 'Remember shelf size and mode'
   linuxApp.bookWindow -> reliquary.placement 'Remember reader geometry without transparent curl margins'
   linuxApp.caseView -> reliquary.motion 'Scroll the shelf and route horizontal wheel input to collections'
@@ -79,8 +84,8 @@ views {
     include linuxApp, tracker, multitap, steamClient, reliquary.*
   }
   view desktopIntegration {
-    title 'Launchers, window restoration and scrolling'
-    include reliquary.build, reliquary.install, reliquary.activation, reliquary.placement, reliquary.motion
+    title 'Launchers and shared desktop behavior'
+    include reliquary.build, reliquary.install, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
     include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.window, linuxApp.bookWindow, linuxApp.caseView
     include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
     include multitap.launcher, multitap.ui, multitap.panel

@@ -15,7 +15,7 @@
 
 #include <unistd.h>
 
-import library.covers;
+import library.shelfimages;
 
 int main(int argc, char **argv)
 {
@@ -105,7 +105,7 @@ int main(int argc, char **argv)
     if (!root.isEmpty()) shelf.open(QUrl::fromLocalFile(root));
     ReaderSessions sessions(&shelf);
     QQmlApplicationEngine engine;
-    engine.addImageProvider("covers", covers);
+    installShelfImages(engine, covers);
     engine.setInitialProperties({{"shelf",QVariant::fromValue(&shelf)},
                                  {"sessions",QVariant::fromValue(&sessions)}});
     engine.loadFromModule("Library.App", "Main");

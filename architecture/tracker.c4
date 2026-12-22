@@ -19,6 +19,7 @@ model {
       metadata { source 'apps/tracker/src/Tray.qml' clipboard 'apps/tracker/src/IndexCard.qml' editor 'apps/tracker/src/CardEditor.qml' scroll 'apps/tracker/src/ScrollPane.qml' tests 'apps/tracker/tests/scroll.cpp' }
     }
     drawer = component 'Card model, filtering and refresh' {
+      description 'Read, index and order changed snapshots on the catalogue worker. Check the generation before installing a snapshot and project the current filters on the GUI thread. Create network managers on first use.'
       metadata { source 'apps/tracker/src/drawer.cpp' index 'apps/tracker/src/catalogue.cpp' api 'apps/tracker/src/catalogue.cppm' tests 'apps/tracker/tests/drawer.cpp' }
     }
     account = component 'Account comparison' {
@@ -76,6 +77,7 @@ model {
   reliquary.build -> tracker.ui 'Bake oak, paper and steel tiles into the desktop resources'
   reliquary.build -> tracker.cli 'Publish Tracker with its UI and HTTP siblings'
   tracker.instances -> reliquary.activation 'Forward a second launch to the cabinet'
+  tracker.ui -> reliquary.popups 'Open Git, settings and comparison on demand'
   tracker.ui -> reliquary.placement 'Restore the cabinet and keep its rim stable through minimization'
   tracker.tray -> reliquary.motion 'Scroll the tray and paper with wheel, touchpad or grip'
   tracker.server -> reliquary.stdio 'Serve one catalogue with a 1 MiB limit'
@@ -87,6 +89,6 @@ views {
   view trackerDesktop of tracker {
     title 'Tracker cabinet, CLI and card store'
     include tracker.*
-    include reliquary.activation, reliquary.placement, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+    include reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
   }
 }

@@ -34,7 +34,7 @@
 #include <qpa/qwindowsysteminterface.h>
 #include <stop_token>
 
-import library.covers;
+import library.shelfimages;
 import library.epub;
 import reliquary.wheel;
 
@@ -177,7 +177,7 @@ private slots:
         auto *covers = new Covers;
         Shelf shelf(covers);
         QQmlApplicationEngine engine;
-        engine.addImageProvider("covers", covers);
+        installShelfImages(engine, covers);
         engine.setInitialProperties({{"shelf", QVariant::fromValue(&shelf)}});
         engine.load(QUrl::fromLocalFile(qml));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
@@ -218,7 +218,7 @@ private slots:
             Shelf shelf(covers);
             QQmlApplicationEngine engine;
             QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-            engine.addImageProvider("covers", covers);
+            installShelfImages(engine, covers);
             engine.setInitialProperties({{"shelf", QVariant::fromValue(&shelf)}});
             engine.load(QUrl::fromLocalFile(qml));
             QVERIFY(!engine.rootObjects().isEmpty());
@@ -231,6 +231,11 @@ private slots:
             auto *settings = window->findChild<QQuickItem *>("libraryButton");
             QVERIFY(material && settings && menu);
             QTRY_COMPARE(material->property("activeFinish").toString(), restart ? "cherry" : "apple");
+            for (const auto name : {"plank", "detail"}) {
+                auto *texture = material->property(name).value<QObject *>();
+                QVERIFY(texture);
+                QCOMPARE(texture->property("status").toInt(), 1); // Image.Ready
+            }
             if (restart) {
                 QVERIFY(warnings.isEmpty());
                 break;
@@ -296,7 +301,7 @@ private slots:
         auto *covers = new Covers;
         Shelf shelf(covers);
         QQmlApplicationEngine engine;
-        engine.addImageProvider("covers",covers);
+        installShelfImages(engine, covers);
         engine.setInitialProperties({{"shelf",QVariant::fromValue(&shelf)}});
         engine.load(QUrl::fromLocalFile(qml));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
@@ -342,6 +347,38 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("bookEditor"),"close"));
             QTRY_VERIFY(!visibleControl(window->contentItem(),"detailCover"));
         }
+    }
+
+    void coverEviction()
+    {
+        QTemporaryDir root;
+        const auto cache = root.filePath("cache/covers-v1/");
+        QVERIFY(root.isValid() && QDir().mkpath(cache));
+        const auto key = QString(64, 'a');
+        const auto old = cache + key + "-200.png";
+        const auto recent = cache + key + "-200x270.png";
+        const auto other = cache + "other.png";
+        // Sparse fixtures exercise both sides of the 256 MiB budget.
+        auto makeFile = [](const QString &path, int age) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.resize(130 * 1024 * 1024));
+            QVERIFY(file.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-age),
+                                     QFileDevice::FileModificationTime));
+        };
+        auto trim = [&] {
+            Covers covers;
+            covers.setBooks(root.path(), {});
+            covers.waitForDone();
+        };
+        makeFile(old, 3600);
+        makeFile(other, 60);
+        trim();
+        QVERIFY(QFileInfo::exists(old));
+        makeFile(recent, 120);
+        trim();
+        QVERIFY(!QFileInfo::exists(old));
+        QVERIFY(QFileInfo::exists(recent) && QFileInfo::exists(other));
     }
 
     void coverCache()
@@ -633,7 +670,7 @@ private slots:
             auto *covers = new Covers;
             Shelf shelf(covers);
             QQmlApplicationEngine engine;
-            engine.addImageProvider("covers", covers);
+            installShelfImages(engine, covers);
             engine.setInitialProperties({{"shelf", QVariant::fromValue(&shelf)}});
             engine.load(QUrl::fromLocalFile(qml));
             QVERIFY(!engine.rootObjects().isEmpty());
@@ -662,7 +699,7 @@ private slots:
         ReaderSessions sessions(&shelf);
         QSignalSpy problems(&shelf,&Shelf::problem);
         QQmlApplicationEngine engine;
-        engine.addImageProvider("covers",covers);
+        installShelfImages(engine, covers);
         engine.setInitialProperties({{"shelf",QVariant::fromValue(&shelf)},
                                      {"sessions",QVariant::fromValue(&sessions)}});
         engine.load(QUrl::fromLocalFile(qml));
@@ -835,7 +872,7 @@ private slots:
         QQmlApplicationEngine engine;
         QSignalSpy errors(&shelf, &Shelf::problem);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        engine.addImageProvider("covers", covers);
+        installShelfImages(engine, covers);
         engine.setInitialProperties({{"shelf", QVariant::fromValue(&shelf)}});
         engine.load(QUrl::fromLocalFile(qml));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1417,9 +1454,11 @@ private:
         QVERIFY(QMetaObject::invokeMethod(editor,"refresh",Q_ARG(QVariant,otherFile)));
         QCOMPARE(actions->property("subject").toMap()["fileId"],draft.value("fileId"));
         auto *findOnline = window->findChild<QQuickItem *>("findBook");
-        auto *finder = window->findChild<QObject *>("bookSearch");
-        QVERIFY(findOnline && finder);
+        QVERIFY(findOnline);
+        QVERIFY(!window->findChild<QObject *>("bookSearch"));
         click(findOnline);
+        auto *finder = window->findChild<QObject *>("bookSearch");
+        QVERIFY(finder);
         QTRY_VERIFY(finder->property("opened").toBool());
         auto *provider = window->findChild<QQuickItem *>("bookProvider");
         auto *query = window->findChild<QQuickItem *>("bookQuery");
@@ -2161,6 +2200,7 @@ private slots:
         QTRY_COMPARE(scrub->property("preview").toInt(),view->property("total").toInt());
         auto *preview = visibleControl(controls,"pagePreview");
         QVERIFY(preview && preview->x()+preview->width()<=scrub->width());
+        QCOMPARE(preview->property("chapter").toInt(),document->contents().size()-1);
         QTest::qWait(60);
         QVERIFY(view->grabWindow().save("reader-preview.png"));
         QTest::mouseMove(view,start);

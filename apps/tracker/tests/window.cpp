@@ -99,6 +99,7 @@ int main(int argc, char **argv)
     engine.load(QUrl::fromLocalFile(app.arguments().at(1)));
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     check(window && QTest::qWaitForWindowExposed(window));
+    check(!window->findChild<QObject *>("comparison") && !window->findChild<QObject *>("preferences"));
     check(window->flags().testFlag(Qt::FramelessWindowHint));
     const auto area = window->screen()->availableGeometry().size();
     const auto scale = std::min({2.,area.width()*0.90/1320,area.height()*0.81/842});

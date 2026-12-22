@@ -32,11 +32,30 @@ Item {
     readonly property var marks: document.marks
     readonly property var bookmark: marks.find(m => m.kind === "bookmark" &&
              m.page >= reader.first && m.page < reader.first + reader.columns)
-    readonly property var chapters: entries.filter(e => e.page <= document.position)
-    readonly property string chapter: chapters.length ? chapters[chapters.length-1].label : reader.bookTitle
+    // Copy page numbers once per layout. Scrubbing should not allocate a
+    // prefix of the entire table of contents for every pointer movement.
+    readonly property var starts: entries.map(e => e.page)
+    readonly property bool ordered: starts.every((page, i) => !i || page >= starts[i-1])
+    function chapterAt(page: int): int {
+        // Some books deliberately list headings out of reading order.
+        if (!ordered) {
+            for (let i = starts.length-1; i >= 0; --i)
+                if (starts[i] <= page) return i
+            return -1
+        }
+        let low = 0, high = starts.length
+        while (low < high) {
+            const mid = (low + high) >> 1
+            if (starts[mid] <= page) low = mid + 1
+            else high = mid
+        }
+        return low - 1
+    }
+    readonly property int currentChapter: chapterAt(document.position)
+    readonly property string chapter: entries[currentChapter]?.label ?? reader.bookTitle
     readonly property int chapterEnd: {
-        const next = entries.find(e => e.page > document.position)
-        return next ? next.page-1 : reader.total
+        const next = ordered ? starts[currentChapter+1] : starts.find(page => page > document.position)
+        return next ? next-1 : reader.total
     }
     function adjust(by: int) {
         if (!document.fixedLayout) reader.textSize = Math.max(13,Math.min(31,reader.textSize+by))
@@ -293,7 +312,7 @@ Item {
             visible: track.pressed
             readonly property int from: scrub.preview - (scrub.preview-1)%ui.reader.columns
             readonly property int to: Math.min(ui.reader.total,from+ui.reader.columns-1)
-            readonly property var chapters: visible ? ui.entries.filter(e => e.page <= scrub.preview) : []
+            readonly property int chapter: visible ? ui.chapterAt(scrub.preview) : -1
             x: Math.max(0,Math.min(scrub.width-width,thumb.x+(thumb.width-width)/2))
             y: -height-17
             height: 55
@@ -310,7 +329,7 @@ Item {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: ui.night ? "white" : "#643712"
-                    text: callout.chapters.length ? callout.chapters[callout.chapters.length-1].label : ui.reader.bookTitle
+                    text: ui.entries[callout.chapter]?.label ?? ui.reader.bookTitle
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -351,7 +370,7 @@ Item {
             id: row
             required property var modelData
             readonly property bool current: ui.directory && !ui.panel && (ui.tab === 0 ?
-                modelData.page === ui.chapters[ui.chapters.length-1]?.page && modelData.label === ui.chapter : modelData.page === ui.document.position)
+                modelData.page === ui.starts[ui.currentChapter] && modelData.label === ui.chapter : modelData.page === ui.document.position)
             width: indexList.width
             height: Math.max(48,caption.implicitHeight+22)
             focusPolicy: Qt.NoFocus
@@ -447,7 +466,7 @@ Item {
                 height: directoryPage.height-y
                 model: directoryPage.rows.slice(index*directoryPage.split,(index+1)*directoryPage.split)
                 onModelChanged: {
-                    const here = ui.tab === 0 ? ui.chapters.length-1-index*directoryPage.split : -1
+                    const here = ui.tab === 0 ? ui.currentChapter-index*directoryPage.split : -1
                     if (here >= 0 && here < model.length) positionViewAtIndex(here,ListView.Center)
                     else positionViewAtBeginning()
                 }

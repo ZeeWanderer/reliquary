@@ -119,15 +119,7 @@ void DesktopInstance::Activate(const QString &token, const QString &directory)
         openRequested();
         shelf->requestRefresh();
     }
-    if (!window) return;
-    // Qt's xdg-shell integration consumes this one-shot token on show or
-    // requestActivate. Restore minimized fullscreen/maximized state intact.
-    if (!token.isEmpty()) qputenv("XDG_ACTIVATION_TOKEN",token.toUtf8());
-    if (window->windowStates().testFlag(Qt::WindowMinimized))
-        window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
-    if (!window->isVisible()) window->show();
-    else window->requestActivate();
-    if (!token.isEmpty()) qunsetenv("XDG_ACTIVATION_TOKEN");
+    reliquary::activateWindow(window, token);
 }
 
 void DesktopInstance::activateBook(const QString &path, const QString &token)

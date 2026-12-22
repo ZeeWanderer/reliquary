@@ -11,8 +11,7 @@ class Account final : public QObject {
     Q_PROPERTY(bool failed READ failed NOTIFY changed)
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
 public:
-    explicit Account(QNetworkAccessManager *provider = nullptr)
-        : network(provider ? provider : new QNetworkAccessManager(this)) {}
+    explicit Account(QNetworkAccessManager *provider = nullptr) : network(provider) {}
     QString status() const { return message; }
     bool running() const { return active; }
     bool failed() const { return failure; }

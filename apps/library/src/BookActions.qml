@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import Reliquary.Desktop
 import QtQuick.Dialogs as Dialogs
 
 Item {
@@ -15,7 +16,7 @@ Item {
     readonly property var ids: Object.keys(chosen)
     readonly property int count: ids.length
     readonly property alias menu: context
-    readonly property bool blocked: context.visible || editor.visible || finder.visible || files.visible || exportBook.visible
+    readonly property bool blocked: context.visible || editor.visible || finder.showing || files.visible || exportBook.visible
     readonly property string commonSection: {
         if (!count) return ""
         const name = chosen[ids[0]].section
@@ -146,19 +147,22 @@ Item {
         target: actions.shelf
         function onImported(entry: var, isbn: string) {
             actions.edit(entry)
-            finder.begin(isbn,true)
+            finder.get().begin(isbn,true)
         }
         function onEdited() { if (editor.saving) editor.close() }
         function onProblem() { editor.saving = false }
     }
-    BookSearch {
+    PopupLoader {
         id: finder
-        lookup: actions.shelf.lookup
-        onTakeDetails: (name, writer) => {
-            titleField.text = name
-            if (writer) author.text = writer
+        sourceComponent: BookSearch {
+            parent: actions
+            lookup: actions.shelf.lookup
+            onTakeDetails: (name, writer) => {
+                titleField.text = name
+                if (writer) author.text = writer
+            }
+            onTakeCover: (key, image) => editor.selectCover(key,image)
         }
-        onTakeCover: (key, image) => editor.selectCover(key,image)
     }
     Dialog {
         id: editor
@@ -314,7 +318,7 @@ Item {
                 y: 243; width: 142; height: 34
                 text: "Find online…"
                 enabled: !editor.saving && !actions.shelf.lookup.busy
-                onClicked: finder.begin(actions.subject?.lookupId || (titleField.text + " " + author.text).trim(),false)
+                onClicked: finder.get().begin(actions.subject?.lookupId || (titleField.text + " " + author.text).trim(),false)
             }
             Text {
                 x: 160; y: 243; height: 34

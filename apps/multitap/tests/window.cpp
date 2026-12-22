@@ -81,6 +81,15 @@ private slots:
         QTRY_COMPARE(win->property("rows").toInt(), 3);
         panel.search("alvaro", 0);
         QCOMPARE(panel.friends().size(), 1);
+        QSignalSpy filtered(&panel, &Panel::filtered);
+        panel.search("  ÁLVARO ", 0);
+        QCOMPARE(filtered.size(), 0);
+        panel.search("teddy", 2);
+        QCOMPARE(panel.friends().size(), 1);
+        panel.favorite("3");
+        QVERIFY(panel.friends().isEmpty());
+        panel.favorite("3");
+        QCOMPARE(panel.friends().size(), 1);
         panel.search("last player", 0);
         QCOMPARE(panel.friends().first().toMap().value("id").toString(), "768");
         panel.search("", 2);
@@ -175,6 +184,25 @@ private slots:
             QVERIFY(event.isAccepted());
         };
         const auto before = win->grabWindow();
+        // Subpixel screen scaling must not blur the pixel art. The badge
+        // interior has only foreground ink and the dark backing.
+        auto badge = findItem(win->contentItem(), "friendBadge");
+        QVERIFY(badge);
+        const auto bounds = badge->mapRectToScene(badge->boundingRect());
+        const auto scale = win->devicePixelRatio();
+        const auto pixels = QRectF(bounds.topLeft() * scale, bounds.size() * scale)
+                                .toAlignedRect().adjusted(2, 2, -2, -2);
+        QVERIFY(before.rect().contains(pixels));
+        int ink = 0;
+        for (int y = pixels.top(); y <= pixels.bottom(); ++y) {
+            for (int x = pixels.left(); x <= pixels.right(); ++x) {
+                const auto color = before.pixelColor(x, y);
+                const int peak = qMax(color.red(), qMax(color.green(), color.blue()));
+                QVERIFY(peak < 100 || peak > 210);
+                if (peak > 210) ++ink;
+            }
+        }
+        QVERIFY(ink > 0 && ink < pixels.width() * pixels.height());
         auto hints = QGuiApplication::styleHints();
         const int original = hints->wheelScrollLines();
         hints->setWheelScrollLines(1);
@@ -236,6 +264,10 @@ private slots:
         panel.window = win;
         QTRY_VERIFY(win->isExposed());
         QTRY_VERIFY(panel.session().value("closed").toBool());
+        QVERIFY(!win->findChild<QObject *>("profile"));
+        QVERIFY(!win->findChild<QObject *>("confirm"));
+        panel.Activate("test-token", {});
+        QVERIFY(!qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN"));
         QVERIFY(findItem(win->contentItem(), "retry"));
         QVERIFY(!findItem(win->contentItem(), "openSteam") && !findItem(win->contentItem(), "hostGame"));
         QSignalSpy scans(&panel, &Panel::discovered);
@@ -424,7 +456,7 @@ private slots:
             QJsonArray friends;
             for (int i = 0; i < 30; ++i)
                 friends.append(QJsonObject{{"id", QString::number(i)}, {"name", "Player " + QString::number(i)},
-                                           {"alias", ""}, {"presence", 1}});
+                                           {"alias", ""}, {"presence", qstrcmp(owner, "43") == 0 && i % 2 ? 0 : 1}});
             write("session", QJsonDocument(QJsonObject{{"owner", owner}, {"friends", friends}})
                                  .toJson(QJsonDocument::Compact) +
                              "\n" R"({"players":[],"connected":true,"game":"2","ready":true,"title":"Sky Circuit"})" "\n");
@@ -461,6 +493,20 @@ private slots:
         QCOMPARE(item("filter")->property("currentIndex").toInt(), 0);
         QCOMPARE(item("search")->property("text").toString(), "");
         QVERIFY(!panel.friends().first().toMap().value("starred").toBool());
+        panel.favorite("3");
+        panel.favorite("6");
+        // Online favorites, offline favorites, then each presence group
+        // in its original order, even after changing favorites.
+        const auto ordered = panel.friends();
+        const auto id = [&](int i) { return ordered.at(i).toMap().value("id").toString(); };
+        QCOMPARE(id(0), "6");
+        QCOMPARE(id(1), "3");
+        QCOMPARE(id(2), "0");
+        QCOMPARE(id(3), "2");
+        QCOMPARE(id(16), "1");
+        QCOMPARE(id(17), "5");
+        panel.favorite("3");
+        panel.favorite("6");
         *pid = 0;
         watchdog->start(1);
         QTRY_VERIFY(panel.friends().isEmpty());

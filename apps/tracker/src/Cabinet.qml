@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Reliquary.Desktop
 
 Item {
     id: cabinet
@@ -137,20 +138,12 @@ Item {
             model: [Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge,
                     Qt.LeftEdge | Qt.TopEdge, Qt.RightEdge | Qt.TopEdge,
                     Qt.LeftEdge | Qt.BottomEdge, Qt.RightEdge | Qt.BottomEdge]
-            MouseArea {
-                required property int modelData
-                readonly property bool isLeft: !!(modelData & Qt.LeftEdge)
-                readonly property bool isTop: !!(modelData & Qt.TopEdge)
-                readonly property bool horizontal: !!(modelData & (Qt.LeftEdge | Qt.RightEdge))
-                readonly property bool vertical: !!(modelData & (Qt.TopEdge | Qt.BottomEdge))
-                readonly property bool diagonal: horizontal && vertical
+            ResizeHandle {
+                host: cabinet.host
                 width: diagonal ? grips.reach : horizontal ? grips.thickness : grips.width - 2*grips.reach
                 height: diagonal ? grips.reach : vertical ? grips.thickness : grips.height - 2*grips.reach
                 x: !horizontal ? grips.reach : isLeft ? 0 : grips.width-width
                 y: !vertical ? grips.reach : isTop ? 0 : grips.height-height
-                cursorShape: diagonal ? (isLeft === isTop ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor)
-                                      : horizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor
-                onPressed: cabinet.host.startSystemResize(modelData)
             }
         }
     }

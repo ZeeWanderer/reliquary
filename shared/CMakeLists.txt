@@ -8,10 +8,11 @@ set_target_properties(reliquary_mcp PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_
 
 add_library(reliquary_activation STATIC desktop/activation.cpp)
 target_sources(reliquary_activation PUBLIC FILE_SET CXX_MODULES FILES desktop/activation.cppm)
-target_link_libraries(reliquary_activation PUBLIC Qt6::DBus)
+target_link_libraries(reliquary_activation PUBLIC Qt6::DBus Qt6::Gui)
 set_target_properties(reliquary_activation PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 
-set(desktop_qml desktop/ScrollSurface.qml desktop/ScrollRail.qml desktop/WindowFit.qml)
+set(desktop_qml desktop/ScrollSurface.qml desktop/ScrollRail.qml desktop/WindowFit.qml
+    desktop/ResizeHandle.qml desktop/PopupLoader.qml)
 foreach(file IN LISTS desktop_qml)
     get_filename_component(name "${file}" NAME)
     set_source_files_properties("${file}" PROPERTIES QT_RESOURCE_ALIAS "${name}")

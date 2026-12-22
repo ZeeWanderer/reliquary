@@ -35,10 +35,10 @@ ApplicationWindow {
         framed: windowPlacement.framed
         headerHeight: header.height
     }
-    function compareLists() { comparison.open() }
+    function compareLists() { comparison.get().open() }
     function clearSearch() { search.clear() }
     readonly property bool writing: board.editing
-    readonly property bool available: !writing && !gitSheet.visible && !comparison.visible && !prefs.visible && !report.visible && !updateDialog.visible
+    readonly property bool available: !writing && !gitSheet.showing && !comparison.showing && !prefs.showing && !report.visible && !updateDialog.visible
     Binding { target: win.drawer; property: "suspended"; value: !win.available }
     function edit(isNew) {
         if (drawer.busy || writing) return
@@ -53,7 +53,7 @@ ApplicationWindow {
         drawer.openCatalogue(directory)
     }
     onClosing: event => {
-        if (gitSheet.locked) {
+        if (gitSheet.item?.locked) {
             event.accepted = false
             info("Wait for the Git operation to finish.")
         } else if (writing) {
@@ -80,7 +80,7 @@ ApplicationWindow {
 
     Connections {
         target: win.drawer
-        function onTmdbRequired(all) { prefs.start(true,all) }
+        function onTmdbRequired(all) { prefs.get().start(true,all) }
         function onPathChanged() {
             win.account.cancel()
             search.clear()
@@ -94,7 +94,7 @@ ApplicationWindow {
     Shortcut { enabled: win.available; sequences: [StandardKey.Find]; onActivated: { search.forceActiveFocus(); search.selectAll() } }
     Shortcut { enabled: win.available; sequences: [StandardKey.New]; onActivated: win.edit(true) }
     Shortcut { enabled: win.available && !win.drawer.busy; sequences: [StandardKey.Refresh]; onActivated: win.drawer.reload() }
-    Shortcut { enabled: win.available && !win.drawer.busy; sequence: "Ctrl+,"; onActivated: prefs.start(false,false) }
+    Shortcut { enabled: win.available && !win.drawer.busy; sequence: "Ctrl+,"; onActivated: prefs.get().start(false,false) }
     Shortcut { enabled: win.writing; sequences: [StandardKey.Save]; onActivated: board.save() }
     Shortcut { enabled: win.writing; sequence: "Esc"; onActivated: board.cancel() }
 
@@ -186,10 +186,10 @@ ApplicationWindow {
                         objectName: "catalogueGit"
                         text: win.demo ? "Catalogue location…" : "Catalogue & Git…"
                         enabled: !win.drawer.busy
-                        onTriggered: win.demo ? win.showReport("Catalogue location",win.drawer.path) : gitSheet.start()
+                        onTriggered: win.demo ? win.showReport("Catalogue location",win.drawer.path) : gitSheet.get().start()
                     }
                     PaperItem { text: "Archived cards"; onTriggered: tray.openArchive() }
-                    PaperItem { text: "Settings…"; shortcutText: "Ctrl+,"; enabled: !win.drawer.busy; onTriggered: prefs.start(false,false) }
+                    PaperItem { text: "Settings…"; shortcutText: "Ctrl+,"; enabled: !win.drawer.busy; onTriggered: prefs.get().start(false,false) }
                 }
             }
             Rectangle { implicitWidth: 1; implicitHeight: 34; color: "#758a80" }
@@ -219,9 +219,9 @@ ApplicationWindow {
         }
     }
 
-    GitSheet { id: gitSheet; drawer: win.drawer }
-    Preferences { id: prefs; drawer: win.drawer }
-    Compare { id: comparison; ui: win }
+    PopupLoader { id: gitSheet; sourceComponent: GitSheet { drawer: win.drawer } }
+    PopupLoader { id: prefs; sourceComponent: Preferences { drawer: win.drawer } }
+    PopupLoader { id: comparison; sourceComponent: Compare { ui: win } }
     PaperDialog {
         id: report
         width: 708; tabSpace: reportScroll.overhang

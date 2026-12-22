@@ -4,12 +4,14 @@
 #include <QDebug>
 #include <QFont>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSettings>
-#include <algorithm>
+#include <array>
+import reliquary.activation;
 
 QString Panel::normalized(const QString &s) const
 {
@@ -42,12 +44,7 @@ Panel::~Panel()
 
 void Panel::Activate(const QString &token, const QString &)
 {
-    if (!window) return;
-    if (!token.isEmpty()) qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
-    if (window->windowStates().testFlag(Qt::WindowMinimized))
-        window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
-    window->raise();
-    window->requestActivate();
+    reliquary::activateWindow(window, token);
 }
 
 void Panel::receive()
@@ -81,7 +78,16 @@ void Panel::receive()
                 stars = {saved.begin(), saved.end()};
             }
             emit refreshing();
-            source = obj.value("friends").toVariant().toList();
+            const auto friends = obj.value("friends").toArray();
+            source.clear();
+            source.reserve(friends.size());
+            for (const auto row : friends) {
+                const auto entry = row.toObject();
+                const bool starred = stars.contains(entry.value("id").toString());
+                auto &item = source.emplaceBack(entry.toVariantMap(), QString{},
+                                                entry.value("presence").toInt() != 0, starred);
+                item.fields.insert("starred", starred);
+            }
             update();
             emit refreshed();
         } else if (obj.contains("players")) {
@@ -124,7 +130,9 @@ void Panel::copyLink(const QString &token)
 
 void Panel::search(const QString &s, int filter)
 {
-    query = normalized(s.trimmed());
+    const auto term = normalized(s.trimmed());
+    if (query == term && mode == filter) return;
+    query = term;
     mode = filter;
     update();
 }
@@ -132,6 +140,12 @@ void Panel::search(const QString &s, int filter)
 void Panel::favorite(const QString &id)
 {
     if (!stars.remove(id)) stars.insert(id);
+    for (auto &item : source) {
+        if (item.fields.value("id").toString() != id) continue;
+        item.starred = stars.contains(id);
+        item.fields.insert("starred", item.starred);
+        break;
+    }
     if (!sample)
         QSettings().setValue("accounts/" + owner + "/favorites", QStringList(stars.begin(), stars.end()));
     update();
@@ -139,27 +153,24 @@ void Panel::favorite(const QString &id)
 
 void Panel::update()
 {
-    QVariantList matching;
-    for (const auto &v : source) {
-        auto item = v.toMap();
-        const bool favorite = stars.contains(item.value("id").toString());
-        if ((mode == 1 && !item.value("presence").toInt()) || (mode == 2 && !favorite)) continue;
-        if (!query.isEmpty() &&
-            !normalized(item.value("name").toString() + " " + item.value("alias").toString()).contains(query))
-            continue;
-        item.insert("starred", favorite);
-        matching.append(item);
+    // Preserve Steam order within each favorite/presence group. The demo
+    // uses a fixed sequence. Normalize names only when first searched.
+    std::array<QVariantList, 4> groups;
+    for (auto &item : source) {
+        if ((mode == 1 && !item.online) || (mode == 2 && !item.starred)) continue;
+        if (!query.isEmpty()) {
+            if (item.search.isNull())
+                item.search = normalized(item.fields.value("name").toString() + " " +
+                                         item.fields.value("alias").toString());
+            if (!item.search.contains(query)) continue;
+        }
+        const int rank = sample ? 0 : 2 * !item.starred + !item.online;
+        groups[rank].append(item.fields);
     }
-    if (!sample) {
-        const auto rank = [](const QVariantMap &m) {
-            return qMakePair(m.value("starred").toBool() ? 0 : 1, m.value("presence").toInt() ? 0 : 1);
-        };
-        std::stable_sort(matching.begin(), matching.end(), [&](const QVariant &a, const QVariant &b) {
-            return rank(a.toMap()) < rank(b.toMap());
-        });
-    }
+    auto matching = std::move(groups[0]);
+    for (int i = 1; i < 4; ++i) matching.append(std::move(groups[i]));
     if (matching != visible) {
-        visible = matching;
+        visible = std::move(matching);
         emit filtered();
     }
 }

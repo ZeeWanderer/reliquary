@@ -20,11 +20,11 @@ model {
         invite 'apps/multitap/src/Invite.qml' scroll 'apps/multitap/src/ScrollGrip.qml'
         tests 'apps/multitap/tests/window.cpp'
       }
-      description 'Open sockets focus friend search. Fit complete rows above a scrolling directory. Confirm sharing scope. Show Pending until a real join, then distinguish permission changes, missing confirmation and observed input.'
+      description 'Open sockets focus friend search. Fit complete rows above a scrolling directory. Reuse small pixel images for friend badges. Confirm sharing scope. Show Pending until a real join, then distinguish permission changes, missing confirmation and observed input.'
     }
     panel = component 'Directory and helper ownership' {
       metadata { source 'apps/multitap/src/panel.cpp' header 'apps/multitap/src/panel.h' }
-      description 'Filter names and aliases and copy links on request. Expire stale snapshots on helper exit or five seconds without updates. Clear guests and links, dismiss actions and restore the directory on reconnection. Reset filters and reload favorites if the account changes.'
+      description 'Normalize names and aliases on first search in each snapshot. Preserve Steam order within favorite and presence groups. Copy links on request. Expire stale snapshots on helper exit or five seconds without updates. Clear guests and links, dismiss actions and restore the directory on reconnection. Reset filters and reload favorites if the account changes.'
     }
     session = component 'multitap-steam' {
       metadata {
@@ -99,13 +99,14 @@ model {
   reliquary.install -> multitap.launcher 'Register Multitap'
   reliquary.build -> multitap.ui 'Publish Multitap with its matching helper'
   multitap.ui -> reliquary.activation 'Forward a second live launch'
+  multitap.ui -> reliquary.popups 'Open invite controls and the experimental picker on demand'
   multitap.ui -> reliquary.placement 'Restore manual sizing or fit rows automatically'
   multitap.ui -> reliquary.motion 'Scroll the directory and players independently'
 }
 views {
   view multitapDesktop of multitap {
     title 'Multitap controller and Steam session'
-    include multitap.*, steamClient, reliquary.activation, reliquary.placement, reliquary.motion
+    include multitap.*, steamClient, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
   }
   dynamic view multitapUX {
     variant sequence

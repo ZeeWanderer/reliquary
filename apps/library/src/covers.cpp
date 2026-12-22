@@ -4,6 +4,7 @@ module;
 #include <QThreadPool>
 
 #include <QBuffer>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
@@ -97,13 +98,23 @@ void trim(const QString &path)
         return;
     // Include the old width-only thumbnails in the same eviction budget.
     static const QRegularExpression pattern("^[a-f0-9]{64}-[0-9]{1,3}(?:x[0-9]{1,3})?\\.png$");
+    constexpr qint64 budget = 256 * 1024 * 1024;
     qint64 bytes = 0;
-    const auto entries = QDir(path).entryInfoList({"*.png"}, QDir::Files | QDir::NoSymLinks, QDir::Time);
-    for (const auto &file : entries) {
-        if (!pattern.match(file.fileName()).hasMatch())
-            continue;
+    auto entries = QDir(path).entryInfoList({"*.png"}, QDir::Files | QDir::NoSymLinks, QDir::Unsorted);
+    entries.removeIf([&](const QFileInfo &file) {
+        if (!pattern.match(file.fileName()).hasMatch()) return true;
         bytes += file.size();
-        if (bytes > 256 * 1024 * 1024)
+        return false;
+    });
+    // Only read timestamps and sort when the cache actually needs eviction.
+    if (bytes <= budget) return;
+    std::sort(entries.begin(), entries.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.lastModified(QTimeZone::UTC) > b.lastModified(QTimeZone::UTC);
+    });
+    bytes = 0;
+    for (const auto &file : entries) {
+        bytes += file.size();
+        if (bytes > budget)
             QFile::remove(file.absoluteFilePath());
     }
 }
@@ -155,6 +166,7 @@ Covers::Stats Covers::stats() const
 void Covers::setBooks(const QString &folder, const QList<Book> &books)
 {
     QHash<QString,QString> paths;
+    paths.reserve(books.size());
     for (const auto &book : books) {
         if (!book.coverKey.isEmpty())
             paths.insert(book.coverKey, book.coverPath.isEmpty() ? book.path : book.coverPath);

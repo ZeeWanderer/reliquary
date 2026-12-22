@@ -1,12 +1,33 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import Reliquary.Desktop
 
 Item {
     id: box
     required property var host
+    // Keep a native seven-pixel raster. SVG decoders can round the source
+    // size at fractional scales and blend neighboring pixels before sampling.
+    readonly property var badges: {
+        const masks = [
+            "..XXX.. .XXXXX. XX.X.XX XXXXXXX X.X.X.X X.X.X.X .X...X.",
+            "X.....X XX...XX XXXXXXX X.XXX.X XXX.XXX .XXXXX. ..XXX..",
+            ".X...X. ..X.X.. .XXXXX. XX.X.XX XXXXXXX .X.X.X. X.....X",
+            "..XXX.. .XXXXX. XXXXXXX X..X..X XXXXXXX .X.X.X. XX...XX"
+        ]
+        const colors = ["#c4a7ff","#79d8c1","#ffba66","#fd8981","#8cc4ff","#d8e081"]
+        const result = []
+        for (let i = 0; i < 12; ++i) {
+            const ink = colors[i % colors.length]
+            const rows = masks[i % masks.length].split(" ")
+            const xpm = '/* XPM */\nstatic const char *badge[] = {\n"7 7 2 1",". c None","X c ' +
+                        ink + '","' + rows.join('","') + '"};'
+            result.push({ink, source: "data:image/x-xpixmap," + encodeURIComponent(xpm)})
+        }
+        return result
+    }
     function find() {
-        if (picker.visible) picker.find()
+        if (picker.showing) picker.item.find()
         else if (field.enabled) { field.forceActiveFocus(); field.selectAll() }
     }
     function filter() { previous=0; grip.home(); host.panel.search(field.text,mode.currentIndex) }
@@ -71,7 +92,8 @@ Item {
                 required property int index
                 readonly property var friend: modelData
                 readonly property var seat: box.host.people.find(s=>s.id===friend.id)
-                readonly property color tone: ["#c4a7ff","#79d8c1","#ffba66","#fd8981","#8cc4ff","#d8e081"][index%6]
+                readonly property var badge: box.badges[index%box.badges.length]
+                readonly property color tone: badge.ink
                 width: ListView.view.width; height: 48
                 Rectangle { anchors.fill: parent; radius: 6; color: hover.hovered?"#403f4e":"transparent" }
                 HoverHandler { id: hover }
@@ -80,18 +102,11 @@ Item {
                 Rectangle {
                     x: 6; y: 7; width: 34; height: 34; radius: 7
                     color: Qt.rgba(row.tone.r,row.tone.g,row.tone.b,0.15)
-                    Grid {
-                        id: avatar
-                        anchors.centerIn: parent; columns: 7
-                        readonly property var patterns: [[28,62,107,127,85,85,34],[65,99,127,93,119,62,28],[34,20,62,107,127,42,65],[28,62,127,73,127,42,99]]
-                        Repeater {
-                            model: 49
-                            Rectangle {
-                                required property int index
-                                width: 3; height: 3
-                                color: avatar.patterns[row.index%4][Math.floor(index/7)]&(1<<(index%7))?row.tone:"transparent"
-                            }
-                        }
+                    Image {
+                        anchors.centerIn: parent
+                        objectName: "friendBadge"
+                        width: 21; height: 21; smooth: false
+                        source: row.badge.source
                     }
                 }
                 Column {
@@ -151,8 +166,11 @@ Item {
             host: box.host
             filtered: !!field.text || mode.currentIndex!==0
             onClearFilter: { mode.currentIndex=0; field.clear(); box.filter() }
-            onPick: picker.open()
+            onPick: if (box.host.panel.experimentalHosting) picker.get().open()
         }
     }
-    HostGame { id: picker; host: box.host; parent: box.host.contentItem }
+    PopupLoader {
+        id: picker
+        sourceComponent: HostGame { host: box.host; parent: box.host.contentItem }
+    }
 }

@@ -19,7 +19,7 @@
 #include <QTemporaryDir>
 #include <QtConcurrent/QtConcurrentRun>
 
-import library.covers;
+import library.shelfimages;
 
 class ConcurrentTest final : public QObject {
     Q_OBJECT
@@ -61,7 +61,7 @@ private slots:
         auto *covers = new Covers;
         Shelf shelf(covers);
         QQmlApplicationEngine engine;
-        engine.addImageProvider("covers",covers);
+        installShelfImages(engine, covers);
         DesktopInstance instance;
         QCOMPARE(instance.start({}),DesktopInstance::Start::Primary);
         engine.setInitialProperties({{"shelf",QVariant::fromValue(&shelf)}});
@@ -220,7 +220,7 @@ private slots:
         Shelf shelf(covers);
         QSignalSpy problems(&shelf,&Shelf::problem);
         QQmlApplicationEngine engine;
-        engine.addImageProvider("covers",covers);
+        installShelfImages(engine, covers);
         engine.setInitialProperties({{"shelf",QVariant::fromValue(&shelf)}});
         engine.load(QUrl::fromLocalFile(QCoreApplication::arguments().at(3)));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));

@@ -20,8 +20,8 @@ qt_add_qml_module(multitap_panel STATIC
     QML_FILES Main.qml Key.qml KeyCap.qml Glyph.qml Port.qml Socket.qml Directory.qml ScrollGrip.qml
         Invite.qml HostGame.qml Choice.qml DirectoryStatus.qml Legend.qml RosterLine.qml Housing.qml Recess.qml PopupPanel.qml
     SOURCES panel.cpp panel.h connection.cpp launch.cpp faceplate.cpp faceplate.h)
-set_source_files_properties(connection.cpp launch.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
-target_link_libraries(multitap_panel PRIVATE multitap_local Qt6::Concurrent)
+set_source_files_properties(panel.cpp connection.cpp launch.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
+target_link_libraries(multitap_panel PRIVATE multitap_local reliquary_activation Qt6::Concurrent)
 target_include_directories(multitap_panel PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(multitap_panel PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::DBus reliquary_desktopplugin)
 target_compile_definitions(multitap_panel PRIVATE MULTITAP_HELPER="$<TARGET_FILE_NAME:multitap-steam>")

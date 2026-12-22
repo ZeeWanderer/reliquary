@@ -169,8 +169,7 @@ void checkGit(QQuickWindow *window, Drawer &drawer, const QString &capture)
     const auto root = drawer.path(), remote = sandbox.filePath("private repository.git"),
                copy = sandbox.filePath("clone");
     auto *panel = qobject_cast<GitPanel *>(drawer.gitPanel());
-    auto *sheet = window->findChild<QObject *>("gitSheet");
-    check(panel && sheet);
+    check(panel && !window->findChild<QObject *>("gitSheet"));
     auto wait = [&] {
         check(QTest::qWaitFor([&] { return panel->activity().isEmpty(); }));
         if (panel->failed()) qFatal("Git panel failed: %s", qPrintable(panel->message()));
@@ -201,7 +200,8 @@ void checkGit(QQuickWindow *window, Drawer &drawer, const QString &capture)
     click("menuKey");
     click("catalogueGit");
     wait();
-    check(sheet->property("visible").toBool());
+    auto *sheet = window->findChild<QObject *>("gitSheet");
+    check(sheet && sheet->property("visible").toBool());
     check(panel->details()["added"] == 1 && panel->details()["excluded"] == 1);
     check(item("gitTitle")->property("text") == "init(catalogue): track 1 card");
     if (!capture.isEmpty()) check(window->grabWindow().save(capture));

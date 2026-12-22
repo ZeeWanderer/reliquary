@@ -59,13 +59,7 @@ void DesktopInstance::Activate(const QString &token,const QString &directory)
         pendingPath = directory;
         return;
     }
-    if (!token.isEmpty()) qputenv("XDG_ACTIVATION_TOKEN",token.toUtf8());
-    if (window->windowStates().testFlag(Qt::WindowMinimized))
-        window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
-    if (!window->isVisible()) window->show();
-    if (window->handle() && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")) window->raise();
-    window->requestActivate();
-    if (!token.isEmpty()) qunsetenv("XDG_ACTIVATION_TOKEN");
+    reliquary::activateWindow(window, token);
     if (directory.isEmpty() || QDir::isAbsolutePath(directory))
         QMetaObject::invokeMethod(window,"activatedFromDesktop",Q_ARG(QVariant,directory));
 }

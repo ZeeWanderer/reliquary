@@ -68,6 +68,7 @@ void Account::fetch()
     QNetworkRequest request(QUrl("https://graphql.anilist.co"));
     request.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
     request.setTransferTimeout(25000);
+    if (!network) network = new QNetworkAccessManager(this);
     pending = network->post(request,body);
     connect(pending,&QNetworkReply::finished,this,[this] {
         auto *reply = pending.data();

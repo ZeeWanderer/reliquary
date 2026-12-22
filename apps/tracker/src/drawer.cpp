@@ -21,6 +21,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
 import tracker.store;
 import tracker.catalogue;
@@ -86,7 +87,7 @@ struct Drawer::State {
 
 Drawer::Drawer(const QString &root, QNetworkAccessManager *network) : d(std::make_unique<State>(root))
 {
-    d->network = network ? network : new QNetworkAccessManager(this);
+    d->network = network;
     connect(&d->history,&GitPanel::warning,this,&Drawer::notice);
     connect(&d->history,&GitPanel::openRequested,this,[this](const QString &directory) {
         if (!busy()) readCatalogue(directory,Read::Choose);
@@ -213,6 +214,7 @@ void Drawer::checkExternalChanges()
 struct Drawer::Scan {
     Store store;
     QList<Record> rows;
+    std::optional<CatalogueIndex> index;
     QStringList errors;
     bool failed = false;
 };
@@ -230,11 +232,23 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
         emit activityChanged();
     }
     if (!switching) d->dirty = false;
-    auto read = [store=d->store,directory,switching,previous=switching ? QList<Record>{} : d->rows] {
+    auto read = [store=d->store,directory,switching,previous=switching ? QList<Record>{} : d->rows,
+                 byId=d->catalogue.byId,order=d->order] {
         Scan scan{store};
         try {
             if (switching) scan.store = Store(directory);
             scan.rows = scan.store.load(scan.errors,previous);
+            const auto differs = [&](const Record &row) {
+                const int i = byId.value(row.card["id"].toString(),-1);
+                return i < 0 || previous.at(i).revision != row.revision;
+            };
+            // Build and sort changed snapshots on the reader thread. Apply
+            // the current filter only after the generation check on the GUI.
+            if (switching || scan.rows.size() != previous.size() ||
+                std::any_of(scan.rows.cbegin(),scan.rows.cend(),differs)) {
+                scan.index.emplace(scan.rows);
+                scan.index->sorted(switching ? "Recent" : order);
+            }
         } catch (const std::exception &e) {
             scan.failed = true;
             scan.errors << e.what();
@@ -251,19 +265,13 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
             }
         }
         if (!scan.failed) {
-            const auto differs = [this](const Record &row) {
-                const int i = d->catalogue.byId.value(row.card["id"].toString(),-1);
-                return i<0 || d->rows.at(i).revision != row.revision;
-            };
-            const bool changed = switching || scan.rows.size() != d->rows.size() ||
-                std::any_of(scan.rows.cbegin(),scan.rows.cend(),differs);
             if (switching) {
                 d->store = std::move(scan.store);
                 d->selectedId.clear();
                 d->clearFilters();
                 if (d->watcher) watch();
             }
-            if (changed) {
+            if (scan.index) {
                 ++d->generation;
                 rebuild(&scan);
             }
@@ -308,8 +316,12 @@ void Drawer::rebuild(Scan *scan)
 {
     // Qt consumers may still inspect the old rows during modelAboutToBeReset.
     beginResetModel();
-    if (scan) d->rows = std::move(scan->rows);
-    d->catalogue = CatalogueIndex(d->rows);
+    if (scan) {
+        d->rows = std::move(scan->rows);
+        d->catalogue = std::move(*scan->index);
+    } else {
+        d->catalogue = CatalogueIndex(d->rows);
+    }
     d->summaries.fill({},d->rows.size());
     projectRows(true);
 }
@@ -547,6 +559,7 @@ void Drawer::nextBatch()
         if (series) request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::SameOriginRedirectPolicy);
         request.setTransferTimeout(20000);
         request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        if (!d->network) d->network = new QNetworkAccessManager(this);
         auto *reply = query.body.isEmpty() ? d->network->get(request) : d->network->post(request,query.body);
         d->pending = reply;
         connect(reply,&QNetworkReply::finished,this,[this,reply,batch,series] {
