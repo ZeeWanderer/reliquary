@@ -1,7 +1,7 @@
 model {
   reliquary = system 'Reliquary shared code' {
     #observed
-    description 'Compiled into independent applications. Each owns its processes and catalog.'
+    description 'Compiled into independent applications. Each owns its processes and data.'
     build = component 'Make, CMake and Ninja' {
       metadata {
         source 'Makefile'
@@ -10,6 +10,7 @@ model {
         library 'apps/library/src/CMakeLists.txt'
         tracker 'apps/tracker/src/CMakeLists.txt'
         trackerCore 'apps/tracker/CMakeLists.txt'
+        multitap 'apps/multitap/src/CMakeLists.txt'
         configure 'tools/configure-linux'
         artwork 'linux/artwork.cmake'
         qt 'tools/qt-linux'
@@ -22,7 +23,7 @@ model {
     }
     install = component 'Register desktop entries' {
       metadata { source 'linux/install.cmake' tests 'tests/configure-linux' }
-      description 'Only three desktop files leave the checkout. Each uses Release executables and artwork at absolute paths.'
+      description 'Only four desktop files leave the checkout. Each uses Release executables and artwork at absolute paths.'
     }
     motion = component 'Reliquary.Desktop' {
       metadata {
@@ -31,7 +32,7 @@ model {
         registration 'shared/desktop/wheelmotion.h'
         curve 'shared/desktop/wheel.cpp' api 'shared/desktop/wheel.cppm'
       }
-      description 'Fit opening sizes to the logical display. Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Each app supplies its own artwork.'
+      description 'Fit opening sizes to the logical display. Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Tracker and Multitap share the draggable rail behavior. Each app supplies its own artwork.'
     }
     activation = component 'Session bus ownership' {
       metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
@@ -65,14 +66,15 @@ model {
 }
 views {
   view applications {
-    title 'Two applications built from one checkout'
-    include linuxApp, tracker, reliquary.*
+    title 'Three applications built from one checkout'
+    include linuxApp, tracker, multitap, steamClient, reliquary.*
   }
   view desktopIntegration {
     title 'Launchers, session ownership and scrolling'
     include reliquary.build, reliquary.install, reliquary.activation, reliquary.motion
     include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.caseView
     include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
+    include multitap.launcher, multitap.ui, multitap.panel
   }
   view stdioServers {
     title 'Separate MCP sessions and optional backends'

@@ -16,43 +16,53 @@ DATA_DIR := $(if $(PREFIX),$(PREFIX)/share,$(or $(XDG_DATA_HOME),$(HOME)/.local/
 APPLICATIONS := $(DESTDIR)$(DATA_DIR)/applications
 export VCPKG_DISABLE_METRICS := 1
 
-# Keep compiler scratch settings out of the launched desktop processes.
-build release debug configure test install icons library tracker: export TMPDIR := $(BUILD_DIR)/tmp
-build release debug configure test install icons library tracker: export XDG_CACHE_HOME := $(CURDIR)/build/cache
-build release debug configure test install icons library tracker: export CCACHE_DIR := $(CURDIR)/build/cache/ccache
+apps := library tracker multitap
+app_tests := $(addprefix test-,$(apps))
+build_targets := build release debug test $(apps) $(app_tests)
+compile_targets := $(build_targets) configure install icons
 
-.PHONY: build release debug configure test run run-library run-tracker library tracker desktop install icons
+# Keep compiler scratch settings out of the launched desktop processes.
+$(compile_targets): export TMPDIR := $(BUILD_DIR)/tmp
+$(compile_targets): export XDG_CACHE_HOME := $(CURDIR)/build/cache
+$(compile_targets): export CCACHE_DIR := $(CURDIR)/build/cache/ccache
+
+.PHONY: $(compile_targets) run $(addprefix run-,$(apps)) desktop
 configure:
 	@mkdir -p "$(TMPDIR)" "$(XDG_CACHE_HOME)"
 	@bash tools/configure-linux "$(PRESET)" "$(BUILD_DIR)"
 
 # Keep producers and consumers in the same Ninja invocation. Multi-config
 # module maps must be generated separately for each configuration.
-apps := library tracker
 library_products = library-cover$(1).so library-http$(1).so library-mcp$(1) library-render$(1) library$(1)
+multitap_products = multitap$(1) multitap-steam$(1)
 tracker_products = tracker$(1)-http.so tracker$(1)-ui tracker$(1)
-products = $(foreach app,$(apps),$(call $(app)_products,$(1)))
+selected_apps := $(apps)
+products = $(foreach app,$(selected_apps),$(call $(app)_products,$(1)))
 build: configs := Release Debug
-release library tracker test: configs := Release
+release $(apps) test $(app_tests): configs := Release
 debug: configs := Debug
-library tracker: apps = $@
+$(apps) $(app_tests): selected_apps = $(patsubst test-%,%,$@)
+
+# Ninja and CTest both mirror the CMake directory tree. An app's subtree
+# includes its nested tests and pulls in shared build dependencies as needed.
 test: targets := all
-build release debug library tracker test: configure
+test: test_scope := --preset "$(PRESET)"
+$(app_tests): targets = apps/$(selected_apps)/all
+$(app_tests): test_scope = --test-dir "$(BUILD_DIR)/apps/$(selected_apps)"
+$(build_targets): configure
 	@for config in $(configs); do \
-		cmake --build --preset "$(PRESET)" --config "$$config" --parallel "$(JOBS)" --target $(or $(targets),$(apps)) || exit $$?; \
+		cmake --build --preset "$(PRESET)" --config "$$config" --parallel "$(JOBS)" --target $(or $(targets),$(selected_apps)) || exit $$?; \
 	done
 	@bash tools/publish-linux "$(BUILD_DIR)/bin" $(if $(filter Release,$(configs)),$(call products,)) $(if $(filter Debug,$(configs)),$(call products,d))
-	$(if $(filter test,$@),TMPDIR="$(TEST_TMPDIR)" ctest --preset "$(PRESET)" -C Release --output-on-failure)
+	$(if $(filter test $(app_tests),$@),TMPDIR="$(TEST_TMPDIR)" ctest $(test_scope) -C Release --no-tests=error --output-on-failure)
 
 run: run-library
-run-library: library
-	"$(CURDIR)/bin/library"
-run-tracker: tracker
-	"$(CURDIR)/bin/tracker"
+$(addprefix run-,$(apps)): run-%: %
+	"$(CURDIR)/bin/$*"
 
 icons: configure
 	cmake --build --preset "$(PRESET)" --config Release --parallel "$(JOBS)" --target icons
 
 desktop: install
 install: release
-	install -DCm644 -t "$(APPLICATIONS)" "$(BUILD_DIR)"/{library,library-reader,tracker}.desktop
+	install -DCm644 -t "$(APPLICATIONS)" "$(BUILD_DIR)"/{library,library-reader,tracker,multitap}.desktop

@@ -1,0 +1,522 @@
+#include "panel.h"
+#include <QFile>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
+#include <atomic>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QStyleHints>
+#include <QTest>
+
+class WindowTest : public QObject
+{
+    Q_OBJECT
+    static QQuickItem *findItem(QQuickItem *parent, const QString &name)
+    {
+        if (!parent->isVisible()) return nullptr;
+        if (parent->objectName() == name) return parent;
+        for (auto child : parent->childItems())
+            if (auto result = findItem(child, name)) return result;
+        return nullptr;
+    }
+
+    static void click(QQuickWindow *window, const QString &name)
+    {
+        QTRY_VERIFY_WITH_TIMEOUT(findItem(window->contentItem(), name), 1500);
+        // A just-created row needs a layout pass before its switches have
+        // distinct hit targets. Wait for the actual window to render.
+        QSignalSpy rendered(window, &QQuickWindow::frameSwapped);
+        window->update();
+        QTRY_VERIFY_WITH_TIMEOUT(!rendered.isEmpty(), 1000);
+        auto item = findItem(window->contentItem(), name);
+        QVERIFY(item);
+        QVERIFY(item->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          item->mapToScene(item->boundingRect().center()).toPoint());
+    }
+
+private slots:
+    void rows()
+    {
+        Panel panel(true, 12);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(win);
+        QTRY_COMPARE(panel.friends().size(), 768);
+        QTRY_COMPARE(win->property("needed").toInt(), 4);
+        QTRY_COMPARE(win->property("rows").toInt(), 4);
+        QTRY_COMPARE(win->height(), 874);
+        win->setProperty("userSized", true);
+        win->resize(464, 940);
+        QTRY_COMPARE(win->property("rows").toInt(), 4);
+        win->resize(464, 782);
+        QTRY_COMPARE(win->property("rows").toInt(), 3);
+        auto grid = findItem(win->contentItem(), "players");
+        auto list = findItem(win->contentItem(), "friends");
+        QVERIFY(grid && list);
+        // Scrub each rail to the end. Neither should move the other list.
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, {428, 699});
+        QTRY_VERIFY_WITH_TIMEOUT(findItem(win->contentItem(), "invite767"), 1200);
+        QCOMPARE(grid->property("firstSlot").toInt(), 0);
+        const auto bottom = list->property("contentY").toReal();
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, {428, 462});
+        QTRY_COMPARE_WITH_TIMEOUT(grid->property("firstSlot").toInt(), 3, 1200);
+        QCOMPARE(list->property("contentY").toReal(), bottom);
+        QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, {230, 484});
+        QTest::mouseMove(win, {230, 369});
+        QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, {230, 369});
+        QTRY_COMPARE(win->property("rows").toInt(), 2);
+        QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, {230, 376});
+        QTRY_COMPARE(win->property("preferredRows").toInt(), 0);
+        win->resize(600, 782);
+        QTRY_COMPARE(win->property("columns").toInt(), 4);
+        QTRY_COMPARE(win->property("rows").toInt(), 3);
+        panel.search("alvaro", 0);
+        QCOMPARE(panel.friends().size(), 1);
+        panel.search("last player", 0);
+        QCOMPARE(panel.friends().first().toMap().value("id").toString(), "768");
+        panel.search("", 2);
+        QCOMPARE(panel.friends().size(), 3);
+        QVERIFY(!win->grabWindow().isNull());
+    }
+
+    void multilingualNames()
+    {
+        Panel panel(true, 3);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed());
+        QTRY_COMPARE(panel.friends().size(), 768);
+        auto list = findItem(win->contentItem(), "friends");
+        QVERIFY(list);
+
+        // Use the same names in the directory and in the narrower player cells.
+        const QStringList names{"Lark", "نجم", "千の星\nSecond line"};
+        QVariantList friends;
+        for (int i = 0; i < names.size(); ++i) {
+            friends.append(QVariantMap{{"id", QString::number(i+1)}, {"name", names[i]},
+                                       {"alias", i == 2 ? "قَمَر" : ""}, {"presence", 0}});
+            auto port = findItem(win->contentItem(), "port" + QString::number(i));
+            QVERIFY(port);
+            auto seat = port->parentItem()->property("seat").toMap();
+            seat["name"] = names[i];
+            QVERIFY(port->parentItem()->setProperty("seat", seat));
+        }
+        QVERIFY(list->setProperty("model", friends));
+        QTRY_COMPARE(list->property("count").toInt(), names.size());
+        QSignalSpy rendered(win, &QQuickWindow::frameSwapped);
+        win->update();
+        QTRY_VERIFY(!rendered.isEmpty());
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty())
+            QVERIFY(win->grabWindow().save(frames + "/names-" + QString::number(win->devicePixelRatio()) + ".png"));
+
+        for (bool directory : {true, false}) {
+            QRectF firstStatus;
+            for (int i = 0; i < names.size(); ++i) {
+                auto button = findItem(win->contentItem(), (directory ? "invite" : "port") + QString::number(i));
+                QVERIFY(button);
+                auto cell = directory ? button->parentItem() : button;
+                auto name = findItem(cell, "rosterName");
+                auto status = findItem(cell, "rosterStatus");
+                QVERIFY(name && status);
+                QCOMPARE(name->property("text").toString(), names[i]);
+                QCOMPARE(name->property("lineCount").toInt(), 1);
+                QCOMPARE(name->property("horizontalAlignment").toInt(), int(Qt::AlignLeft));
+                // Text's natural bounds include the font's full ascent and
+                // descent. The clipped item is the visible area of the line.
+                QVERIFY(name->clip() && status->clip());
+                const auto label = name->mapRectToItem(cell, QRectF({}, name->size()));
+                const auto detail = status->mapRectToItem(cell, QRectF({}, status->size()));
+                QVERIFY(cell->boundingRect().contains(label));
+                QVERIFY(cell->boundingRect().contains(detail));
+                QVERIFY(label.bottom() <= detail.top());
+                if (!i) firstStatus = detail;
+                QCOMPARE(detail, firstStatus);
+            }
+        }
+    }
+
+    void display()
+    {
+        Panel panel(true, 36);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_COMPARE(panel.friends().size(), 768);
+        QTRY_VERIFY(win->isExposed());
+        const auto area = win->screen()->availableGeometry().size();
+        QTRY_COMPARE_WITH_TIMEOUT(win->height(), qMin(442+12*108,qMax(win->minimumHeight(),area.height()-48)), 1500);
+        QVERIFY(win->height() <= area.height());
+        QVERIFY(win->width() <= area.width());
+        auto friends = findItem(win->contentItem(), "friendScroll");
+        auto players = findItem(win->contentItem(), "playerScroll");
+        QVERIFY(friends && players);
+        QVERIFY(friends->height() >= 2 * 48);
+        const auto offset = [](QQuickItem *pane) { return pane->property("offset").toReal(); };
+        auto wheel = [&](QQuickItem *pane, QPoint angle, QPoint pixels, Qt::ScrollPhase phase,
+                         bool rail = false) {
+            const QPoint pt = pane->mapToScene({rail ? pane->width() - 11 : 60., 20.}).toPoint();
+            QWheelEvent event(pt, win->mapToGlobal(pt), pixels, angle, Qt::NoButton, {}, phase, false);
+            QCoreApplication::sendEvent(win, &event);
+            QVERIFY(event.isAccepted());
+        };
+        const auto before = win->grabWindow();
+        auto hints = QGuiApplication::styleHints();
+        const int original = hints->wheelScrollLines();
+        hints->setWheelScrollLines(1);
+        wheel(friends, {0, -120}, {0, -15}, Qt::NoScrollPhase);
+        QTRY_COMPARE_WITH_TIMEOUT(offset(friends), 32., 1200);
+        hints->setWheelScrollLines(3);
+        for (int i = 0; i < 8; ++i)
+            wheel(friends, {0, -15}, {0, -2}, Qt::NoScrollPhase, true);
+        QTRY_COMPARE_WITH_TIMEOUT(offset(friends), 128., 1200);
+        wheel(friends, {120, 8}, {15, 1}, Qt::NoScrollPhase);
+        QVERIFY(!friends->property("coasting").toBool());
+        wheel(friends, {0, -120}, {}, Qt::NoScrollPhase);
+        wheel(friends, {0, -32}, {0, -7}, Qt::ScrollUpdate);
+        wheel(friends, {0, 1}, {}, Qt::ScrollUpdate);
+        wheel(friends, {}, {}, Qt::ScrollEnd);
+        QVERIFY(!friends->property("coasting").toBool());
+        QCOMPARE(offset(friends), 135.);
+        QCOMPARE(offset(players), 0.);
+        wheel(players, {0, -120}, {}, Qt::NoScrollPhase);
+        QTRY_COMPARE_WITH_TIMEOUT(offset(players), 96., 1200);
+        QCOMPARE(offset(friends), 135.);
+        hints->setWheelScrollLines(original);
+        const auto frame = win->grabWindow();
+        // Cached delegates above the grid and below the directory must
+        // never paint their icons outside the viewport, even mid-row.
+        const auto ratio = win->devicePixelRatio();
+        const auto display = QRect(0, 0, frame.width(), qRound(112 * ratio));
+        const int footerY = qRound((win->height() - 65) * ratio);
+        const auto footer = QRect(0, footerY, frame.width(), frame.height() - footerY);
+        QVERIFY(before.copy(display) == frame.copy(display));
+        QVERIFY(before.copy(footer) == frame.copy(footer));
+        const auto physical = win->size() * win->devicePixelRatio();
+        QVERIFY(qAbs(frame.width() - physical.width()) <= 1);
+        QVERIFY(qAbs(frame.height() - physical.height()) <= 1);
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty())
+            QVERIFY(frame.save(frames + "/scroll-" + QString::number(win->devicePixelRatio()) + ".png"));
+        click(win, "filter");
+        QTRY_VERIFY(findItem(win->contentItem(), "filterOption2"));
+        if (!frames.isEmpty())
+            QVERIFY(win->grabWindow().save(frames + "/menu-" + QString::number(win->devicePixelRatio()) +
+                                           ".png"));
+        click(win, "filterOption2");
+        QTRY_COMPARE(panel.friends().size(), 3);
+        QTRY_COMPARE(offset(friends), 0.);
+    }
+
+    void hosting()
+    {
+        const auto root = qEnvironmentVariable("MULTITAP_FIXTURE");
+        if (root.isEmpty()) QSKIP("Run with the isolated guest mouse fixture.");
+        QCOMPARE(root, qEnvironmentVariable("PATH"));
+        QVERIFY(QFile::exists(root + "/helper"));
+        const auto read = [](const char *path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [](const char *path, const QByteArray &text) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(text), text.size());
+        };
+        const auto pid = std::make_shared<std::atomic<int>>(0);
+        Panel panel({root, root + "/helper", [pid] { return pid->load(); }});
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        panel.window = win;
+        QTRY_VERIFY(win->isExposed());
+        const auto item = [win](const QString &name) { return findItem(win->contentItem(), name); };
+        const auto save = [win](const QString &name) {
+            const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+            if (frames.isEmpty()) return;
+            QTest::qWait(80);
+            QVERIFY(win->grabWindow().save(frames + "/" + name + ".png"));
+        };
+        auto poll = panel.findChild<QTimer *>("presenceTimer");
+        auto deadline = panel.findChild<QTimer *>("launchDeadline");
+        auto watchdog = panel.findChild<QTimer *>("sessionWatchdog");
+        QVERIFY(poll && deadline && watchdog);
+        const auto tick = [&] { QTRY_VERIFY(poll->isActive()); poll->start(1); };
+        QTRY_VERIFY(item("hostGame"));
+        QCOMPARE(panel.display().value("size").toString(), "2560 × 1440");
+        QVERIFY(!item("filter")->isEnabled() && !item("search")->isEnabled());
+        save("closed");
+        click(win, "retry");
+        for (int i = 0; i < 20; ++i) panel.retry();
+        QTRY_VERIFY(poll->isActive());
+        QVERIFY(!QFile::exists("checks") && !QFile::exists("launches"));
+        *pid = -1;
+        tick();
+        QTRY_VERIFY(!item("hostGame") && item("retry"));
+        *pid = 0;
+        click(win, "retry");
+        click(win, "hostGame");
+        QTRY_VERIFY(item("games") && item("games")->property("count").toInt() == 6);
+        save("picker");
+        for (auto key : {Qt::Key_A, Qt::Key_R, Qt::Key_C}) QTest::keyClick(win, key);
+        QCOMPARE(item("gameSearch")->property("text").toString().toLower(), "arc");
+        QTRY_COMPARE_WITH_TIMEOUT(item("games")->property("count").toInt(), 1, 1000);
+        QTRY_VERIFY(item("game0") && item("game0")->property("chosen").toBool());
+        QCOMPARE(item("game0")->property("text").toString(), "Árcade Rush");
+        QTest::keyClick(win, Qt::Key_Z);
+        QTRY_VERIFY(!item("launch")->isEnabled());
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!item("gameSearch"));
+        QVERIFY(!QFile::exists("launches"));
+
+        // A changed installation must fail before dispatch.
+        click(win, "hostGame");
+        QTRY_VERIFY(item("game0"));
+        QVERIFY(QFile::remove("steamapps/appmanifest_1.acf"));
+        click(win, "launch");
+        QTRY_VERIFY(item("hostGame"));
+        QVERIFY(!QFile::exists("launches"));
+
+        // If Steam starts during confirmation, attach to it and suppress
+        // further attempts on permanent failures until the PID changes.
+        click(win, "hostGame");
+        QTRY_VERIFY(item("game0"));
+        write("session", R"({"players":[],"connected":false,"message":"Incompatible","retryable":false})" "\n");
+        *pid = 8;
+        click(win, "launch");
+        QTRY_COMPARE(panel.session().value("reason").toString(), "Incompatible");
+        QVERIFY(!item("hostGame") && !item("gameSearch") && item("retry"));
+        tick();
+        QTRY_VERIFY(poll->interval() == 3000 && poll->isActive());
+        QCOMPARE(read("checks").count('\n'), 1);
+        QVERIFY(!QFile::exists("launches"));
+
+        // A transient sign-in failure backs off to a finite budget. The
+        // presence timer keeps running afterwards without starting helpers.
+        write("session", R"({"players":[],"connected":false,"message":"Sign in","retryable":true})" "\n");
+        *pid = 7;
+        for (int attempt = 1; attempt <= 6; ++attempt) {
+            tick();
+            QTRY_COMPARE(read("checks").count('\n'), 1 + attempt);
+            QTRY_VERIFY(poll->isActive());
+        }
+        tick();
+        QTRY_VERIFY(poll->interval() == 3000 && poll->isActive());
+        QCOMPARE(read("checks").count('\n'), 7);
+        for (int i = 0; i < 20; ++i) panel.retry();
+        QTRY_VERIFY(poll->isActive());
+        QCOMPARE(read("checks").count('\n'), 8);
+
+        *pid = 0;
+        tick();
+        click(win, "openSteam");
+        QTRY_COMPARE(read("launches"), "0 \n");
+        QVERIFY(!item("openSteam") && !item("hostGame") && item("retry"));
+        panel.launch("", "ordinary");
+        // The detached stub exits without creating a Steam client. This
+        // must recover before the 45 second client startup deadline.
+        QTRY_VERIFY_WITH_TIMEOUT(item("openSteam"), 8500);
+        QVERIFY(!deadline->isActive());
+        panel.launch("0;bad", "ordinary");
+        QTRY_VERIFY(item("openSteam"));
+        QVERIFY(QFile::rename("Xwayland", "server-backup"));
+        panel.launch("3", "native");
+        QTRY_VERIFY(item("openSteam"));
+        QVERIFY(QFile::rename("server-backup", "Xwayland"));
+        panel.launch("3", "ordinary");
+        QTRY_COMPARE(read("launches"), "0 \n2 -applaunch 3\n");
+        QVERIFY(!QFile::exists("display"));
+        deadline->start(1);
+        QTRY_VERIFY(item("hostGame"));
+        QVERIFY(!QSettings().contains("hosting/recent"));
+
+        win->resize(450, 550);
+        click(win, "hostGame");
+        QTRY_VERIFY(item("game0"));
+        click(win, "mouseFix");
+        QTRY_VERIFY(item("profile"));
+        save("custom");
+        click(win, "profile");
+        save("modes");
+        const auto keys = panel.display().value("keys").toStringList();
+        QVERIFY(keys.contains("1080p"));
+        click(win, "profileOption" + QString::number(keys.indexOf("1080p")));
+        click(win, "launch");
+        QTRY_COMPARE(read("launches").count('\n'), 3);
+        QVERIFY(read("launches").endsWith("2 -applaunch 2\n"));
+        QVERIFY(read("display").startsWith("--backend wayland -f -W 2560 -H 1440 -w 1920 -h 1080 -r 60 -S fit -- "));
+        QCOMPARE(read("server"), ":42 -rootless\n");
+        QVERIFY(!QSettings().contains("hosting/recent"));
+        write("session", R"({"players":[],"connected":false,"message":"Sign in","retryable":true})" "\n");
+        *pid = 9;
+        tick();
+        QTRY_COMPARE(panel.session().value("reason").toString(), "Sign in");
+        QVERIFY(item("retry") && !item("hostGame"));
+        const auto online = [&](const char *owner) {
+            QJsonArray friends;
+            for (int i = 0; i < 30; ++i)
+                friends.append(QJsonObject{{"id", QString::number(i)}, {"name", "Player " + QString::number(i)},
+                                           {"alias", ""}, {"presence", 1}});
+            write("session", QJsonDocument(QJsonObject{{"owner", owner}, {"friends", friends}})
+                                 .toJson(QJsonDocument::Compact) +
+                             "\n" R"({"players":[],"connected":true,"game":"2","ready":true,"title":"Sky Circuit"})" "\n");
+            write("online", "");
+        };
+        online("42");
+        tick();
+        QTRY_COMPARE(panel.friends().size(), 30);
+        QTRY_COMPARE(QSettings().value("hosting/2").toString(), "1080p");
+        QCOMPARE(QSettings().value("hosting/recent").toString(), "2");
+        QVERIFY(!poll->isActive() && !deadline->isActive());
+        QVERIFY(!item("retry") && !item("hostGame"));
+        win->resize(464, 782);
+        click(win, "search");
+        for (auto key : {Qt::Key_P, Qt::Key_L, Qt::Key_A, Qt::Key_Y}) QTest::keyClick(win, key);
+        click(win, "filter");
+        click(win, "filterOption1");
+        panel.favorite("2");
+        auto list = item("friends");
+        QVERIFY(list->setProperty("contentY", 145.));
+        watchdog->start(1);
+        QTRY_VERIFY(panel.friends().isEmpty());
+        tick();
+        QTRY_COMPARE(panel.friends().size(), 30);
+        QTRY_COMPARE(list->property("contentY").toReal(), 145.);
+        QCOMPARE(item("filter")->property("currentIndex").toInt(), 1);
+        QCOMPARE(item("search")->property("text").toString(), "play");
+        QVERIFY(panel.friends().first().toMap().value("starred").toBool());
+        online("43");
+        watchdog->start(1);
+        QTRY_VERIFY(panel.friends().isEmpty());
+        tick();
+        QTRY_COMPARE(panel.friends().size(), 30);
+        QCOMPARE(item("filter")->property("currentIndex").toInt(), 0);
+        QCOMPARE(item("search")->property("text").toString(), "");
+        QVERIFY(!panel.friends().first().toMap().value("starred").toBool());
+        *pid = 0;
+        watchdog->start(1);
+        QTRY_VERIFY(panel.friends().isEmpty());
+        tick();
+        click(win, "hostGame");
+        QTRY_VERIFY(item("profile") && item("profile")->property("displayText").toString().startsWith("1080p"));
+        *pid = 12;
+        tick();
+        QTRY_VERIFY(!item("gameSearch") && panel.friends().size() == 30);
+        QCOMPARE(read("launches").count('\n'), 3);
+        QVERIFY(!QFile::exists("commands"));
+
+        // Full native mode at fractional scale must use 2560x1440 twice.
+        // A different reported title must leave the saved profile alone.
+        *pid = 0;
+        watchdog->start(1);
+        QTRY_VERIFY(panel.friends().isEmpty());
+        tick();
+        QTRY_VERIFY(item("hostGame"));
+        panel.launch("3", "native");
+        QTRY_COMPARE(read("launches").count('\n'), 4);
+        QVERIFY(read("display").contains("-f -W 2560 -H 1440 -w 2560 -h 1440 -r 60 -S fit -- "));
+        *pid = 14;
+        tick();
+        QTRY_VERIFY(panel.session().value("connected").toBool());
+        QVERIFY(!deadline->isActive());
+        QCOMPARE(QSettings().value("hosting/recent").toString(), "2");
+        QVERIFY(!QSettings().contains("hosting/3"));
+    }
+
+    void lostContact()
+    {
+        Panel panel(true, 1);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed());
+        QTRY_COMPARE(win->property("activeCount").toInt(), 1);
+        click(win,"port0");
+        QTRY_VERIFY(findItem(win->contentItem(), "confirm"));
+        auto timer = panel.findChild<QTimer *>("sessionWatchdog");
+        QVERIFY(timer);
+        timer->start(10);
+        QTRY_VERIFY(panel.session().contains("reason"));
+        QTRY_COMPARE(win->property("activeCount").toInt(), 0);
+        QVERIFY(panel.friends().isEmpty());
+        QTRY_VERIFY(!findItem(win->contentItem(), "confirm"));
+        QVERIFY(!findItem(win->contentItem(), "input0_0"));
+        QTRY_VERIFY_WITH_TIMEOUT((panel.retry(), panel.session().value("connected").toBool()), 3000);
+    }
+
+    void host()
+    {
+        Panel panel(true, 0);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_COMPARE(panel.friends().size(), 768);
+        QTRY_VERIFY(win->isExposed());
+        const auto players = [&] { return panel.session().value("players").toList(); };
+        const auto first = [&] { return players().value(0).toMap(); };
+        QCOMPARE(win->property("rows").toInt(), 1);
+        click(win, "invite0");
+        QVERIFY(players().isEmpty());
+        QTRY_VERIFY(findItem(win->contentItem(), "confirm"));
+        const auto invite = win->grabWindow();
+        QVERIFY(!invite.isNull());
+        // The modal dimmer must stay inside the rounded case.
+        for (int x : {1, invite.width()-2})
+            for (int y : {1, invite.height()-2})
+                QCOMPARE(qAlpha(invite.pixel(x, y)), 0);
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty()) QVERIFY(invite.save(frames + "/invite.png"));
+        click(win, "confirm");
+        QTRY_VERIFY(first().value("pending").toBool());
+        QCOMPARE(first().value("name").toString(), "Pip");
+        if (!frames.isEmpty()) QVERIFY(win->grabWindow().save(frames + "/pending.png"));
+        click(win, "port0");
+        click(win, "confirm");
+        QTRY_VERIFY(!first().value("pending").toBool());
+        for (int i = 0; i < 3; ++i) {
+            click(win, "input0_" + QString::number(i));
+            QTRY_COMPARE(first().value("mask").toInt(), (2 << i) - 1);
+        }
+        click(win, "input0_1");
+        QTRY_COMPARE(first().value("mask").toInt(), 5);
+        click(win, "link");
+        click(win, "confirm");
+        QTRY_VERIFY(panel.session().value("reserved").toBool());
+        QCOMPARE(players().size(), 1);
+        click(win, "end");
+        click(win, "confirm");
+        QTRY_VERIFY(players().isEmpty());
+        QVERIFY(!panel.session().value("reserved").toBool());
+    }
+};
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    Panel::configureUi();
+    app.setOrganizationName("ReliquaryTest");
+    WindowTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "window.moc"

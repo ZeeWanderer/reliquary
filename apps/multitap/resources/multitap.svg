@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2=".4" y2="1">
+      <stop stop-color="#686975"/><stop offset=".55" stop-color="#494a56"/><stop offset="1" stop-color="#32323c"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".1" y2="1">
+      <stop stop-color="#9a9aa6"/><stop offset=".55" stop-color="#595a65"/><stop offset="1" stop-color="#23232c"/>
+    </linearGradient>
+    <linearGradient id="well" x2="0" y2="1">
+      <stop stop-color="#101015"/><stop offset=".15" stop-color="#22222c"/><stop offset="1" stop-color="#2b2b36"/>
+    </linearGradient>
+    <linearGradient id="collar" x2=".6" y2=".85">
+      <stop stop-color="#9899a3"/><stop offset=".6" stop-color="#484852"/><stop offset="1" stop-color="#131318"/>
+    </linearGradient>
+    <linearGradient id="insert" x2="0" y2="1">
+      <stop stop-color="#05050a"/><stop offset=".5" stop-color="#303038"/><stop offset="1" stop-color="#17171e"/>
+    </linearGradient>
+    <g id="socket">
+      <circle cx="1" cy="2" r="31" fill="#09090e" opacity=".7"/>
+      <circle r="31" fill="#101016"/>
+      <circle r="29" fill="url(#collar)"/>
+      <circle r="26" fill="#121217"/>
+    </g>
+    <g id="pins">
+      <rect x="-5" y="-19" width="10" height="6" rx="1.5"/>
+      <circle cx="-13" cy="-5" r="3.2"/><circle cy="-7" r="3.2"/><circle cx="13" cy="-5" r="3.2"/>
+      <circle cx="-8.5" cy="7" r="3.2"/><circle cy="7" r="3.2"/><circle cx="8.5" cy="7" r="3.2"/>
+    </g>
+    <g id="port">
+      <circle r="20" fill="url(#insert)"/>
+      <use xlink:href="#pins" y="1.2" fill="#72727b"/>
+      <use xlink:href="#pins" fill="#030304"/>
+    </g>
+  </defs>
+  <rect x="7" y="30" width="242" height="196" rx="34" fill="#1c1c24" stroke="#111117" stroke-width="2"/>
+  <rect x="7" y="30" width="242" height="191" rx="34" fill="url(#rim)"/>
+  <rect x="10" y="33" width="236" height="185" rx="31" fill="url(#shell)"/>
+  <path d="M32 77l10.8-30h9.75l-10.8 30z M46 77l10.8-30h9.75l-10.8 30z M60 77l10.8-30h5.7l-10.8 30z" fill="#c4b1ff"/>
+  <g transform="translate(149 52) skewX(-18)">
+    <path fill="#191921" d="M0 2h15v20H0z M21 2h15v20H21z M42 2h15v20H42z M63 2h15v20H63z"/>
+    <path fill="#b9a0ff" d="M0 0h15v20H0z"/><path fill="#78d4c3" d="M21 0h15v20H21z"/>
+    <path fill="#ffb85e" d="M42 0h15v20H42z"/><path fill="#f07b78" d="M63 0h15v20H63z"/>
+    <path fill="#fff" opacity=".3" d="M0 0h15v2H0z M21 0h15v2H21z M42 0h15v2H42z M63 0h15v2H63z"/>
+  </g>
+  <rect x="19" y="92" width="218" height="87" rx="22" fill="#62626b"/>
+  <rect x="19" y="89" width="218" height="87" rx="22" fill="url(#well)" stroke="#14141b" stroke-width="2"/>
+  <g transform="translate(0 132)">
+    <use xlink:href="#socket" x="58"/><use xlink:href="#socket" x="128"/><use xlink:href="#socket" x="198"/>
+    <circle cx="58" r="24" fill="#baa2ff"/><circle cx="128" r="24" fill="#78d4c3"/><circle cx="198" r="24" fill="#ffb85e"/>
+    <use xlink:href="#port" x="58"/><use xlink:href="#port" x="128"/><use xlink:href="#port" x="198"/>
+  </g>
+  <path d="M92 198h76" stroke="#15151d" stroke-width="13" stroke-dasharray="4 4"/>
+</svg>

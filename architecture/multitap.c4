@@ -1,0 +1,151 @@
+model {
+  steamClient = system 'Local Steam client'
+  multitap = system 'Multitap' {
+    #observed
+    launcher = component 'Multitap desktop entry' {
+      metadata { source 'linux/multitap.desktop.in' artwork 'apps/multitap/resources/multitap.svg' }
+    }
+    guestMouse = component 'Nested Steam display' {
+      metadata {
+        source 'apps/multitap/src/launch.cpp' display 'apps/multitap/src/worker.cpp'
+        tests 'apps/multitap/tests/guest_mouse.py'
+      }
+      description 'Start desktop Steam and the game together inside Gamescope. Only the nested Xwayland server keeps guest motion on its XTEST pointer. Steam retains game capture, input permissions and local mouse priority.'
+    }
+    ui = component 'Qt Quick controller' {
+      metadata {
+        source 'apps/multitap/src/main.cpp' window 'apps/multitap/src/Main.qml'
+        players 'apps/multitap/src/Port.qml' friends 'apps/multitap/src/Directory.qml'
+        housing 'apps/multitap/src/faceplate.cpp' sockets 'apps/multitap/src/Socket.qml'
+        invite 'apps/multitap/src/Invite.qml' scroll 'apps/multitap/src/ScrollGrip.qml'
+        tests 'apps/multitap/tests/window.cpp'
+      }
+      description 'Open sockets focus friend search. Fit complete rows above a scrolling directory. Confirm sharing scope. Show Pending until a real join, then distinguish permission changes, missing confirmation and observed input.'
+    }
+    panel = component 'Directory and helper ownership' {
+      metadata { source 'apps/multitap/src/panel.cpp' header 'apps/multitap/src/panel.h' }
+      description 'Filter names and aliases and copy links on request. Expire stale snapshots on helper exit or five seconds without updates. Clear guests and links, dismiss actions and restore the directory on reconnection. Reset filters and reload favorites if the account changes.'
+    }
+    session = component 'multitap-steam' {
+      metadata {
+        source 'apps/multitap/src/worker.cpp' api 'apps/multitap/src/steam.cppm'
+        host 'apps/multitap/src/steam.cpp' tests 'apps/multitap/tests/session.py'
+        replay 'apps/multitap/tests/host.py' fixture 'apps/multitap/tests/client_p.cppm'
+      }
+      description 'Qt Core process selects the group by game, sends validated links once and reconciles sessions on each tick and before commands. The demo stays disconnected.'
+    }
+    roster = component 'Player and input state' {
+      metadata { source 'apps/multitap/src/roster_p.cppm' }
+      description 'Distinguish a reservation from a connection. Match group, guest slot, identity and live stream. Rotate the control token on join. Keep each requested permission separate from the last confirmed setting.'
+    }
+    client = component 'Steam client adapter' {
+      metadata { source 'apps/multitap/src/client_p.cppm' events 'apps/multitap/src/events_p.cppm' review 'apps/multitap/tools/review.py' tests 'apps/multitap/tests/anchors.py' }
+      description 'Require a reviewed Linux client fingerprint and interface identity. Pass the same Steam app ID to group lookup, group creation and invitation. Desktop sharing uses the zero key. Keep native calls and callback layouts inside the helper.'
+    }
+    connection = component 'Steam connection state' {
+      metadata { source 'apps/multitap/src/connection.cpp' status 'apps/multitap/src/DirectoryStatus.qml' tests 'apps/multitap/tests/window.cpp' }
+      description 'Panel owns one helper and one retry schedule. Distinguish closed, starting, connected, reconnecting and unavailable. Check local Steam processes off the UI thread. A new PID resets the budget of six attempts. Treat unknown presence as unavailable. Retire the old helper before retrying and ignore late results. Stop discovery while connected. Retry never starts Steam.'
+    }
+    picker = component 'Host a game dialog' {
+      metadata { source 'apps/multitap/src/HostGame.qml' choices 'apps/multitap/src/Choice.qml' }
+      description 'Open from the empty friends panel only. Keep the controller display, sockets, divider, Find a friend field, filter, Guest link and End in place. The dialog has its own game query and selection. Escape cancels. Launch is explicit. Ordinary Steam is the default.'
+    }
+    games = component 'Installed Steam games' {
+      metadata { source 'apps/multitap/src/local.cpp' api 'apps/multitap/src/local.cppm' }
+      description 'Discover installed titles on demand without a live Steam helper. Share library and manifest parsing with the existing title lookup. Exclude missing installs, known tools and runtimes. Check the selected numeric app ID again before dispatch.'
+    }
+    preferences = data 'Local launch preferences' {
+      metadata { source 'apps/multitap/src/launch.cpp' }
+      description 'Remember the last confirmed title and its display choice per app ID. Never persist guest credentials, invitation links, roster entries or permissions here.'
+    }
+    launch = component 'Game launch coordinator' {
+      metadata { source 'apps/multitap/src/launch.cpp' tests 'apps/multitap/tests/guest_mouse.py' }
+      description 'Accept one explicit launch at a time. Recheck client presence before dispatch. Preserve the usual Steam environment. Track the intended app ID separately from actual game readiness. No automatic restart, shutdown, invitation or permission change.'
+    }
+    display = component 'Gamescope display settings' {
+      metadata { source 'apps/multitap/src/launch.cpp' dialog 'apps/multitap/src/HostGame.qml' }
+      description 'Only for the optional guest mouse workaround. Scale the full screen geometry by the window device pixel ratio. Default to native fullscreen at 60 Hz. Offer the monitor refresh rate when different or 1080p at 60 Hz on larger displays. Keep Steam and game on the same nested display.'
+    }
+    panel -> connection 'Reconcile client presence, helper lifecycle and manual Retry'
+    connection -> steamClient 'Observe whether a local Steam client is present'
+    ui -> picker 'Open Host a game from the closed state'
+    picker -> games 'Filter installed games without touching the friend query'
+    picker -> preferences 'Read the last confirmed launch choices'
+    picker -> panel 'Submit one selection and display choice'
+    panel -> launch 'Open Steam or request a specific title'
+    launch -> games 'Validate the chosen installation'
+    launch -> connection 'Check client presence before dispatch'
+    launch -> steamClient 'Use ordinary Steam with an optional app ID'
+    launch -> display 'Resolve fullscreen mode for the guest mouse fix'
+    launch -> guestMouse 'Start desktop Steam and the title in Gamescope'
+    launch -> preferences 'Save the matching launch after confirmation'
+    session -> games 'Resolve the title for the reported game ID'
+    launcher -> ui 'Start bin/multitap'
+    guestMouse -> steamClient 'Start on a separate display before hosting'
+    ui -> panel 'Filter friends and request session actions'
+    panel -> session 'Exchange JSON over private process pipes'
+    session -> roster 'Match owned invitations and track input confirmations'
+    session -> client 'Live mode only'
+    client -> steamClient 'Connect to the signed-in client and receive callbacks'
+  }
+  reliquary.install -> multitap.launcher 'Register Multitap'
+  reliquary.build -> multitap.ui 'Publish Multitap with its matching helper'
+  multitap.ui -> reliquary.activation 'Forward a second live launch'
+  multitap.ui -> reliquary.motion 'Fit the window and scroll the directory and players independently'
+}
+views {
+  view multitapDesktop of multitap {
+    title 'Multitap controller and Steam session'
+    include multitap.*, steamClient, reliquary.activation, reliquary.motion
+  }
+  dynamic view multitapUX {
+    variant sequence
+    title 'Multitap from invitation to disconnect'
+    description 'An invitation reserves a socket. The guest count and device lights follow separate observations from Steam.'
+    multitap.ui -> multitap.panel 'Confirm friend or guest link and sharing scope'
+    multitap.panel -> multitap.session 'Request invitation for the displayed game'
+    multitap.session -> multitap.client 'Look up the group for the displayed game'
+    opt 'No group for this game' {
+      multitap.session -> multitap.client 'Request a group with the same app ID'
+      opt 'Still missing after 12 polls' {
+        multitap.session -> multitap.client 'Ask Steam to open the game overlay for a Steam game'
+      }
+    }
+    multitap.session -> multitap.client 'Reserve a guest slot only after the group appears'
+    multitap.session <- multitap.client 'Stream reserved and URL ready in either order'
+    multitap.session -> multitap.roster 'Keep the socket pending'
+    opt 'Named friend' {
+      multitap.session -> multitap.client 'Submit link in chat once'
+    }
+    multitap.panel <- multitap.session 'Offer the same link for manual copying'
+    multitap.ui <- multitap.panel 'Pending with no input switches'
+    multitap.session -> multitap.client 'Check the live roster and both identity mappings'
+    multitap.session -> multitap.roster 'Bind the actual guest, expire old controls'
+    multitap.session -> multitap.client 'Request inputs off and refresh the group'
+    multitap.panel <- multitap.session 'Publish connected player and new token'
+    multitap.ui <- multitap.panel 'Show Joined and input switches'
+    multitap.ui -> multitap.panel 'Toggle one device'
+    multitap.panel -> multitap.session 'Send device, desired setting and token'
+    multitap.session -> multitap.client 'Recheck identity and request change'
+    alt 'Input feedback' {
+      when 'Settings observed' {
+        multitap.session <- multitap.client 'Receive matching settings callback'
+        multitap.session -> multitap.roster 'Update confirmed switches'
+      }
+      else {
+        multitap.session -> multitap.roster 'Mark unconfirmed after three seconds'
+      }
+    }
+    multitap.panel <- multitap.session 'Report updated switches'
+    multitap.ui <- multitap.panel 'Light confirmed permissions only'
+    alt 'Loss of contact' {
+      when 'Stream ends or disappears' {
+        multitap.session -> multitap.roster 'Retire the guest and token'
+        multitap.panel <- multitap.session 'Send remaining players'
+      }
+      else {
+        multitap.panel -> multitap.ui 'Clear stale session, reconnect automatically and offer Retry'
+      }
+    }
+  }
+}

@@ -1,0 +1,77 @@
+#pragma once
+#include <QObject>
+#include <QPointer>
+#include <QProcess>
+#include <QSet>
+#include <QTimer>
+#include <QVariant>
+#include <QWindow>
+#include <functional>
+
+class Panel final : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.reliquary.Multitap")
+    Q_PROPERTY(QVariantMap session READ session NOTIFY changed)
+    Q_PROPERTY(QVariantList friends READ friends NOTIFY filtered)
+    Q_PROPERTY(bool demo READ demo CONSTANT)
+  public:
+    struct Environment {
+        QString root, helper;
+        std::function<int()> presence;
+    };
+    static void configureUi();
+    explicit Panel(Environment local);
+    Panel(bool demo, int guests, bool desktopDemo = false);
+    ~Panel() override;
+    QVariantMap session() const { return state; }
+    QVariantList friends() const { return visible; }
+    bool demo() const { return sample; }
+    Q_INVOKABLE QString normalized(const QString &s) const;
+    Q_INVOKABLE void search(const QString &query, int mode);
+    Q_INVOKABLE void favorite(const QString &id);
+    Q_INVOKABLE void command(const QVariantMap &request);
+    Q_INVOKABLE void retry();
+    Q_INVOKABLE void discover();
+    Q_INVOKABLE QVariantMap display() const;
+    Q_INVOKABLE void launch(const QString &app, const QString &profile);
+    Q_INVOKABLE void copyLink(const QString &token);
+    QPointer<QWindow> window;
+  public slots:
+    Q_SCRIPTABLE void Activate(const QString &token, const QString &directory);
+  signals:
+    void changed();
+    void filtered();
+    void refreshing();
+    void refreshed();
+    void resetDirectory();
+    void discovered(const QVariantList &games, const QString &recent);
+    void notice(const QString &message);
+
+  private:
+    void update();
+    void receive();
+    Panel(Environment local, bool demo, int guests, bool desktopDemo);
+    void probe();
+    void attach(int pid);
+    void startHelper();
+    void offline(const QString &message, bool retryable = true);
+    void status(const QVariantMap &snapshot);
+    void dispatch();
+    void confirmLaunch();
+    void finishLaunch(const QString &message = {});
+    const Environment environment;
+    const bool sample;
+    QProcess helper;
+    QTimer watchdog{this}, poll{this}, launchDeadline{this};
+    bool checking = false, listening = false, dispatchRequested = false;
+    qint64 launcherPid = 0;
+    int client = 0, attempts = 0, scan = 0;
+    QString owner, requestedApp, requestedProfile;
+    QStringList arguments;
+    QVariantMap state;
+    QVariantList source, visible;
+    QSet<QString> stars;
+    QString query;
+    int mode = 0;
+};

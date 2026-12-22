@@ -14,9 +14,9 @@ Read EPUB, FB2, and MOBI books from the shelf or open files directly. Turn pages
 
 ## Build on Linux
 
-Follow the [Reliquary build instructions](../../README.md#build-and-run) from the repository root. Use `make library` to build Library alone or `make run-library` to launch it. The [MuPDF overlay](../../ports/libmupdf) pins 1.28.7 with hyphenation and ICC color management. The native `library-render` worker runs beside the app.
+Follow the [Reliquary build instructions](../../README.md#build-and-run) from the repository root. Use `make library` to build Library alone, `make test-library` to run its tests or `make run-library` to launch it. The [MuPDF overlay](../../ports/libmupdf) pins 1.28.7 with hyphenation and ICC color management. The native `library-render` worker runs beside the app.
 
-`make install` registers Library, Library Reader and Tracker. Library Reader opens a file with `bin/library-reader /path/to/book.epub` or shows the file picker when started without a path.
+`make install` registers Library, Library Reader, Tracker and Multitap. Library Reader opens a file with `bin/library-reader /path/to/book.epub` or shows the file picker when started without a path.
 
 ## Local MCP server
 

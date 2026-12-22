@@ -1,0 +1,24 @@
+add_subdirectory(src)
+
+if(BUILD_TESTING)
+    add_test(NAME multitap_anchors COMMAND Python3::Interpreter -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/anchors.py")
+    add_test(NAME multitap_guest_mouse COMMAND Python3::Interpreter -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/guest_mouse.py" "$<TARGET_FILE:test-multitap>" "$<TARGET_FILE:multitap-steam>")
+    add_test(NAME multitap_session COMMAND Python3::Interpreter
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/session.py" "$<TARGET_FILE:multitap-steam>")
+    add_test(NAME multitap_host COMMAND Python3::Interpreter
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/host.py" "$<TARGET_FILE:test-multitap-host>")
+    add_test(NAME multitap_window COMMAND test-multitap)
+    add_test(NAME multitap_fractional COMMAND test-multitap display multilingualNames)
+    add_test(NAME multitap_hidpi COMMAND test-multitap display multilingualNames)
+    set_tests_properties(multitap_window multitap_fractional multitap_hidpi PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/display.json;QT_QUICK_BACKEND=software")
+    set_tests_properties(multitap_window multitap_fractional multitap_hidpi multitap_guest_mouse PROPERTIES
+        TIMEOUT 30
+        FAIL_REGULAR_EXPRESSION "ReferenceError|TypeError|Unable to assign|Binding loop|qrc:/")
+    set_property(TEST multitap_fractional APPEND PROPERTY ENVIRONMENT "QT_SCALE_FACTOR=1.5")
+    set_property(TEST multitap_hidpi APPEND PROPERTY ENVIRONMENT "QT_SCALE_FACTOR=2")
+    set_tests_properties(multitap_session PROPERTIES TIMEOUT 20 ENVIRONMENT "MULTITAP_DIAGNOSTICS=0")
+    set_tests_properties(multitap_host PROPERTIES TIMEOUT 30)
+endif()

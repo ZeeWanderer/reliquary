@@ -2,13 +2,17 @@
   <a href="apps/library/README.md"><img src="apps/library/resources/icons/library/256.png" width="112" height="112" alt="Library"></a>
   &emsp;
   <a href="apps/tracker/README.md"><img src="apps/tracker/resources/tracker.svg" width="112" height="112" alt="Tracker"></a>
+  &emsp;
+  <a href="apps/multitap/README.md"><img src="apps/multitap/resources/multitap.svg" width="112" height="112" alt="Multitap"></a>
 </p>
 <h1 align="center">Reliquary</h1>
-<p align="center">Desktop apps for reading and following stories on KDE Plasma.</p>
+<p align="center">A collection of native, skeuomorphic desktop applications for KDE Plasma on Wayland.</p>
 
 [Library](apps/library/README.md) organizes your ebooks on wooden shelves and opens them in a built-in reader. [Tracker](apps/tracker/README.md) keeps your place in web novels, manga and shows and checks for new releases.
 
-The apps share a Linux build and Qt components. Each keeps its own settings, data, desktop identity and MCP session.
+[Multitap](apps/multitap/README.md) puts Steam Remote Play Together invites and each guest’s controls on a desktop controller. Live hosting is experimental.
+
+The apps share a Linux build and Qt components. Each keeps its own settings, data and desktop identity. Library and Tracker also provide independent MCP servers.
 
 ## Build and run
 
@@ -21,19 +25,21 @@ export VCPKG_ROOT=/path/to/vcpkg
 make release
 bin/library
 bin/tracker --demo
+bin/multitap --demo
 ```
 
 | Command | Result |
 | --- | --- |
 | `make` | Build and publish Release and Debug into `bin/` |
-| `make library`, `make tracker` | Build one Release app and its helpers |
-| `make run-library`, `make run-tracker` | Build and launch the selected app |
-| `make debug` | Build both Debug apps |
+| `make library`, `make tracker`, `make multitap` | Build one Release app and its helpers |
+| `make run-library`, `make run-tracker`, `make run-multitap` | Build and launch the selected app |
+| `make debug` | Build all Debug apps |
 | `make test` | Build the Release apps and tests together and run CTest |
-| `make install PREFIX="$PWD/build/stage"` | Stage the three desktop entries under `build/stage/share/applications` |
-| `make install` | Register Library, Library Reader and Tracker in the user applications directory |
+| `make test-library`, `make test-tracker`, `make test-multitap` | Build and test one Release app with its dependencies |
+| `make install PREFIX="$PWD/build/stage"` | Stage the four desktop entries under `build/stage/share/applications` |
+| `make install` | Register Library, Library Reader, Tracker and Multitap in the user applications directory |
 
-Use `JOBS=4` to limit compilation. `make install` writes only the three desktop files outside this checkout. They refer directly to the Release programs and icons here. Keep the checkout in place or repeat the install after moving it. Run `make icons` only when regenerating the Library shelf icons.
+Use `JOBS=4` to limit compilation. `make install` writes only the four desktop files outside this checkout. They refer directly to the Release programs and icons here. Keep the checkout in place or repeat the install after moving it. Run `make icons` only when regenerating the Library shelf icons.
 
 ## MCP
 
@@ -50,8 +56,9 @@ Run `python3 tests/stdio.py --profile bin/library-mcp bin/tracker` to measure fi
 
 ## Source map
 
-- [Shared code](shared) owns stdio, schema validation, loading optional modules, session bus activation and wheel animation. Each app supplies its own commands and provider policies.
+- [Shared code](shared) owns stdio, schema validation, loading optional modules, session bus activation, opening window sizes and scrolling. Each app supplies its own artwork, commands and provider policies.
 - [Library](apps/library/src) owns SQLite, EPUBs, the shelf and the isolated MuPDF worker. See its [licensing and artwork notes](apps/library/README.md#license).
 - [Tracker](apps/tracker/src) owns the [card format](apps/tracker/docs/format.md), cabinet, release metadata and catalogue Git operations.
-- [Architecture](architecture) contains one LikeC4 model. Start with `applications`, `desktopIntegration` or `stdioServers` for the shared components. `currentDesktop` and `trackerDesktop` show each app in detail.
-- [Project decisions](.context/records) are shared Apollo records. The build and both apps work without Apollo.
+- [Multitap](apps/multitap/src) owns the player grid, friend directory and isolated Steam helper.
+- [Architecture](architecture) contains one LikeC4 model. Start with `applications`, `desktopIntegration` or `stdioServers` for the shared components. `currentDesktop`, `trackerDesktop` and `multitapDesktop` show each app in detail.
+- [Project decisions](.context/records) are shared Apollo records. The build and apps work without Apollo.

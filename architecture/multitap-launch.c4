@@ -1,0 +1,132 @@
+views {
+  dynamic view multitapLaunchUX {
+    variant sequence
+    title 'Multitap launch controls by Steam state'
+    description 'The friend directory owns its search, All / Online / Favorites filter, favorites and scroll position. The game dialog never repurposes those controls.'
+    multitap.ui -> multitap.panel 'Open the controller or return after a disconnect'
+    multitap.panel -> multitap.connection 'Resolve the client state'
+    multitap.connection -> steamClient 'Check presence independently of the helper'
+    multitap.panel <- multitap.connection 'Closed, connected or unavailable'
+    alt {
+      when 'Steam is connected' {
+        multitap.ui <- multitap.panel 'Show the usual directory and detected title. Keep invitation and device controls unchanged'
+      }
+      when 'Steam is confirmed closed' {
+        multitap.ui <- multitap.panel 'Keep search and filter visible but disabled. Offer Open Steam, Host a game and Retry in the empty list'
+        alt {
+          when 'Open Steam' {
+            multitap.ui -> multitap.panel 'Open the normal client without choosing a game'
+            multitap.panel -> multitap.launch 'Request ordinary Steam'
+          }
+          when 'Host a game' {
+            multitap.ui -> multitap.picker 'Open a modal over the existing controller'
+            multitap.picker -> multitap.games 'Search titles and select an installed game'
+            multitap.picker -> multitap.preferences 'Load saved settings or default to ordinary Steam'
+            opt 'Guest mouse fix enabled' {
+              multitap.ui <- multitap.picker 'Reveal fullscreen modes. Keyboard sharing still uses one keyboard. Permissions remain separate'
+            }
+            alt {
+              when 'Cancel, Escape, no valid game or Steam appears' {
+                multitap.ui <- multitap.picker 'Discard draft choices. Reconcile the current state without dispatch'
+              }
+              else 'Launch' {
+                multitap.picker -> multitap.panel 'Confirm app ID and display choice'
+                multitap.panel -> multitap.launch 'Request the chosen game once'
+              }
+            }
+          }
+          else 'Retry' {
+            multitap.ui -> multitap.panel 'Check for Steam without starting it'
+            multitap.panel -> multitap.connection 'Request an immediate presence check'
+          }
+        }
+      }
+      else 'Client running without a connection or presence unknown' {
+        multitap.ui <- multitap.panel 'Show connection progress or a specific error with Retry. Hide both launch actions'
+      }
+    }
+  }
+  dynamic view multitapGameStart {
+    variant sequence
+    title 'Start Steam and observe the requested game'
+    description 'Starting a process does not make a game ready. Keep Multitap on Plasma and allow Steam to outlive the controller.'
+    multitap.panel -> multitap.launch 'Accept one request and disable repeat launches'
+    opt 'Game selected' {
+      multitap.launch -> multitap.games 'Recheck the installed app ID'
+    }
+    multitap.launch -> multitap.connection 'Check that Steam is still closed'
+    opt 'Guest mouse fix selected and client absent' {
+      multitap.launch -> multitap.display 'Check dependencies and calculate physical output and game modes'
+    }
+    alt {
+      when 'Invalid request, missing dependency or Steam appeared' {
+        multitap.panel <- multitap.launch 'Report the failure or attach to the existing client. Never force an exit'
+      }
+      else 'Ready to dispatch' {
+        alt {
+          when 'Ordinary Steam' {
+            multitap.launch -> steamClient 'Open Steam with the optional title and its own game settings'
+          }
+          else 'Guest mouse fix' {
+            multitap.launch -> multitap.guestMouse 'Pass the chosen mode and game ID'
+            multitap.guestMouse -> steamClient 'Start the client and game on the dedicated display with the desktop overlay and per-game capture'
+          }
+        }
+        multitap.panel <- multitap.launch 'Wait up to 45 seconds for Steam alone or 90 seconds for the requested title'
+        multitap.panel -> multitap.connection 'Begin the same reconnect flow used for external starts'
+        multitap.panel -> multitap.session 'Read fresh Steam state after connection'
+        multitap.panel <- multitap.session 'Report actual game ID and readiness'
+        alt {
+          when 'Requested title is ready' {
+            multitap.panel -> multitap.launch 'Confirm matching ID for this request'
+            multitap.launch -> multitap.preferences 'Save successful game settings'
+            multitap.ui <- multitap.panel 'Show friends. Wait for an explicit invitation'
+          }
+          else 'Ordinary client only, different game, timeout or early client exit' {
+            multitap.ui <- multitap.panel 'Reflect actual Steam state. Explain an unmet request without relaunching'
+          }
+        }
+      }
+    }
+  }
+  dynamic view multitapReconnect {
+    variant sequence
+    title 'Automatic reconnect and manual Retry'
+    description 'Use the same connection state for startup, Steam restart, helper loss and Retry. Launching and inviting require separate user actions.'
+    opt 'Lost connection or heartbeat' {
+      multitap.panel <- multitap.session 'Helper exits, reports a disconnect or times out'
+      multitap.ui <- multitap.panel 'Clear stale guests and links, dismiss actions and retain only local directory preferences and position'
+    }
+    multitap.panel -> multitap.connection 'Cancel old timers and retire the previous helper'
+    loop 'While disconnected, check for a new client without repeatedly starting helpers' {
+      multitap.connection -> steamClient 'Detect an existing or newly started client'
+      opt 'Retry pressed' {
+        multitap.ui -> multitap.panel 'Request a check now'
+        multitap.panel -> multitap.connection 'Skip the pending delay or join the active check'
+      }
+      alt {
+        when 'Confirmed closed' {
+          multitap.ui <- multitap.panel 'Show launch choices and Retry. Wait for Steam without spawning the helper repeatedly'
+        }
+        when 'Client starting or present' {
+          multitap.panel <- multitap.connection 'Allow one helper attempt with bounded backoff for transient failures'
+          multitap.panel -> multitap.session 'Start one fresh helper after the previous one exits'
+          multitap.session -> steamClient 'Verify client compatibility and sign-in'
+          multitap.panel <- multitap.session 'Accept only current connection results'
+          alt {
+            when 'Signed in' {
+              multitap.panel -> multitap.connection 'Stop retries on a fresh connected snapshot'
+              multitap.ui <- multitap.panel 'Restore the same account’s search, filter and clamped scroll position. Never replay invitations or device grants'
+            }
+            else 'Waiting for readiness' {
+              multitap.ui <- multitap.panel 'Keep Retry accessible. Coalesce repeated clicks'
+            }
+          }
+        }
+        else 'Unknown presence, incompatible client or exhausted attempts' {
+          multitap.ui <- multitap.panel 'Show a reason and Retry. Wait for manual retry or a new client before another helper attempt'
+        }
+      }
+    }
+  }
+}

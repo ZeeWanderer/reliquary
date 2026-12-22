@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Multitap
+Comment=Invite friends and manage controls for Steam Remote Play Together
+Type=Application
+Exec="@desktop_exec@"
+Icon=@PROJECT_SOURCE_DIR@/apps/multitap/resources/multitap.svg
+Categories=Game;
+Keywords=Steam;Remote Play;Multiplayer;Controller;
+Terminal=false
+StartupNotify=true

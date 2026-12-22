@@ -18,7 +18,7 @@ bin/tracker --demo
 make run-tracker
 ```
 
-Keep `bin/tracker` and `bin/trackerd` beside their matching `-ui` desktop and `-http.so` MCP provider module. Only windowed launches load the desktop. `make install` registers Tracker, Library and Library Reader. The shared build and wheel motion code came from [Library](../library/LICENSE).
+Keep `bin/tracker` and `bin/trackerd` beside their matching `-ui` desktop and `-http.so` MCP provider module. Only windowed launches load the desktop. `make install` registers Tracker, Library, Library Reader and Multitap. The shared build and wheel motion code came from [Library](../library/LICENSE).
 
 ## Use the catalogue
 
@@ -57,7 +57,7 @@ Run `bin/tracker --mcp /path/to/.tracker` to serve an existing catalogue over st
 
 Tracker claims a session D-Bus service per display before opening the catalogue. The window accepts `org.tracker.Window.Activate(token, directory)` at `/org/tracker/Window`. With no session bus, a runtime lock prevents duplicate windows, but activation forwarding is unavailable.
 
-`make test` uses Python 3, Qt and Git to exercise the desktop, local repositories, simulated providers, concurrent catalogue access and the MCP protocol. To test second launches, catalogue switching and restart on a private bus, run `dbus-run-session -- python3 apps/tracker/tests/instance.py bin/tracker`. The tests use disposable catalogues.
+`make test-tracker` uses Python 3, Qt and Git to exercise the desktop, local repositories, simulated providers, concurrent catalogue access and the MCP protocol. To test second launches, catalogue switching and restart on a private bus, run `dbus-run-session -- python3 apps/tracker/tests/instance.py bin/tracker`. The tests use disposable catalogues.
 
 To measure synchronous work with the desktop bindings active, run the following from the checkout. Replace `local` with the configured build preset if needed. The test copies the supplied cards into a temporary catalogue before exercising tab changes, searches, progress updates and reloads. It reports median call times and model resets. Frame presentation and the search typing delay are excluded.
 

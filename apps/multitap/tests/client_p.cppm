@@ -1,0 +1,136 @@
+// Stand-in for the private adapter. Only the host test links this partition.
+// The test drives Steam-side events through a disposable working directory.
+module;
+#include <QFile>
+#include <QList>
+#include <QString>
+#include <cstdio>
+module multitap.steam:client_p;
+import :events_p;
+
+namespace multitap
+{
+class Client
+{
+    Number next = 1;
+    QList<Player> invites;
+    QList<Connection> active;
+    QList<InputSettings> settings;
+    QByteArray stage;
+    static constexpr Player guest{1, 2, 17};
+    int mask = 0, deliveries = 0;
+    bool created = false;
+
+    template <class F, class T> static void notify(F receive, int id, const T &value)
+    {
+        receive(Callback{0, id, reinterpret_cast<const char *>(&value), sizeof value});
+    }
+
+  public:
+    bool retryable = true;
+    Id self = 42;
+    QString root = ".", problem;
+    bool open() { return true; }
+    bool signedIn() const { return stage != "offline"; }
+    int count() const { return 2; }
+    Id at(int n) const { return n + 1; }
+    QString name(Id id) const { return id == 1 ? "Pip" : "Robin"; }
+    QString alias(Id) const { return {}; }
+    int state(Id) const { return 1; }
+    Id game(Id) const { return stage == "exit-game" ? 0 : 43; }
+    Number group(Number app) const
+    {
+        if (app != 43) qFatal("Queried a group for the wrong game");
+        if (!created) return 0;
+        return stage == "new-group" ? 18 : 17;
+    }
+    Number available(Number) const { return next; }
+    void show(Number app)
+    {
+        if (app != 43 || created || stage != "overlay") qFatal("Unnecessary overlay activation");
+        created = true;
+    }
+    bool create(Number app)
+    {
+        if (created || app != 43) qFatal("Duplicate group or wrong game");
+        if (stage == "overlay") return false;
+        created = true;
+        return true;
+    }
+    void publish(Number g)
+    {
+        if (g != 17) qFatal("Unexpected group");
+    }
+    bool desktop() const { return false; }
+    void desktop(bool) { qFatal("Unexpected desktop sharing"); }
+    bool invite(Player p, Number app)
+    {
+        if (app != 43 || p.group != group(app) || p.guest != next) qFatal("Unexpected invite");
+        ++next;
+        invites.append(p);
+        return true;
+    }
+    bool deliver(Id id, const QString &link)
+    {
+        if (id != Id(++deliveries) || link != "https://s.team/play/test") qFatal("Wrong or duplicate chat");
+        return id == 1;
+    }
+    void cancel(Player p)
+    {
+        if (p.group != group(43)) qFatal("Cancelled in wrong group");
+    }
+    void stop(Number id)
+    {
+        if (active.isEmpty() || active.first().stream.session != id) qFatal("Stopped a stale session");
+        active.clear();
+    }
+    QList<Connection> sessions(Number) const { return active; }
+    void input(Player p, int d, bool on)
+    {
+        if (p.group != guest.group || p.user != guest.user || active.isEmpty() ||
+            p.guest != active.first().stream.player.guest || active.first().stream.session != 93)
+            qFatal("Input sent to the reservation or a stale player");
+        if (d == 2 && on && stage != "direct") return; // No acknowledgement.
+        mask = on ? mask | (1 << d) : mask & ~(1 << d);
+        settings.append(InputSettings{p, bool(mask & 2), bool(mask & 4), bool(mask & 1)});
+    }
+    template <class F> void drain(F receive)
+    {
+        for (const auto &p : invites) {
+            notify(receive, 1100011, Stream{p.guest + 10, p});
+            const InviteResult result{p, 1, 43, "s.team/play/test"};
+            notify(receive, 1100028, result);
+            notify(receive, 1100028, result);
+        }
+        invites.clear();
+        for (const auto &change : settings) notify(receive, 1100029, change);
+        settings.clear();
+        QFile scenario("scenario");
+        if (!scenario.open(QIODevice::ReadOnly)) return;
+        const auto command = scenario.readAll();
+        if (stage == command) return;
+        stage = command;
+        if (stage == "foreign") {
+            active = {{{11, {1, 1, 17}}, false}, {{92, {1, 2, 18}}, true}};
+        } else if (stage == "join") {
+            active = {{{93, guest}, true}};
+        } else if (stage == "direct") {
+            const Player friendPlayer{1, 1, 17};
+            mask = 7; // Steam can start with every device enabled.
+            notify(receive, 1100033, Joined{{}, friendPlayer});
+            active = {{{93, friendPlayer}, false}};
+        } else if (stage == "late") {
+            notify(receive, 1100012, Stream{12, guest});
+            notify(receive, 1100029, InputSettings{{1, 1, 17}, 1, 1, 1});
+            notify(receive, 1100029, InputSettings{{2, 2, 17}, 1, 1, 1});
+        } else if (stage == "revoke") {
+            mask = 0;
+            notify(receive, 1100029, InputSettings{guest, 0, 0, 0});
+        } else if (stage == "stop") {
+            notify(receive, 1100012, Stream{93, guest});
+        } else if (stage == "gone") {
+            active.clear();
+        }
+    }
+};
+}
