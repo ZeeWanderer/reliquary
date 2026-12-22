@@ -50,6 +50,8 @@ Popup {
         if (sending) {
             caption=op==="link"?"Create a guest link?":"Invite "+item.name+"?"
             description=op==="link"?"Anyone with this link can ask to join.":"Send a Remote Play link in Steam chat."
+            const missing=["gamepad","keyboard","mouse"].filter((_,i)=>!((host.session.devices ?? 7)&(1<<i)))
+            if (missing.length) description+=" Manage "+missing.join(", ")+" access in Steam. Multitap can’t turn it off."
             if (host.panel.demo) description="This invitation stays inside the demo."
             confirm=op==="link"?"Create link":"Send invite"
         } else if (links) {

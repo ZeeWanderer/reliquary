@@ -7,6 +7,7 @@ module;
 #include <cstdio>
 module multitap.steam:client_p;
 import :events_p;
+import multitap.compatibility;
 
 namespace multitap
 {
@@ -30,7 +31,15 @@ class Client
     bool retryable = true;
     Id self = 42;
     QString root = ".", problem;
-    bool open() { return true; }
+    Support support = Support::full();
+    bool open()
+    {
+        const auto missing = qgetenv("MULTITAP_TEST_MISSING");
+        if (missing == "sessions") support = {};
+        if (missing == "mouse") support.devices &= ~4;
+        if (missing == "signin") stage = "offline";
+        return true;
+    }
     bool signedIn() const { return stage != "offline"; }
     int count() const { return 2; }
     Id at(int n) const { return n + 1; }
@@ -40,11 +49,12 @@ class Client
     Id game(Id) const { return stage == "exit-game" ? 0 : 43; }
     Number group(Number app) const
     {
+        if (!support.sessions) qFatal("Group lookup without session support");
         if (app != 43) qFatal("Queried a group for the wrong game");
         if (!created) return 0;
         return stage == "new-group" ? 18 : 17;
     }
-    Number available(Number) const { return next; }
+    Number available() const { return next; }
     void show(Number app)
     {
         if (app != 43 || created || stage != "overlay") qFatal("Unnecessary overlay activation");
@@ -87,6 +97,7 @@ class Client
     QList<Connection> sessions(Number) const { return active; }
     void input(Player p, int d, bool on)
     {
+        if (!(support.devices & (1 << d))) qFatal("Unavailable device called");
         if (p.group != guest.group || p.user != guest.user || active.isEmpty() ||
             p.guest != active.first().stream.player.guest || active.first().stream.session != 93)
             qFatal("Input sent to the reservation or a stale player");

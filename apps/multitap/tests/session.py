@@ -63,7 +63,7 @@ with TemporaryDirectory() as home:
     executable.symlink_to(shutil.which("sleep"))
     with subprocess.Popen([executable, "10"]) as client:
         try:
-            for reason in ("Start Steam", "compatibility review"):
+            for reason in ("Start Steam", "Could not load Steam"):
                 proc = subprocess.run([sys.argv[1]], env={**os.environ, "HOME":home},
                                       input="", capture_output=True, text=True, timeout=3)
                 assert proc.returncode == 1

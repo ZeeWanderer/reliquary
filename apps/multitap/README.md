@@ -27,11 +27,13 @@ Use `--guests 0` to start with empty sockets or `--desktop-demo` to see the warn
 
 **Experimental.** Live hosting uses private interfaces in the native x86-64 Linux Steam client. The helper checks the installed client before connecting. A guest can join successfully even if Steam cannot capture the game. Check that the Steam overlay opens in the game before inviting.
 
-1. Start Steam from your desktop, sign in and launch the game in Steam. Multitap connects automatically. If you opened Multitap first, **Retry** checks again immediately. Run `bin/multitap-steam --check` to check the installed client without starting a session.
+1. Start Steam from your desktop, sign in and launch the game in Steam. Multitap connects automatically. If you opened Multitap first, **Retry** checks again immediately. Run `bin/multitap-steam --check` to see which features the installed client supports without starting a session.
 2. Check the title on Multitap’s display before inviting. **Non-Steam games can share the whole desktop, including other windows.**
 3. Choose **Invite** beside a friend and confirm. The socket stays **Pending** while Multitap requests a link and submits it to Steam chat. If the message never arrives, open the pending socket and **Copy link**. **Guest link** creates a separate invitation. Keep links private.
-4. When Steam reports a matching live guest, Multitap shows **Joined** and asks Steam to disable all three devices. A lit key means Steam reported permission for that device. **Input on** tells you a device is enabled. Verify with your guest that the game receives it.
+4. When Steam reports a matching live guest, Multitap shows **Joined** and asks Steam to disable each supported device. Check disabled controls in Steam because they may still be on. A lit key means Steam reported permission for that device. **Input on** tells you a device is enabled. Verify with your guest that the game receives it.
 5. **End** asks Steam to disconnect guests and cancel invitations created here. Check Steam if the helper disconnects or the session fails to close.
+
+**Friends only** means you can still browse, filter and favorite friends, but Multitap cannot safely manage invitations for the current client or game. When only one input control is unavailable, the other controls continue to work. The confirmation dialog identifies permissions you need to manage in Steam.
 
 The number of sockets follows the roster. Actual group capacity depends on Steam and the game. A live launch activates the existing window if one is already open.
 
@@ -94,16 +96,18 @@ Lines prefixed with `Multitap` include local time and omit names, Steam IDs and 
 
 The [game picker](src/HostGame.qml), [launcher](src/launch.cpp) and [connection logic](src/connection.cpp) run in the controller. The [launch sequences](../../architecture/multitap-launch.c4) describe manual and automatic connection paths. The [launcher test](tests/guest_mouse.py) runs the window against disposable local commands.
 
-The [helper](src/steam.cpp) owns the Steam connection. Its [client adapter](src/client_p.cppm) accepts a reviewed file fingerprint and checks the identity of the Remote Play manager. If Steam updates to an unknown build, live mode stops. The demo remains available.
+The [helper](src/steam.cpp) uses [versioned Steam interfaces](src/client_p.cppm) for sign-in and friends. On every connection the [resolver](src/compatibility.cpp) uses Zydis to check the private Remote Play manager in the loaded client. A Steam update needs no manual approval. The resolver checks the interface identity, bounded method bodies, two uses of each unique name, common dispatch and serialization calls, and the widths of the arguments and reply. It can follow moved methods and either order of a player record and a scalar. It skips ambiguous signatures.
+
+Session management requires group and guest lookup, invitation, cancellation, both directions of player mapping and safe disconnect. Group creation, overlay fallback, group updates, desktop sharing and each device are checked separately. An existing Steam group can work even if Multitap cannot create one. The demo stays independent of the installed Steam build.
 
 The [roster](src/roster_p.cppm) matches each connected session to its group, slot and player. A private stream reservation can precede the invitation URL. Admission requires a matching public session, the reverse player mapping and either a join notification or a client display size. Input confirmation uses [settings callbacks](src/events_p.cppm). Calling the private settings getter across a process boundary can terminate Steam. The [host replay](tests/host.py) runs the production session logic against a test adapter. The [architecture model](../../architecture/multitap.c4) includes the `multitapUX` sequence.
 
-Use Python 3 and GNU binutils for an offline review of a new client.
+For an optional independent check, use Python 3 and GNU binutils.
 
 ```sh
 python3 apps/multitap/tools/review.py ~/.steam/steam/linux64/steamclient.so
 ```
 
-The [review tool](tools/review.py) reads the file without loading it. It compares interface metadata, function boundaries, repeated method names and a common call destination. Its output identifies candidate methods for review. Check argument types, callback layouts and session behavior separately before accepting a new fingerprint.
+The [review tool](tools/review.py) reads the file without loading it. It compares interface metadata, function boundaries, repeated method names and a common call destination. Its output identifies candidate methods. It cannot confirm callback layouts or guest behavior. The helper checks callback sizes before reading them.
 
 The interoperability work draws on [RemotePlayWhatever](https://github.com/m4dEngi/RemotePlayWhatever), the [Linux compatibility work](https://github.com/m4dEngi/RemotePlayWhatever/pull/289), [guest control changes](https://github.com/m4dEngi/RemotePlayWhatever/pull/290), [OpenSteamworks](https://github.com/m4dEngi/open-steamworks) and [steamworker](https://github.com/m4dEngi/steamworker).

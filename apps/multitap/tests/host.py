@@ -115,3 +115,58 @@ def run(folder, loss):
 for loss in ("end","exit-game","gone","stop","new-group","offline"):
     with TemporaryDirectory() as folder:
         run(folder,loss)
+
+
+def partial(folder, missing):
+    env = {**os.environ, "MULTITAP_TEST_MISSING": missing, "MULTITAP_DIAGNOSTICS": "0"}
+    with subprocess.Popen([sys.argv[1]], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          env=env, text=True) as helper:
+        def frame():
+            return json.loads(helper.stdout.readline())
+
+        def send(action, **fields):
+            print(json.dumps(dict(action=action, game="43", **fields)), file=helper.stdin, flush=True)
+
+        assert len(frame()["friends"]) == 2
+        status = frame()
+        assert status["connected"] and status["ready"] == (missing != "sessions")
+        send("invite", target="1")
+        pending = frame()
+        if missing == "sessions":
+            assert not pending["sessions"] and pending["message"] and not pending["players"]
+        else:
+            while not pending["players"][0]["submitted"]:
+                pending = frame()
+            assert pending["devices"] == 3
+            (Path(folder) / "scenario").write_text("direct")
+            joined = frame()
+            while joined["players"][0]["pending"] or joined["players"][0]["awaiting"]:
+                joined = frame()
+            seat = joined["players"][0]
+            # Steam started with the mouse on. Never imply it was revoked.
+            assert seat["mask"] == 4
+            send("input", target=seat["token"], device=2, enabled=False)
+            refused = frame()
+            assert refused["message"] and refused["players"][0]["mask"] == 4
+            send("input", target=seat["token"], device=0, enabled=True)
+            assert frame()["players"][0]["awaiting"] == 1
+            assert frame()["players"][0]["mask"] == 5
+            send("end")
+            assert not frame()["players"]
+        helper.stdin.close()
+        assert helper.wait(3) == 0
+
+
+for feature in ("sessions", "mouse"):
+    with TemporaryDirectory() as folder:
+        partial(folder, feature)
+
+
+# Steam can accept the pipe and then lose sign-in during shutdown.
+with TemporaryDirectory() as folder:
+    env = {**os.environ, "MULTITAP_TEST_MISSING": "signin", "MULTITAP_DIAGNOSTICS": "0"}
+    with subprocess.Popen([sys.argv[1]], cwd=folder, env=env, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True) as helper:
+        first = json.loads(helper.stdout.readline())
+        assert first["retryable"] and not first["connected"] and not first["players"]
+        assert helper.wait(3) == 0

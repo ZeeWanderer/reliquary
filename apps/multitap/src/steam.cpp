@@ -19,6 +19,7 @@ import :events_p;
 import :client_p;
 import :roster_p;
 import multitap.local;
+import multitap.compatibility;
 
 namespace multitap
 {
@@ -73,6 +74,7 @@ template <typename T> T decode(const Callback &event)
 class Host
 {
     Client steam;
+    Support support;
     bool demo, sharedHere = false, online = false;
     Id game = 0;
     Number group = 0;
@@ -127,9 +129,11 @@ class Host
         }
     }
 
+    bool supported() const { return support.sessions && (!isDesktop(game) || support.desktop); }
+
     void report()
     {
-        if (directoryChanged) {
+        if (directoryChanged && online) {
             send({{"friends", directory}, {"owner", key(steam.self)}});
             directoryChanged = false;
         }
@@ -158,7 +162,10 @@ class Host
         }
         send({{"game", key(game)},
               {"title", title},
-              {"ready", online && game != 0},
+              {"ready", online && game != 0 && supported()},
+              {"sessions", support.sessions},
+              {"desktopSharing", support.desktop},
+              {"devices", support.devices},
               {"desktop", isDesktop(game)},
               {"players", guests},
               {"link", link},
@@ -181,7 +188,7 @@ class Host
                 steam.stop(s.stream);
             }
             steam.cancel(s.player);
-            steam.publish(group);
+            if (support.publish) steam.publish(group);
         }
         changed = true;
     }
@@ -206,6 +213,10 @@ class Host
 
     void invite(Id id)
     {
+        if (!supported()) {
+            error("This Steam client can’t manage invitations for this game.");
+            return;
+        }
         if (!online || !game || (id != GuestLink && !names.contains(id))) {
             error("This friend or game is no longer available.");
             return;
@@ -219,10 +230,15 @@ class Host
                 steam.desktop(true);
                 sharedHere = true;
             }
-            if (!group) {
+            if (!group && !support.create && (!app || !support.overlay)) {
+                idle();
+                error("Open Remote Play Together in Steam first.");
+                return;
+            }
+            if (!group && support.create) {
                 trace(app ? "game-group-requested" : "desktop-group-requested");
                 if (!steam.create(app)) trace("group-request-declined");
-            } else {
+            } else if (group) {
                 trace("group-reused");
             }
         }
@@ -260,7 +276,7 @@ class Host
         if (!actual) {
             // Give Steam time to publish the game-specific group. Opening
             // the overlay too early can cache an empty group for its PID.
-            if (++waiting == 12 && app) {
+            if (++waiting == (support.create ? 12 : 1) && app && support.overlay) {
                 trace("overlay-requested");
                 steam.show(app);
             }
@@ -284,7 +300,7 @@ class Host
                 ++it;
                 continue;
             }
-            const Number slot = steam.available(group);
+            const Number slot = steam.available();
             const bool busy =
                 std::any_of(seats.begin(), seats.end(), [&](auto &s) { return s.player.guest == slot; });
             it->player.group = group;
@@ -337,7 +353,7 @@ class Host
                 if (!s.submitted)
                     error("Steam chat declined the invite. Open the pending socket to copy the link.");
             }
-            if (!demo) steam.publish(group);
+            if (!demo && support.publish) steam.publish(group);
             changed = true;
             return;
         }
@@ -406,6 +422,7 @@ class Host
 
     void requestInput(Seat &seat, int device, bool enabled)
     {
+        if (!(support.devices & (1 << device))) return;
         seat.inputs.request(device, enabled, elapsed.elapsed());
         trace(enabled ? "request-on" : "request-off", device);
         if (!demo) {
@@ -446,7 +463,9 @@ class Host
                 }
                 trace(fromLink ? "link-connected" : "friend-connected");
                 for (int d = 0; d < 3; ++d) requestInput(seat, d, false);
-                if (!demo) steam.publish(group);
+                changed = true;
+                if (support.devices != 7) error("Check unavailable input controls in Steam.");
+                if (!demo && support.publish) steam.publish(group);
             } else {
                 seat.player = found->stream.player;
                 if (seat.inputs.expire(elapsed.elapsed())) {
@@ -503,18 +522,20 @@ class Host
             report();
             return false;
         }
+        support = demo ? Support::full() : steam.support;
+        // A departing Steam can still open a pipe. Wait for the first
+        // successful live tick before advertising the directory or game.
+        if (!demo) return true;
         refresh();
-        updateGame(demo ? (desktop ? 0x0102000000ULL : 42) : steam.game(steam.self));
-        if (demo) {
-            for (int i = 0; i < guests; ++i) {
-                const Id id = 1 + (9 + i) % 768;
-                group = 1;
-                const Player player{id, Number(i + 1), group};
-                seats.append({player, names[id], token(), Number(i + 1)});
-                samples.append({{Number(i + 1), player}, true});
-                const int mask = std::array{1, 6, 0}[i % 3];
-                seats.last().inputs = {mask, mask, 0, 0};
-            }
+        updateGame(desktop ? 0x0102000000ULL : 42);
+        for (int i = 0; i < guests; ++i) {
+            const Id id = 1 + (9 + i) % 768;
+            group = 1;
+            const Player player{id, Number(i + 1), group};
+            seats.append({player, names[id], token(), Number(i + 1)});
+            samples.append({{Number(i + 1), player}, true});
+            const int mask = std::array{1, 6, 0}[i % 3];
+            seats.last().inputs = {mask, mask, 0, 0};
         }
         report();
         return true;
@@ -528,8 +549,6 @@ class Host
             online = false;
             seats.clear();
             game = 0;
-            directory = {};
-            directoryChanged = true;
             title = "Steam offline";
             trace("client-lost");
             error("Steam disconnected. Check sharing in Steam, then retry.");
@@ -553,6 +572,7 @@ class Host
     {
         const auto started = elapsed.elapsed();
         if (!sync(false)) return;
+        if (!clock) refresh();
         flush();
         const auto checked = elapsed.elapsed();
         if (!seats.isEmpty() && checked - started >= 17) trace("session-check-ms", checked - started);
@@ -593,6 +613,10 @@ class Host
             } else if (action == "input" && s.stream) {
                 const auto device = request.value("device").toInt(-1);
                 if (device < 0 || device >= 3) break;
+                if (!(support.devices & (1 << device))) {
+                    error("Manage this input in Steam.");
+                    break;
+                }
                 const bool enabled = request.value("enabled").toBool();
                 requestInput(s, device, enabled);
             }
@@ -625,7 +649,14 @@ int run(bool demo, int guests, bool check, bool desktop)
             std::fprintf(stderr, "%s\n", qPrintable(steam.problem));
             return 1;
         }
-        std::puts(demo ? "Disconnected demo" : "Steam client, friends and Remote Play manager connected.");
+        if (demo) std::puts("Disconnected demo");
+        else {
+            const auto &s = steam.support;
+            std::printf("Steam friends connected. Sessions %d, desktop %d, group creation %d, overlay %d, "
+                        "group updates %d, gamepad %d, keyboard %d, mouse %d.\n",
+                        s.sessions, s.desktop, s.create, s.overlay, s.publish,
+                        bool(s.devices & 1), bool(s.devices & 2), bool(s.devices & 4));
+        }
         return 0;
     }
     Host host(demo);

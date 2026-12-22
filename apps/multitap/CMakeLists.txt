@@ -1,6 +1,7 @@
 add_subdirectory(src)
 
 if(BUILD_TESTING)
+    add_test(NAME multitap_compatibility COMMAND test-multitap-compatibility)
     add_test(NAME multitap_anchors COMMAND Python3::Interpreter -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/anchors.py")
     add_test(NAME multitap_guest_mouse COMMAND Python3::Interpreter -B

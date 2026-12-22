@@ -76,11 +76,12 @@ Item {
                 readonly property bool requested: !!((port.seat?.requested ?? 0)&(1<<index))
                 readonly property bool waiting: !!((port.seat?.awaiting ?? 0)&(1<<index))
                 readonly property bool unknown: !!((port.seat?.unknown ?? 0)&(1<<index))
+                enabled: !!((port.host.session.devices ?? 7)&(1<<index))
                 objectName: "input"+port.slot+"_"+index
                 height: 26; width: Math.floor((switches.width-12)/3)
                 glyph: waiting?"wait":port.symbols[index]; corners: 6
                 face: granted?port.accent:"#565662"; ink: granted?"#232330":unknown?"#ffca86":"#dedee9"
-                hint: (waiting?"Waiting for Steam. ":unknown?"Unconfirmed. Check Steam. ":"")+
+                hint: !enabled?"Manage "+port.captions[index].toLowerCase()+" in Steam":(waiting?"Waiting for Steam. ":unknown?"Unconfirmed. Check Steam. ":"")+
                       (requested?"Revoke ":"Allow ")+port.captions[index].toLowerCase()
                 Accessible.checked: granted
                 onClicked: port.host.panel.command({action:"input",target:port.seat.token,device:index,enabled:!requested})

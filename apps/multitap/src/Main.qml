@@ -9,6 +9,8 @@ ApplicationWindow {
     required property var panel
     readonly property var session: panel.session
     readonly property var people: session.players || []
+    readonly property bool friendsOnly: !!session.connected &&
+        (session.sessions===false || (!!session.desktop && session.desktopSharing===false))
     readonly property bool ready: !!session.ready
     readonly property int pending: people.filter(p=>p.pending).length
     readonly property int activeCount: people.length-pending
@@ -159,7 +161,7 @@ ApplicationWindow {
             anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 20
             font.family: "Liberation Mono"; font.pixelSize: 12; font.bold: true
             color: win.session.desktop?"#ffbb86":"#a6f9ca"
-            text: win.session.waiting?"WAIT":win.session.desktop?"DESKTOP":win.activeCount?win.activeCount+(win.activeCount===1?" GUEST":" GUESTS"):win.ready?"READY":"IDLE"
+            text: win.session.waiting?"WAIT":win.friendsOnly?"FRIENDS ONLY":win.session.desktop?"DESKTOP":win.activeCount?win.activeCount+(win.activeCount===1?" GUEST":" GUESTS"):win.ready?"READY":"IDLE"
         }
         Column {
             anchors.centerIn: parent

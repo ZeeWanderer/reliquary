@@ -136,6 +136,7 @@ Item {
                     face: row.seat?(row.seat.pending?"#eeb869":"#74ceb0"):"#b499ed"
                     ink: "#251e3b"; size: 13
                     enabled: box.host.ready
+                    hint: box.host.friendsOnly?"Remote Play invitations are unavailable on this Steam client.":""
                     text: row.seat?(row.seat.pending?"Pending":"Joined"):"Invite"
                     glyph: row.seat?(row.seat.pending?"wait":"pad"):"plus"
                     Accessible.name: text+" "+row.friend.name

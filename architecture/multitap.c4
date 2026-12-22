@@ -40,7 +40,14 @@ model {
     }
     client = component 'Steam client adapter' {
       metadata { source 'apps/multitap/src/client_p.cppm' events 'apps/multitap/src/events_p.cppm' review 'apps/multitap/tools/review.py' tests 'apps/multitap/tests/anchors.py' }
-      description 'Require a reviewed Linux client fingerprint and interface identity. Pass the same Steam app ID to group lookup, group creation and invitation. Desktop sharing uses the zero key. Keep native calls and callback layouts inside the helper.'
+      description 'Use versioned Steam interfaces for sign-in and friends. Resolve the private Remote Play manager independently on each connection. Pass the same Steam app ID to group lookup, group creation and invitation. Desktop sharing uses the zero key. Keep native calls and callback layouts inside the helper.'
+    }
+    compatibility = component 'Remote Play capabilities' {
+      metadata {
+        api 'apps/multitap/src/compatibility.cppm' source 'apps/multitap/src/compatibility.cpp'
+        tests 'apps/multitap/tests/compatibility.cpp' dependencies 'vcpkg.json'
+      }
+      description 'Use Zydis on bounded wrappers in the loaded Linux client. Check manager identity, unique repeated names, shared calls, serialized arguments and reply widths. Accept only supported typed orders. Preserve the directory independently of session management. Separate group creation, overlay, publication, desktop sharing and each device.'
     }
     connection = component 'Steam connection state' {
       metadata { source 'apps/multitap/src/connection.cpp' status 'apps/multitap/src/DirectoryStatus.qml' tests 'apps/multitap/tests/window.cpp' }
@@ -86,6 +93,7 @@ model {
     panel -> session 'Exchange JSON over private process pipes'
     session -> roster 'Match owned invitations and track input confirmations'
     session -> client 'Live mode only'
+    client -> compatibility 'Resolve manager methods and supported operations at runtime'
     client -> steamClient 'Connect to the signed-in client and receive callbacks'
   }
   reliquary.install -> multitap.launcher 'Register Multitap'
@@ -103,12 +111,12 @@ views {
     variant sequence
     title 'Multitap from invitation to disconnect'
     description 'An invitation reserves a socket. The guest count and device lights follow separate observations from Steam.'
-    multitap.ui -> multitap.panel 'Confirm friend or guest link and sharing scope'
+    multitap.ui -> multitap.panel 'Confirm friend or guest link, sharing scope and any missing input controls'
     multitap.panel -> multitap.session 'Request invitation for the displayed game'
     multitap.session -> multitap.client 'Look up the group for the displayed game'
     opt 'No group for this game' {
-      multitap.session -> multitap.client 'Request a group with the same app ID'
-      opt 'Still missing after 12 polls' {
+      multitap.session -> multitap.client 'Request a group with the same app ID when supported'
+      opt 'Overlay supported and group still missing' {
         multitap.session -> multitap.client 'Ask Steam to open the game overlay for a Steam game'
       }
     }
@@ -122,9 +130,9 @@ views {
     multitap.ui <- multitap.panel 'Pending with no input switches'
     multitap.session -> multitap.client 'Check the live roster and both identity mappings'
     multitap.session -> multitap.roster 'Bind the actual guest, expire old controls'
-    multitap.session -> multitap.client 'Request inputs off and refresh the group'
+    multitap.session -> multitap.client 'Request available inputs off and refresh the group when supported'
     multitap.panel <- multitap.session 'Publish connected player and new token'
-    multitap.ui <- multitap.panel 'Show Joined and input switches'
+    multitap.ui <- multitap.panel 'Show Joined and disable unavailable switches'
     multitap.ui -> multitap.panel 'Toggle one device'
     multitap.panel -> multitap.session 'Send device, desired setting and token'
     multitap.session -> multitap.client 'Recheck identity and request change'

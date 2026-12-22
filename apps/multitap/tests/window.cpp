@@ -495,6 +495,28 @@ private slots:
         QVERIFY(!deadline->isActive());
         QCOMPARE(QSettings().value("hosting/recent").toString(), "2");
         QVERIFY(!QSettings().contains("hosting/3"));
+
+        win->resize(464, 782);
+        write("session", R"({"owner":"43","friends":[{"id":"1","name":"Pip","presence":1}]})" "\n"
+                         R"({"players":[],"connected":true,"game":"2","ready":false,"sessions":false,"title":"Sky Circuit"})" "\n");
+        watchdog->start(1);
+        QTRY_VERIFY(panel.friends().isEmpty());
+        tick();
+        QTRY_VERIFY(win->property("friendsOnly").toBool());
+        QTRY_VERIFY(item("invite0") && !item("invite0")->isEnabled());
+        QVERIFY(item("filter")->isEnabled() && item("search")->isEnabled() && !item("link")->isEnabled());
+        save("friends-only");
+        write("session", R"({"owner":"43","friends":[{"id":"2","name":"Robin","presence":1}]})" "\n"
+                         R"({"players":[{"name":"Pip","id":"1","mask":4,"token":"2","pending":false}],"connected":true,"game":"2","ready":true,"sessions":true,"devices":3,"title":"Sky Circuit"})" "\n");
+        watchdog->start(1);
+        QTRY_VERIFY(panel.friends().isEmpty());
+        tick();
+        QTRY_VERIFY(item("input0_2") && !item("input0_2")->isEnabled());
+        QVERIFY(item("input0_0")->isEnabled() && item("input0_1")->isEnabled());
+        save("partial");
+        click(win, "invite0");
+        QTRY_VERIFY(item("confirm"));
+        save("partial-invite");
     }
 
     void lostContact()
