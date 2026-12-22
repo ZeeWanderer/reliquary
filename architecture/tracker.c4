@@ -9,7 +9,7 @@ model {
       description 'Handle --check, --mcp and help in Qt Core. Replace the process with the matching tracker-ui for windowed launches.'
     }
     ui = component 'Qt Quick cabinet' {
-      metadata { source 'apps/tracker/src/desktop.cpp' window 'apps/tracker/src/Main.qml' materials 'apps/tracker/src/materials.cpp' textures 'apps/tracker/src/materials.qrc' tests 'apps/tracker/tests/window.cpp' }
+      metadata { source 'apps/tracker/src/desktop.cpp' window 'apps/tracker/src/Main.qml' controls 'apps/tracker/src/WindowKeys.qml' cross 'apps/tracker/src/CrossMark.qml' materials 'apps/tracker/src/materials.cpp' textures 'apps/tracker/src/materials.qrc' tests 'apps/tracker/tests/window.cpp' }
     }
     instances = component 'Cabinet activation' {
       metadata { source 'apps/tracker/src/desktopinstance.cpp' }

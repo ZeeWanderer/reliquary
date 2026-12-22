@@ -82,13 +82,9 @@ Rectangle {
             objectName: "closeButton"
             label: "Close"; closeKey: true
             onClicked: keys.host.close()
-            Repeater {
-                model: [-45,45]
-                Rectangle {
-                    required property int modelData
-                    anchors.centerIn: parent; anchors.verticalCenterOffset: dismiss.down ? 1 : -1
-                    width: 16; height: 2; color: dismiss.ink; rotation: modelData; antialiasing: true
-                }
+            CrossMark {
+                anchors.centerIn: parent; anchors.verticalCenterOffset: dismiss.down ? 1 : -1
+                ink: dismiss.ink
             }
         }
     }

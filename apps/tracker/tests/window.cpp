@@ -230,7 +230,21 @@ int main(int argc, char **argv)
     check(surface && surface->contains(surface->mapFromScene(QPointF(120,40))));
     for (auto *control : {search,item("newCardButton"),item("menuKey"),item("maximizeButton")})
         check(!surface->contains(surface->mapFromItem(control,control->boundingRect().center())));
-    search->setProperty("text","");
+    auto *clear = item("clearSearchButton");
+    auto *highlight = item("clearHighlight");
+    check(clear->isVisible() && clear->height() == search->height());
+    const auto box = highlight->mapRectToItem(search, highlight->boundingRect());
+    check(box.center().y() == search->height()/2);
+    check(box.top() >= 4 && box.right() <= search->width()-4);
+    QTest::mouseMove(window,highlight->mapToScene(highlight->boundingRect().center()).toPoint());
+    check(QTest::qWaitFor([&]{return clear->property("hovered").toBool();}));
+    press("clearSearchButton");
+    check(search->property("text").toString().isEmpty() && search->hasActiveFocus() && !clear->isVisible());
+    search->setProperty("text","Second search");
+    QTest::keyClick(window,Qt::Key_Tab);
+    check(clear->hasActiveFocus());
+    QTest::keyClick(window,Qt::Key_Space);
+    check(!clear->isVisible() && search->hasActiveFocus());
     press("maximizeButton");
     checkState(QWindow::Maximized);
     QTest::keyClick(window,Qt::Key_F11);

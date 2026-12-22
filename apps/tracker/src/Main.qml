@@ -148,10 +148,29 @@ ApplicationWindow {
                     Rectangle { width: 14; height: 14; radius: 7; color: "transparent"; border.width: 2; border.color: "#dcc39a" }
                     Rectangle { x: 11; y: 14; rotation: 45; width: 8; height: 2; radius: 1; color: "#dcc39a" }
                 }
-                ActionKey {
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    text: search.text ? "×" : "⌕"; visible: search.text
-                    size: 23; flatInk: true; dark: true; onClicked: search.clear()
+                AbstractButton {
+                    id: clearKey
+                    objectName: "clearSearchButton"
+                    anchors.right: parent.right
+                    width: 36; height: parent.height
+                    visible: search.length > 0
+                    hoverEnabled: true
+                    activeFocusOnTab: true
+                    Accessible.name: "Clear search"
+                    onClicked: { search.clear(); search.forceActiveFocus() }
+                    Rectangle {
+                        objectName: "clearHighlight"
+                        anchors.centerIn: parent
+                        width: 25; height: 25; radius: 5
+                        color: clearKey.down ? "#38000000" : clearKey.hovered ? "#21ffffff" : "transparent"
+                        border.width: clearKey.visualFocus ? 2 : 0
+                        border.color: "#e6bc77"
+                        CrossMark {
+                            anchors.centerIn: parent
+                            anchors.alignWhenCentered: false
+                            width: 14; height: 14; ink: "#fff1cf"
+                        }
+                    }
                 }
             }
             Item { Layout.fillWidth: true }

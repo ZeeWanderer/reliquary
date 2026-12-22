@@ -46,7 +46,7 @@ qt_add_executable(tracker_ui desktop.cpp)
 qt_add_qml_module(tracker_ui URI Tracker.App QML_FILES
     PaperDialog.qml PaperCheck.qml AniListMark.qml
     GitSheet.qml Preferences.qml PaperMenu.qml PaperItem.qml PaperField.qml PaperText.qml SiteLinks.qml
-    Main.qml Cabinet.qml WindowKeys.qml ScrollPane.qml ActionKey.qml CardHint.qml Ink.qml Tray.qml IndexCard.qml CardEditor.qml PartsEditor.qml Compare.qml)
+    Main.qml Cabinet.qml WindowKeys.qml CrossMark.qml ScrollPane.qml ActionKey.qml CardHint.qml Ink.qml Tray.qml IndexCard.qml CardEditor.qml PartsEditor.qml Compare.qml)
 target_link_libraries(tracker_ui PRIVATE tracker_desktop tracker_cli)
 set_target_properties(tracker_ui PROPERTIES OUTPUT_NAME tracker-ui OUTPUT_NAME_DEBUG trackerd-ui)
 
