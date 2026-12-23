@@ -36,6 +36,7 @@ toolchain() {
     compiler "$CC"
     compiler "$CXX"
     if [[ $CXX == *clang* ]]; then compiler clang-scan-deps; fi
+    if command -v ld.lld >/dev/null; then compiler ld.lld; fi
     compiler cmake
     compiler ninja
 }

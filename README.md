@@ -25,7 +25,7 @@ make install
 <summary>Build requirements and Qt setup</summary>
 
 - GNU Make, CMake 3.28+, Ninja 1.11+, Git, curl and Python 3
-- Clang with C++23 support and matching `clang-scan-deps`
+- Clang with C++23 support and matching `clang-scan-deps`. Matching LLD is recommended for cached Release ThinLTO.
 - OpenGL and Vulkan development files
 
 On x86-64, the first build downloads the [pinned Qt kit](linux/qt.lock) to `.deps/qt/`. To use a matching kit of your own, set `QT_ROOT_DIR`. It must include Shader Tools and private Qt GUI headers.

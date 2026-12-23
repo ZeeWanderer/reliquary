@@ -10,7 +10,9 @@ function(reliquary_artwork target name qrc)
         DEPENDS Qt6::rcc "${qrc}" ${ARGN}
         DEPFILE "${stub}.d" VERBATIM)
     add_library(${name}_stub OBJECT "${stub}")
-    set_target_properties(${name}_stub PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+    # rcc's second pass patches a native object in place of LLVM bitcode.
+    set_target_properties(${name}_stub PROPERTIES AUTOMOC OFF AUTOUIC OFF
+        INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
 
     # Compile only the registration stub. rcc fills in its reserved data
     # directly, without passing megabytes of C++ byte literals to Clang.

@@ -350,3 +350,13 @@ cmp sample bin/libraryd
 cmp sample bin/library-reader
 check 20 build offline
 test "$(wc -l <downloads)" = 5
+
+# Changing only LLD must repeat the ThinLTO compatibility probe.
+printf '#!/bin/bash\necho "LLD 21"\n' >mock/ld.lld
+chmod +x mock/ld.lld
+check 21 configure linker
+check 21 configure unchanged
+printf '#!/bin/bash\necho "LLD 23"\n' >mock/ld.lld
+check 22 configure linker-upgrade
+rm mock/ld.lld
+check 23 configure linker-removed

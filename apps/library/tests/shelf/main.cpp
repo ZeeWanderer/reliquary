@@ -162,8 +162,12 @@ private slots:
             {"japanese-cedar", {3072, 3072}}, {"cherry", {3072, 3072}},
             {"maple-detail", {2048, 2048}}
         };
-        for (auto [name, size] : scans.asKeyValueRange())
-            QCOMPARE(QImageReader(":/resources/wood/" + name + ".png").size(), size);
+        for (auto [name, size] : scans.asKeyValueRange()) {
+            QImageReader reader(":/resources/wood/" + name + ".png");
+            const auto image = reader.read();
+            QVERIFY2(!image.isNull(), qPrintable(reader.fileName() + ": " + reader.errorString()));
+            QCOMPARE(image.size(), size);
+        }
         QVERIFY(QFile::exists(":/resources/wood/cabinet.frag.qsb"));
         QVERIFY(QFile::exists(":/resources/wood/credits.txt"));
     }
