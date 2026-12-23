@@ -83,7 +83,7 @@ class Host
     QList<Connection> samples;
     QList<Seat> seats;
     QHash<Id, QString> names;
-    QJsonArray directory;
+    QJsonArray directory, apiIssues;
     int clock = 0, waiting = 0, serial = 0, lastCount = -1;
     bool changed = true, directoryChanged = true, reportedSeats = false;
 
@@ -164,6 +164,7 @@ class Host
               {"title", title},
               {"ready", online && game != 0 && supported()},
               {"sessions", support.sessions},
+              {"apiIssues", apiIssues},
               {"desktopSharing", support.desktop},
               {"devices", support.devices},
               {"desktop", isDesktop(game)},
@@ -516,6 +517,10 @@ class Host
     {
         elapsed.start();
         online = demo || steam.open();
+        if (!demo) {
+            for (const auto &issue : steam.issues())
+                apiIssues.append(QJsonObject{{"feature", issue.feature}, {"api", issue.api}, {"reason", issue.reason}});
+        }
         if (!online) {
             title = "Steam offline";
             error(steam.problem);
@@ -547,6 +552,7 @@ class Host
         if (demo) return true;
         if (!steam.signedIn()) {
             online = false;
+            apiIssues = {};
             seats.clear();
             game = 0;
             title = "Steam offline";
@@ -645,18 +651,22 @@ int run(bool demo, int guests, bool check, bool desktop)
 {
     if (check) {
         Client steam;
-        if (!demo && !steam.open()) {
+        if (demo) {
+            std::puts("Disconnected demo");
+            return 0;
+        }
+        const bool connected = steam.open();
+        for (const auto &issue : steam.issues())
+            std::printf("%s: %s (%s)\n", qPrintable(issue.feature), qPrintable(issue.api), qPrintable(issue.reason));
+        if (!connected) {
             std::fprintf(stderr, "%s\n", qPrintable(steam.problem));
             return 1;
         }
-        if (demo) std::puts("Disconnected demo");
-        else {
-            const auto &s = steam.support;
-            std::printf("Steam friends connected. Sessions %d, desktop %d, group creation %d, overlay %d, "
-                        "group updates %d, gamepad %d, keyboard %d, mouse %d.\n",
-                        s.sessions, s.desktop, s.create, s.overlay, s.publish,
-                        bool(s.devices & 1), bool(s.devices & 2), bool(s.devices & 4));
-        }
+        const auto &s = steam.support;
+        std::printf("Steam friends connected. Sessions %d, desktop %d, group creation %d, overlay %d, "
+                    "group updates %d, gamepad %d, keyboard %d, mouse %d.\n",
+                    s.sessions, s.desktop, s.create, s.overlay, s.publish,
+                    bool(s.devices & 1), bool(s.devices & 2), bool(s.devices & 4));
         return 0;
     }
     Host host(demo);

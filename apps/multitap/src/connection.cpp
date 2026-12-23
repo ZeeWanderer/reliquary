@@ -162,14 +162,14 @@ void Panel::status(const QVariantMap &snapshot)
     emit changed();
 }
 
-void Panel::offline(const QString &message, bool retryable)
+void Panel::offline(const QString &message, bool retryable, const QVariantList &apiIssues)
 {
     listening = false;
     watchdog.stop();
     if (!retryable) attempts = maxAttempts;
     if (sample || attempts >= maxAttempts) {
         finishLaunch();
-        status({{"title", "Steam offline"}, {"reason", message}});
+        status({{"title", "Steam offline"}, {"reason", message}, {"apiIssues", apiIssues}});
     } else {
         waiting();
     }

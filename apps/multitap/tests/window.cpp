@@ -1,4 +1,5 @@
 #include "panel.h"
+#include <QClipboard>
 #include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -9,6 +10,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QStyleHints>
@@ -572,6 +574,112 @@ private slots:
         click(win, "invite0");
         QTRY_VERIFY(item("confirm"));
         save("partial-invite");
+    }
+
+    void compatibility_data()
+    {
+        QTest::addColumn<QByteArray>("fault");
+        QTest::addColumn<bool>("critical");
+        QTest::newRow("healthy") << QByteArray() << false;
+        QTest::newRow("mouse") << QByteArray("mouse") << false;
+        QTest::newRow("several") << QByteArray("several") << false;
+        QTest::newRow("sessions") << QByteArray("sessions") << true;
+        QTest::newRow("interface") << QByteArray("interface") << true;
+    }
+
+    void compatibility()
+    {
+        QFETCH(QByteArray, fault);
+        QFETCH(bool, critical);
+        const auto previous = qgetenv("MULTITAP_TEST_MISSING");
+        const auto restore = qScopeGuard([&] {
+            if (previous.isNull()) qunsetenv("MULTITAP_TEST_MISSING");
+            else qputenv("MULTITAP_TEST_MISSING", previous);
+        });
+        qputenv("MULTITAP_TEST_MISSING", fault);
+        Panel panel({{}, QCoreApplication::applicationDirPath() + "/" MULTITAP_TEST_HOST, [] { return 1; }});
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed());
+        QTRY_VERIFY(panel.session().contains("apiIssues"));
+        if (fault == "several") {
+            win->setProperty("userSized", true);
+            win->resize(win->minimumSize());
+        }
+        // The offscreen surface can still contain the pre-resize image.
+        // Compare hover against a frame from the same layout and scale.
+        QSignalSpy rendered(win, &QQuickWindow::frameSwapped);
+        win->update();
+        QTRY_VERIFY(!rendered.isEmpty());
+        auto item = [&](const QString &name) { return findItem(win->contentItem(), name); };
+        const auto lamp = item("compatibilityLight");
+        QVERIFY(lamp);
+        QCOMPARE(lamp->isEnabled(), !fault.isEmpty());
+        QCOMPARE(lamp->property("critical").toBool(), critical);
+        QCOMPARE(item("link")->isEnabled(), !critical);
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        auto save = [&](const QString &part) {
+            if (frames.isEmpty()) return;
+            const auto name = QString("%1/api-%2-%3-%4.png").arg(frames, QTest::currentDataTag(), part,
+                                                                  QString::number(win->devicePixelRatio()));
+            QVERIFY(win->grabWindow().save(name));
+        };
+        save("light");
+        if (fault.isEmpty()) return;
+        const auto area = lamp->mapRectToScene(lamp->boundingRect());
+        const auto scale = win->devicePixelRatio();
+        const auto pixels = QRectF(area.topLeft()*scale, area.size()*scale).toAlignedRect();
+        const auto before = win->grabWindow().copy(pixels);
+        rendered.clear();
+        QTest::mouseMove(win, area.center().toPoint());
+        win->update();
+        QTRY_VERIFY(!rendered.isEmpty());
+        QCOMPARE(win->grabWindow().copy(pixels), before);
+        click(win, "compatibilityLight");
+        QTRY_VERIFY(item("compatibilitySummary"));
+        QTRY_VERIFY(item("dismissCompatibility"));
+        // The popup exists before the column and scroll rail are laid out.
+        rendered.clear();
+        win->update();
+        QTRY_VERIFY(!rendered.isEmpty());
+        auto list = item("compatibilityList");
+        QVERIFY(list && list->height()>0);
+        QVERIFY(win->contentItem()->boundingRect().contains(list->mapRectToScene(list->boundingRect())));
+        save("report");
+        if (fault == "several") {
+            QVERIFY(list->property("contentHeight").toReal() > list->height());
+            const auto pt = list->mapToScene(list->boundingRect().center()).toPoint();
+            QWheelEvent wheel(pt, win->mapToGlobal(pt), {}, {0,-120}, Qt::NoButton,
+                              Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(win, &wheel);
+            QVERIFY(wheel.isAccepted());
+            QTRY_VERIFY_WITH_TIMEOUT(list->property("contentY").toReal()>0, 1500);
+        }
+        if (QGuiApplication::platformName() == "offscreen") {
+            click(win, "copyCompatibility");
+            const auto text = QGuiApplication::clipboard()->text();
+            for (const auto &issue : panel.session().value("apiIssues").toList()) {
+                for (const auto &field : {"api", "reason", "feature"})
+                    QVERIFY(text.contains(issue.toMap().value(field).toString()));
+            }
+            QVERIFY(!text.contains("Pip") && !text.contains("Robin") && !text.contains("https://"));
+        }
+        if (fault == "mouse") {
+            qunsetenv("MULTITAP_TEST_MISSING");
+            auto timer = panel.findChild<QTimer *>("sessionWatchdog");
+            QVERIFY(timer);
+            timer->start(1);
+            QTRY_VERIFY(!lamp->isEnabled());
+            QTRY_VERIFY(!item("compatibilitySummary"));
+            QTRY_VERIFY_WITH_TIMEOUT((panel.retry(), panel.session().value("connected").toBool()), 3000);
+            QVERIFY(!lamp->isEnabled());
+        } else {
+            QTest::keyClick(win, Qt::Key_Escape);
+            QTRY_VERIFY(!item("compatibilitySummary"));
+        }
     }
 
     void lostContact()

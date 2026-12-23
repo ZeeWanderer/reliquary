@@ -50,13 +50,21 @@ class Client
 
     Methods methods;
 
+    bool availableApi(bool present, const char *api, const char *feature = "Session management")
+    {
+        if (!present) methods.issues.append({feature, api, "Interface unavailable"});
+        return present;
+    }
+
     void resolveSession(void *(*factory)(const char *, int *))
     {
-        if (!next || !release) return;
+        availableApi(next != nullptr, "Steam_BGetCallback");
+        availableApi(release != nullptr, "Steam_FreeLastCallback");
+        if (!methods.issues.isEmpty()) return;
         remote.object = client.call<void *>(12, handle, pipe, "STEAMREMOTEPLAY_INTERFACE_VERSION001");
-        if (!remote.object) return;
+        if (!availableApi(remote.object, "STEAMREMOTEPLAY_INTERFACE_VERSION001")) return;
         Interface engine{factory("CLIENTENGINE_INTERFACE_VERSION005", nullptr)};
-        if (!engine.object) return;
+        if (!availableApi(engine.object, "CLIENTENGINE_INTERFACE_VERSION005")) return;
         // Version 005 exposes GetIClientRemoteClientManager at 56. Only
         // the returned manager has an unversioned, shifting method table.
         manager.object = engine.call<void *>(56, pipe);
@@ -66,6 +74,7 @@ class Client
 
   public:
     Support support;
+    const QList<ApiIssue> &issues() const { return methods.issues; }
     Id self = 0;
     bool retryable = false;
     QString problem;
@@ -103,15 +112,22 @@ class Client
         const auto factory = reinterpret_cast<void *(*)(const char *, int *)>(dlsym(lib, "CreateInterface"));
         next = reinterpret_cast<decltype(next)>(dlsym(lib, "Steam_BGetCallback"));
         release = reinterpret_cast<decltype(release)>(dlsym(lib, "Steam_FreeLastCallback"));
-        if (!factory) return false;
+        if (!availableApi(factory != nullptr, "CreateInterface", "Steam connection")) return false;
         client.object = factory("SteamClient019", nullptr);
         retryable = true;
-        if (!client.object || !(pipe = client.call<int>(0))) return false;
+        if (!availableApi(client.object, "SteamClient019", "Steam connection") || !(pipe = client.call<int>(0)))
+            return false;
         problem = "Sign in to Steam and retry.";
         if (!(handle = client.call<int>(2, pipe))) return false;
         user.object = client.call<void *>(5, handle, pipe, "SteamUser019");
         friends.object = client.call<void *>(8, handle, pipe, "SteamFriends015");
-        if (!user.object || !friends.object || !(self = user.call<Id>(2)) || !signedIn() || count() < 0)
+        availableApi(user.object, "SteamUser019", "Steam connection");
+        availableApi(friends.object, "SteamFriends015", "Friends list");
+        if (!methods.issues.isEmpty()) {
+            problem = "Could not load Steam's account interfaces.";
+            return false;
+        }
+        if (!(self = user.call<Id>(2)) || !signedIn() || count() < 0)
             return false;
 
         resolveSession(factory);

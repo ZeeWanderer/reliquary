@@ -32,11 +32,32 @@ class Client
     Id self = 42;
     QString root = ".", problem;
     Support support = Support::full();
+    QList<ApiIssue> failures;
+    const QList<ApiIssue> &issues() const { return failures; }
     bool open()
     {
         const auto missing = qgetenv("MULTITAP_TEST_MISSING");
-        if (missing == "sessions") support = {};
-        if (missing == "mouse") support.devices &= ~4;
+        if (missing == "interface") {
+            failures.append({"Steam connection", "CreateInterface", "Interface unavailable"});
+            problem = "Could not load Steam's Linux interfaces.";
+            retryable = false;
+            return false;
+        }
+        if (missing == "sessions") {
+            support = {};
+            failures.append({"Session management", "StopStreamingSession", "Unsupported argument layout"});
+        }
+        if (missing == "mouse" || missing == "several") {
+            support.devices &= ~4;
+            failures.append({"Mouse access", "SetPerUserMouseInputEnabled", "Method not found"});
+        }
+        if (missing == "several") {
+            support.desktop = support.overlay = support.publish = support.create = false;
+            failures.append({"Desktop sharing", "SetStreamingDesktopToRemotePlayTogetherEnabled", "Multiple matches"});
+            failures.append({"Group creation", "BCreateRemotePlayGroup", "Unsupported reply layout"});
+            failures.append({"Group updates", "UpdateRemotePlayTogetherGroup", "Unrecognized call structure"});
+            failures.append({"Steam overlay", "ShowRemotePlayTogetherUI", "Could not verify method name"});
+        }
         if (missing == "signin") stage = "offline";
         return true;
     }

@@ -27,8 +27,9 @@ To try the controller without Steam, run `bin/multitap --demo --guests 5`.
 | --- | --- |
 | **Pending** but no chat message | Open the pending socket and choose **Copy link**. Share it privately. |
 | **Watching** | Enable a device when the guest is ready to play. |
-| **Check input** | Verify the amber permissions in Steam’s Remote Play Together panel. |
-| **Friends only** | Run `bin/multitap-steam --check` to see which features your Steam client supports. |
+| **Check input** | Verify the amber permissions in Steam’s Remote Play Together panel if available. |
+| **Orange light** | Multitap can still manage sessions. Click the light beside the four colored marks to see which features are limited. |
+| **Red light** | Multitap can’t manage sessions. Click the light for the affected Steam APIs and **Copy details**. |
 
 [Diagnose missing video, inputs or guests](docs/diagnostics.md)
 

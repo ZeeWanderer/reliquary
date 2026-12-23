@@ -81,7 +81,7 @@ Item {
                 height: 26; width: Math.floor((switches.width-12)/3)
                 glyph: waiting?"wait":port.symbols[index]; corners: 6
                 face: granted?port.accent:"#565662"; ink: granted?"#232330":unknown?"#ffca86":"#dedee9"
-                hint: !enabled?"Manage "+port.captions[index].toLowerCase()+" in Steam":(waiting?"Waiting for Steam. ":unknown?"Unconfirmed. Check Steam. ":"")+
+                hint: !enabled?port.captions[index]+" control unavailable in Multitap":(waiting?"Waiting for Steam. ":unknown?"Unconfirmed. Check Steam. ":"")+
                       (requested?"Revoke ":"Allow ")+port.captions[index].toLowerCase()
                 Accessible.checked: granted
                 onClicked: port.host.panel.command({action:"input",target:port.seat.token,device:index,enabled:!requested})

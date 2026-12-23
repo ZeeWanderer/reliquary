@@ -38,6 +38,7 @@ class Panel final : public QObject
     Q_INVOKABLE QVariantMap display() const;
     Q_INVOKABLE void launch(const QString &app, const QString &profile);
     Q_INVOKABLE void copyLink(const QString &token);
+    Q_INVOKABLE void copyCompatibility();
     QPointer<QWindow> window;
   public slots:
     Q_SCRIPTABLE void Activate(const QString &token, const QString &directory);
@@ -57,7 +58,7 @@ class Panel final : public QObject
     void probe();
     void attach(int pid);
     void startHelper();
-    void offline(const QString &message, bool retryable = true);
+    void offline(const QString &message, bool retryable = true, const QVariantList &apiIssues = {});
     void status(const QVariantMap &snapshot);
     void waiting();
     void dispatch();

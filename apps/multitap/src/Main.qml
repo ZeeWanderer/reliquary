@@ -103,6 +103,10 @@ ApplicationWindow {
         onPressed: win.startSystemMove()
         onDoubleClicked: win.automatic()
     }
+    CompatibilityLight {
+        host: win
+        x: parent.width-218; y: 15; width: 38; height: 38
+    }
     Key {
         objectName: "minimizeButton"
         x: parent.width-96; y: 20; width: 30; height: 26; corners: 10

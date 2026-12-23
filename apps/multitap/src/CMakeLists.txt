@@ -18,6 +18,7 @@ qt_add_qml_module(multitap_panel STATIC
     URI Multitap.Panel
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Multitap/Panel"
     QML_FILES Main.qml Key.qml KeyCap.qml Glyph.qml Port.qml Socket.qml Directory.qml ScrollGrip.qml
+        CompatibilityLight.qml CompatibilityReport.qml
         Invite.qml HostGame.qml Choice.qml DirectoryStatus.qml Legend.qml RosterLine.qml Housing.qml Recess.qml PopupPanel.qml
     SOURCES panel.cpp panel.h connection.cpp launch.cpp faceplate.cpp faceplate.h)
 set_source_files_properties(panel.cpp connection.cpp launch.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
@@ -41,5 +42,7 @@ if(BUILD_TESTING)
     set_target_properties(test-multitap-compatibility PROPERTIES AUTOMOC OFF CXX_SCAN_FOR_MODULES ON)
     target_link_libraries(test-multitap-compatibility PRIVATE multitap_compatibility)
     add_executable(test-multitap ../tests/window.cpp)
+    add_dependencies(test-multitap test-multitap-host)
+    target_compile_definitions(test-multitap PRIVATE MULTITAP_TEST_HOST="$<TARGET_FILE_NAME:test-multitap-host>")
     target_link_libraries(test-multitap PRIVATE multitap_panel multitap_panelplugin Qt6::Test)
 endif()

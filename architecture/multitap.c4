@@ -18,9 +18,10 @@ model {
         players 'apps/multitap/src/Port.qml' friends 'apps/multitap/src/Directory.qml'
         housing 'apps/multitap/src/faceplate.cpp' sockets 'apps/multitap/src/Socket.qml'
         invite 'apps/multitap/src/Invite.qml' scroll 'apps/multitap/src/ScrollGrip.qml'
+        lamp 'apps/multitap/src/CompatibilityLight.qml' report 'apps/multitap/src/CompatibilityReport.qml'
         tests 'apps/multitap/tests/window.cpp'
       }
-      description 'Open sockets focus friend search. Fit complete rows above a scrolling directory. Reuse small pixel images for friend badges. Confirm sharing scope. Show Pending until a real join, then distinguish permission changes, missing confirmation and observed input.'
+      description 'Open sockets focus friend search. Fit complete rows above a scrolling directory. Confirm sharing scope. Show Pending until a real join, then distinguish permission changes, missing confirmation and observed input. Only API failures light the fixed lens. Orange means partial support, red means sessions are unavailable. Open a scrollable report on demand and dismiss it when the connection is retired.'
     }
     panel = component 'Directory and helper ownership' {
       metadata { source 'apps/multitap/src/panel.cpp' header 'apps/multitap/src/panel.h' }
@@ -47,7 +48,7 @@ model {
         api 'apps/multitap/src/compatibility.cppm' source 'apps/multitap/src/compatibility.cpp'
         tests 'apps/multitap/tests/compatibility.cpp' dependencies 'vcpkg.json'
       }
-      description 'Use Zydis on bounded wrappers in the loaded Linux client. Check manager identity, unique repeated names, shared calls, serialized arguments and reply widths. Accept only supported typed orders. Preserve the directory independently of session management. Separate group creation, overlay, publication, desktop sharing and each device.'
+      description 'Use Zydis on bounded wrappers in the loaded Linux client. Check manager identity, unique repeated names, shared calls, serialized arguments and reply widths. Accept only supported typed orders. Preserve the directory independently of session management. Separate group creation, overlay, publication, desktop sharing and each device. Report rejected APIs by feature, expected name and reason. Report a failed prerequisite once instead of claiming every downstream method is missing.'
     }
     connection = component 'Steam connection state' {
       metadata { source 'apps/multitap/src/connection.cpp' status 'apps/multitap/src/DirectoryStatus.qml' tests 'apps/multitap/tests/window.cpp' }
@@ -91,7 +92,7 @@ model {
     launcher -> ui 'Start bin/multitap'
     guestMouse -> steamClient 'Start on a separate display before hosting'
     ui -> panel 'Filter friends and request session actions'
-    panel -> session 'Exchange JSON over private process pipes'
+    panel -> session 'Exchange session state and compatibility findings over private process pipes'
     session -> roster 'Match owned invitations and track input confirmations'
     session -> client 'Live mode only'
     client -> compatibility 'Resolve manager methods and supported operations at runtime'
@@ -100,7 +101,7 @@ model {
   reliquary.install -> multitap.launcher 'Register Multitap'
   reliquary.build -> multitap.ui 'Publish Multitap with its matching helper'
   multitap.ui -> reliquary.activation 'Forward a second live launch'
-  multitap.ui -> reliquary.popups 'Open invite controls and the experimental picker on demand'
+  multitap.ui -> reliquary.popups 'Open invitations, compatibility details and the experimental picker on demand'
   multitap.ui -> reliquary.placement 'Restore manual sizing or fit rows automatically'
   multitap.ui -> reliquary.motion 'Scroll the directory and players independently'
 }

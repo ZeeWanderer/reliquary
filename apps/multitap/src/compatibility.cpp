@@ -26,25 +26,33 @@ struct Signature {
     const char *name;
     QList<int> arguments;
     int result;
+    const char *feature = "Session management";
 };
 const Signature signatures[] = {
     {StreamPlayer, "GetStreamClientPlayer", {4}, 36},
     {Stop, "StopStreamingSession", {4}, 0},
-    {Create, "BCreateRemotePlayGroup", {4}, 1},
+    {Create, "BCreateRemotePlayGroup", {4}, 1, "Group creation"},
     {Group, "GetLocalRemotePlayTogetherGroupID", {4}, 4},
     {Available, "GetAvailableRemotePlayTogetherGuestID", {}, 4},
     {Invite, "BCreateRemotePlayInviteAndSession", {36, 4}, 1},
     {Cancel, "CancelRemotePlayInviteAndSession", {36}, 0},
-    {DesktopEnabled, "BStreamingDesktopToRemotePlayTogetherEnabled", {}, 1},
-    {Desktop, "SetStreamingDesktopToRemotePlayTogetherEnabled", {1}, 0},
+    {DesktopEnabled, "BStreamingDesktopToRemotePlayTogetherEnabled", {}, 1, "Desktop sharing"},
+    {Desktop, "SetStreamingDesktopToRemotePlayTogetherEnabled", {1}, 0, "Desktop sharing"},
     {PlayerSession, "GetStreamingSessionForRemotePlayer", {36}, 4},
-    {Keyboard, "SetPerUserKeyboardInputEnabled", {36, 1}, 0},
-    {Mouse, "SetPerUserMouseInputEnabled", {36, 1}, 0},
-    {Gamepad, "SetPerUserControllerInputEnabled", {36, 1}, 0},
-    {UpdateGroup, "UpdateRemotePlayTogetherGroup", {4}, 0},
-    {Show, "ShowRemotePlayTogetherUI", {4}, 0},
+    {Keyboard, "SetPerUserKeyboardInputEnabled", {36, 1}, 0, "Keyboard access"},
+    {Mouse, "SetPerUserMouseInputEnabled", {36, 1}, 0, "Mouse access"},
+    {Gamepad, "SetPerUserControllerInputEnabled", {36, 1}, 0, "Gamepad access"},
+    {UpdateGroup, "UpdateRemotePlayTogetherGroup", {4}, 0, "Group updates"},
+    {Show, "ShowRemotePlayTogetherUI", {4}, 0, "Steam overlay"},
 };
 static_assert(std::size(signatures) == MethodCount);
+
+Methods unavailable(const char *reason)
+{
+    Methods result;
+    result.issues.append({"Session management", "IClientRemoteClientManager", reason});
+    return result;
+}
 
 struct Range {
     Address start = 0, end = 0;
@@ -193,23 +201,40 @@ Methods classify(const QList<Wrapper> &table)
         ++dispatches[w.dispatch];
         if (w.writer) ++writers[w.writer];
     }
-    if (independent <= table.size() / 2) return methods;
+    if (independent <= table.size() / 2) return unavailable("Could not verify the method table");
     for (const auto &signature : signatures) {
+        const auto reject = [&](const char *reason) {
+            methods.issues.append({signature.feature, signature.name, reason});
+        };
         const auto matches = claims.value(signature.name);
-        if (matches.size() != 1) continue;
+        if (matches.size() != 1) {
+            reject(matches.isEmpty() ? "Method not found" : "Multiple matches");
+            continue;
+        }
         const int index = *matches.begin();
         const auto &w = table[index];
-        if (w.names.size() != 1 || w.names != w.repeats ||
-            dispatches.value(w.dispatch) <= independent / 2 || writers.value(w.writer) <= independent / 2)
+        if (w.names.size() != 1 || w.names != w.repeats) {
+            reject("Could not verify method name");
             continue;
+        }
+        if (dispatches.value(w.dispatch) <= independent / 2 || writers.value(w.writer) <= independent / 2) {
+            reject("Unrecognized call structure");
+            continue;
+        }
         QList<int> reply{1};
         if (signature.result) reply.append(signature.result);
-        if (w.reads != reply) continue;
+        if (w.reads != reply) {
+            reject("Unsupported reply layout");
+            continue;
+        }
         if (w.writes != signature.arguments) {
             // Only two-argument wrappers with distinguishable wire types
             // have a second typed adapter. Never infer a missing argument.
             if (signature.arguments.size() != 2 ||
-                w.writes != QList<int>{signature.arguments[1], signature.arguments[0]}) continue;
+                w.writes != QList<int>{signature.arguments[1], signature.arguments[0]}) {
+                reject("Unsupported argument layout");
+                continue;
+            }
             methods.reversed[signature.key] = true;
         }
         methods.positions[signature.key] = index;
@@ -220,16 +245,20 @@ Methods classify(const QList<Wrapper> &table)
 Methods resolve(void *factory, void *manager)
 {
     Dl_info origin{};
-    if (!manager || !dladdr(factory, &origin)) return {};
+    if (!manager) return unavailable("Interface unavailable");
+    if (!dladdr(factory, &origin)) return unavailable("Could not identify the Steam library");
     Image image{reinterpret_cast<Address>(origin.dli_fbase), {}, {}, {}, {}};
     dl_iterate_phdr(Image::collect, &image);
     const auto table = read<Address>(reinterpret_cast<Address>(manager));
-    if (!image.tables.contains(table - sizeof(Address), sizeof(Address))) return {};
+    if (!image.tables.contains(table - sizeof(Address), sizeof(Address)))
+        return unavailable("Unrecognized method table");
     const auto type = read<Address>(table - sizeof(Address));
     if (!image.tables.contains(type, 2 * sizeof(Address)) ||
-        image.label(read<Address>(type + sizeof(Address))) != "29IClientRemoteClientManagerMap") return {};
+        image.label(read<Address>(type + sizeof(Address))) != "29IClientRemoteClientManagerMap")
+        return unavailable("Unexpected interface type");
     ZydisDecoder decoder;
-    if (!ZYAN_SUCCESS(ZydisDecoderInit(&decoder, ZYDIS_MACHINE_MODE_LONG_64, ZYDIS_STACK_WIDTH_64))) return {};
+    if (!ZYAN_SUCCESS(ZydisDecoderInit(&decoder, ZYDIS_MACHINE_MODE_LONG_64, ZYDIS_STACK_WIDTH_64)))
+        return unavailable("Could not initialize the instruction decoder");
     QList<Wrapper> wrappers;
     for (auto loc = table; image.tables.contains(loc, sizeof(Address)); loc += sizeof(Address)) {
         const auto entry = read<Address>(loc);
@@ -242,7 +271,7 @@ Methods resolve(void *factory, void *manager)
         } else {
             wrappers.append(observe(image, decoder, entry));
         }
-        if (wrappers.size() > 512) return {};
+        if (wrappers.size() > 512) return unavailable("Method table exceeds the supported size");
     }
     return classify(wrappers);
 }

@@ -1,6 +1,7 @@
 #include <QByteArray>
 #include <QList>
 #include <QSet>
+#include <QString>
 #include <algorithm>
 #include <cstdio>
 import multitap.compatibility;
@@ -31,11 +32,26 @@ int main()
     auto methods = classify(table);
     CHECK(methods.support().sessions && methods.support().devices == 7);
     CHECK(!methods.support().desktop && !methods.support().create && !methods.support().overlay);
+    CHECK(methods.issues.size() == 5);
+    CHECK(methods.issues.first().api == "BCreateRemotePlayGroup");
+    auto complete = table;
+    complete << entry("BCreateRemotePlayGroup", {4}, 1)
+             << entry("BStreamingDesktopToRemotePlayTogetherEnabled", {}, 1)
+             << entry("SetStreamingDesktopToRemotePlayTogetherEnabled", {1})
+             << entry("UpdateRemotePlayTogetherGroup", {4}) << entry("ShowRemotePlayTogetherUI", {4});
+    CHECK(classify(complete).issues.isEmpty());
+    const auto unknown = classify({});
+    CHECK(unknown.issues.size() == 1 && unknown.issues.first().api == "IClientRemoteClientManager");
+    CHECK(resolve(nullptr, nullptr).issues.size() == 1);
     std::ranges::reverse(table);
     table[0].writes = {1, 36};
     table[4].writes = {4, 36};
     methods = classify(table);
     CHECK(methods[Mouse] == 0 && methods[Invite] == 4 && methods.reversed[Mouse] && methods.reversed[Invite]);
+    CHECK(methods.issues.size() == 5);
+    const char *reasons[] = {"Unsupported argument layout", "Unsupported reply layout",
+                             "Could not verify method name", "Unrecognized call structure",
+                             "Unrecognized call structure", "Method not found", "Multiple matches"};
     for (int i = 0; i < 7; ++i) {
         auto broken = table;
         auto &m = broken[0];
@@ -46,8 +62,11 @@ int main()
         if (i == 4) m.writer = 21;
         if (i == 5) m.scoped = false;
         if (i == 6) broken.last().names = m.names;
-        auto partial = classify(broken).support();
+        const auto result = classify(broken);
+        auto partial = result.support();
         CHECK(partial.sessions && partial.devices == 3);
+        const auto issue = std::ranges::find(result.issues, QString("SetPerUserMouseInputEnabled"), &ApiIssue::api);
+        CHECK(issue != result.issues.end() && issue->feature == "Mouse access" && issue->reason == reasons[i]);
     }
     auto vacant = table;
     vacant[0] = {};

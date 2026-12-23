@@ -28,6 +28,8 @@ To isolate a jumping pointer, grant only mouse access. Wait for a steady `settin
 
 ## Steam compatibility
 
-Run `bin/multitap-steam --check` without a game to see which features the installed client supports. The [helper](../src/compatibility.cpp) checks Steam’s private interfaces on connection. An update can disable an individual device or invitation feature while the rest continues working.
+Click the orange or red light next to the four colored marks. Each entry names the affected feature, the Steam API and the check that failed. **Copy details** excludes account IDs, friend names and guest links. The same checks are available without a game through `bin/multitap-steam --check`.
+
+Orange means Multitap can still manage sessions. If an input switch is missing, check Steam’s Remote Play Together panel before inviting. Some games lack this panel. If you can’t verify a permission, assume the guest may have access. Missing desktop sharing can limit non-Steam games to **Friends only**. Red means Multitap can’t manage sessions, even if friends are visible.
 
 The interoperability work draws on [RemotePlayWhatever](https://github.com/m4dEngi/RemotePlayWhatever), the [Linux compatibility work](https://github.com/m4dEngi/RemotePlayWhatever/pull/289), [guest control changes](https://github.com/m4dEngi/RemotePlayWhatever/pull/290), [OpenSteamworks](https://github.com/m4dEngi/open-steamworks) and [steamworker](https://github.com/m4dEngi/steamworker).

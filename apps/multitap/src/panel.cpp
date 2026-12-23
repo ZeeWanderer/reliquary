@@ -97,7 +97,7 @@ void Panel::receive()
         } else if (obj.contains("players")) {
             const auto message = obj.take("message").toString();
             if (!obj.value("connected").toBool()) {
-                offline(message, obj.value("retryable").toBool());
+                offline(message, obj.value("retryable").toBool(), obj.value("apiIssues").toArray().toVariantList());
                 continue;
             }
             if (!sample) watchdog.start(5000);
@@ -112,6 +112,21 @@ void Panel::command(const QVariantMap &request)
 {
     if (helper.state() == QProcess::Running && state.value("connected").toBool())
         helper.write(QJsonDocument::fromVariant(request).toJson(QJsonDocument::Compact) + '\n');
+}
+
+void Panel::copyCompatibility()
+{
+    const auto issues = state.value("apiIssues").toList();
+    if (issues.isEmpty()) return;
+    QStringList lines{!state.value("connected").toBool() ? "Multitap: Steam connection unavailable"
+                      : state.value("sessions").toBool() ? "Multitap: Partial Remote Play support"
+                                                         : "Multitap: Remote Play sessions unavailable"};
+    for (const auto &issue : issues) {
+        const auto row = issue.toMap();
+        lines << QString("%1: %2 (%3)").arg(row.value("feature").toString(), row.value("api").toString(),
+                                            row.value("reason").toString());
+    }
+    QGuiApplication::clipboard()->setText(lines.join('\n'));
 }
 
 void Panel::copyLink(const QString &token)

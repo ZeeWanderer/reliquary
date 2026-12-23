@@ -130,8 +130,12 @@ def partial(folder, missing):
         assert len(frame()["friends"]) == 2
         status = frame()
         assert status["connected"] and status["ready"] == (missing != "sessions")
+        issue, = status["apiIssues"]
+        assert set(issue) == {"feature", "api", "reason"}
+        assert issue["api"] == ("StopStreamingSession" if missing == "sessions" else "SetPerUserMouseInputEnabled")
         send("invite", target="1")
         pending = frame()
+        assert pending["apiIssues"] == [issue]
         if missing == "sessions":
             assert not pending["sessions"] and pending["message"] and not pending["players"]
         else:
@@ -160,6 +164,9 @@ def partial(folder, missing):
 for feature in ("sessions", "mouse"):
     with TemporaryDirectory() as folder:
         partial(folder, feature)
+        check = subprocess.run([sys.argv[1], "--check"], cwd=folder, env={**os.environ, "MULTITAP_TEST_MISSING":feature},
+                               capture_output=True, text=True, check=True)
+        assert ("StopStreamingSession" if feature == "sessions" else "SetPerUserMouseInputEnabled") in check.stdout
 
 
 # Steam can accept the pipe and then lose sign-in during shutdown.
