@@ -172,6 +172,26 @@ ApplicationWindow {
             Repeater { model: 12; Rectangle { height: 1; width: screen.width-18; color: "#0ca8cbba" } }
             spacing: 2
         }
+        AbstractButton {
+            id: gameDisplay
+            objectName: "gameDisplay"
+            anchors.fill: parent; anchors.margins: 5
+            enabled: !!win.session.steamPanel
+            focusPolicy: Qt.TabFocus
+            Accessible.name: "Open Remote Play Together in Steam"
+            onClicked: win.panel.command({action:"panel", game:win.session.game})
+            HoverHandler { id: pointer; enabled: gameDisplay.enabled; cursorShape: Qt.PointingHandCursor }
+            background: Rectangle {
+                visible: gameDisplay.visualFocus
+                radius: 8; color: "transparent"; border.color: "#a6f9ca"
+            }
+            ToolTip {
+                visible: pointer.hovered && !gameDisplay.down && !toast.visible
+                delay: 550
+                background: PopupPanel { radius: 7; face: "#292934" }
+                contentItem: Legend { text: gameDisplay.Accessible.name; color: "#f5f3fb"; font.pixelSize: 13 }
+            }
+        }
     }
     Legend {
         x: 29; y: 120; font.weight: Font.Bold; font.pixelSize: 11; font.letterSpacing: 1.2

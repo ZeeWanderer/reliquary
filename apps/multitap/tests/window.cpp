@@ -178,6 +178,8 @@ private slots:
         QVERIFY(win);
         QTRY_COMPARE(panel.friends().size(), 768);
         QTRY_VERIFY(win->isExposed());
+        const auto gameDisplay = findItem(win->contentItem(), "gameDisplay");
+        QVERIFY(gameDisplay && !gameDisplay->isEnabled());
         const auto area = win->screen()->availableGeometry().size();
         QTRY_COMPARE_WITH_TIMEOUT(win->height(), qMin(442+12*108,qMax(win->minimumHeight(),area.height()-48)), 1500);
         QVERIFY(win->height() <= area.height());
@@ -280,6 +282,8 @@ private slots:
         panel.Activate("test-token", {});
         QVERIFY(!qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN"));
         QVERIFY(findItem(win->contentItem(), "retry"));
+        const auto gameDisplay = findItem(win->contentItem(), "gameDisplay");
+        QVERIFY(gameDisplay && !gameDisplay->isEnabled());
         QVERIFY(!findItem(win->contentItem(), "openSteam") && !findItem(win->contentItem(), "hostGame"));
         QSignalSpy scans(&panel, &Panel::discovered);
         QSignalSpy states(&panel, &Panel::changed);
@@ -620,6 +624,9 @@ private slots:
         QCOMPARE(lamp->isEnabled(), !fault.isEmpty());
         QCOMPARE(lamp->property("critical").toBool(), critical);
         QCOMPARE(item("link")->isEnabled(), !critical);
+        const auto gameDisplay = item("gameDisplay");
+        QVERIFY(gameDisplay);
+        QCOMPARE(gameDisplay->isEnabled(), !critical && fault != "several");
         const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
         auto save = [&](const QString &part) {
             if (frames.isEmpty()) return;
@@ -628,7 +635,21 @@ private slots:
             QVERIFY(win->grabWindow().save(name));
         };
         save("light");
-        if (fault.isEmpty()) return;
+        if (fault.isEmpty()) {
+            QSignalSpy notices(&panel, &Panel::notice);
+            if (!frames.isEmpty()) {
+                QTest::mouseMove(win, gameDisplay->mapToScene(gameDisplay->boundingRect().center()).toPoint());
+                QTest::qWait(750);
+                save("hint");
+            }
+            click(win, "gameDisplay");
+            QTRY_COMPARE(notices.size(), 1);
+            QVERIFY(notices.first().first().toString().contains("restart"));
+            QVERIFY(panel.session().value("players").toList().isEmpty());
+            QVERIFY(!panel.session().value("reserved").toBool());
+            save("panel");
+            return;
+        }
         const auto area = lamp->mapRectToScene(lamp->boundingRect());
         const auto scale = win->devicePixelRatio();
         const auto pixels = QRectF(area.topLeft()*scale, area.size()*scale).toAlignedRect();
@@ -673,6 +694,7 @@ private slots:
             QVERIFY(timer);
             timer->start(1);
             QTRY_VERIFY(!lamp->isEnabled());
+            QVERIFY(!gameDisplay->isEnabled());
             QTRY_VERIFY(!item("compatibilitySummary"));
             QTRY_VERIFY_WITH_TIMEOUT((panel.retry(), panel.session().value("connected").toBool()), 3000);
             QVERIFY(!lamp->isEnabled());

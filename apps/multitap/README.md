@@ -16,10 +16,12 @@ To try the controller without Steam, run `bin/multitap --demo --guests 5`.
 
 ## Host a game
 
-1. Launch a game in Steam and open Multitap. Check the game title on the display. **Non-Steam games can share your entire desktop.**
+1. Open Multitap and launch a game in Steam. Check the game title on the display. **Non-Steam games can share your entire desktop.**
 2. Find a friend with **Ctrl+F** and choose **Invite → Send invite** to send a link in Steam chat. Use **Guest link** to share a link outside Steam.
 3. Use the switches under each guest to grant gamepad, keyboard or mouse access. A lit switch means Steam confirmed that permission.
 4. Choose **End** to disconnect guests and cancel invitations created in Multitap.
+
+Click the game title to open Steam’s Remote Play Together panel. In games without a toolbar icon, open Multitap before launching the game so Steam can recognize you as the host.
 
 ## Check a session
 

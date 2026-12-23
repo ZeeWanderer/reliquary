@@ -27,6 +27,7 @@ namespace
 {
 constexpr int StreamStarted = 1100011, StreamStopped = 1100012, InviteFinished = 1100028,
               SettingsChanged = 1100029, PlayerJoined = 1100033;
+constexpr int TickMs = 200, GroupWaitTicks = 12;
 
 QString key(Id value)
 {
@@ -78,6 +79,8 @@ class Host
     bool demo, sharedHere = false, online = false;
     Id game = 0;
     Number group = 0;
+    qint64 creationDeadline = 0;
+    bool latePanel = false;
     QString title, notice;
     QElapsedTimer elapsed;
     QList<Connection> samples;
@@ -130,6 +133,7 @@ class Host
     }
 
     bool supported() const { return support.sessions && (!isDesktop(game) || support.desktop); }
+    bool canOpenPanel() const { return online && !demo && support.sessions && support.overlay && appId(game); }
 
     void report()
     {
@@ -164,6 +168,7 @@ class Host
               {"title", title},
               {"ready", online && game != 0 && supported()},
               {"sessions", support.sessions},
+              {"steamPanel", canOpenPanel()},
               {"apiIssues", apiIssues},
               {"desktopSharing", support.desktop},
               {"devices", support.devices},
@@ -212,6 +217,55 @@ class Host
         lastCount = -1;
     }
 
+    void requestGroup(Number app)
+    {
+        // An invitation can arrive before Steam publishes the launch request.
+        // Wait for the same group, including across cancellation and retry.
+        if (elapsed.elapsed() < creationDeadline) return;
+        trace(app ? "game-group-requested" : "desktop-group-requested");
+        if (!steam.create(app))
+            trace("group-request-declined");
+        else if (app)
+            creationDeadline = elapsed.elapsed() + TickMs * GroupWaitTicks;
+    }
+
+    void prepareGroup(bool attaching)
+    {
+        creationDeadline = 0;
+        latePanel = false;
+        const auto app = appId(game);
+        if (demo || !app || !support.sessions || !support.create) return;
+        // The overlay remembers its first lookup, even when hidden. Prepare
+        // the app's empty group before doing title or directory I/O. Leave
+        // group and seats alone until an invitation actually needs them.
+        if (steam.group(app)) {
+            trace("panel-group-reused");
+            return;
+        }
+        latePanel = attaching;
+        requestGroup(app);
+    }
+
+    void openPanel(const QString &expectedGame)
+    {
+        if (expectedGame != key(game) || !canOpenPanel())
+            return error("The Steam panel is unavailable for this game.");
+        const auto app = appId(game);
+        if (!steam.group(app)) {
+            if (!support.create) return error("Open Remote Play Together in Steam first.");
+            if (elapsed.elapsed() < creationDeadline)
+                return error("Steam is preparing the panel. Try again in a moment.");
+            return error("No Steam group for this game. Restart the game with Multitap open.");
+        }
+        creationDeadline = 0;
+        trace("panel-requested");
+        steam.show(app);
+        if (latePanel) {
+            latePanel = false;
+            error("If Steam shows “Leave Stream” instead of host controls, restart the game with Multitap open.");
+        }
+    }
+
     void invite(Id id)
     {
         if (!supported()) {
@@ -237,9 +291,9 @@ class Host
                 return;
             }
             if (!group && support.create) {
-                trace(app ? "game-group-requested" : "desktop-group-requested");
-                if (!steam.create(app)) trace("group-request-declined");
+                requestGroup(app);
             } else if (group) {
+                creationDeadline = 0;
                 trace("group-reused");
             }
         }
@@ -277,7 +331,7 @@ class Host
         if (!actual) {
             // Give Steam time to publish the game-specific group. Opening
             // the overlay too early can cache an empty group for its PID.
-            if (++waiting == (support.create ? 12 : 1) && app && support.overlay) {
+            if (++waiting == (support.create ? GroupWaitTicks : 1) && app && support.overlay) {
                 trace("overlay-requested");
                 steam.show(app);
             }
@@ -288,6 +342,7 @@ class Host
             return;
         }
         if (!group) trace("group-ready");
+        creationDeadline = 0;
         group = actual;
         for (auto it = seats.begin(); it != seats.end();) {
             if (it->player.guest && it->url.isEmpty() && !it->stream &&
@@ -503,6 +558,7 @@ class Host
         if (!seats.isEmpty()) trace(id ? "game-changed" : "game-stopped");
         finish();
         game = id;
+        prepareGroup(title.isEmpty());
         title = demo ? (isDesktop(game) ? "Moon Rally" : "Sky Circuit") : titleFor(steam.root, game);
     }
 
@@ -562,7 +618,8 @@ class Host
             QCoreApplication::quit();
             return false;
         }
-        if (command || clock % 5 == 0 || !seats.isEmpty()) updateGame(steam.game(steam.self));
+        if (command || clock % 5 == 0 || !seats.isEmpty() || (support.sessions && support.create))
+            updateGame(steam.game(steam.self));
         if (group && steam.group(appId(game)) != group) {
             seats.clear();
             idle();
@@ -596,6 +653,11 @@ class Host
         const auto action = request.value("action").toString();
         const auto target = request.value("target").toString();
         if (!sync(true)) return;
+        if (action == "panel") {
+            openPanel(request.value("game").toString());
+            report();
+            return;
+        }
         if (action == "end") {
             trace("end-requested");
             finish();
@@ -672,7 +734,7 @@ int run(bool demo, int guests, bool check, bool desktop)
     Host host(demo);
     if (!host.start(guests, desktop)) return 1;
     QTimer timer;
-    timer.setInterval(200);
+    timer.setInterval(TickMs);
     if (!demo) {
         QObject::connect(&timer, &QTimer::timeout, [&] { host.tick(); });
         timer.start();

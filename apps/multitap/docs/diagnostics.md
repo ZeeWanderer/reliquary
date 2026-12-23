@@ -4,6 +4,7 @@
 
 - **Steam is running but disconnected.** Finish signing in and choose **Retry**. Multitap checks `~/.steam/steam.pid` and looks for the client under `~/.steam/steam` or `~/.local/share/Steam`.
 - **The guest has no video.** Refocus the game and check that **Shift+Tab** opens the Steam overlay. In Steam’s `logs/streaming_log.txt`, `Desktop Placeholder` can indicate that capture switched away from the game.
+- **Steam panel shows Leave Stream instead of host controls.** Keep Multitap connected and restart the game. Steam can remember an empty group from when the overlay loaded. You can still invite and manage guests in Multitap.
 - **A guest or input is missing.** Check the Remote Play Together panel in the overlay. If Multitap disconnects, use Steam to confirm who can still see or control the game.
 
 ## Trace an invitation
@@ -18,6 +19,8 @@ Lines beginning with `Multitap` include local timestamps and omit names, Steam I
 
 | Event | What it tells you |
 | --- | --- |
+| `game-group-requested` or `panel-group-reused` | Multitap requested a game group or found one already prepared. |
+| `panel-requested` | Multitap asked the game overlay to show Remote Play Together. Steam does not confirm that the panel opened. |
 | `group-ready` or `group-reused` | Steam created a group or used an existing one. |
 | `chat-submitted` | Multitap submitted the link. Confirm delivery with your guest. |
 | `friend-connected` or `link-connected` | Steam reported a matching guest session. |

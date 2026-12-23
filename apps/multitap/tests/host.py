@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 
 def run(folder, loss):
     with subprocess.Popen([sys.argv[1]], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          env={**os.environ, 'MULTITAP_DIAGNOSTICS':'1'}, text=True) as helper:
+                          env={**os.environ, 'MULTITAP_DIAGNOSTICS':'1',
+                               'MULTITAP_TEST_START': 'overlay' if loss == 'end' else ''}, text=True) as helper:
         def stage(label):
             path = Path(folder)/"next"
             path.write_text(label)
@@ -38,15 +39,14 @@ def run(folder, loss):
             return until(lambda f: "players" in f and check(f["players"]))
 
         roster(lambda players: not players)
-        if loss=="end":
-            stage("overlay")
         request("invite",target="1")
         pending=roster(lambda players: players and players[0]["submitted"])["players"][0]
         assert pending["pending"] and pending["url"]
-        assert events.index("game-group-requested") < events.index("group-ready") < events.index("invite-created")
         if loss=="end":
-            assert events.index("group-request-declined") < events.index("overlay-requested") < events.index("group-ready")
+            assert events.index("game-group-requested") < events.index("group-request-declined")
+            assert events.index("group-request-declined") < events.index("overlay-requested") < events.index("group-ready") < events.index("invite-created")
         else:
+            assert events.index("game-group-requested") < events.index("group-reused") < events.index("invite-created")
             assert "overlay-requested" not in events
         assert events.index("stream-reserved") < events.index("chat-submitted")
         if loss in ("end","exit-game"):

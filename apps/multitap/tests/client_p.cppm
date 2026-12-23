@@ -20,7 +20,7 @@ class Client
     QByteArray stage;
     static constexpr Player guest{1, 2, 17};
     int mask = 0, deliveries = 0;
-    bool created = false;
+    bool created = false, requested = false;
 
     template <class F, class T> static void notify(F receive, int id, const T &value)
     {
@@ -36,6 +36,8 @@ class Client
     const QList<ApiIssue> &issues() const { return failures; }
     bool open()
     {
+        stage = qgetenv("MULTITAP_TEST_START");
+        created = stage == "existing";
         const auto missing = qgetenv("MULTITAP_TEST_MISSING");
         if (missing == "interface") {
             failures.append({"Steam connection", "CreateInterface", "Interface unavailable"});
@@ -46,6 +48,14 @@ class Client
         if (missing == "sessions") {
             support = {};
             failures.append({"Session management", "StopStreamingSession", "Unsupported argument layout"});
+        }
+        if (missing == "create") {
+            support.create = false;
+            failures.append({"Group creation", "BCreateRemotePlayGroup", "Method not found"});
+        }
+        if (missing == "overlay") {
+            support.overlay = false;
+            failures.append({"Steam overlay", "ShowRemotePlayTogetherUI", "Method not found"});
         }
         if (missing == "mouse" || missing == "several") {
             support.devices &= ~4;
@@ -67,7 +77,12 @@ class Client
     QString name(Id id) const { return id == 1 ? "Pip" : "Robin"; }
     QString alias(Id) const { return {}; }
     int state(Id) const { return 1; }
-    Id game(Id) const { return stage == "exit-game" ? 0 : 43; }
+    Id game(Id) const
+    {
+        if (stage == "exit-game") return 0;
+        if (stage == "desktop") return 0x0102000000ULL;
+        return 43;
+    }
     Number group(Number app) const
     {
         if (!support.sessions) qFatal("Group lookup without session support");
@@ -78,14 +93,17 @@ class Client
     Number available() const { return next; }
     void show(Number app)
     {
-        if (app != 43 || created || stage != "overlay") qFatal("Unnecessary overlay activation");
-        created = true;
+        if (app != 43 || !support.overlay || game(self) != app) qFatal("Wrong overlay activation");
+        if (!created && stage == "overlay") created = true;
+        else if (!created) qFatal("Panel requested without a group");
     }
     bool create(Number app)
     {
-        if (created || app != 43) qFatal("Duplicate group or wrong game");
+        if (!support.create || created || requested || app != 43 || game(self) != app)
+            qFatal("Duplicate group, missing API or wrong game");
         if (stage == "overlay") return false;
-        created = true;
+        requested = true;
+        created = stage != "delayed";
         return true;
     }
     void publish(Number g)
@@ -142,7 +160,11 @@ class Client
         const auto command = scenario.readAll();
         if (stage == command) return;
         stage = command;
-        if (stage == "foreign") {
+        if (stage == "exit-game") {
+            requested = created = false;
+        } else if (stage == "published" && requested) {
+            created = true;
+        } else if (stage == "foreign") {
             active = {{{11, {1, 1, 17}}, false}, {{92, {1, 2, 18}}, true}};
         } else if (stage == "join") {
             active = {{{93, guest}, true}};

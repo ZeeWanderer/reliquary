@@ -32,8 +32,9 @@ model {
         source 'apps/multitap/src/worker.cpp' api 'apps/multitap/src/steam.cppm'
         host 'apps/multitap/src/steam.cpp' tests 'apps/multitap/tests/session.py'
         replay 'apps/multitap/tests/host.py' fixture 'apps/multitap/tests/client_p.cppm'
+        overlay 'apps/multitap/tests/overlay.py'
       }
-      description 'Qt Core process selects the group by game, sends validated links once and reconciles sessions on each tick and before commands. The demo stays disconnected.'
+      description 'Prepare the Steam panel on game detection before reading titles or friends. Reuse the game group or request one empty group. Reserve slots only for explicit invitations. Recheck the displayed game and group on panel requests. Reconcile owned guests on each tick and before commands. The demo stays disconnected.'
     }
     roster = component 'Player and input state' {
       metadata { source 'apps/multitap/src/roster_p.cppm' }
@@ -94,7 +95,7 @@ model {
     ui -> panel 'Filter friends and request session actions'
     panel -> session 'Exchange session state and compatibility findings over private process pipes'
     session -> roster 'Match owned invitations and track input confirmations'
-    session -> client 'Live mode only'
+    session -> client 'Prepare groups, open the Steam panel on request and manage invitations in live mode'
     client -> compatibility 'Resolve manager methods and supported operations at runtime'
     client -> steamClient 'Connect to the signed-in client and receive callbacks'
   }
@@ -114,6 +115,18 @@ views {
     variant sequence
     title 'Multitap from invitation to disconnect'
     description 'An invitation reserves a socket. The guest count and device lights follow separate observations from Steam.'
+    opt 'Steam game detected on connection or launch' {
+      multitap.session -> multitap.client 'Check the game group before the overlay caches its first lookup'
+      opt 'No group and group creation supported' {
+        multitap.session -> multitap.client 'Request an empty game group without inviting anyone'
+      }
+      multitap.panel <- multitap.session 'Report the game and panel capability'
+      opt 'Game title activated' {
+        multitap.ui -> multitap.panel 'Open Remote Play Together for the displayed game'
+        multitap.panel -> multitap.session 'Send displayed game ID'
+        multitap.session -> multitap.client 'Recheck game and group before asking the overlay to open'
+      }
+    }
     multitap.ui -> multitap.panel 'Confirm friend or guest link, sharing scope and any missing input controls'
     multitap.panel -> multitap.session 'Request invitation for the displayed game'
     multitap.session -> multitap.client 'Look up the group for the displayed game'

@@ -25,6 +25,7 @@ def stop(handle):
 p,frame=start("--guests","12")
 assert len(frame["players"])==12
 game=frame["game"]
+assert not frame["steamPanel"] and step(p, "panel", game=game)["message"]
 sent=step(p,"invite",game=game,target="1")["players"][-1]
 assert sent["pending"] and sent["submitted"] and sent["url"]
 token=sent["token"]
