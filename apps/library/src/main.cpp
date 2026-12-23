@@ -2,7 +2,6 @@
 #include "desktopinstance.h"
 #include "readerlaunch.h"
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
@@ -13,8 +12,7 @@
 #include <QQuickWindow>
 #include <QSettings>
 
-#include <unistd.h>
-
+import reliquary.mcp_entry;
 import library.shelfimages;
 
 int main(int argc, char **argv)
@@ -29,15 +27,8 @@ int main(int argc, char **argv)
             return 1;
         }
     }
-    if (argc > 1 && QByteArrayView(argv[1]) == "--mcp") {
-        QCoreApplication app(argc, argv);
-        // Existing registrations keep their pipes and PID across the handoff.
-        auto server = QFile::encodeName(app.applicationDirPath() + "/" LIBRARY_MCP);
-        argv[1] = server.data();
-        ::execv(argv[1], argv + 1);
-        qCritical("Could not launch %s: %s", server.constData(), qPrintable(qt_error_string()));
-        return 1;
-    }
+    if (argc > 1 && QByteArrayView(argv[1]) == "--mcp")
+        return reliquary::mcp::forward(argv, 1, LIBRARY_MCP);
     // Inspect argv[0] before Qt resolves the executable symlink.
     const bool readerLauncher = QFileInfo(QString::fromLocal8Bit(argv[0])).fileName() == "library-reader";
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))

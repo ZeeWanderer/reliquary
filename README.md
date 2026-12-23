@@ -59,7 +59,7 @@ Start either server with an existing catalogue. Add `--read-only` before the pat
 
 ```sh
 bin/library-mcp /path/to/.library
-bin/tracker --mcp /path/to/.tracker
+bin/tracker-mcp /path/to/.tracker
 ```
 
 [Library MCP](apps/library/README.md#local-mcp-server) · [Tracker MCP setup](apps/tracker/docs/mcp.md) · [Architecture](architecture)

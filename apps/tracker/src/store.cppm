@@ -15,6 +15,7 @@ class Store {
 public:
     enum class Mode { Initialize, Existing };
     explicit Store(QString directory, Mode mode = Mode::Initialize);
+    static QString defaultRoot();
     bool created() const { return initialized; }
     QString path() const { return root; }
     QList<Record> load(QStringList &issues, const QList<Record> &previous = {}) const;

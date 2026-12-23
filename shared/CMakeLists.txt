@@ -1,7 +1,7 @@
 # A headless process must never inherit the desktop's link interface.
-add_library(reliquary_mcp STATIC mcp/stdio.cpp mcp/schema.cpp mcp/sibling.cpp)
+add_library(reliquary_mcp STATIC mcp/entry.cpp mcp/stdio.cpp mcp/schema.cpp mcp/sibling.cpp)
 target_sources(reliquary_mcp
-    PUBLIC FILE_SET CXX_MODULES FILES mcp/stdio.cppm mcp/schema.cppm mcp/sibling.cppm
+    PUBLIC FILE_SET CXX_MODULES FILES mcp/entry.cppm mcp/stdio.cppm mcp/schema.cppm mcp/sibling.cppm
     PRIVATE FILE_SET internals TYPE CXX_MODULES FILES mcp/protocol_p.cppm)
 target_link_libraries(reliquary_mcp PUBLIC Qt6::Core)
 set_target_properties(reliquary_mcp PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)

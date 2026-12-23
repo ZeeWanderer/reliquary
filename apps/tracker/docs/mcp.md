@@ -1,19 +1,19 @@
 # Tracker MCP
 
-Run `bin/tracker --mcp [--read-only] [directory]` over [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). The process opens an existing catalogue without creating any files on startup. It runs independently of the desktop window. An explicit directory, also accepted as `--root directory`, stays fixed for that process. Omit it to use the configured catalogue or `~/.tracker`.
+Run `bin/tracker-mcp [--read-only] [directory]` over [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). The process opens an existing catalogue without creating any files on startup. It runs independently of the desktop window. An explicit directory, also accepted as `--root directory`, stays fixed for that process. Omit it to use the configured catalogue or `~/.tracker`.
 
 Build with `make release tracker`. In `~/.codex/config.toml`, use absolute paths for the executable, its checkout and the catalogue. Keep the working directory fixed so Codex can reuse tool discovery across projects.
 
 ```toml
 [mcp_servers.tracker]
-command = "/path/to/reliquary/bin/tracker"
+command = "/path/to/reliquary/bin/tracker-mcp"
 cwd = "/path/to/reliquary"
-args = ["--mcp", "/path/to/.tracker"]
+args = ["/path/to/.tracker"]
 required = false
 startup_readiness = "catalog"
 ```
 
-Check the paths with `codex mcp get tracker`. To limit the connection to reads, add `"--read-only"` immediately after `"--mcp"` in `args`.
+Check the paths with `codex mcp get tracker`. To limit the connection to reads, add `"--read-only"` before the directory in `args`.
 
 Each connection has its own process, handshake and access mode. Codex can keep several connections open between turns. Tracker exits when the client closes standard input. A new connection picks up a rebuilt binary.
 

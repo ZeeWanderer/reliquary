@@ -26,9 +26,9 @@ if(BUILD_TESTING)
     # Provider fixtures exercise the same sibling module lookup as Tracker.
     set_target_properties(test-window PROPERTIES DEBUG_POSTFIX d)
     add_test(NAME tracker_mcp COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp.py"
-        $<TARGET_FILE:tracker> $<TARGET_FILE:test-window>)
+        $<TARGET_FILE:tracker-mcp> $<TARGET_FILE:test-window> $<TARGET_FILE:tracker> $<TARGET_FILE:tracker_http>)
     set_tests_properties(tracker_mcp PROPERTIES TIMEOUT 45)
-    add_test(NAME mcp-sync COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --mcp-sync $<TARGET_FILE:tracker>)
+    add_test(NAME mcp-sync COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --mcp-sync $<TARGET_FILE:tracker-mcp>)
     add_test(NAME window COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml")
     add_test(NAME scroll COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --scroll)
     add_test(NAME tabs COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --tabs)

@@ -8,11 +8,17 @@ module;
 #include <QJsonObject>
 #include <QLockFile>
 #include <QSaveFile>
+#include <QSettings>
 #include <QUuid>
 #include <stdexcept>
 module tracker.store;
 
 namespace tracker {
+QString Store::defaultRoot()
+{
+    return QSettings().value("catalogue", QDir::homePath()+"/.tracker").toString();
+}
+
 namespace {
 QByteArray readFile(const QString &path)
 {

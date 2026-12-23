@@ -59,8 +59,11 @@ foreach(name IN ITEMS library library-render library-mcp library-cover library-h
 endforeach()
 add_custom_target(library ALL DEPENDS ${products})
 set(tracker_products "")
-foreach(suffix IN ITEMS "" "-ui" "-http.so")
-    set(output "${CMAKE_BINARY_DIR}/bin/tracker$<$<CONFIG:Debug>:d>${suffix}")
+foreach(name IN ITEMS tracker tracker-mcp tracker-http)
+    set(output "${CMAKE_BINARY_DIR}/bin/${name}$<$<CONFIG:Debug>:d>")
+    if(name STREQUAL "tracker-http")
+        string(APPEND output ".so")
+    endif()
     add_custom_command(OUTPUT "${output}" COMMAND "${CMAKE_COMMAND}" -E copy
         "${CMAKE_SOURCE_DIR}/sample" "${output}" DEPENDS sample)
     list(APPEND tracker_products "${output}")
@@ -129,7 +132,7 @@ PREFIX="$single" check 1 install incremental multitap
 cmp sample bin/multitap
 cmp sample bin/multitap-steam
 grep -Fx original bin/tracker
-grep -Fx original build/linux/bin/tracker-ui
+grep -Fx original build/linux/bin/tracker-mcp
 test "$(find "$single" -type f | wc -l)" = 1
 rm bin/multitap-steam
 PREFIX="$single" check 1 install republish multitap
@@ -189,7 +192,7 @@ check_launchers "$HOME/.local/share"
 test ! -e bin/libraryd
 test ! -e "$HOME/.local/bin"
 test ! -e "$HOME/.local/lib"
-for name in library-render library-mcp library-cover.so library-http.so tracker tracker-ui tracker-http.so multitap multitap-steam; do
+for name in library-render library-mcp library-cover.so library-http.so tracker tracker-mcp tracker-http.so multitap multitap-steam; do
     cmp "bin/$name" "build/linux/bin/$name"
 done
 test bin/library-reader -ef bin/library
@@ -208,7 +211,7 @@ test ! -L bin/libraryd
 test ! -L bin/library
 test ! -L bin/library-reader
 cmp bin/libraryd build/linux/bin/libraryd
-for name in library-renderd library-mcpd library-coverd.so library-httpd.so trackerd trackerd-ui trackerd-http.so multitapd multitap-steamd; do
+for name in library-renderd library-mcpd library-coverd.so library-httpd.so trackerd tracker-mcpd tracker-httpd.so multitapd multitap-steamd; do
     cmp "bin/$name" "build/linux/bin/$name"
 done
 before=$(stat -c '%i' bin/library)

@@ -68,12 +68,16 @@ def session(command):
                 raise
 
 
-def discover(p, name, version="2025-11-25"):
+def discover(p, name, version="2025-11-25", *, read_only=False):
     init = rpc(p, "initialize", protocolVersion=version)["result"]
     assert init["serverInfo"]["name"] == name and init["protocolVersion"] == version
     rpc(p, "notifications/initialized")
     tools = rpc(p, "tools/list")["result"]["tools"]
-    assert len(tools) == (9 if name == "library" else 8)
+    if read_only:
+        assert len(tools) == (6 if name == "library" else 4)
+        assert all(tool["annotations"]["readOnlyHint"] for tool in tools)
+    else:
+        assert len(tools) == (9 if name == "library" else 8)
     return tools
 
 
@@ -95,6 +99,11 @@ def modules(p):
 
 
 def check(name, command):
+    if "--mcp" not in command:
+        assert command[0].name in (f"{name}-mcp", f"{name}-mcpd")
+    with session([*command[:-1], "--read-only", "--root", command[-1]]) as readonly:
+        discover(readonly, name, read_only=True)
+        read(readonly, name)
     with session(command) as p:
         assert rpc(p, "tools/list")["error"]["code"] == -32002
         discover(p, name)
@@ -145,9 +154,10 @@ if __name__ == "__main__":
     parser.add_argument("tracker", type=Path)
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--legacy-library", action="store_true", help="Pass --mcp to the Library desktop binary")
+    parser.add_argument("--legacy-tracker", action="store_true", help="Pass --mcp to the Tracker desktop binary")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         library, tracker = fixtures(Path(directory), 1000 if args.profile else 5)
         run = profile if args.profile else check
         run("library", [args.library, *(["--mcp"] if args.legacy_library else []), library])
-        run("tracker", [args.tracker, "--mcp", tracker])
+        run("tracker", [args.tracker, *(["--mcp"] if args.legacy_tracker else []), tracker])

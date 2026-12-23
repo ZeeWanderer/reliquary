@@ -134,7 +134,7 @@ void checkMcpSync(QQuickWindow *window, Drawer &drawer, const QString &executabl
     drawer.watch();
     drawer.reload();
     QProcess server;
-    server.start(executable,{"--mcp",drawer.path()});
+    server.start(executable,{drawer.path()});
     check(server.waitForStarted());
     auto rpc = [&](QString method,Object params,bool notify=false) {
         Object message{{"jsonrpc","2.0"},{"method",method},{"params",params}};

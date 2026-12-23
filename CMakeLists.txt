@@ -32,7 +32,7 @@ if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
     add_test(NAME stdio COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/stdio.py"
-        "$<TARGET_FILE:library-mcp>" "$<TARGET_FILE:tracker>")
+        "$<TARGET_FILE:library-mcp>" "$<TARGET_FILE:tracker-mcp>")
     set_tests_properties(stdio PROPERTIES TIMEOUT 30)
     add_test(NAME linux_build COMMAND bash "${PROJECT_SOURCE_DIR}/tests/configure-linux"
         "${PROJECT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}")

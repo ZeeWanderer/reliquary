@@ -28,10 +28,11 @@ with tempfile.TemporaryDirectory() as tmp:
         primary = subprocess.Popen([binary, "--root", first], env=env)
         try:
             wait_for_catalogue(primary, first)
+            assert Path(f"/proc/{primary.pid}/exe").samefile(binary)
             subprocess.run([binary], env=env, check=True, timeout=8)
             subprocess.run([binary, "--root", second], env=env, check=True, timeout=8)
             wait_for_catalogue(primary, second)
-            subprocess.run([binary, "--check", "--root", first], env=env, check=True, timeout=8)
+            subprocess.run([binary, "--check", "--root", first], env={**env, "QT_QPA_PLATFORM":"unavailable"}, check=True, timeout=8)
             assert primary.poll() is None
         finally:
             primary.terminate()

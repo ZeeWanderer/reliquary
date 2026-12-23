@@ -3,10 +3,8 @@ module;
 #include <QTemporaryDir>
 #include <memory>
 #include <QCoreApplication>
-#include <QDir>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QSettings>
 module tracker.commandline;
 import tracker.store;
 
@@ -55,18 +53,11 @@ CommandLine::CommandLine(const QCoreApplication &app)
     addOption({"check","Read and validate an existing catalogue and exit."});
     addOption({"demo","Use disposable sample cards."});
     addOption({"capture","Save the window to a PNG and exit.","file"});
-    addOption({"mcp","Serve this catalogue over MCP on standard input and output."});
-    addOption({"read-only","Expose only read tools in MCP mode."});
-    addPositionalArgument("directory","Existing catalogue for --mcp.","[directory]");
     process(app);
-    const auto directories = positionalArguments();
-    if (isSet("mcp")) {
-        if (isSet("check") || isSet("capture") || isSet("demo") ||
-            directories.size() + int(isSet("root")) > 1)
-            tracker::fail("Usage: tracker --mcp [--read-only] [directory]");
-    } else if (isSet("read-only") || !directories.isEmpty()) {
-        tracker::fail("Use --mcp for a positional directory or --read-only.");
-    }
+    if (!positionalArguments().isEmpty())
+        tracker::fail("Use --root to select a catalogue.");
+    if (isSet("check") && isSet("capture"))
+        tracker::fail("Cannot capture a window during validation.");
 }
 
 QString CommandLine::catalogue()
@@ -77,7 +68,6 @@ QString CommandLine::catalogue()
         samples(demo->path());
         return demo->path();
     }
-    if (isSet("root") && (isSet("mcp") || !value("root").isEmpty())) return value("root");
-    if (!positionalArguments().isEmpty()) return positionalArguments().first();
-    return QSettings().value("catalogue",QDir::homePath()+"/.tracker").toString();
+    if (!value("root").isEmpty()) return value("root");
+    return tracker::Store::defaultRoot();
 }

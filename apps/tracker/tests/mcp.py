@@ -47,7 +47,7 @@ class Client:
 def connect(root, *options, provider=False):
     env = dict(os.environ, XDG_CONFIG_HOME=str(root.parent), QT_QPA_PLATFORM="unavailable")
     client = Client()
-    command = [sys.argv[2], "--mcp-provider"] if provider else [binary, "--mcp", *options, root]
+    command = [sys.argv[2], "--mcp-provider"] if provider else [binary, *options, root]
     client.process = subprocess.Popen(command, env=env,
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
@@ -80,7 +80,19 @@ def check_headless(client):
 
 def lifecycle(root):
     env = dict(os.environ, XDG_CONFIG_HOME=str(root.parent), QT_QPA_PLATFORM="unavailable")
-    command = [binary, "--root", root, "--mcp"]
+    command = [binary, "--root", root]
+    for options in (["--demo"], ["--capture", "bad"], ["--check"], ["--mcp"], [root], ["--root", root]):
+        invalid = subprocess.run([*command, *options], input="", env=env, capture_output=True, text=True, timeout=5)
+        assert invalid.returncode > 0 and not invalid.stdout, options
+    # Existing registrations must reach the matching server without a display or a second process.
+    for args in (["--mcp", root], ["--root", root, "--mcp", "--read-only"]):
+        with subprocess.Popen([sys.argv[3], *args], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
+            print('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}',
+                  file=p.stdin, flush=True)
+            assert json.loads(p.stdout.readline())["result"]["serverInfo"]["name"] == "tracker"
+            assert Path(f"/proc/{p.pid}/exe").samefile(binary)
+            p.stdin.close()
+            assert p.wait(5) == 0
     for line in ("", '{"jsonrpc":'):
         result = subprocess.run(command, input=line, env=env, capture_output=True, text=True,
                                 timeout=5, check=True)
@@ -189,7 +201,7 @@ def exercise(root, client, other):
 
 with tempfile.TemporaryDirectory() as base:
     root = Path(base)/"catalogue"
-    assert subprocess.run([binary, "--mcp", root], stdin=subprocess.DEVNULL, stderr=subprocess.PIPE).returncode
+    assert subprocess.run([binary, root], stdin=subprocess.DEVNULL, stderr=subprocess.PIPE).returncode
     assert not root.exists()
     (root/"cards").mkdir(parents=True)
     (root/"tracker.json").write_text('{"version":1}')
@@ -206,7 +218,7 @@ with tempfile.TemporaryDirectory() as base:
         assert reader.call("describe_catalogue")["skipped"] == 1
     with connect(root, provider=True) as fixture:
         maps = Path(f"/proc/{fixture.process.pid}/maps")
-        module = f"/{binary.name}-http.so"
+        module = "/" + Path(sys.argv[4]).name
         assert module not in maps.read_text()
         show = fixture.call("create_card", card={"kind":"series","title":"Show","tmdb":"32"}, apply=True)
         preview = fixture.call("refresh_releases", **ref(show))

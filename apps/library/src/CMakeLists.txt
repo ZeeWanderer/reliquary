@@ -81,5 +81,5 @@ target_compile_definitions(library PRIVATE LIBRARY_MCP="$<TARGET_FILE_NAME:libra
 add_dependencies(library library-mcp)
 set_source_files_properties(main.cpp mcp.cpp mcpmedia.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 qt_add_qml_module(library URI Library.App QML_FILES Main.qml ShelfHint.qml PopoverSurface.qml PopoverButton.qml ShelfPopover.qml PopoverFrame.qml ActionPopover.qml BookActions.qml BookSearch.qml Collections.qml CollectionPager.qml Bookshelf.qml NewBanner.qml WoodMaterial.qml WoodSurface.qml WoodButton.qml WindowEdges.qml ReaderWindow.qml ReaderControls.qml ReaderThemes.qml)
-target_link_libraries(library PRIVATE library_shelf library_core)
+target_link_libraries(library PRIVATE library_shelf library_core reliquary_mcp)
 set_target_properties(library library-render library-mcp PROPERTIES DEBUG_POSTFIX d)

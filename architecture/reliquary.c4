@@ -50,8 +50,8 @@ model {
       description 'Attempt an atomic service claim, forward the activation token and directory to an existing owner and retry once if it exits. Restore a minimized window before requesting activation and clear the forwarded token after use.'
     }
     stdio = component 'MCP stdio session' {
-      metadata { source 'shared/mcp/stdio.cpp' api 'shared/mcp/stdio.cppm' protocol 'shared/mcp/protocol_p.cppm' tests 'tests/stdio.py' }
-      description 'One handshake per pipe. Bound input, drain oversized messages, negotiate structured output, release free heap pages after bursts on glibc and exit on EOF.'
+      metadata { entry 'shared/mcp/entry.cpp' options 'shared/mcp/entry.cppm' source 'shared/mcp/stdio.cpp' api 'shared/mcp/stdio.cppm' protocol 'shared/mcp/protocol_p.cppm' tests 'tests/stdio.py' }
+      description 'Both app-mcp executables accept an existing catalogue and optional --read-only. One handshake per pipe. Bound input, drain oversized messages, negotiate structured output, release free heap pages after bursts on glibc and exit on EOF.'
     }
     schema = component 'Tool argument validation' {
       metadata { source 'shared/mcp/schema.cpp' api 'shared/mcp/schema.cppm' }
@@ -94,6 +94,6 @@ views {
     title 'Separate MCP sessions and optional backends'
     include reliquary.stdio, reliquary.schema, reliquary.loader
     include linuxApp.server, linuxApp.curation, linuxApp.core, linuxApp.db, linuxApp.lookup, linuxApp.codec, linuxApp.http
-    include tracker.cli, tracker.server, tracker.store, tracker.files, tracker.http
+    include tracker.server, tracker.store, tracker.files, tracker.http
   }
 }

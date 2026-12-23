@@ -4,12 +4,12 @@ model {
     launcher = component 'Tracker desktop entry' {
       metadata { source 'linux/tracker.desktop.in' artwork 'apps/tracker/resources/tracker.svg' }
     }
-    cli = component 'Tracker launcher and CLI' {
+    cli = component 'Tracker desktop and validation' {
       metadata { source 'apps/tracker/src/main.cpp' options 'apps/tracker/src/commandline.cpp' api 'apps/tracker/src/commandline.cppm' }
-      description 'Handle --check, --mcp and help in Qt Core. Replace the process with the matching tracker-ui for windowed launches.'
+      description 'Run the cabinet directly in bin/tracker. Process --check and help before initializing the GUI. Forward old --mcp registrations to the sibling server.'
     }
     ui = component 'Qt Quick cabinet' {
-      metadata { source 'apps/tracker/src/desktop.cpp' window 'apps/tracker/src/Main.qml' controls 'apps/tracker/src/WindowKeys.qml' cross 'apps/tracker/src/CrossMark.qml' materials 'apps/tracker/src/materials.cpp' textures 'apps/tracker/src/materials.qrc' tests 'apps/tracker/tests/window.cpp' }
+      metadata { source 'apps/tracker/src/Main.qml' controls 'apps/tracker/src/WindowKeys.qml' cross 'apps/tracker/src/CrossMark.qml' materials 'apps/tracker/src/materials.cpp' textures 'apps/tracker/src/materials.qrc' tests 'apps/tracker/tests/window.cpp' }
     }
     instances = component 'Cabinet activation' {
       metadata { source 'apps/tracker/src/desktopinstance.cpp' }
@@ -30,12 +30,12 @@ model {
     }
     server = component 'Tracker MCP tools' {
       metadata {
-        source 'apps/tracker/src/mcp/server.cpp' api 'apps/tracker/src/mcp/api.cppm'
+        entry 'apps/tracker/src/mcp/main.cpp' source 'apps/tracker/src/mcp/server.cpp' api 'apps/tracker/src/mcp/api.cppm'
         service 'apps/tracker/src/mcp/service_p.cppm' schemas 'apps/tracker/src/mcp/schema.cpp'
         query 'apps/tracker/src/mcp/query.cpp' edits 'apps/tracker/src/mcp/changes.cpp'
         providers 'apps/tracker/src/mcp/providers.cpp' tests 'apps/tracker/tests/mcp.py'
       }
-      description 'Check the existing catalogue on startup. Load rows only on calls. Bind one access mode to the session and preview changes before applying.'
+      description 'Run bin/tracker-mcp with Qt Core. Check the existing catalogue on startup. Load rows only on calls. Bind one access mode to the session and preview changes before applying.'
     }
     http = component 'Optional MCP HTTP' {
       metadata { source 'apps/tracker/src/mcp/http.cpp' factory 'apps/tracker/src/mcp/http.h' }
@@ -51,8 +51,8 @@ model {
     }
     files = data 'tracker.json and cards/*.json'
     launcher -> cli 'Start bin/tracker'
-    cli -> ui 'Execute the sibling UI before consuming activation tokens'
-    cli -> server 'Serve --mcp without creating windows'
+    cli -> ui 'Open the cabinet in the same process'
+    cli -> server 'Forward existing --mcp invocations with exec'
     cli -> store 'Read and validate with --check'
     ui -> instances 'Claim or forward before opening a catalogue'
     ui -> drawer 'Start the watcher and read the catalogue while constructing the interactive window'
@@ -75,7 +75,8 @@ model {
   }
   reliquary.install -> tracker.launcher 'Register Tracker'
   reliquary.build -> tracker.ui 'Bake oak, paper and steel tiles into the desktop resources'
-  reliquary.build -> tracker.cli 'Publish Tracker with its UI and HTTP siblings'
+  reliquary.build -> tracker.cli 'Publish bin/tracker for desktop launches and validation'
+  reliquary.build -> tracker.server 'Publish tracker-mcp with its matching HTTP module'
   tracker.instances -> reliquary.activation 'Forward a second launch to the cabinet'
   tracker.ui -> reliquary.popups 'Open Git, settings and comparison on demand'
   tracker.ui -> reliquary.placement 'Restore the cabinet and keep its rim stable through minimization'
