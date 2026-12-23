@@ -61,9 +61,9 @@ model {
       metadata { source 'apps/multitap/src/local.cpp' api 'apps/multitap/src/local.cppm' }
       description 'Discover installed titles on demand without a live Steam helper. Share library and manifest parsing with the existing title lookup. Exclude missing installs, known tools and runtimes. Check the selected numeric app ID again before dispatch.'
     }
-    preferences = data 'Local launch preferences' {
-      metadata { source 'apps/multitap/src/launch.cpp' }
-      description 'Remember the last confirmed title and its display choice per app ID. Never persist guest credentials, invitation links, roster entries or permissions here.'
+    preferences = data 'XDG multitap/multitap.conf' {
+      metadata { source 'apps/multitap/src/panel.cpp' launch 'apps/multitap/src/launch.cpp' tests 'apps/multitap/tests/window.cpp' }
+      description 'Store favorites by Steam account, window placement, the last confirmed title and the display choice per app ID. Keep guest credentials, invitation links, roster entries and permissions in memory.'
     }
     launch = component 'Game launch coordinator' {
       metadata { source 'apps/multitap/src/launch.cpp' tests 'apps/multitap/tests/guest_mouse.py' }
@@ -74,6 +74,7 @@ model {
       description 'Only for the optional guest mouse workaround. Scale the full screen geometry by the window device pixel ratio. Default to native fullscreen at 60 Hz. Offer the monitor refresh rate when different or 1080p at 60 Hz on larger displays. Keep Steam and game on the same nested display.'
     }
     panel -> connection 'Reconcile client presence, helper lifecycle and manual Retry'
+    panel -> preferences 'Load and save favorites for the active account'
     connection -> steamClient 'Observe whether a local Steam client is present'
     ui -> picker 'Open Host a game from the closed state'
     picker -> games 'Filter installed games without touching the friend query'

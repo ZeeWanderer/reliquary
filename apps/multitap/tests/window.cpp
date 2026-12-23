@@ -10,7 +10,9 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QStyleHints>
+#include <QTemporaryDir>
 #include <QTest>
 
 class WindowTest : public QObject
@@ -41,6 +43,13 @@ class WindowTest : public QObject
     }
 
 private slots:
+    void settingsPaths()
+    {
+        QCOMPARE(QSettings().fileName(), qEnvironmentVariable("XDG_CONFIG_HOME") + "/multitap/multitap.conf");
+        QCOMPARE(QStandardPaths::writableLocation(QStandardPaths::CacheLocation),
+                 qEnvironmentVariable("XDG_CACHE_HOME") + "/multitap/multitap");
+    }
+
     void rows()
     {
         Panel panel(true, 12);
@@ -638,9 +647,12 @@ private slots:
 
 int main(int argc, char **argv)
 {
+    QTemporaryDir home;
+    if (!home.isValid()) return 1;
+    qputenv("XDG_CONFIG_HOME", home.filePath("config").toUtf8());
+    qputenv("XDG_CACHE_HOME", home.filePath("cache").toUtf8());
     QGuiApplication app(argc, argv);
     Panel::configureUi();
-    app.setOrganizationName("ReliquaryTest");
     WindowTest test;
     return QTest::qExec(&test, argc, argv);
 }

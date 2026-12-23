@@ -19,10 +19,6 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     if (preferWayland) qunsetenv("QT_QPA_PLATFORM");
     Panel::configureUi();
-    app.setOrganizationName("Reliquary");
-    app.setApplicationName("multitap");
-    app.setApplicationDisplayName("Multitap");
-    app.setDesktopFileName("multitap");
     app.setWindowIcon(QIcon(":/multitap.svg"));
     QCommandLineParser args;
     args.addHelpOption();

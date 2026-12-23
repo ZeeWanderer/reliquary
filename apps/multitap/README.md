@@ -57,6 +57,6 @@ To return to your usual setup, exit Steam and start it normally. Reopen Multitap
 
 ## Local files
 
-`~/.config/Reliquary/multitap.conf` stores favorites by Steam account and launch preferences. Guest names and invitation links stay in memory.
+`~/.config/multitap/multitap.conf` stores favorites by Steam account and launch preferences. Guest names and invitation links stay in memory.
 
 [XDG overrides and caches](../../README.md#local-files) · [Steam compatibility and credits](docs/diagnostics.md#steam-compatibility)

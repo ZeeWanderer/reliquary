@@ -22,6 +22,10 @@ QString Panel::normalized(const QString &s) const
 
 void Panel::configureUi()
 {
+    QCoreApplication::setOrganizationName("multitap");
+    QCoreApplication::setApplicationName("multitap");
+    QGuiApplication::setApplicationDisplayName("Multitap");
+    QGuiApplication::setDesktopFileName("multitap");
     QQuickStyle::setStyle("Basic");
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
     // A translucent surface can move between outputs with different subpixel

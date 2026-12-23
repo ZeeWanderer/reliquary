@@ -49,7 +49,7 @@ Use `make run tracker` to build and open one app. See `make help` for all target
 | --- | --- | --- |
 | [Library and Reader](apps/library/README.md#local-files) | `~/.config/library/` | `~/.cache/library/library/` |
 | [Tracker](apps/tracker/README.md#local-files) | `~/.config/tracker/` | `~/.cache/tracker/tracker/` |
-| [Multitap](apps/multitap/README.md#local-files) | `~/.config/Reliquary/` | `~/.cache/Reliquary/multitap/` |
+| [Multitap](apps/multitap/README.md#local-files) | `~/.config/multitap/` | `~/.cache/multitap/multitap/` |
 
 `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` override `~/.config` and `~/.cache`. Back up your catalogues separately.
 
