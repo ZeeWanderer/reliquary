@@ -1,0 +1,326 @@
+diff refspec 'Refspec — proposed Git desktop' {
+  description 'Interaction design only. See architecture/refspec.md for page composition, recovery and acceptance scenarios.'
+  add {
+    refspec = system 'Refspec' {
+      #proposed
+      metadata { design 'architecture/refspec.md' }
+      frame = component 'Window and project tabs' {
+        description 'One tab per worktree. Separate searchable tab switcher, page selector and grouped icon toolbar. Keep the target and operation visible when commands move into More.'
+      }
+      commands = component 'Command catalog' {
+        description 'One stable ID for each command. Resolve its scope, target, enabled reason, shortcut and progress for the toolbar, palette, menus and keyboard.'
+      }
+      preferences = component 'Settings' {
+        description 'Application defaults, explicit repository overrides and worktree session state have different owners. Preview presentation changes locally. Write Git settings only on explicit Apply.'
+      }
+      appearance = component 'Presentation' {
+        description 'Source Code Librarian supplies the case, type, colors, materials and glyphs. Keep page identity, input, command ordering, accessibility and code highlighting independent of the chosen style.'
+      }
+      tools = component 'External tools' {
+        description 'Discover editors, terminals and merge tools on demand. Resolve explicit choices and capabilities for opening a worktree, a file or a line.'
+      }
+      custom = component 'Custom action definitions' {
+        description 'User-approved definitions bind a program and discrete arguments to a target and typed inputs. Repository content cannot register commands automatically.'
+      }
+      jobs = component 'Process and operation history' {
+        description 'Run a bound request once. Track working directory, cancellation, exit and observable effects. Bound and redact output. A launched editor has a different lifetime from a repository write.'
+      }
+      syntax = component 'Syntax highlighting' {
+        description 'Carry separate lexer states per revision and language. Return ranges for visible lines with a request generation. Compare and stage the original bytes independently of all styling.'
+      }
+      session = data 'Project and page state' {
+        description 'Separate window geometry, named page proportions and per-worktree selections. Keep commit drafts outside layout state.'
+      }
+      page = component 'Page layout' {
+        description 'Fixed arrangements with draggable dividers. Resolve the page and temporary compact or focus presentation before requesting data.'
+      }
+      dashboard = component 'Dashboard' {
+        description 'References, a full-height commit graph and an inspector. Opening a file preserves the graph location for Back.'
+      }
+      changes = component 'Local Changes' {
+        description 'Independent unstaged and staged views of each path. Keep the composer tied to the staged snapshot.'
+      }
+      stashes = component 'Stashes' {
+        description 'List and inspect saved changes by object identity. Confirm the exact entry again before a drop.'
+      }
+      resolve = component 'Resolve' {
+        description 'Temporary worktree operation view. Show the actual sides and editable result. Git state determines available actions.'
+      }
+      diffView = component 'Comparison' {
+        description 'Explicit endpoints, exact paths and selected hunk. Read-only comparisons share the renderer with staging.'
+      }
+      reads = component 'Visible reads' {
+        description 'Separate immutable object reads from mutable state. Coalesce invalidations per worktree and ignore late completions.'
+      }
+      actions = component 'Git operations' {
+        description 'Recheck the selected context before writing. Serialize conflicting jobs. Refresh from Git after success, failure or interruption.'
+      }
+      git = data 'Git repository and worktree' {
+        description 'Shared objects and refs. Worktree-specific HEAD, index, files and operation state. Never infer success from an optimistic UI change.'
+      }
+
+      frame -> page 'Select a tab and page'
+      frame -> commands 'Dispatch an icon, menu choice or shortcut'
+      frame -> session 'Restore tab order and locate the active worktree'
+      frame -> appearance 'Render the same controls in the selected style'
+      commands -> preferences 'Edit the selected scope'
+      commands -> tools 'Open project, file or revision'
+      commands -> custom 'Bind the current target and inputs'
+      commands -> actions 'Run a Git command in its original context'
+      preferences -> appearance 'Preview or apply appearance'
+      preferences -> tools 'Set tool preferences'
+      preferences -> custom 'Validate an action definition'
+      preferences -> syntax 'Reload approved definitions or change colors'
+      preferences -> actions 'Confirm Git configuration changes'
+      tools -> jobs 'Launch a resolved tool'
+      custom -> actions 'Coordinate effects on this worktree and shared refs'
+      actions -> jobs 'Schedule, monitor and report the process'
+      jobs -> frame 'Show progress, errors and recovery in the owning tab'
+      diffView -> syntax 'Request visible ranges for each side'
+      syntax -> reads 'Request missing source context within a budget'
+      page -> session 'Load or save view preferences'
+      page -> dashboard 'Browse'
+      page -> changes 'Prepare a commit'
+      page -> stashes 'Inspect a saved change'
+      page -> resolve 'Resume an interrupted operation'
+      dashboard -> diffView 'Parent and commit, or two revisions'
+      changes -> diffView 'HEAD to index or index to working tree'
+      stashes -> diffView 'Base and stash'
+      resolve -> diffView 'Inputs and result'
+      diffView -> reads 'Request a bounded comparison'
+      reads -> git 'Read requested objects or reconcile affected paths'
+      actions -> git 'Run one verified operation'
+      actions -> reads 'Invalidate only affected state'
+    }
+    refspec.frame -> reliquary.activation 'Route an open request to the window'
+    refspec.frame -> reliquary.placement 'Restore normal and expanded geometry'
+    refspec.page -> reliquary.motion 'Use shared wheel and touchpad behavior'
+    refspec.frame -> reliquary.popups 'Create dialogs on first use'
+  }
+  views {
+    dynamic view refspecWorkspace {
+      variant sequence
+      title 'Open a project, change pages and restore dividers'
+      refspec.frame -> refspec.session 'Resolve a canonical worktree, or focus its open tab'
+      refspec.session -> refspec.page 'Restore the last page, preferences and anchors. A new project opens on Dashboard'
+      refspec.page -> refspec.reads 'Activate this view and retire the previous generation'
+      refspec.reads -> refspec.git 'Check identity and interrupted operations'
+      alt {
+        when 'Missing worktree' {
+          refspec.reads -> refspec.frame 'Locate, retry or close this tab. Preserve the draft'
+        }
+        when 'Unresolved operation' {
+          refspec.reads -> refspec.resolve 'Offer Resume for the actual operation and unresolved files'
+        }
+        else 'Ready' {
+          refspec.reads -> refspec.page 'Load only what the visible page needs'
+        }
+      }
+      alt {
+        when 'Drag a divider or double-click it' {
+          refspec.page -> refspec.session 'Store this split or restore its default within the page'
+        }
+        when 'Resize or focus' {
+          refspec.page -> refspec.frame 'Adapt presentation temporarily. Preserve preferred ratios and selection'
+        }
+        else 'Restore page layout' {
+          refspec.page -> refspec.session 'Reset this page only. Preserve drafts, paths, worktree and custom pages'
+        }
+      }
+    }
+
+    dynamic view refspecTabs {
+      variant sequence
+      title 'Switch among overflowing project tabs'
+      refspec.frame -> refspec.session 'Search open labels, paths and last observed branches including hidden tabs'
+      refspec.session -> refspec.frame 'Identify linked worktrees and missing paths without scanning repositories'
+      alt {
+        when 'Escape' {
+          refspec.frame -> refspec.page 'Return focus without changing the current project'
+        }
+        else 'Select a worktree' {
+          refspec.frame -> refspec.session 'Reveal the chosen tab and remember the previous focus'
+          refspec.session -> refspec.page 'Restore the last page and invalidate pending previews from the previous tab'
+          refspec.page -> refspec.reads 'Validate only the chosen worktree'
+          refspec.reads -> refspec.frame 'Offer Locate or Retry for a missing path. Keep running jobs attached to their origin'
+        }
+      }
+    }
+
+    dynamic view refspecToolbar {
+      variant sequence
+      title 'Reflow the icon toolbar without changing the command'
+      refspec.frame -> refspec.commands 'Resolve command IDs, pin priority, shortcuts and availability'
+      refspec.commands -> refspec.frame 'Keep ordered icons that fit. Put remaining items in labeled More with disabled reasons'
+      refspec.frame -> refspec.commands 'Choose the same command by icon, name or shortcut'
+      alt {
+        when 'Target changed, command blocked or already busy' {
+          refspec.commands -> refspec.frame 'Explain the blocker and preserve focus'
+        }
+        else 'Confirmed Git operation' {
+          refspec.commands -> refspec.actions 'Bind worktree, selected refs, paths and observed state'
+          refspec.actions -> refspec.jobs 'Acquire the operation scope, validate again and start once'
+          refspec.jobs -> refspec.frame 'Show progress in the owning tab even when hidden'
+          refspec.actions -> refspec.reads 'Reconcile affected state after completion, error or cancellation'
+        }
+      }
+    }
+
+    dynamic view refspecSettings {
+      variant sequence
+      title 'Preview a style or change repository preferences'
+      refspec.frame -> refspec.preferences 'Open the requested scope and show inherited values'
+      alt {
+        when 'Appearance' {
+          refspec.preferences -> refspec.appearance 'Preview type, material and control states'
+          refspec.appearance -> refspec.frame 'Apply or revert without changing focus, command IDs, drafts or preferred splits'
+        }
+        when 'Language definitions or code theme' {
+          refspec.preferences -> refspec.syntax 'Validate the selected file with a sample. Keep the previous set on failure'
+          refspec.syntax -> refspec.diffView 'Refresh only invalidated ranges or colors'
+        }
+        else 'Git setting' {
+          refspec.preferences -> refspec.actions 'Confirm key, value and repository or global scope'
+          refspec.actions -> refspec.git 'Check the current value and write only the selected key'
+          refspec.actions -> refspec.preferences 'Read back effective value and origin or report a failure'
+        }
+      }
+    }
+
+    dynamic view refspecEditor {
+      variant sequence
+      title 'Open a working file or an immutable revision in an editor'
+      refspec.commands -> refspec.tools 'Resolve the selected project, file and source line'
+      refspec.tools -> refspec.preferences 'Check explicit choice, then cached installed candidates'
+      alt {
+        when 'Missing preference or unsupported target' {
+          refspec.tools -> refspec.frame 'Offer another tool or folder. Keep the configured choice'
+        }
+        when 'Historical content' {
+          refspec.tools -> refspec.reads 'Materialize a clearly named read-only copy at the selected object'
+          refspec.tools -> refspec.jobs 'Open the copy with an explicit file argument'
+        }
+        else 'Worktree' {
+          refspec.tools -> refspec.jobs 'Open the worktree or file with a supported line argument'
+        }
+      }
+    }
+
+    dynamic view refspecCustomAction {
+      variant sequence
+      title 'Review and run a custom repository action'
+      refspec.commands -> refspec.custom 'Bind an approved definition to the original worktree and selection'
+      refspec.custom -> refspec.frame 'Collect typed values and preview program, arguments, audience and target'
+      alt {
+        when 'Cancelled or missing requirements' {
+          refspec.custom -> refspec.frame 'Keep the preview editable and explain any unmet requirement'
+        }
+        else 'Confirmed' {
+          refspec.custom -> refspec.actions 'Reserve affected scope and recheck the target and prerequisites'
+          refspec.actions -> refspec.jobs 'Run once in the selected directory with separate arguments'
+          refspec.jobs -> refspec.actions 'Report exit, cancellation or unknown outcome'
+          refspec.actions -> refspec.reads 'Reconcile local effects before offering any next step'
+          alt {
+            when 'Remote creation succeeded but local setup failed or is uncertain' {
+              refspec.actions -> refspec.frame 'Review the service result and local remotes before retrying. Never push automatically'
+            }
+            else 'Known result' {
+              refspec.actions -> refspec.frame 'Show the verified effects and the redacted operation log'
+            }
+          }
+        }
+      }
+    }
+
+    dynamic view refspecHighlight {
+      variant sequence
+      title 'Paint two revisions with independent syntax state'
+      refspec.diffView -> refspec.reads 'Get original comparison bytes and source coordinates'
+      refspec.reads -> refspec.diffView 'Show exact lines with signs and word changes immediately'
+      refspec.diffView -> refspec.syntax 'Resolve the grammar for each path and request visible ranges'
+      refspec.syntax -> refspec.reads 'Resume each side at its own valid checkpoint, including omitted lines'
+      alt {
+        when 'Current result' {
+          refspec.syntax -> refspec.diffView 'Map source ranges to display positions and compose syntax with diff and selection'
+        }
+        when 'Unknown grammar, oversized line or exhausted budget' {
+          refspec.syntax -> refspec.diffView 'Keep plain text and the same patch actions'
+        }
+        else 'Changed source, request or grammar' {
+          refspec.diffView -> refspec.syntax 'Discard stale work and request only what is still visible'
+        }
+      }
+    }
+
+    dynamic view refspecHistory {
+      variant sequence
+      title 'Inspect a commit and return to the same history row'
+      refspec.dashboard -> refspec.reads 'Request visible graph rows for the chosen ref and filter'
+      refspec.reads -> refspec.git 'Page history and resolve commit and parent IDs'
+      refspec.reads -> refspec.dashboard 'Show the graph and selected commit details'
+      refspec.dashboard -> refspec.session 'Remember filter, selected ID and scroll anchor'
+      refspec.dashboard -> refspec.diffView 'Open a path at the chosen parent and commit'
+      refspec.diffView -> refspec.reads 'Read this immutable comparison'
+      refspec.reads -> refspec.git 'Request the patch without a working tree status scan'
+      refspec.reads -> refspec.diffView 'Deliver only to the requesting selection'
+      refspec.diffView -> refspec.dashboard 'Back restores the selected row and keyboard focus'
+    }
+
+    dynamic view refspecStage {
+      variant sequence
+      title 'Stage part of a file and commit the reviewed index'
+      refspec.changes -> refspec.diffView 'Select the unstaged side of a path'
+      refspec.diffView -> refspec.reads 'Compare index and working file'
+      refspec.reads -> refspec.diffView 'Return the patch and identities of its inputs'
+      refspec.diffView -> refspec.actions 'Stage selected lines or the displayed hunk'
+      refspec.actions -> refspec.git 'Recheck worktree, path, index and source'
+      alt {
+        when 'An input changed or Git refused the patch' {
+          refspec.actions -> refspec.changes 'Keep the draft, explain the failure and offer a fresh comparison'
+        }
+        else 'Still current' {
+          refspec.actions -> refspec.git 'Apply the checked patch to the index'
+          refspec.actions -> refspec.reads 'Refresh both sides of this path'
+          refspec.reads -> refspec.changes 'Keep any remainder visible and update the staged summary'
+          refspec.changes -> refspec.actions 'Commit the reviewed index with the draft'
+          refspec.actions -> refspec.git 'Verify branch, HEAD and staged tree before committing'
+          alt {
+            when 'Changed index, failed hook or signing error' {
+              refspec.actions -> refspec.changes 'Preserve text and require review of any changed contents'
+            }
+            else 'Confirmed commit' {
+              refspec.actions -> refspec.changes 'Show the new commit and keep remaining edits'
+            }
+          }
+        }
+      }
+    }
+
+    dynamic view refspecRecovery {
+      variant sequence
+      title 'Apply a stash or resume a stopped integration'
+      alt {
+        when 'Apply a saved change' {
+          refspec.stashes -> refspec.actions 'Apply the selected object and keep the entry'
+          refspec.actions -> refspec.git 'Check target worktree and apply'
+        }
+        else 'Return from a merge, rebase or cherry-pick' {
+          refspec.frame -> refspec.reads 'Recheck the actual operation'
+        }
+      }
+      refspec.reads -> refspec.git 'Inspect operation markers and unmerged index entries'
+      alt {
+        when 'Unmerged files' {
+          refspec.reads -> refspec.resolve 'Label source revisions, current file and remaining conflicts'
+          refspec.resolve -> refspec.diffView 'Review inputs and edit the proposed result'
+          refspec.resolve -> refspec.actions 'Save and stage this path explicitly'
+          refspec.actions -> refspec.git 'Recheck inputs, record the resolution and enumerate remaining paths'
+          refspec.actions -> refspec.resolve 'Offer only valid next actions. A stash conflict has no Continue or Abort command'
+        }
+        else 'No unresolved paths' {
+          refspec.reads -> refspec.frame 'Report completion or the next valid step for the stopped operation'
+        }
+      }
+    }
+  }
+}
