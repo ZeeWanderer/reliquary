@@ -1,6 +1,7 @@
 module;
 #include <QByteArray>
 #include <QHash>
+#include <QSet>
 #include <QString>
 #include <stdexcept>
 #include <QVariant>
@@ -119,8 +120,30 @@ struct Entry {
 QString effectiveGit();
 QString safeOutput(const QString &text);
 
+struct Tallies {
+    int changes = -1, stashes = -1;
+};
+
+class WorktreeEvents {
+public:
+    WorktreeEvents(const QString &root, const QString &gitDir, const QString &commonDir, std::stop_token stop);
+    ~WorktreeEvents();
+    WorktreeEvents(const WorktreeEvents &) = delete;
+    WorktreeEvents &operator=(const WorktreeEvents &) = delete;
+    int descriptor() const { return fd; }
+    bool changed() const;
+    void trackParents(QByteArrayView path);
+private:
+    int fd = -1, index = -1, refs = -1, logs = -1;
+    QByteArray base;
+    QSet<QByteArray> directories;
+};
+
+Tallies readStatus(const QString &root, std::stop_token stop, QList<Entry> *entries=nullptr, WorktreeEvents *watch=nullptr);
+
 struct Snapshot {
     Location location;
+    Tallies tallies;
     QList<Entry> entries;
     QVariantList stashes;
     QStringList remotes;

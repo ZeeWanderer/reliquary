@@ -164,13 +164,9 @@ Rectangle {
             onPressed: event=>event.accepted=event.modifiers===Qt.ControlModifier
             onClicked: bar.Window.window.directSync(cap.modelData[0])
         }
-        Rectangle {
-            visible: cap.modelData[0]==="pull" ? /↓[1-9]/.test(bar.browser.divergence) :
-                     cap.modelData[0]==="push" && /↑[1-9]/.test(bar.browser.divergence)
-            anchors.right: parent.right; anchors.top: parent.top
-            width: 9; height: 9; radius: 5; border.color: "#15202a"
-            color: cap.modelData[0]==="pull" ? "#85d5ff" : "#dba3ff"
-        }
+        illuminated: symbol==="pull" ? /↓[1-9]/.test(bar.browser.divergence) :
+                     symbol==="push" && /↑[1-9]/.test(bar.browser.divergence)
+        hintDetail: illuminated ? (symbol==="pull" ? "Incoming commits" : "Outgoing commits")+" · "+bar.browser.divergence : ""
         kind: modelData[0]==="actions" ? Key.Utility : Key.Command
         enabled: !reason
         onClicked: bar.command(modelData[0])
@@ -188,13 +184,35 @@ Rectangle {
             Repeater {
                 model: ["dashboard","changes","stashes"]
                 Key {
+                    id: page
                     required property string modelData
+                    readonly property bool counted: modelData!=="dashboard"
+                    readonly property int total: !counted ? -1 : modelData==="changes" ? bar.work.changeCount : bar.work.stashCount
+                    readonly property bool limited: modelData==="stashes" && total>=500
                     objectName: modelData+"Page"
                     text: ({"dashboard":"Dashboard","changes":"Local Changes","stashes":"Stashes"})[modelData]
+                    legendReserve: counted ? 30 : 0
+                    hint: !counted || !enabled ? text : text+" · "+(total<0 ? "Count unavailable" :
+                          (limited ? "At least " : "")+total)
                     kind: Key.Command
                     lit: bar.work.section===modelData && !bar.comparing
                     enabled: !bar.work.bare || modelData==="dashboard"
                     onClicked: bar.command(modelData)
+                    Readout {
+                        visible: page.counted
+                        x: parent.width-38; y: 8+page.lift
+                        width: 32; height: 18
+                        illuminated: page.total>0
+                        Label {
+                            objectName: page.modelData+"Tally"
+                            anchors.centerIn: parent
+                            width: parent.width-4; horizontalAlignment: Text.AlignHCenter
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8
+                            text: page.total<0 ? "" : page.limited ? "500+" : page.total>999 ? "999+" : String(page.total)
+                            color: parent.illuminated ? parent.mint : "#91baa9"
+                            mono: true; font.pixelSize: 11; font.weight: Font.Bold
+                        }
+                    }
                 }
             }
             Key { objectName: "layouts"; symbol: "layout"; hint: "Manage page layouts"; onClicked: bar.command("pages") }

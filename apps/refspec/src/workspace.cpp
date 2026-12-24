@@ -22,6 +22,7 @@
 #include <QProcess>
 #include <QPromise>
 #include <QSettings>
+#include <QSocketNotifier>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QThreadPool>
@@ -45,6 +46,9 @@ struct Position {
     QByteArray path;
     bool staged = false;
     QString stash;
+    // Retain the last count while rechecking a previously open worktree.
+    QString countedHead;
+    int changes = -1;
 };
 QString key(const QString &path, const QString &branch)
 {
@@ -142,6 +146,8 @@ struct Workspace::State {
     QString root, branch, head, owner, error, notice, draft;
     bool inspectCheckout=false, modulesDue=false;
     QHash<QString,Position> positions;
+    QString gitDir, commonDir;
+    QHash<QString,int> stashCounts;
     QHash<QByteArray,QString> resolutions;
     QByteArray resolutionKey() const
     {
@@ -206,15 +212,28 @@ struct Workspace::State {
     qint64 lastScan = 0;
     int scanMs = 0;
 
+    struct TallyResult {
+        std::shared_ptr<refspec::WorktreeEvents> events;
+        refspec::Tallies totals;
+    };
+    std::shared_ptr<refspec::WorktreeEvents> events;
+    std::unique_ptr<QSocketNotifier> notifier;
+    QTimer tallyDelay;
+    std::stop_source tallyStop;
+    bool tallyVisible=false, counting=false, pendingCount=false;
+    qint64 lastCount=0;
+    int countMs=0;
+
     explicit State(Workspace &w) : ui(w)
     {
         pool.setMaxThreadCount(1);
         pool.setExpiryTimeout(10000);
+        tallyDelay.setSingleShot(true);
+        QObject::connect(&tallyDelay,&QTimer::timeout,&ui,[this] { count(); });
         debounce.setSingleShot(true);
         QObject::connect(&debounce,&QTimer::timeout,&ui,[this] {
             if (busy || writing || ui.section()!="changes") return;
-            stale = true;
-            emit ui.activityChanged();
+            markStale();
         });
         auto invalidate = [this] {
             if (!writing && ui.section()=="changes") debounce.start(qBound(250,scanMs*3,5000));
@@ -222,9 +241,87 @@ struct Workspace::State {
         QObject::connect(&watcher,&QFileSystemWatcher::fileChanged,&ui,invalidate);
         QObject::connect(&watcher,&QFileSystemWatcher::directoryChanged,&ui,invalidate);
     }
-    ~State() { stop.request_stop(); }
+    ~State() { stop.request_stop(); tallyStop.request_stop(); }
 
     Position &position() { return positions[root]; }
+
+    void stopCounting(bool detach=false)
+    {
+        tallyDelay.stop();
+        tallyStop.request_stop();
+        counting=pendingCount=false;
+        if (detach) {
+            notifier.reset();
+            events.reset();
+            lastCount=countMs=0;
+        }
+    }
+
+    void scheduleCount()
+    {
+        if (!tallyVisible || gitDir.isEmpty() || bare || writing) return;
+        if (counting) pendingCount=true;
+        else tallyDelay.start(qBound(250,countMs*3,5000));
+    }
+
+    void publish(refspec::Tallies totals)
+    {
+        lastCount=QDateTime::currentMSecsSinceEpoch();
+        position().changes=totals.changes;
+        position().countedHead=head;
+        stashCounts[commonDir]=totals.stashes;
+        emit ui.talliesChanged();
+    }
+
+    void listen(const std::shared_ptr<refspec::WorktreeEvents> &watch)
+    {
+        if (!tallyVisible || events || !watch) return;
+        events=watch;
+        if (events->descriptor()<0) return;
+        notifier=std::make_unique<QSocketNotifier>(events->descriptor(),QSocketNotifier::Read);
+        QObject::connect(notifier.get(),&QSocketNotifier::activated,&ui,[this] {
+            if (events->changed()) scheduleCount();
+        });
+    }
+
+    void count()
+    {
+        // Share the serial reader with foreground requests, but never change
+        // the page, selection, busy indicator, draft or pending Git command.
+        counting=true;
+        tallyStop=std::stop_source{};
+        const auto token=tallyStop.get_token();
+        const auto start=QDateTime::currentMSecsSinceEpoch();
+        auto *task=new QFutureWatcher<TallyResult>(&ui);
+        QObject::connect(task,&QFutureWatcher<TallyResult>::finished,&ui,[this,task,token,start] {
+            task->deleteLater();
+            if (token.stop_requested()) return;
+            counting=false;
+            const auto result=task->result();
+            countMs=int(QDateTime::currentMSecsSinceEpoch()-start);
+            listen(result.events);
+            publish(result.totals);
+            if (std::exchange(pendingCount,false)) scheduleCount();
+        });
+        task->setFuture(QtConcurrent::run(&pool,[path=root,git=gitDir,common=commonDir,watch=events,token] {
+            TallyResult result;
+            if (token.stop_requested()) return result;
+            try {
+                result.events=watch ? watch : std::make_shared<refspec::WorktreeEvents>(path,git,common,token);
+                result.totals=refspec::readStatus(path,token,nullptr,result.events.get());
+            } catch (const std::exception &) {
+                // Leave unavailable counters dark. The page owns visible errors.
+            }
+            return result;
+        }));
+    }
+
+    void markStale()
+    {
+        stale = true;
+        scheduleCount();
+        emit ui.activityChanged();
+    }
 
     void saveDraft()
     {
@@ -260,6 +357,11 @@ struct Workspace::State {
 
     void read(Read read)
     {
+        // An explicit preview or operation takes priority over a slow count.
+        if (counting) {
+            stopCounting();
+            scheduleCount();
+        }
         stop.request_stop();
         stop = std::stop_source{};
         const auto token = stop.get_token();
@@ -326,6 +428,7 @@ struct Workspace::State {
     void write(const QString &action,const QString &path,Write run,bool creation=false,QString committed={},QString remote={})
     {
         if (writing) return;
+        stopCounting();
         owner = path;
         if (action!="gitSetting" && action!="shareIssue") {
             if (!creation) unwatch();
@@ -356,6 +459,7 @@ struct Workspace::State {
             const auto result = job->result();
             job->deleteLater();
             writing = false;
+            scheduleCount();
             transfer.clear();
             owner.clear();
             record(action,path,result);
@@ -429,13 +533,19 @@ struct Workspace::State {
     {
         const auto page = ui.section();
         if (root.isEmpty() || page=="dashboard" || (writing && owner==root)) return;
+        if (page=="changes") stopCounting();
         debounce.stop();
         stale = false;
         const auto start = QDateTime::currentMSecsSinceEpoch();
-        read([this,path=root,page,start](std::stop_token token) {
+        const bool monitor=page=="changes" && tallyVisible && !gitDir.isEmpty();
+        read([this,path=root,page,start,monitor,current=events,git=gitDir,common=commonDir](std::stop_token token) {
+            auto observed=current;
+            if (monitor && !observed) observed=std::make_shared<refspec::WorktreeEvents>(path,git,common,token);
             auto data = refspec::scan(path,page,token);
+            if (monitor) for (const auto &entry : std::as_const(data.entries))
+                if (entry.status=="?" || entry.status=="A") observed->trackParents(entry.path);
             auto rows = entries(data);
-            return [this,data=std::move(data),rows=std::move(rows),page,start] {
+            return [this,data=std::move(data),rows=std::move(rows),page,start,observed=std::move(observed)] {
                 lastScan = QDateTime::currentMSecsSinceEpoch();
                 scanMs = int(lastScan-start);
                 if (data.location.head!=head || data.location.branch!=(branch.isEmpty()?QString{}:"refs/heads/"+branch)) {
@@ -443,6 +553,13 @@ struct Workspace::State {
                     return;
                 }
                 snapshot = data;
+                if (page=="changes") {
+                    listen(observed);
+                    publish(data.tallies);
+                } else if (page=="stashes") {
+                    stashCounts[commonDir] = int(data.stashes.size());
+                    emit ui.talliesChanged();
+                }
                 if (data.location.operation.isEmpty()) recoveries.remove(root);
                 else recoveries[root]=data.location.operation;
                 if (remember && page=="changes") {
@@ -490,6 +607,16 @@ Workspace::Workspace() : d(std::make_unique<State>(*this))
 Workspace::~Workspace() = default;
 QString Workspace::root() const { return d->root; }
 QString Workspace::section() const { return d->position().section; }
+int Workspace::changeCount() const { return d->bare ? -1 : d->position().changes; }
+int Workspace::stashCount() const { return d->bare ? -1 : d->stashCounts.value(d->commonDir,-1); }
+bool Workspace::tallyVisible() const { return d->tallyVisible; }
+void Workspace::setTallyVisible(bool visible)
+{
+    if (d->tallyVisible==visible) return;
+    d->tallyVisible=visible;
+    if (visible) d->scheduleCount();
+    else d->stopCounting(true);
+}
 bool Workspace::bare() const { return d->bare; }
 bool Workspace::busy() const { return d->busy; }
 bool Workspace::writing() const { return d->writing; }
@@ -763,9 +890,10 @@ void Workspace::savePrefs(const QVariantMap &values)
 }
 
 void Workspace::attach(const QString &path, const QString &branch, const QString &head, bool bare,
-                       bool loaded, const QString &operation)
+                       bool loaded, const QString &operation, const QString &gitDir, const QString &commonDir)
 {
     const bool different = path!=root();
+    d->stopCounting(different || gitDir!=d->gitDir || commonDir!=d->commonDir);
     d->saveDraft();
     d->reset();
     if (different) {
@@ -779,6 +907,8 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
         else d->recoveries.remove(path);
     }
     d->root = path;
+    d->gitDir = loaded ? gitDir : QString{};
+    d->commonDir = commonDir;
     if (different) d->diff.clear();
     d->applyPreferences();
     d->branch = branch;
@@ -789,6 +919,9 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
     if (bare || path.isEmpty()) d->position().section = "dashboard";
     else if (loaded && (interrupted || (d->remember && d->settings.value("resolve/"+key(path,{})).toBool())))
         d->position().section = "changes";
+    auto &position = d->position();
+    if (loaded && position.countedHead!=head) position.changes = -1;
+    emit talliesChanged();
     const auto name = key(path,branch);
     d->draft = d->remember ? d->settings.value(name+"/message").toString() : QString{};
     d->recovered = !d->draft.isEmpty() && head!=d->settings.value(name+"/head").toString();
@@ -798,6 +931,7 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
     emit previewChanged();
     emit activityChanged();
     if (loaded) {
+        d->scheduleCount();
         if (!path.isEmpty() && path==d->initializeAfterOpen) {
             d->initializeAfterOpen.clear();
             prepare("cloneModules");
@@ -835,6 +969,7 @@ void Workspace::show(const QString &page)
     d->error.clear();
     d->notice.clear();
     d->position().section = page;
+    if (!d->events || changeCount()<0 || stashCount()<0) d->scheduleCount();
     emit sectionChanged();
     emit filesChanged();
     emit previewChanged();
@@ -843,6 +978,7 @@ void Workspace::show(const QString &page)
 
 void Workspace::refresh()
 {
+    d->scheduleCount();
     d->error.clear();
     d->notice.clear();
     d->reload();
@@ -850,10 +986,11 @@ void Workspace::refresh()
 
 void Workspace::checkUpdates()
 {
+    if (QDateTime::currentMSecsSinceEpoch()-d->lastCount>qMax(2000,8*d->countMs))
+        d->scheduleCount();
     if (section()=="changes" && !busy() && !writing() &&
         QDateTime::currentMSecsSinceEpoch()-d->lastScan>qMax(2000,8*d->scanMs)) {
-        d->stale = true;
-        emit activityChanged();
+        d->markStale();
     }
 }
 

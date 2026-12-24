@@ -219,25 +219,7 @@ Snapshot scan(const QString &path, const QString &section, std::stop_token stop,
                 {"title",QString::fromUtf8(fields.at(i+2))},{"age",QString::fromUtf8(fields.at(i+3))}};
         }
     } else if (section=="changes") {
-        const auto data = git.run({"status","--porcelain=v1","-z","--untracked-files=all","--no-renames",
-                                   "--ignore-submodules=none","--no-ahead-behind"});
-        for (const auto &line : data.split('\0')) {
-            if (line.isEmpty()) continue;
-            if (line.size()<4 || line.at(2)!=' ') throw std::runtime_error("Invalid Git status entry.");
-            if (stop.stop_requested()) throw std::runtime_error("Read cancelled.");
-            const auto xy = line.first(2);
-            if (xy=="!!") continue;
-            const bool untracked = xy=="??";
-            const bool conflict = xy.contains('U') || xy=="AA" || xy=="DD";
-            const bool staged = !untracked && !conflict && xy[0]!=' ';
-            const bool working = untracked || conflict || xy[1]!=' ';
-            const auto name = line.mid(3);
-            const auto signature = stamp(path,name);
-            if (working) result.entries << Entry{name,signature,conflict ? "!" : QString::fromLatin1(xy.mid(1,1)),
-                                                 false,conflict,staged};
-            if (staged) result.entries << Entry{name,signature,QString::fromLatin1(xy.first(1)),true,false,working};
-            if (result.entries.size()>30000) throw std::runtime_error("More than 30,000 changes. Narrow the working set before reviewing.");
-        }
+        result.tallies = readStatus(path,stop,&result.entries);
     } else if (section=="identity") {
         for (const auto &field : QStringList{"name","email"}) {
             result.info[field] = git.line({"config","--local","--get","user."+field},true);

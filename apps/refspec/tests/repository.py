@@ -105,10 +105,20 @@ with tempfile.TemporaryDirectory() as temp:
     assert before == (index.read_bytes(), index.stat().st_mtime_ns)
     assert Path("sample").read_bytes() == b"dirty working tree\n"
     commands = set()
+    readers = set()
     for line in trace.read_bytes().splitlines():
         event = json.loads(line)
         if event.get("event") == "cmd_name":
             commands.add(event["name"])
-        assert event.get("key") not in ("read/cache_nr", "write/cache_nr", "preload/sum_lstat"), event
+        if event.get("event") == "start":
+            args = event["argv"]
+            if "status" in args:
+                assert {"--show-stash", "--porcelain=v2", "-z"} <= set(args), args
+                readers.add(event["sid"])
+            elif "ls-files" in args and "--cached" in args:
+                readers.add(event["sid"])
+        assert event.get("key") != "write/cache_nr", event
+        if event.get("key") in ("read/cache_nr", "preload/sum_lstat"):
+            assert event["sid"] in readers, event
     assert {"log", "diff-tree", "cat-file", "diff"} <= commands, commands
-    assert not commands.intersection({"status", "update-index", "fetch", "checkout"}), commands
+    assert "status" in commands and not commands.intersection({"update-index", "fetch", "checkout"}), commands

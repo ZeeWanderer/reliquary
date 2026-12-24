@@ -19,6 +19,9 @@ class Workspace final : public QObject {
     Q_PROPERTY(QVariantMap recoveries READ recoveries NOTIFY filesChanged)
     Q_PROPERTY(QStringList log READ log NOTIFY activityChanged)
     Q_PROPERTY(QVariantList files READ files NOTIFY filesChanged)
+    Q_PROPERTY(int changeCount READ changeCount NOTIFY talliesChanged)
+    Q_PROPERTY(int stashCount READ stashCount NOTIFY talliesChanged)
+    Q_PROPERTY(bool tallyVisible READ tallyVisible WRITE setTallyVisible)
     Q_PROPERTY(QVariantList stashes READ stashes NOTIFY filesChanged)
     Q_PROPERTY(int stash READ stash NOTIFY filesChanged)
     Q_PROPERTY(QString sequenceProgress READ sequenceProgress NOTIFY filesChanged)
@@ -39,7 +42,7 @@ public:
     Workspace();
     ~Workspace() override;
     void attach(const QString &root, const QString &branch, const QString &head, bool bare,
-                bool loaded, const QString &operation);
+                bool loaded, const QString &operation, const QString &gitDir, const QString &commonDir);
     void remember(bool enabled);
     QString root() const;
     QString section() const;
@@ -55,6 +58,10 @@ public:
     QVariantMap recoveries() const;
     QStringList log() const;
     QVariantList files() const;
+    int changeCount() const;
+    int stashCount() const;
+    bool tallyVisible() const;
+    void setTallyVisible(bool visible);
     QVariantList stashes() const;
     int stash() const;
     QString sequenceProgress() const;
@@ -117,6 +124,7 @@ public:
 signals:
     void sectionChanged();
     void filesChanged();
+    void talliesChanged();
     void previewChanged();
     void activityChanged();
     void draftChanged();

@@ -382,17 +382,42 @@ int main(int argc,char **argv)
     save("old.txt","old\n");
     browser.open(root);
     wait();
+    const auto tally=[&](const QString &name) {
+        auto *item=visibleChild(window->contentItem(),name+"Tally");
+        check(item);
+        return item->property("text").toString();
+    };
+    const auto pageBounds=[&] {
+        QList<QRectF> bounds;
+        for (auto name : {"dashboardPage","changesPage","stashesPage","layouts"}) {
+            auto *item=visibleChild(window->contentItem(),name);
+            check(item);
+            bounds.append(item->mapRectToScene(item->boundingRect()));
+        }
+        return bounds;
+    };
+    // Repository discovery can finish before the newly visible command bar is laid out.
+    {
+        QSignalSpy frames(window,&QQuickWindow::frameSwapped);
+        window->update();
+        check(QTest::qWaitFor([&]{return !frames.isEmpty();}));
+    }
+    check(QTest::qWaitFor([&]{return tally("changes")=="2" && tally("stashes")=="0";}));
+    check(work.section()=="dashboard" && work.files().isEmpty() && work.stashes().isEmpty());
+    const auto beforeCounts=pageBounds();
     QTest::keyClick(window,Qt::Key_2,Qt::AltModifier);
     wait();
     check(work.section()=="changes" && work.files().size()==2);
     click("stashesPage"); wait();
     check(work.section()=="stashes" && work.stashes().isEmpty());
+    check(tally("changes")=="2" && tally("stashes")=="0" && beforeCounts==pageBounds());
     check(!visibleChild(window->contentItem(),"workDiff") && !visibleChild(window->contentItem(),"operation-apply"));
     shot("stashes-empty");
     click("emptyStashChanges"); wait();
     check(work.section()=="changes" && work.files().size()==2 && visibleChild(window->contentItem(),"workDiff"));
     click("dashboardPage"); wait();
     check(work.section()=="dashboard" && visibleChild(window->contentItem(),"history"));
+    check(tally("changes")=="2" && tally("stashes")=="0");
     click("changesPage"); wait();
     check(work.section()=="changes" && work.files().size()==2);
     click("stagePath-0"); wait();
@@ -657,6 +682,7 @@ int main(int argc,char **argv)
     first.replace("0.5f","0.25f");
     check(git({"show",":Mixer.cpp"})==first);
     check(work.files().at(find(name)).toMap()["partial"].toBool());
+    check(work.changeCount()==work.files().size()-1);
     work.setDraft("Prepare the crossfade API\n\nUse a shorter transition between channels.");
     choose(name,true);
     QTest::qWait(65);
@@ -727,6 +753,7 @@ int main(int argc,char **argv)
     command("stash",{{"value","Before resampling"}});
     work.show("stashes"); wait();
     check(work.stashes().size()==1 && work.files().size()>=2);
+    check(tally("stashes")=="1" && beforeCounts==pageBounds());
     check(visibleChild(window->contentItem(),"operation-apply") && visibleChild(window->contentItem(),"operation-drop"));
     check(!visibleChild(diff,"operation-discard"));
     shot("stashes");
@@ -1922,6 +1949,12 @@ int main(int argc,char **argv)
     check(work.context()["eligible"].toStringList()==QStringList{"remote"});
     work.run("fetch",{{"allRemotes",true}}); wait();
     check(browser.history()->find(QString::fromLatin1(backupTip))<0 && browser.divergence()=="↑0  ↓1");
+    const auto illuminated=[&](const QString &verb) {
+        auto *key=visibleChild(window->contentItem(),"command-"+verb);
+        check(key);
+        return key->property("illuminated").toBool();
+    };
+    check(illuminated("pull") && !illuminated("push"));
     work.prepare("fetch"); wait();
     git({"config","remote.backup.skipFetchAll","false"});
     work.run("fetch",{{"allRemotes",true}}); wait(true);
@@ -2289,12 +2322,15 @@ int main(int argc,char **argv)
     // Ctrl+click must actually publish to the tracked remote, with no transfer form.
     git({"commit","--allow-empty","-qm","Direct push"});
     browser.refresh(); wait();
+    check(!illuminated("pull") && illuminated("push"));
+    shot("tallies");
     auto *directPush=visibleChild(window->contentItem(),"command-push");
     check(directPush);
     QTest::mouseClick(window,Qt::LeftButton,Qt::ControlModifier,directPush->mapToScene(directPush->boundingRect().center()).toPoint());
     wait();
     check(!visibleChild(window->contentItem(),"sheet-push"));
     check(git({"--git-dir=../remote","rev-parse","master"}).trimmed()==browser.head().toLatin1());
+    check(!illuminated("pull") && !illuminated("push"));
 
     // A real, sleeping pre-push hook makes the transfer interruptible on demand.
     const auto beforeStop=browser.head().toLatin1();

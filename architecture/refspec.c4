@@ -95,7 +95,7 @@ diff refspec 'Refspec — proposed Git desktop' {
         description 'Use the installed Git with a private empty index, no remote protocols, external diff drivers or text conversion. Keep raw paths and compare immutable blob IDs.'
       }
       working = component 'Worktree reconciliation' {
-        description 'Only on demand. Read the real index. Merge event bursts and check known paths before scheduling a full scan. Use measured latency and contention to limit automatic work.'
+        description 'Read the real index for visible worktree counts, requested pages and writes. Merge event bursts and cancel obsolete counts. Use measured latency and contention to limit automatic work.'
       }
       actions = component 'Git operations' {
         description 'Recheck the selected context before writing. Serialize conflicting jobs. Refresh from Git after success, failure or interruption.'

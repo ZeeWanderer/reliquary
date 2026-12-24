@@ -1,5 +1,5 @@
 include(../syntax.cmake)
-add_library(refspec_git STATIC git.cpp configuration.cpp issues.cpp profiles.cpp history.cpp navigation.cpp comparison.cpp work.cpp sync.cpp operations.cpp integration.cpp management.cpp lfs.cpp replay.cpp highlight.cpp)
+add_library(refspec_git STATIC git.cpp configuration.cpp issues.cpp profiles.cpp history.cpp navigation.cpp comparison.cpp work.cpp status.cpp sync.cpp operations.cpp integration.cpp management.cpp lfs.cpp replay.cpp highlight.cpp)
 target_sources(refspec_git PUBLIC FILE_SET CXX_MODULES FILES git.cppm
     PRIVATE FILE_SET internals TYPE CXX_MODULES FILES process_p.cppm command_p.cppm)
 target_link_libraries(refspec_git PUBLIC Qt6::Core PRIVATE reliquary_git KF6::SyntaxHighlighting)

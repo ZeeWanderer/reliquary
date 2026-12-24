@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "workspace.h"
 #include "repositories.h"
 #include <QDir>
 #include <QFile>
@@ -43,11 +44,15 @@ int main(int argc,char **argv)
     check(browser.message().trimmed()=="Details");
     check(browser.files().size()==7);
     QFile trace(qEnvironmentVariable("GIT_TRACE2_EVENT"));
+    auto &work=*qobject_cast<Workspace *>(browser.workspace());
     if (!trace.fileName().isEmpty()) {
+        // One tracked edit plus .gitmodules and the nested repository.
+        check(QTest::qWaitFor([&]{return work.changeCount()==3 && work.stashCount()==0;}));
         check(trace.open(QIODevice::ReadOnly));
         const auto data = trace.readAll();
         check(!data.contains("cat-file") && !data.contains("objecttype"));
-        QTest::qWait(200);
+        check(data.count("\"--show-stash\"")==1);
+        QTest::qWait(700);
         check(trace.size()==data.size());
     }
     auto *navigation=window->findChild<QQuickItem *>("navigation");
@@ -280,6 +285,7 @@ int main(int argc,char **argv)
     auto &catalog=*qobject_cast<Repositories *>(browser.repositories());
     check(catalog.entries().size()==5);
     if (trace.isOpen()) {
+        check(QTest::qWaitFor([&]{return work.changeCount()>=0 && work.stashCount()>=0;}));
         const auto size=trace.size();
         QTest::keyClick(window,Qt::Key_R,Qt::ControlModifier);
         check(QTest::qWaitFor([&]{return window->activeFocusItem() && window->activeFocusItem()->objectName()=="repositorySearch";}));

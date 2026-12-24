@@ -264,6 +264,10 @@ RefspecWindow {
         }
     }
     onActiveChanged: if (active && work) work.checkUpdates()
+    Binding {
+        target: win.work; property: "tallyVisible"
+        value: win.opened && win.visible && win.visibility!==Window.Minimized
+    }
     readonly property var commit: browser.commit
     minimumWidth: 860; minimumHeight: 540
     title: opened ? browser.tabs[browser.current] + " — Refspec" : "Refspec"

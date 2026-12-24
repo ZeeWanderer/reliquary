@@ -6,6 +6,8 @@ import "Materials.js" as Materials
 Controls.AbstractButton {
     id: key
     property string symbol: ""
+    property int legendReserve: 0
+    property bool illuminated: false
     readonly property alias legendFont: caption.font
     property string hint: text
     property string hintDetail: ""
@@ -19,7 +21,7 @@ Controls.AbstractButton {
     readonly property bool bright: enabled && !lit && (kind===Key.Command || kind===Key.Primary)
     readonly property int lift: down ? 1 : sunken ? 0 : -1
     implicitHeight: 34
-    implicitWidth: !text && symbol ? 34 : Math.max(32,caption.implicitWidth+(symbol ? 44 : 24))
+    implicitWidth: !text && symbol ? 34 : Math.max(32,caption.implicitWidth+(symbol ? 44 : 24)+legendReserve)
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     Accessible.name: hint
@@ -52,7 +54,7 @@ Controls.AbstractButton {
         Label {
             id: caption
             anchors.centerIn: parent; anchors.verticalCenterOffset: key.lift
-            anchors.horizontalCenterOffset: key.symbol ? 11 : 0
+            anchors.horizontalCenterOffset: key.symbol ? 11 : -key.legendReserve/2
             text: key.text; color: key.finish.ink
             font.weight: Font.Black; font.pixelSize: 13
         }
@@ -61,10 +63,14 @@ Controls.AbstractButton {
             anchors.horizontalCenterOffset: key.text ? 18-key.width/2 : 0
             readonly property color ink: caption.color
             readonly property string glyph: key.symbol
+            readonly property bool transfer: glyph==="pull" || glyph==="push"
+            readonly property bool shining: key.illuminated
             onInkChanged: requestPaint()
             onGlyphChanged: requestPaint()
+            onShiningChanged: requestPaint()
             anchors.centerIn: parent; anchors.verticalCenterOffset: key.lift
-            width: 18; height: 18
+            width: transfer ? 72 : 18; height: width
+            scale: transfer ? 0.25 : 1
             onPaint: {
                 let c = getContext("2d")
                 c.reset()
@@ -103,6 +109,22 @@ Controls.AbstractButton {
                         c.moveTo(point[0]+1.8,point[1]); c.arc(point[0],point[1],1.8,0,Math.PI*2)
                     }
                     break
+                case "pull": case "push": {
+                    // The lit core fits inside the same cutout as the unlit glyph.
+                    c.scale(4,4)
+                    const up=glyph==="push"
+                    if (!up) { c.translate(0,18); c.scale(1,-1) }
+                    stroke(3,15,15,15)
+                    stroke(9,2,9,11); stroke(4.4,6.6,9,2); stroke(9,2,13.6,6.6)
+                    c.lineWidth=1.8
+                    if (shining) {
+                        c.strokeStyle=up ? "#4e0996" : "#003872"
+                        c.stroke()
+                        c.lineWidth=1
+                        c.strokeStyle=up ? "#e488ff" : "#16deff"
+                    }
+                    break
+                }
                 case "up": case "down":
                     if (key.symbol==="down") { c.translate(0,18); c.scale(1,-1) }
                     stroke(9,2,9,12); stroke(4,7,9,2); stroke(9,2,14,7); stroke(3,15,15,15); break

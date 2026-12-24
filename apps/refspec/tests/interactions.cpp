@@ -75,6 +75,11 @@ int main(int argc,char **argv)
     git({"config","user.email","test@example.invalid"});
     save("score.txt","first\n");
     git({"add","score.txt"}); git({"commit","-qm","First"});
+    if (app.arguments().value(2)=="cabinet") {
+        check(QDir().mkpath("engine/audio"));
+        save("engine/audio/mix.cpp","first\n");
+        git({"add","engine/audio/mix.cpp"}); git({"commit","-qm","Nested file"});
+    }
     Browser browser;
     browser.remember(true);
     auto &work=*qobject_cast<Workspace *>(browser.workspace());
@@ -231,13 +236,18 @@ int main(int argc,char **argv)
         git({"-c","protocol.file.allow=always","submodule","add","-q",library,"vendor/fx"});
         git({"commit","-qm","Add fx"});
         browser.refresh(); wait();
+        click("stashesPage"); wait();
+        check(work.stashCount()==0);
+        click("dashboardPage"); wait();
         click("nav-worktrees");
         click("nav-worktrees/"+linked); wait();
+        check(QTest::qWaitFor([&]{return work.stashCount()==0 && work.changeCount()==0;}));
         const auto title=[&](int i){return item("tabTitle-"+QString::number(i))->property("text").toString();};
         check(title(0)=="Session Files" && title(1)=="Session Files: mix");
         click("tab-0"); wait();
         click("nav-submodules"); click("nav-submodules/vendor/fx"); wait();
         check(title(2)=="Session Files: fx");
+        check(QTest::qWaitFor([&]{return work.stashCount()==0 && work.changeCount()==0;}));
         // Only the immediate owner participates, even in a nested submodule.
         const auto fx=root+"/vendor/fx";
         git({"-C",fx,"-c","protocol.file.allow=always","submodule","add","-q",library,"dsp"});
@@ -316,6 +326,47 @@ int main(int argc,char **argv)
         click("command-push"); wait(); shot("small-push");
         check(item("syncCancel")->mapToScene({0,0}).y()<window->height());
         click("syncCancel"); shot("small-cabinet");
+        const auto totals=[&](int changes,int stashes) {
+            check(QTest::qWaitFor([&]{return work.changeCount()==changes && work.stashCount()==stashes;}));
+            check(work.section()=="dashboard" && work.files().isEmpty() && work.stashes().isEmpty());
+        };
+        totals(0,0);
+        check(item("changesTally")->property("text")=="0" && item("stashesTally")->property("text")=="0");
+        shot("empty-tallies");
+        save("engine/audio/mix.cpp","updated\n");
+        totals(1,0);
+        save("engine/audio/mix.cpp","first\n");
+        totals(0,0);
+        check(QDir().mkpath("new/scores"));
+        save("new/scores/draft","untracked\n");
+        totals(1,0);
+        save("new/scores/alternate","second\n");
+        totals(2,0);
+        check(QFile::remove("new/scores/draft") && QFile::remove("new/scores/alternate"));
+        totals(0,0);
+        // The two totals and both directions must fit together at minimum width.
+        git({"commit","--allow-empty","-qm","Incoming"});
+        git({"update-ref","refs/remotes/origin/master","HEAD"});
+        git({"reset","--soft","HEAD^"});
+        git({"commit","--allow-empty","-qm","Outgoing"});
+        save("score.txt","draft\n");
+        totals(1,0);
+        git({"stash","push","-qm","Sketch"});
+        totals(0,1);
+        save("score.txt","another draft\n");
+        git({"add","score.txt"});
+        save("score.txt","new edits\n");
+        save("mix.txt","Mix\n");
+        totals(2,1);
+        browser.refresh(); wait();
+        totals(2,1);
+        check(item("changesTally")->property("text")=="2" && item("stashesTally")->property("text")=="1");
+        check(item("command-pull")->property("illuminated").toBool() && item("command-push")->property("illuminated").toBool());
+        shot("diverged");
+        git({"stash","drop","-q"});
+        totals(2,0);
+        click("changesPage"); wait();
+        check(work.files().size()==3 && work.changeCount()==2);
         window->close();
         return 0;
     }

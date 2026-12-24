@@ -241,7 +241,7 @@ struct Browser::State {
         stopSections();
         attaching = true;
         const auto &r = tab().repo;
-        workspace.attach(r.path,r.branch,r.head,r.bare,tab().loaded,r.operation);
+        workspace.attach(r.path,r.branch,r.head,r.bare,tab().loaded,r.operation,r.gitDir,r.commonDir);
         attaching = false;
         emit ui.sectionsChanged();
         emit ui.projectChanged();
@@ -1004,7 +1004,7 @@ Browser *Browser::inspector(const QVariantMap &record,bool working)
     s.tab().base.clear();
     s.tab().parent=index;
     const auto path=s.tab().repo.path;
-    s.workspace.attach(path,headBranch(),head(),true,false,{});
+    s.workspace.attach(path,headBranch(),head(),true,false,{},{},{});
     s.workspace.setDiffOptions(state->workspace.diffOptions());
     s.schedule([view,path,id,parent,working](std::stop_token token) {
         auto details=working ? refspec::workingChanges(path,id,token) : refspec::inspect(path,id,parent,token);
