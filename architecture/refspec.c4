@@ -44,7 +44,7 @@ diff refspec 'Refspec — proposed Git desktop' {
         description 'Resolve tools, provider links, LFS, Git Flow and optional message services only when requested. Show missing prerequisites at the relevant target. Never activate a service from repository content.'
       }
       reports = component 'Activity and inspection' {
-        description 'The status edge owns job progress, cancellation and failures. Repository reports own scoped statistics, locks and maintenance previews. Reads start when requested.'
+        description 'The active transfer form owns progress and Stop while open. The status edge handles direct jobs and retains results. Repository reports own scoped statistics, locks and maintenance previews. Reads start when requested.'
       }
       preferences = component 'Settings' {
         description 'Application defaults, explicit repository overrides and worktree session state have different owners. Preview presentation changes locally. Write Git settings only on explicit Apply. Keep normalized appearance and commit imports in the draft. Review changes to the shared issue file separately from settings.'
@@ -498,16 +498,16 @@ diff refspec 'Refspec — proposed Git desktop' {
           refspec.plan -> refspec.actions 'Run directly with one-shot options cleared'
         }
         else 'Normal invocation, ambiguous target, new branch or dirty pull' {
-          refspec.plan -> refspec.frame 'Show a tray under the toolbar. Recompute branches and flags on target changes'
+          refspec.plan -> refspec.frame 'Show the transfer form with its destination display. Recompute branches, flags, address and warnings on target changes'
           refspec.frame -> refspec.actions 'Confirm the visible target and options once'
         }
       }
       refspec.actions -> refspec.git 'Recheck worktree, index, tips and remote settings. Require an explicit lease to create or overwrite'
       refspec.actions -> refspec.jobs 'Start the bound Git command. Bracket pull with any requested stash and restore'
-      refspec.jobs -> refspec.frame 'Show progress and Stop in the tray or status bar'
+      refspec.jobs -> refspec.frame 'Display the current phase and Stop in the form or on the status edge for direct runs. Only show a meter for a measured phase'
       alt {
         when 'Failed, interrupted or partly applied' {
-          refspec.jobs -> refspec.reports 'Record the failure and identify any retained stash. Review fresh state before retry'
+          refspec.jobs -> refspec.reports 'Record the failure and identify any retained stash. Offer full details in the form and review fresh state before retry'
         }
         else 'Completed' {
           refspec.jobs -> refspec.reports 'Identify the updated destination and any intentionally saved changes'

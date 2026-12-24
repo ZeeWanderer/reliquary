@@ -3,6 +3,7 @@ import QtQuick
 // A flush smoked lens with its highlight below the recessed top edge.
 Rectangle {
     id: lens
+    readonly property color mint: "#a7e2c9"
     property bool illuminated: false
     radius: 4
     color: "#111417"

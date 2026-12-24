@@ -671,7 +671,7 @@ RefspecWindow {
                 id: signalText
                 anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 9
                 horizontalAlignment: Text.AlignHCenter; mono: true
-                text: win.work.transfer || (win.work.writing ? "Working…" : win.pending ? "Reading…" : win.work.stale ? "Refresh • F5" : "READY")
+                text: (!syncBox.showing && win.work.transfer) || (win.work.writing ? "Working…" : win.pending ? "Reading…" : win.work.stale ? "Refresh • F5" : "READY")
                 color: win.pending || win.work.stale ? "#ffc473" : "#a8dbc1"; font.pixelSize: 11
             }
         }

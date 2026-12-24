@@ -119,6 +119,11 @@ int main(int argc,char **argv)
         QTest::qWait(280);
         check(window->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/"+name+".png"));
     };
+    const auto transferText=[&](const QString &field) {
+        auto *label=visibleChild(window->contentItem(),field);
+        check(label);
+        return label->property("text").toString();
+    };
     if (app.arguments().value(2)=="recovery") {
         auto ui=[&](QString id){return visibleChild(window->contentItem(),id);};
         const auto linked=home.filePath("Other");
@@ -161,6 +166,10 @@ int main(int argc,char **argv)
         git({"remote","add","origin",home.filePath("missing")});
         browser.refresh(); wait(); click("command-fetch"); wait();
         click("confirmCommand"); wait(true);
+        click("transferDetails");
+        check(transferText("transferReport")==work.error());
+        QTest::keyClick(window,Qt::Key_Escape);
+        check(!visibleChild(window->contentItem(),"transferReport"));
         click("syncCancel");
         const auto record=work.incidents().value(root).toMap()["record"].toString();
         check(record.contains("fetch") && record.contains(root));
@@ -1230,7 +1239,10 @@ int main(int argc,char **argv)
     auto *actionSettings=window->findChild<QQuickWindow *>("settingsWindow");
     check(actionSettings && QTest::qWaitForWindowActive(actionSettings));
     check(visibleChild(actionSettings->contentItem(),"actionProgram"));
+    // A transient window can be active before Wayland gives its shortcuts focus.
+    check(QTest::qWaitFor([&]{return actionSettings->contentItem()->hasActiveFocus();}));
     QTest::keyClick(actionSettings,Qt::Key_Escape);
+    check(QTest::qWaitFor([&]{return !actionSettings->isVisible();}));
     window->requestActivate();
     check(QTest::qWaitForWindowActive(window));
     window->resize(1400,850);
@@ -1930,6 +1942,7 @@ int main(int argc,char **argv)
     shot("remotes");
     QTest::keyClick(window,Qt::Key_Escape);
     click("toggle-allRemotes");
+    check(transferText("transferAddress").contains("backup") && transferText("transferAddress").contains("remote"));
     shot("fetch");
     click("confirmCommand"); wait();
     check(browser.history()->find(QString::fromLatin1(backupTip))>=0 && browser.history()->find(QString::fromLatin1(incoming))>=0);
@@ -1937,6 +1950,7 @@ int main(int argc,char **argv)
     check(browser.reference()=="All branches");
     click("command-pull"); wait();
     check(visibleChild(window->contentItem(),"syncChanges") && visibleChild(window->contentItem(),"syncMethod"));
+    check(transferText("transferStatus").contains("remote/master") && transferText("transferAddress")==home.filePath("remote"));
     shot("pull");
     click("syncMethod");
     shot("pull-method");
@@ -1953,6 +1967,7 @@ int main(int argc,char **argv)
     QTest::keyClick(window,Qt::Key_Up);
     QTest::keyClick(window,Qt::Key_Return);
     check(visibleChild(window->contentItem(),"choice-value")->property("value")=="backup");
+    check(transferText("transferAddress")==home.filePath("backup"));
     check(visibleChild(window->contentItem(),"toggle-tracking"));
     click("newBranchMode");
     check(visibleChild(window->contentItem(),"newRemoteBranch") && !visibleChild(window->contentItem(),"toggle-force"));
@@ -2286,17 +2301,33 @@ int main(int argc,char **argv)
     git({"commit","--allow-empty","-qm","Cancellable"});
     browser.refresh(); wait();
     const QString hook=".git/hooks/pre-push";
-    save(hook,"#!/bin/sh\necho started > .git/in-hook\nsleep 25\n");
+    save(hook,"#!/bin/sh\necho started > .git/in-hook\necho 'Writing objects:  42% (42/100)' >&2\nsleep 25\n");
     check(QFile::setPermissions(hook,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
     click("command-push"); wait();
+    auto *display=visibleChild(window->contentItem(),"transferDisplay");
+    check(display && display->property("percent")==-1 && !visibleChild(display,"transferMeter"));
+    auto *address=visibleChild(display,"transferAddress");
+    check(address && address->property("color")==display->property("mint"));
+    const auto displayPosition=display->mapToScene({});
     click("confirmCommand");
     check(QTest::qWaitFor([&]{return QFileInfo::exists(".git/in-hook");},5000));
     check(work.writing() && !work.transfer().isEmpty());
+    check(QTest::qWaitFor([&]{return display->property("percent")==42;}));
+    check(visibleChild(display,"transferMeter") && transferText("transferStatus").contains("42%"));
+    check(display->mapToScene({})==displayPosition);
     shot("sync-running");
     click("syncCancel"); wait(true);
     check(work.error().contains("stopped") && work.transfer().isEmpty());
+    check(display->mapToScene({})==displayPosition && !visibleChild(display,"transferMeter"));
+    check(transferText("transferStatus")=="Transfer stopped.");
+    check(address->property("color")==display->property("mint"));
     check(git({"--git-dir=../remote","rev-parse","master"}).trimmed()==beforeStop);
     shot("sync-stopped");
+    click("transferDetails");
+    check(transferText("transferReport")==work.error());
+    shot("sync-details");
+    click("transferDetails");
+    check(!visibleChild(window->contentItem(),"transferReport"));
     click("syncCancel");
     work.clearNotice();
     check(QFile::remove(".git/in-hook"));
@@ -2305,6 +2336,7 @@ int main(int argc,char **argv)
     check(pushKey);
     const auto normalPush=pushKey->property("kind");
     click("toggle-noVerify");
+    check(transferText("transferStatus").contains("Bypass"));
     check(pushKey->property("kind")!=normalPush);
     shot("push-caution");
     click("confirmCommand"); wait();
@@ -2315,6 +2347,7 @@ int main(int argc,char **argv)
     pushKey=visibleChild(window->contentItem(),"confirmCommand");
     check(pushKey && pushKey->property("kind")==normalPush);
     click("toggle-force");
+    check(transferText("transferStatus").contains(browser.head().left(12)));
     check(pushKey->property("kind")!=normalPush);
     click("toggle-force");
     check(pushKey->property("kind")==normalPush);

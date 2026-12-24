@@ -35,6 +35,21 @@ Controls.Popup {
     readonly property bool running: submitted && work.writing
     readonly property bool forceSelected: (fetch || ((push || revision) && !creating && !!tip)) && force.checked
     readonly property bool skipHook: push && noVerify.checked
+    readonly property var destinations: tag ? remotes : dataSet.eligible || []
+    readonly property string route: {
+        if (!remote) return "Add a remote to continue."
+        const direction=action.startsWith("push") ? "TO   " : "FROM   "
+        if (all) return direction+destinations.length+(destinations.length===1 ? " remote" : " remotes")
+        const branch=tag ? target.tag : destination
+        return direction+remote+(!fetch && branch ? "/"+branch : "")
+    }
+    readonly property string caution: {
+        if (forceSelected && fetch) return "May replace local refs and tags"
+        if (forceSelected) return (skipHook ? "Skip hook · replace at " : "Replace only at ")+(tip?.id || "").slice(0,12)
+        if (skipHook) return "Bypass the pre-push hook"
+        if (tag && all) return "Publish tag to all remotes"
+        return ""
+    }
     readonly property bool choosing: fromLocal.choosing || via.choosing || toBranch.choosing ||
                                      method.choosing || changes.choosing
     readonly property string problem: {
@@ -58,9 +73,10 @@ Controls.Popup {
     parent: Controls.Overlay.overlay
     x: Math.round((parent.width-width)/2)
     width: Math.min(540,host.width-48)
-    height: Math.min(host.height-y-39,form.implicitHeight+footer.height+heading.height+2*padding+10)
+    height: Math.min(host.height-y-39,form.implicitHeight+footer.height+heading.height+2*padding+10+footer.gap)
     modal: true; dim: false; padding: 17; focus: true
-    closePolicy: running ? Controls.Popup.NoAutoClose : Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+    closePolicy: running ? Controls.Popup.NoAutoClose : Controls.Popup.CloseOnPressOutside |
+                 (display.expanded ? 0 : Controls.Popup.CloseOnEscape)
     background: PopupFrame { lifted: true }
     function selectRemote(name) {
         remote=name
@@ -90,6 +106,7 @@ Controls.Popup {
         action=verb
         dataSet=Object.assign({},context)
         failure=""
+        display.expanded=false
         scroll.contentY=0
         const prefs=dataSet.defaults || {}
         const head=browser.headBranch
@@ -136,6 +153,11 @@ Controls.Popup {
         }
     }
     Shortcut {
+        sequence: "Escape"; autoRepeat: false
+        enabled: panel.visible && display.expanded
+        onActivated: display.expanded=false
+    }
+    Shortcut {
         sequences: ["Return","Enter"]; autoRepeat: false
         enabled: panel.visible && !panel.choosing && !panel.running && !panel.failure
         onActivated: panel.submit(true)
@@ -160,24 +182,24 @@ Controls.Popup {
             Legend { text: panel.caption }
             Item { Layout.fillWidth: true }
             Readout {
+                id: reference
                 visible: !!where.text
                 Layout.preferredHeight: 25; Layout.preferredWidth: Math.min(200,where.implicitWidth+22)
                 Label {
                     id: where
                     anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
                     elide: Text.ElideMiddle
-                    readonly property int targets: (panel.tag ? panel.remotes : panel.dataSet.eligible || []).length
-                    text: panel.all ? targets+(targets===1 ? " REMOTE" : " REMOTES") :
-                          (panel.pull || panel.push) && panel.upstream && panel.source===panel.browser.headBranch ?
+                    text: (panel.pull || panel.push) && panel.upstream && panel.source===panel.browser.headBranch ?
                           panel.browser.divergence : (panel.target.id || panel.local?.id || panel.browser.head || "").slice(0,10)
-                    color: "#a7e2c9"; mono: true; font.pixelSize: 12
+                    color: reference.mint; mono: true; font.pixelSize: 12
                 }
             }
         }
         Rectangle { width: parent.width; y: heading.height; height: 1; color: "#40464d" }
         Flickable {
             id: scroll
-            anchors { top: heading.bottom; topMargin: 10; bottom: footer.top; left: parent.left; right: parent.right }
+            visible: !display.expanded
+            anchors { top: heading.bottom; topMargin: 10; bottom: footer.top; bottomMargin: footer.gap; left: parent.left; right: parent.right }
             clip: true; boundsBehavior: Flickable.StopAtBounds; contentHeight: form.implicitHeight
             ColumnLayout {
                 id: form
@@ -209,15 +231,6 @@ Controls.Popup {
                         value: panel.all ? "All eligible remotes" : panel.remote
                         enabled: options.length>1 && !panel.target.remote && !panel.all
                         onChosen: name=>panel.selectRemote(name)
-                    }
-                    Item {}
-                    Label {
-                        Layout.fillWidth: true; elide: Text.ElideMiddle; font.pixelSize: 12; color: "#aab7c5"
-                        text: panel.all ? (panel.tag ? panel.remotes : panel.dataSet.eligible || []).join(", ") :
-                              (panel.dataSet.addresses || []).filter(s=>s.startsWith(panel.remote+"\t"))
-                              .map(s=>s.slice(panel.remote.length+1)).join("  ·  ")
-                        HoverHandler { id: addressHover }
-                        Tip { shown: addressHover.hovered && parent.truncated; text: parent.text }
                     }
                     Caption { visible: !panel.fetch && !panel.tag; text: panel.pull || panel.into ? "From branch" : panel.creating ? "New branch" : "To branch" }
                     RowLayout {
@@ -304,27 +317,37 @@ Controls.Popup {
                         caution: true
                     }
                 }
-                Label {
-                    Layout.fillWidth: true; visible: !!text
-                    text: panel.failure || panel.problem || (force.checked && force.visible ?
-                        (panel.fetch ? "Allow fetched refs to replace local tips, including tags." :
-                         "Replace only if the remote is still at "+(panel.tip?.id || "").slice(0,12)+".") : "")
-                    wrapMode: Text.Wrap; elide: Text.ElideNone; color: "#ffb398"; font.pixelSize: 13
-                }
             }
         }
-        Rail { id: syncRail; view: scroll }
-        Rectangle { y: footer.y+1; width: parent.width; height: 1; color: "#44494f" }
+        Rail { id: syncRail; view: scroll; visible: scroll.visible }
+        Loader {
+            anchors.fill: scroll
+            active: display.expanded
+            sourceComponent: Editor {
+                objectName: "transferReport"
+                readOnly: true; mono: true; text: panel.failure
+            }
+        }
+        Rectangle { visible: footer.gap>0; y: footer.y-12; width: parent.width; height: 1; color: "#44494f" }
         RowLayout {
             id: footer
-            anchors.bottom: parent.bottom; width: parent.width; height: 48; spacing: 8
+            readonly property int gap: panel.remotes.length ? 22 : 0
+            anchors.bottom: parent.bottom; width: parent.width; height: display.implicitHeight; spacing: 8
+            TransferDisplay {
+                id: display
+                objectName: "transferDisplay"
+                Layout.fillWidth: true
+                route: panel.route
+                address: panel.all ? panel.destinations.join("  ·  ") :
+                         (panel.dataSet.addresses || []).filter(s=>s.startsWith(panel.remote+"\t"))
+                         .map(s=>s.slice(panel.remote.length+1)).join("  ·  ")
+                progress: panel.running ? panel.work.transfer : ""
+                warning: panel.problem || panel.caution
+                failure: panel.failure
+            }
             Key {
                 visible: !panel.remotes.length; text: "Add remote"
                 onClicked: { panel.close(); panel.host.command("remote") }
-            }
-            Label {
-                Layout.fillWidth: true; color: "#b8c8d1"; font.pixelSize: 12
-                text: panel.running ? panel.work.transfer : ""
             }
             Key {
                 objectName: "confirmCommand"
@@ -339,6 +362,7 @@ Controls.Popup {
             }
             Key {
                 objectName: "syncCancel"
+                enabled: !panel.running || panel.work.transfer!=="Stopping…"
                 text: panel.running ? "Stop" : panel.failure || !panel.remotes.length ? "Close" : "Cancel"
                 onClicked: { if (panel.running) panel.work.stopTransfer(); else panel.close() }
             }
