@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#88898e"/><stop offset=".12" stop-color="#575960"/><stop offset="1" stop-color="#272932"/>
+    </linearGradient>
+    <linearGradient id="card" x2="0" y2="1">
+      <stop stop-color="#ffd48a"/><stop offset=".27" stop-color="#ffbd54"/><stop offset="1" stop-color="#c77928"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="10" width="118" height="114" rx="21" fill="#13141b"/>
+  <rect x="5" y="5" width="118" height="113" rx="21" fill="url(#rim)" stroke="#191a1f" stroke-width="2"/>
+  <rect x="16" y="16" width="96" height="91" rx="12" fill="#15181b" stroke="#74777e"/>
+  <path d="M24 57V30l6-6h68l6 6v27M24 70V44l6-6h68l6 6v26" fill="#ded6b9" stroke="#16191c" stroke-width="4"/>
+  <path d="M21 60l9-9h68l9 9v35a5 5 0 0 1-5 5H26a5 5 0 0 1-5-5z" fill="url(#card)" stroke="#271d13" stroke-width="2"/>
+  <path d="M24 60l7-7h66l7 7" fill="none" stroke="#ffde9d" stroke-width="2"/>
+  <path d="M33 64h5v7h-5zm0 10h5v7h-5zm0 10h5v7h-5zm57-20h5v7h-5zm0 10h5v7h-5zm0 10h5v7h-5z" fill="#442b18"/>
+  <g stroke="#302621" fill="none" stroke-width="4.5">
+    <path d="M54 68v17m0-4c0-9 20-1 20-13"/>
+    <circle cx="54" cy="64" r="4"/><circle cx="54" cy="89" r="4"/><circle cx="74" cy="64" r="4"/>
+  </g>
+</svg>

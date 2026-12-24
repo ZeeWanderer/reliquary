@@ -1,0 +1,114 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import "Actions.js" as Actions
+
+RowLayout {
+    id: bar
+    required property var pane
+    readonly property var opts: pane.work.diffOptions
+    readonly property bool textDiff: pane.rows.length>0
+    readonly property bool navigation: pane.blocks.length>0
+    readonly property bool unlocked: !pane.loading && !pane.work.writing
+    spacing: 3
+    function toggle(key) { pane.display({[key]:!opts[key]}) }
+    function control(id,label,run,minWidth,enabled=true,lit=false,key="",group=false,detail="") {
+        return { id,label,run,minWidth,enabled,lit,key,group,detail }
+    }
+    readonly property var tools: [
+        control("firstChange","First change",()=>pane.move(0),618,navigation,false,"Ctrl+Alt+Home"),
+        control("prevChange","Previous change",()=>pane.move(pane.block-1),326,navigation,false,"Ctrl+Alt+Up"),
+        control("nextChange","Next change",()=>pane.move(pane.block+1),326,navigation,false,"Ctrl+Alt+Down"),
+        control("lastChange","Last change",()=>pane.move(pane.blocks.length-1),618,navigation,false,"Ctrl+Alt+End"),
+        control("line","Go to line…",()=>pane.locate(),424,textDiff,false,"Ctrl+G"),
+        control("contextLess","Less context",()=>pane.display({contextLines:pane.contextLines-1}),695,
+                textDiff && !opts.fullText && pane.contextLines>1,false,"",true,pane.contextLines+" lines of context"),
+        control("contextMore","More context",()=>pane.display({contextLines:pane.contextLines+1}),695,
+                textDiff && !opts.fullText && pane.contextLines<100,false,"",false,pane.contextLines+" lines of context"),
+        control("full","Show entire file",()=>toggle("fullText"),552,textDiff || !!opts.fullText,!!opts.fullText),
+        control("syntax","Syntax highlighting",()=>pane.display({colors:opts.colors===false}),782,
+                textDiff,opts.colors!==false,"",true),
+        control("wrap","Wrap long lines",()=>pane.setWrap(!pane.wrap),824,textDiff,pane.wrap),
+        control("marks","Show spaces and tabs",()=>toggle("marks"),738,textDiff,!!opts.marks),
+        control("spaces","Ignore whitespace changes",()=>toggle("ignoreSpaces"),510,
+                textDiff || !!opts.ignoreSpaces,!!opts.ignoreSpaces,"",false,"Also hides blank-line changes"),
+        control("split","Side-by-side view",()=>pane.setSplit(!pane.sideBySide),490,
+                pane.width>=640 && textDiff,pane.paired,"",true,"Requires a pane at least 640 px wide"),
+        control("external","Open external diff",()=>pane.source.openDiff(),868,!!pane.title && unlocked,false,"Ctrl+Shift+D",true,"Compare two read-only snapshots")
+    ]
+    // Follow the actual toolbar operation even when it moves into overflow.
+    Instantiator {
+        model: ["firstChange","prevChange","nextChange","lastChange","line","external"]
+        delegate: Hotkey {
+            required property string modelData
+            readonly property var tool: bar.tools.find(t=>t.id===modelData)
+            host: bar.Window.window; scope: "Diff"
+            sequence: tool.key; label: tool.label
+            autoRepeat: modelData.endsWith("Change")
+            available: bar.pane.keys && tool.enabled
+            onActivated: tool.run()
+        }
+    }
+    function exposed(item) {
+        return width>=item.minWidth && (item.id!=="split" || pane.width>=640)
+    }
+    function menu() {
+        const entries=[]
+        for (const t of tools) {
+            if (exposed(t) || !t.enabled) continue
+            entries.push(Actions.item(t.label,t.run,t.key || (t.lit ? "✓" : ""),t.group))
+        }
+        entries.push(Actions.item("Ignore CR at line ends",()=>toggle("ignoreCR"),opts.ignoreCR ? "✓" : "",true))
+        if (pane.historical || (pane.localPatch && !pane.filtered && pane.rows.length)) entries.push(Actions.item("Save file patch…",()=>pane.savePatch(),"",true))
+        if (pane.rows.length) {
+            entries.push(Actions.item("Copy displayed text",()=>pane.copyDiff(),"",true))
+            if ((pane.localPatch && !pane.filtered) || pane.historical)
+                entries.push(Actions.item("Copy file as patch",()=>pane.source.copyPatch()))
+            if (pane.chosen.length) entries.push(Actions.item("Clear selected lines",()=>{ pane.chosen=[]; pane.startLine=-1 }))
+        }
+        bar.Window.window.showMenu(more,Qt.point(0,more.height+4),"Comparison",entries)
+    }
+    Label {
+        id: path
+        Layout.fillWidth: true; Layout.minimumWidth: 42
+        font.bold: true; font.pixelSize: 14
+        text: bar.pane.title || "Comparison"; elide: Text.ElideMiddle
+        HoverHandler { id: overPath }
+        Tip { shown: overPath.hovered; text: path.text; detail: bar.pane.source.summary }
+    }
+    Label {
+        visible: bar.textDiff && bar.width>=970
+        mono: true; font.pixelSize: 12; color: "#ffbc61"
+        text: bar.pane.source.summary; Layout.rightMargin: 6
+    }
+    component Tool: Key {
+        Layout.preferredWidth: 30; Layout.preferredHeight: 31
+    }
+    Tool { visible: bar.pane.compactReview; symbol: "prev"; hint: "Previous file"; onClicked: bar.pane.stepFile(-1) }
+    Tool { visible: bar.pane.compactReview; symbol: "next"; hint: "Next file"; onClicked: bar.pane.stepFile(1) }
+    Repeater {
+        model: bar.tools
+        delegate: Tool {
+            required property var modelData
+            visible: bar.exposed(modelData)
+            objectName: "diff-"+modelData.id
+            symbol: modelData.id; lit: modelData.lit; enabled: bar.unlocked && modelData.enabled
+            Layout.leftMargin: modelData.group ? 12 : 0
+            KeySeparator { x: -8; visible: parent.modelData.group }
+            hint: modelData.label; hintDetail: modelData.key || modelData.detail
+            onClicked: modelData.run()
+        }
+    }
+    Tool {
+        id: more
+        objectName: "diffMore"; symbol: "more"; hint: "Comparison options"
+        lit: !!bar.opts.ignoreCR || (bar.pane.filtered && bar.width<510)
+        enabled: bar.unlocked && !!bar.pane.title
+        onClicked: bar.menu()
+    }
+    Tool {
+        objectName: "focusDiff"; symbol: "max"
+        hint: bar.pane.expanded ? "Restore panels" : "Focus comparison"
+        lit: bar.pane.expanded; onClicked: bar.pane.focusComparison()
+    }
+}

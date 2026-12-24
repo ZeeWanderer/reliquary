@@ -15,7 +15,7 @@ DATA_DIR := $(if $(PREFIX),$(PREFIX)/share,$(or $(XDG_DATA_HOME),$(HOME)/.local/
 APPLICATIONS := $(DESTDIR)$(DATA_DIR)/applications
 export VCPKG_DISABLE_METRICS := 1
 
-apps := library tracker multitap
+apps := library tracker multitap refspec
 actions := build release debug test install run configure icons desktop help
 requested := $(sort $(filter $(apps),$(MAKECMDGOALS)))
 unknown := $(filter-out $(actions) $(apps),$(MAKECMDGOALS))
@@ -67,6 +67,7 @@ configure:
 
 library_products = library-cover$(1).so library-http$(1).so library-mcp$(1) library-render$(1) library$(1)
 multitap_products = multitap$(1) multitap-steam$(1)
+refspec_products = refspec$(1)
 tracker_products = tracker-http$(1).so tracker-mcp$(1) tracker$(1)
 products = $(foreach app,$(selected_apps),$(call $(app)_products,$(1)))
 

@@ -1,0 +1,1218 @@
+#include "browser.h"
+#include "repositories.h"
+#include "workspace.h"
+#include <algorithm>
+#include <QClipboard>
+#include <QContextMenuEvent>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QMimeData>
+#include <QDropEvent>
+#include <QJSValue>
+#include <QImage>
+#include <QFontMetricsF>
+#include <QGuiApplication>
+#include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QStyleHints>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTest>
+
+#define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
+
+static QByteArray git(QStringList args, bool fail=false)
+{
+    QProcess p;
+    p.start("git",args);
+    p.closeWriteChannel();
+    check(p.waitForFinished(10000));
+    if ((p.exitCode()!=0)!=fail) qFatal("%s: %s",qPrintable(args.first()),p.readAllStandardError().constData());
+    return p.readAllStandardOutput();
+}
+
+static void save(const QString &path,const QByteArray &data)
+{
+    QFile file(path);
+    check(file.open(QIODevice::WriteOnly) && file.write(data)==data.size());
+}
+
+static QQuickItem *visibleChild(QQuickItem *parent,const QString &name)
+{
+    if (!parent->isVisible()) return nullptr;
+    if (parent->objectName()==name) return parent;
+    for (auto *item : parent->childItems())
+        if (auto *match=visibleChild(item,name)) return match;
+    return nullptr;
+}
+
+int main(int argc,char **argv)
+{
+    QTemporaryDir home;
+    check(home.isValid() && QDir::setCurrent(home.path()));
+    for (const auto &key : QProcessEnvironment::systemEnvironment().keys())
+        if (key.startsWith("GIT_")) qunsetenv(key.toLatin1());
+    for (auto key : {"HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME","XDG_DATA_HOME","GIT_CEILING_DIRECTORIES"})
+        qputenv(key,home.path().toUtf8());
+    qputenv("GIT_CONFIG_NOSYSTEM","1");
+    if (!qEnvironmentVariableIsSet("REFSPEC_TEST_VIRTUAL")) {
+        qputenv("QT_QPA_PLATFORM","offscreen");
+        qputenv("QT_QUICK_BACKEND","software");
+    }
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    QGuiApplication app(argc,argv);
+    app.setOrganizationName("refspec-test");
+    Browser::configureUi();
+    check(QDir().mkdir("Session Files") && QDir::setCurrent("Session Files"));
+    const auto root=QDir::currentPath();
+    git({"init","-q","-b","master"});
+    git({"config","user.name","Test"});
+    git({"config","user.email","test@example.invalid"});
+    save("score.txt","first\n");
+    git({"add","score.txt"}); git({"commit","-qm","First"});
+    Browser browser;
+    browser.remember(true);
+    auto &work=*qobject_cast<Workspace *>(browser.workspace());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"browser",QVariant::fromValue(&browser)},{"rememberWindow",false}});
+    engine.load(QUrl::fromLocalFile(app.arguments().at(1)));
+    auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    check(window && QTest::qWaitForWindowExposed(window));
+    window->resize(1400,850);
+    const auto wait=[&](bool failure=false) {
+        check(QTest::qWaitFor([&]{return !work.busy() && !work.writing() && !browser.busy();},15000));
+        if (!browser.error().isEmpty()) qFatal("Browser: %s",qPrintable(browser.error()));
+        if (failure==work.error().isEmpty()) qFatal("Unexpected operation state: %s · %s",qPrintable(work.error()),qPrintable(work.log().value(0)));
+    };
+    const auto shot=[&](const QString &name) {
+        if (!qEnvironmentVariableIsSet("REFSPEC_SHOTS")) return;
+        QTest::qWait(280);
+        check(window->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/"+name+".png"));
+    };
+    browser.open(root); wait();
+    QQuickWindow *active=window;
+    const auto item=[&](const QString &id) {
+        QQuickItem *result=nullptr;
+        if (!QTest::qWaitFor([&]{return (result=visibleChild(active->contentItem(),id)) && result->isEnabled();},2200))
+            qFatal("Missing %s in %s",qPrintable(id),qPrintable(active->title()));
+        return result;
+    };
+    const auto click=[&](QString id) {
+        auto *target=item(id);
+        target->forceActiveFocus(Qt::TabFocusReason); QTest::qWait(45);
+        target=item(id);
+        auto point=target->mapToScene(target->boundingRect().center()).toPoint();
+        if (!active->geometry().size().isEmpty() && !QRect(QPoint(),active->size()).contains(point))
+            qFatal("Outside window %s",qPrintable(id));
+        QTest::mouseClick(active,Qt::LeftButton,Qt::NoModifier,point);
+        QTest::qWait(55);
+    };
+    const auto type=[&](QString id,QString value) {
+        click(id);
+        QTest::keyClick(active,Qt::Key_A,Qt::ControlModifier);
+        QGuiApplication::clipboard()->setText(value);
+        QTest::keyClick(active,Qt::Key_V,Qt::ControlModifier);
+        if (!QTest::qWaitFor([&]{return item(id)->property("text").toString()==value;},900))
+            qFatal("Cannot enter %s",qPrintable(id));
+    };
+    const auto choose=[&](QString id,QString value) {
+        click(id);
+        if (visibleChild(active->contentItem(),"choiceSearch")) type("choiceSearch",value);
+        else {
+            const auto data=item(id)->property("options");
+            const auto options=data.canConvert<QJSValue>() ? data.value<QJSValue>().toVariant().toStringList() : data.toStringList();
+            const auto target=options.indexOf(value);
+            if (target<0) qFatal("Cannot choose %s from %s",qPrintable(value),qPrintable(options.join(",")));
+            int delta=target-item("pickerRows")->property("currentIndex").toInt();
+            for (int i=0;i<qAbs(delta);++i) QTest::keyClick(active,delta<0?Qt::Key_Up:Qt::Key_Down);
+        }
+        QTest::keyClick(active,Qt::Key_Return);
+        QTest::qWait(80);
+    };
+    const auto settings=[&] {
+        window->requestActivate();
+        check(QTest::qWaitForWindowActive(window));
+        QTest::keyClick(window,Qt::Key_Comma,Qt::ControlModifier);
+        active=window->findChild<QQuickWindow *>("settingsWindow");
+        check(active && QTest::qWaitForWindowActive(active));
+        active->resize(930,885);
+    };
+    const auto closeSettings=[&](bool save=true) {
+        if (save) click("saveSettings");
+        else click("cancelSettings");
+        if (!QTest::qWaitFor([&]{return !active->isVisible();},1200))
+            qFatal("Settings: %s",qPrintable(active->property("invalid").toString()));
+        active=window;
+        window->requestActivate();
+        check(QTest::qWaitForWindowActive(window));
+        wait();
+    };
+    const auto contents=[](const QString &path) {
+        QFile f(path); check(f.open(QIODevice::ReadOnly)); return f.readAll();
+    };
+    const auto menu=[&](QString row,QString entry) {
+        auto *owner=item(row);
+        const auto p=owner->mapToScene(owner->boundingRect().center()).toPoint();
+        QContextMenuEvent event(QContextMenuEvent::Mouse,p,active->mapToGlobal(p));
+        QGuiApplication::sendEvent(active,&event);
+        QTest::qWait(40);
+        auto *action=visibleChild(window->contentItem(),"menu-"+entry);
+        if (!action || action->mapToScene(action->boundingRect().bottomLeft()).y()>window->height()-12) {
+            QTest::keyClick(active,Qt::Key_End);
+            QTest::qWait(460);
+        }
+        if (entry=="Reset to this commit…") {
+            QTest::keyClick(active,Qt::Key_End);
+            QTest::keyClick(active,Qt::Key_Return);
+            QTest::qWait(80);
+        } else click("menu-"+entry);
+    };
+    const auto browse=[&](QString key,QString path,QString dialogName="settingsFile") {
+        if (!key.isEmpty()) click(key);
+        QObject *dialog=nullptr;
+        for (auto *candidate : active->findChildren<QObject *>(dialogName))
+            if (candidate->property("visible").toBool()) dialog=candidate;
+        if (!dialog) qFatal("No %s while selecting %s",qPrintable(dialogName),qPrintable(path));
+        QTest::qWait(140);
+        auto *picker=qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow());
+        check(picker);
+        const bool folder=dialogName=="settingsFolder";
+        if (!path.isEmpty()) {
+            if (folder) path=QFileInfo(path).absolutePath();
+            QTest::keyClick(picker,Qt::Key_L,Qt::ControlModifier);
+            QTest::qWait(75);
+            QTest::keyClick(picker,Qt::Key_A,Qt::ControlModifier);
+            QGuiApplication::clipboard()->setText(path);
+            QTest::keyClick(picker,Qt::Key_V,Qt::ControlModifier);
+            QTest::keyClick(picker,Qt::Key_Return);
+            QTest::qWait(180);
+            if (folder) {
+                const auto select=[&](QString label) {
+                    const auto find=[&](auto self,QQuickItem *parent)->QQuickItem * {
+                        if (!parent->isVisible() || !parent->isEnabled()) return nullptr;
+                        if (parent->property("text").toString()==label) return parent;
+                        for (auto *child : parent->childItems())
+                            if (auto *match=self(self,child)) return match;
+                        return nullptr;
+                    };
+                    QQuickItem *entry=nullptr;
+                    if (!QTest::qWaitFor([&]{return (entry=find(find,picker->contentItem()))!=nullptr;},800)) {
+                        if (qEnvironmentVariableIsSet("REFSPEC_SHOTS"))
+                            picker->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/folder.png");
+                        qFatal("No folder item %s",qPrintable(label));
+                    }
+                    QTest::mouseClick(picker,Qt::LeftButton,Qt::NoModifier,entry->mapToScene(entry->boundingRect().center()).toPoint());
+                    QTest::qWait(100);
+                };
+                select("Local Projects"); select("Open");
+            }
+            if (!folder && dialog->property("visible").toBool()) QTest::keyClick(picker,Qt::Key_Return);
+        } else QTest::keyClick(picker,Qt::Key_Escape);
+        if (!QTest::qWaitFor([&]{return !dialog->property("visible").toBool();},900)) {
+            if (qEnvironmentVariableIsSet("REFSPEC_SHOTS"))
+                picker->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/dialog.png");
+            qFatal("Could not finish %s",qPrintable(key));
+        }
+        active->requestActivate();
+        check(QTest::qWaitForWindowActive(active));
+    };
+    if (app.arguments().value(2)=="tabs") {
+        window->resize(1640,820);
+        QTest::qWait(90);
+        const auto linked=home.filePath("mix");
+        const auto library=home.filePath("library");
+        git({"worktree","add","-qb","editing",linked});
+        git({"clone","-q",root,library});
+        git({"-c","protocol.file.allow=always","submodule","add","-q",library,"vendor/fx"});
+        git({"commit","-qm","Add fx"});
+        browser.refresh(); wait();
+        click("nav-worktrees");
+        click("nav-worktrees/"+linked); wait();
+        const auto title=[&](int i){return item("tabTitle-"+QString::number(i))->property("text").toString();};
+        check(title(0)=="Session Files" && title(1)=="Session Files: mix");
+        click("tab-0"); wait();
+        click("nav-submodules"); click("nav-submodules/vendor/fx"); wait();
+        check(title(2)=="Session Files: fx");
+        // Only the immediate owner participates, even in a nested submodule.
+        const auto fx=root+"/vendor/fx";
+        git({"-C",fx,"-c","protocol.file.allow=always","submodule","add","-q",library,"dsp"});
+        browser.open(fx+"/dsp"); wait();
+        check(title(3)=="fx: dsp");
+        const auto geometry=[&] {
+            QList<QRectF> bounds;
+            for (int i=0;i<4;++i) {
+                auto *name=item("tabTitle-"+QString::number(i));
+                auto *tab=item("tab-"+QString::number(i));
+                check(name->x()*2+name->width()==tab->width());
+                check(name->property("horizontalAlignment").toInt()==Qt::AlignHCenter);
+                const auto width=name->property("contentWidth").toReal();
+                bounds.append(QRectF(name->mapToScene(name->boundingRect().center()),QSizeF(width,tab->width())));
+            }
+            return bounds;
+        };
+        const auto fixed=geometry();
+        shot("tabs-fixed");
+        click("tab-0"); wait(); check(browser.current()==0 && geometry()==fixed);
+        settings(); click("settings-Appearance"); click("setting-fixedTabs"); closeSettings();
+        const auto fitted=geometry();
+        check(fitted!=fixed);
+        click("tab-1"); wait(); check(browser.current()==1 && geometry()==fitted);
+        shot("tabs-fit");
+        window->resize(890,560); QTest::qWait(90);
+        click("allProjects"); type("projectSearch","fx: dsp"); QTest::keyClick(window,Qt::Key_Return); wait();
+        check(browser.current()==3);
+        window->resize(1640,820); QTest::qWait(90);
+        browser.moveTab(1,2);
+        check(title(1)=="Session Files: fx" && title(2)=="Session Files: mix");
+        Browser restored;
+        restored.remember(true,false);
+        check(restored.current()==-1 && restored.tabs()==browser.tabs() && restored.tabOwners()==browser.tabOwners());
+        const auto plain=root+"/plain";
+        git({"clone","-q",root,plain});
+        browser.open(plain); wait();
+        check(!browser.tabOwners().contains(plain));
+        browser.closeTab(browser.current());
+        git({"-c","protocol.file.allow=always","submodule","add","-q","./plain","plain"});
+        browser.activate(0); wait(); browser.refresh(); wait();
+        click("nav-submodules/plain"); wait();
+        check(work.root()==plain && browser.tabOwners().value(plain)=="Session Files");
+        browser.refresh(); wait();
+        check(browser.tabOwners().value(plain)=="Session Files");
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="cabinet") {
+        check(item("count-tags")->property("text")=="0" && item("count-remotes")->property("text")=="0");
+        check(item("count-worktrees")->property("text")=="–" && browser.sections().isEmpty());
+        git({"remote","add","origin",home.filePath("origin.git")});
+        git({"remote","add","studio",home.filePath("studio.git")});
+        git({"branch","render"}); git({"branch","mastering"}); git({"tag","v1.0"});
+        for (auto name : {"master","render","feature/crossfade"})
+            git({"update-ref","refs/remotes/origin/"+QString(name),"HEAD"});
+        git({"branch","--set-upstream-to=origin/master","master"});
+        browser.refresh(); wait();
+        click("nav-remote/origin"); click("nav-tags");
+        check(item("count-remotes")->property("text")=="2" && item("count-remote/origin")->property("text")=="3");
+        check(item("nav-remotes/origin/render")->property("child").toBool());
+        check(item("nav-tags/v1.0")->property("glyph")=="tags");
+        shot("sections");
+        click("nav-remote/origin");
+        check(!visibleChild(window->contentItem(),"nav-remotes/origin/render"));
+        click("nav-submodules");
+        check(QTest::qWaitFor([&]{return item("count-submodules")->property("text")=="0";}));
+        click("command-fetch"); wait();
+        auto *all=item("toggle-allRemotes");
+        all->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window,Qt::Key_Space);
+        check(all->property("checked").toBool());
+        shot("fetch-panel");
+        click("syncCancel");
+        window->resize(860,540); QTest::qWait(200);
+        click("command-push"); wait(); shot("small-push");
+        check(item("syncCancel")->mapToScene({0,0}).y()<window->height());
+        click("syncCancel"); shot("small-cabinet");
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="avatars") {
+        save("score.txt","second\n"); git({"commit","-qam","Second"});
+        save("score.txt","third\n"); git({"commit","-qam","Third","--author","Test <other@example.invalid>"});
+        browser.refresh(); wait();
+        check(!item("historyMark-0")->property("active").toBool());
+        settings(); click("settings-General"); click("setting-authorMarks"); closeSettings();
+        auto mark=[&](QString name) {
+            auto *loader=item(name);
+            check(loader->property("active").toBool());
+            return loader->property("item").value<QObject *>()->property("pattern").toString();
+        };
+        click("revision-0"); wait();
+        check(mark("historyMark-0").size()==6 && mark("historyMark-0")==mark("commitMark"));
+        check(mark("historyMark-0")!=mark("historyMark-1") && mark("historyMark-1")==mark("historyMark-2"));
+        shot("authors");
+        settings(); click("settings-General"); click("setting-authorMarks"); closeSettings();
+        check(!item("historyMark-0")->property("active").toBool());
+        return 0;
+    }
+    if (app.arguments().value(2)=="lfs") {
+        if (QStandardPaths::findExecutable("git-lfs").isEmpty()) return 77;
+        const auto remote=home.filePath("upstream.git");
+        git({"init","-q","--bare",remote}); git({"remote","add","origin",remote});
+        browser.refresh(); wait();
+        const auto lfs=[&](QString command) {
+            click("repositoryMenu"); click("menu-Git LFS"); wait();
+            click("pick-lfs"+command); wait();
+        };
+        const auto confirm=[&](bool fail=false){click("confirmCommand"); wait(fail);};
+        lfs("Setup-0"); confirm();
+        check(git({"config","--local","--get","filter.lfs.clean"}).contains("git-lfs"));
+        lfs("Track-0"); type("input-path","*.bin"); confirm();
+        save(".gitattributes","# outside\n");
+        confirm(true); check(contents(".gitattributes")=="# outside\n"); work.clearNotice();
+        lfs("Track-0"); type("input-path","*.bin"); confirm(); confirm();
+        check(git({"check-attr","filter","--","take.bin"}).endsWith("filter: lfs\n"));
+        save("take.bin","sound sample\n"); git({"add",".gitattributes","take.bin"}); git({"commit","-qm","Track asset"});
+        const auto pointer=git({"show","HEAD:take.bin"});
+        check(pointer.startsWith("version https://git-lfs.github.com/"));
+        const auto oid=QString::fromLatin1(pointer.split('\n')[1].split(':').last());
+        const auto object="lfs/objects/"+oid.left(2)+"/"+oid.mid(2,2)+"/"+oid;
+        browser.refresh(); wait();
+        lfs("Push-3"); confirm();
+        check(work.context()["text"].toString().contains("13 bytes"));
+        git({"remote","set-url","origin",home.filePath("changed")}); confirm(true);
+        check(!QFileInfo::exists(remote+"/"+object)); work.clearNotice();
+        git({"remote","set-url","origin",remote});
+        lfs("Push-3"); confirm(); shot("lfs-review"); confirm();
+        check(contents(remote+"/"+object)=="sound sample\n" && git({"--git-dir="+remote,"for-each-ref"}).isEmpty());
+        check(QFile::remove(".git/"+object)); save("take.bin",pointer);
+        QProcess server;
+        server.setWorkingDirectory(home.path());
+        server.start("python3",{QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir().filePath("lfs-locks.py")});
+        check(server.waitForReadyRead(5000));
+        const auto address=QString::fromUtf8(server.readLine().trimmed());
+        check(address.startsWith("http://127.0.0.1:"));
+        save(".lfsconfig","[lfs]\n\turl = "+address.toUtf8()+"/store?token=private\n");
+        lfs("Fetch-1"); confirm();
+        check(work.context()["text"].toString().contains(address+"/store") &&
+              !work.context()["text"].toString().contains("private"));
+        check(QFile::remove(".lfsconfig")); confirm(true);
+        check(!QFileInfo::exists(".git/"+object)); work.clearNotice();
+        check(!QFileInfo::exists(home.filePath("contact")));
+        lfs("Fetch-1"); confirm(); confirm();
+        check(contents(".git/"+object)=="sound sample\n" && contents("take.bin")==pointer);
+        lfs("Pull-2"); confirm(); check(work.context()["pointers"]==1); confirm();
+        check(contents("take.bin")=="sound sample\n");
+        lfs("Prune-4"); check(work.context()["text"].toString().contains("retained")); confirm();
+        check(contents(".git/"+object)=="sound sample\n");
+        git({"config","lfs.url",address});
+        lfs("Push-3"); confirm();
+        check(work.context()["text"].toString().contains(address));
+        QTest::keyClick(window,Qt::Key_Escape); QTest::qWait(90);
+        check(!QFileInfo::exists(home.filePath("contact")));
+        save("take.bin","modified\n"); click("changesPage"); wait();
+        menu("path-0","Git LFS…"); wait(); click("pick-lfsLock-6");
+        check(item("input-path")->property("text")=="take.bin"); confirm(); confirm();
+        check(contents(home.filePath("locked"))=="take.bin");
+        lfs("List-5"); confirm();
+        const auto lock=work.context()["locks"].toList().first().toMap();
+        check(lock["owner"]=="Operator" && lock["path"]=="take.bin");
+        click("pick-lfsUnlock-0"); confirm(); confirm();
+        check(contents(home.filePath("released"))=="False");
+        const auto relock=[&] {
+            lfs("Lock-6"); type("input-path","take.bin"); confirm(); confirm();
+            check(QFile::remove(home.filePath("released")));
+        };
+        relock();
+        lfs("List-5"); confirm(); click("pick-lfsUnlock-0"); click("toggle-force");
+        confirm(); check(work.context()["text"].toString().contains("Force release"));
+        confirm(); check(contents(home.filePath("released"))=="True");
+        relock();
+        lfs("List-5"); click("toggle-mine"); confirm(); click("pick-releaseMine-0"); wait();
+        check(work.context()["owned"].toList().size()==1); confirm();
+        check(contents(home.filePath("released"))=="False");
+        server.closeWriteChannel(); check(server.waitForFinished(3000));
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="tools") {
+        const auto helper=home.filePath("record args");
+        const auto trace=home.filePath("received");
+        save(helper,"#!/bin/sh\n{ pwd; printf '%s\\n' \"$@\"; } > \"$HOME/received\"\n");
+        check(QFile::setPermissions(helper,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+        settings();
+        click("settings-Tools");
+        const auto gitPath=QStandardPaths::findExecutable("git");
+        browse("browse-gitProgram",gitPath);
+        check(item("preference-gitProgram")->property("text")==gitPath);
+        click("resetGit");
+        check(item("preference-gitProgram")->property("text").toString().isEmpty());
+        choose("choose-terminalPreset","Konsole");
+        check(item("preference-terminalArgs")->property("text")=="--workdir {repo}");
+        browse("browse-terminal",{});
+        check(item("preference-terminal")->property("text")=="konsole");
+        browse("browse-terminal",helper);
+        type("preference-terminalArgs","--path {repo} \"a b\"");
+        browse("browse-difftool",helper);
+        type("preference-diffArgs","--right {right} --left {left}");
+        choose("choose-mergeMode","Custom");
+        browse("browse-mergeProgram",helper);
+        type("preference-mergeArgs","{local} {remote} {merged}");
+        closeSettings();
+        check(work.prefs()["mergeProgram"]==helper && work.prefs()["difftool"]==helper);
+        click("projectTools"); click("menu-Open terminal");
+        check(QTest::qWaitFor([&]{return QFileInfo(trace).size()>0;}));
+        check(contents(trace)==root.toUtf8()+"\n--path\n"+root.toUtf8()+"\na b\n");
+        check(QFile::remove(trace));
+        settings(); click("settings-Git"); choose("gitKey","gpg.program");
+        browse("browseGitValue",helper);
+        check(item("gitValue")->property("text")==helper && git({"config","--global","--get","gpg.program"},true).isEmpty());
+        click("reviewGit"); click("applyGit"); wait();
+        check(git({"config","--global","--get","gpg.program"}).trimmed()==helper.toUtf8());
+        click("settings-Actions");
+        for (const auto &name : QStringList{"public","private"}) {
+            click("add-actions"); type("collectionName","Create "+name);
+            browse("browseAction",helper);
+            type("collectionBody","create\n--"+name+"\n{repo}\n{value1}");
+            click("addInput");
+            type("inputLabel-0","Project name");
+        }
+        click("up-actions");
+        check(item("collectionName")->property("text")=="Create private");
+        click("down-actions");
+        check(!visibleChild(active->contentItem(),"down-actions")->isEnabled());
+        closeSettings();
+        const auto original=work.prefs()["actions"].toList();
+        check(original.size()==2 && original[0].toMap()["uid"]!=original[1].toMap()["uid"]);
+        const auto run=[&](bool second) {
+            click("command-actions");
+            item("pickerRows");
+            if (second) QTest::keyClick(window,Qt::Key_Down);
+            QTest::keyClick(window,Qt::Key_Return);
+            type("input-value1","Test {branch} ; literal");
+            check(item("actionPreview")->property("text").toString().contains("Test {branch} ; literal"));
+            shot(second?"private-review":"public-review");
+            click("confirmCommand"); wait();
+            check(QTest::qWaitFor([&]{return QFileInfo(trace).size()>0;}));
+            check(contents(trace)==root.toUtf8()+"\ncreate\n--"+(second?"private":"public")+"\n"+root.toUtf8()+"\nTest {branch} ; literal\n");
+            check(QFile::remove(trace));
+        };
+        run(false); run(true);
+        settings(); click("settings-Actions"); click("remove-actions"); closeSettings(false);
+        check(work.prefs()["actions"].toList()==original);
+        settings(); click("repositorySettings"); click("settings-Actions");
+        click("down-actions"); click("up-actions"); click("actionWait"); browse("browseAction",helper);
+        closeSettings();
+        check(!work.prefs()["actions"].toList().first().toMap()["wait"].toBool());
+        run(false);
+        check(work.notice().contains("independently"));
+        const auto linked=home.filePath("linked");
+        git({"worktree","add","-qb","dev",linked});
+        browser.open(linked); wait();
+        check(work.prefs()["actions"].toList()==original);
+        click("tab-0"); wait();
+        settings(); click("repositorySettings"); click("settings-Actions");
+        click("remove-actions"); click("remove-actions"); closeSettings();
+        check(work.prefs()["actions"].toList().isEmpty());
+        settings(); click("repositorySettings"); click("settings-Actions");
+        click("inheritActions"); closeSettings();
+        check(work.prefs()["actions"].toList()==original);
+        settings(); click("settings-Actions"); click("remove-actions"); closeSettings();
+        check(work.prefs()["actions"].toList().size()==1);
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="navigation") {
+        const auto base=browser.head();
+        const auto linked=home.filePath("Linked");
+        git({"worktree","add","-qb","side",linked});
+        git({"tag","-a","v1","-m","Base"});
+        git({"mv","score.txt","new score.txt"});
+        git({"commit","-qm","Rename score"});
+        save(linked+"/score.txt","other\n");
+        git({"-C",linked,"commit","-qam","Side work"});
+        browser.refresh(); wait();
+        const auto top=browser.head();
+        const auto side=QString::fromLatin1(git({"rev-parse","side"}).trimmed());
+        browser.reveal(top); wait();
+        check(browser.commit()["id"]==top);
+        menu("nav-heads/master","Include in history"); wait();
+        check(browser.history()->rowCount()==2 && browser.filters().contains("heads/master"));
+        menu("nav-heads/side","Exclude from history"); wait();
+        check(browser.history()->rowCount()==1 && browser.commit()["id"]==top);
+        QTest::keyClick(window,Qt::Key_F,Qt::ControlModifier|Qt::ShiftModifier);
+        type("input-query","Side work"); choose("choice-scope","All refs"); click("confirmCommand"); wait();
+        check(browser.commit()["id"]==side);
+        browser.clearSearch(); wait();
+        check(browser.filters().size()==2 && browser.commit()["id"]==top);
+        shot("filters");
+        click("resetFilter"); wait();
+        check(browser.history()->rowCount()==3);
+        browser.reveal(top); wait(); click("revisionFiles"); wait();
+        check(browser.revision()["items"].toList().size()==1);
+        browser.readFile("new score.txt",false); wait();
+        click("followRenames"); wait();
+        check(browser.history()->rowCount()==2);
+        check(browser.history()->row(1)["fileAtCommit"]=="score.txt");
+        menu("revision-1","Open score.txt"); wait();
+        check(browser.revision()["content"]=="first\n");
+        QTest::keyClick(window,Qt::Key_Escape);
+        browser.clearSearch(); wait();
+        check(browser.commit()["id"]==top);
+        menu("nav-heads/side","Mark as comparison base");
+        menu("nav-heads/master","Compare with side");
+        click("confirmCommand"); wait();
+        check(browser.comparisonBase()==side && browser.commit()["id"]==top);
+        click("compareCommits"); wait();
+        check(browser.range()["common"].toStringList().contains(base));
+        check(browser.range()["left"]=="1" && browser.range()["right"]=="1");
+        check(item("rangeCommits")->property("count")==2);
+        shot("range");
+        git({"-C",linked,"commit","--allow-empty","-qm","Advance"});
+        browser.refresh(); wait();
+        check(browser.comparisonBase()==side && browser.commit()["id"]==top);
+        click("swapComparison"); wait();
+        check(browser.comparisonBase()==top && browser.commit()["id"]==side);
+        browser.compareTo(""); wait();
+        browser.reveal(top); wait();
+        click("revisionFiles"); wait(); click("detachFiles");
+        auto *snapshot=window->findChild<QQuickWindow *>("snapshotWindow");
+        check(snapshot && QTest::qWaitForWindowExposed(snapshot));
+        auto &copy=*snapshot->property("browser").value<Browser *>();
+        check(QTest::qWaitFor([&]{return !copy.revision()["items"].toList().isEmpty();}));
+        browser.reveal(base); wait();
+        check(copy.commit()["id"]==top && copy.revision()["items"].toList().first().toMap()["name"]=="new score.txt");
+        snapshot->close(); QTest::qWait(80);
+        const auto alias=home.filePath("alias");
+        check(QFile::link(linked,alias));
+        QMimeData paths;
+        paths.setUrls({QUrl::fromLocalFile(linked+"/score.txt"),QUrl::fromLocalFile(root),
+                       QUrl::fromLocalFile(alias),QUrl::fromLocalFile(home.filePath("gone")),QUrl("https://example.invalid")});
+        const QPoint p=window->contentItem()->boundingRect().center().toPoint();
+        QDragEnterEvent enter(QPointF(p),Qt::CopyAction,&paths,Qt::LeftButton,{});
+        QGuiApplication::sendEvent(window,&enter);
+        QDropEvent drop(p,Qt::CopyAction,&paths,Qt::LeftButton,{});
+        QGuiApplication::sendEvent(window,&drop); wait();
+        check(drop.isAccepted() && browser.dropFailures().size()==2);
+        check(browser.tabs()==QStringList({root,linked}) && work.root()==linked);
+        const auto first=item("tab-0")->mapToScene({45,15}).toPoint();
+        const auto last=item("tab-1")->mapToScene({70,15}).toPoint();
+        QTest::mousePress(window,Qt::LeftButton,{},first);
+        QTest::mouseMove(window,first+QPoint(35,0)); QTest::mouseMove(window,last);
+        QTest::mouseRelease(window,Qt::LeftButton,{},last); wait();
+        check(browser.tabs()==QStringList({linked,root}) && browser.current()==0 && work.root()==linked);
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="changes") {
+        click("changesPage"); wait();
+        work.setDraft("Empty snapshot");
+        click("commitOptions"); wait();
+        click("toggle-option"); choose("choice-extra","Do not sign"); click("confirmCommand"); wait();
+        check(git({"log","-1","--format=%s"})=="Empty snapshot\n");
+        check(git({"rev-parse","HEAD^{tree}"})==git({"rev-parse","HEAD~^{tree}"}));
+        save("score.txt","before stash\n"); git({"add","score.txt"}); save("score.txt","after stash\n");
+        work.refresh(); wait();
+        click("command-stash"); wait(); click("toggle-keep"); click("confirmCommand"); wait();
+        check(contents("score.txt")=="before stash\n" && git({"show",":score.txt"})=="before stash\n");
+        git({"restore","--staged","--worktree","--source=HEAD","score.txt"});
+        click("stashesPage"); wait(); click("stash-0"); wait();
+        click("operation-apply"); click("toggle-option"); click("confirmCommand"); wait();
+        check(contents("score.txt")=="after stash\n" && git({"show",":score.txt"})=="before stash\n");
+        check(!git({"stash","list"}).isEmpty());
+        git({"restore","--staged","--worktree","--source=HEAD","score.txt"});
+        if (work.section()!="stashes") { click("stashesPage"); wait(); }
+        work.refresh(); wait();
+        click("stash-0"); wait(); click("operation-pop"); click("toggle-option"); click("confirmCommand"); wait();
+        check(git({"stash","list"}).isEmpty() && git({"show",":score.txt"})=="before stash\n");
+        click("changesPage"); wait();
+        const auto patch=home.filePath("index.patch");
+        save(patch,git({"diff","--cached"}));
+        git({"restore","--staged","--worktree","--source=HEAD","score.txt"});
+        work.refresh(); wait();
+        const auto review=[&]{
+            click("command-patch"); wait(); type("input-file",patch);
+            choose("choice-destination","Index"); click("confirmCommand"); wait();
+            check(work.context()["text"].toString().contains("score.txt"));
+        };
+        review();
+        shot("patch-review");
+        save(patch,contents(patch).replace("before stash","unexpected"));
+        click("confirmCommand"); wait(true);
+        check(git({"diff","--cached"}).isEmpty()); work.clearNotice();
+        review(); click("confirmCommand"); wait();
+        check(git({"show",":score.txt"})=="unexpected\n" && contents("score.txt")=="first\n");
+        git({"restore","--staged","--","score.txt"});
+        check(QDir().mkdir("samples"));
+        save("samples/a[1].dat","1\n"); save("samples/b.dat","2\n");
+        work.refresh(); wait(); click("path-0"); wait();
+        click("operation-ignore"); choose("choice-type","Directory"); click("toggle-local");
+        click("confirmCommand"); wait();
+        check(work.context()["text"].toString().contains("samples/b.dat"));
+        shot("ignore-review");
+        click("confirmCommand"); wait();
+        check(git({"check-ignore","samples/b.dat"})=="samples/b.dat\n" && !QFile::exists(".gitignore"));
+        save("keep.txt","safe\n");
+        work.refresh(); wait();
+        menu("path-0","Move untracked file to Trash…"); QTest::keyClick(window,Qt::Key_Escape);
+        check(contents("keep.txt")=="safe\n");
+        const auto hook=".git/hooks/pre-commit";
+        save(hook,"#!/bin/sh\necho 'Hook blocked this commit' >&2\nexit 1\n");
+        check(QFile::setPermissions(hook,QFile::ReadOwner|QFile::ExeOwner));
+        work.run("stageAll"); wait(); work.setDraft("Keep this message");
+        click("commit"); wait(true);
+        check(work.draft()=="Keep this message" && work.error().contains("Hook blocked"));
+        check(QFile::remove(hook)); work.clearNotice();
+        click("commit"); wait();
+        check(git({"log","-1","--format=%s"})=="Keep this message\n");
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="integration") {
+        const auto id=[&](QString name="HEAD") { return QString::fromLatin1(git({"rev-parse",name}).trimmed()); };
+        const auto base=id();
+        git({"switch","-qc","topic"});
+        save("score.txt","first\nsecond\n"); git({"commit","-qam","Second"});
+        const auto one=id();
+        save("score.txt","first\nsecond\nthird\n"); git({"commit","-qam","Third"});
+        const auto two=id();
+        git({"switch","-q","master"}); browser.refresh(); wait();
+        const auto confirm=[&](bool failure=false) {click("confirmCommand"); wait(failure);};
+        menu("nav-heads/topic","Create branch here…"); wait(); type("input-value","copy");
+        click("toggle-switchAfter"); confirm();
+        check(id("copy")==two && id()==base && contents("score.txt")=="first\n");
+        menu("nav-heads/topic","Create tag here…"); wait(); type("input-value","release");
+        choose("choice-type","Annotated"); type("area-message","Release notes"); confirm();
+        check(id("release^{}")==two && git({"cat-file","-t","release"})=="tag\n" &&
+              git({"cat-file","-p","release"}).contains("Release notes"));
+        menu("nav-heads/master","Create tag here…"); wait(); type("input-value","light"); confirm();
+        check(id("light")==base);
+        menu("nav-heads/copy","Branch description…"); wait(); type("area-value","For later"); confirm();
+        check(git({"config","branch.copy.description"}).trimmed()=="For later");
+        menu("nav-heads/copy","Branch description…"); wait(); QTest::keyClick(window,Qt::Key_Escape); QTest::qWait(250);
+        check(git({"config","branch.copy.description"}).trimmed()=="For later");
+        menu("nav-heads/copy","Branch description…"); wait(); click("area-value");
+        QTest::keyClick(window,Qt::Key_A,Qt::ControlModifier); QTest::keyClick(window,Qt::Key_Backspace); confirm();
+        check(git({"config","branch.copy.description"},true).isEmpty());
+        menu("nav-heads/copy","Reset branch…"); wait();
+        choose("choice-tip","heads/master   "+base.left(10)); confirm(); confirm();
+        check(id("copy")==base && git({"write-tree"}).trimmed()==id("master^{tree}").toLatin1());
+        const auto range=[&](QString label) {
+            browser.reveal(browser.head()); wait(); QTest::qWait(200);
+            click("revision-0"); wait();
+            auto *row=item("revision-1");
+            QTest::mouseClick(window,Qt::LeftButton,Qt::ShiftModifier,row->mapToScene(row->boundingRect().center()).toPoint());
+            wait(); menu("revision-1",label+" 2 commits…"); wait();
+        };
+        range("Cherry-pick");
+        const auto order=item("area-order")->property("text").toString();
+        check(order.startsWith(one) && order.contains(two)); shot("pick"); confirm();
+        check(id("HEAD^{tree}")==id("topic^{tree}") && id("HEAD~2")==base);
+        range("Revert"); confirm();
+        check(id("HEAD^{tree}")==id("master~4^{tree}") && id("HEAD~4")==base);
+        git({"reset","--hard",base}); browser.refresh(); wait();
+        menu("nav-heads/topic","Merge into current branch…"); wait();
+        choose("choice-policy","Merge commit"); type("area-message","Reviewed merge"); shot("merge"); confirm();
+        const auto merged=id();
+        check(id("HEAD^1")==base && id("HEAD^2")==two && git({"log","-1","--format=%s"})=="Reviewed merge\n");
+        browser.reveal(merged); wait();
+        menu("revision-0","Revert commit…"); wait();
+        choose("choice-mainline","1"); confirm(); check(id("HEAD^{tree}")==id("copy^{tree}"));
+        save("local","user file"); browser.refresh(); wait();
+        menu("nav-heads/topic","Switch to this branch…"); wait();
+        choose("choice-changes","Stash and reapply"); confirm();
+        check(id()==two && contents("local")=="user file" && git({"stash","list"}).isEmpty());
+        save("score.txt","uncommitted"); browser.refresh(); wait();
+        menu("nav-heads/copy","Switch to this branch…"); wait();
+        choose("choice-changes","Leave stashed"); confirm();
+        check(id()==base && !QFileInfo::exists("local") && git({"stash","list"}).contains("Refspec"));
+        menu("nav-heads/topic","Merge into current branch…"); wait(); choose("choice-policy","Squash"); confirm();
+        check(id()==base && git({"write-tree"}).trimmed()==id("topic^{tree}").toLatin1());
+        git({"commit","-qm","Squashed"}); browser.refresh(); wait(); browser.reveal(browser.head()); wait();
+        save("score.txt","partial"); git({"add","score.txt"}); save("score.txt","more");
+        menu("revision-1","Reset to this commit…"); wait(); choose("choice-extra","hard"); confirm();
+        click("toggle-confirmLoss"); save("score.txt","keep this"); confirm(true);
+        check(contents("score.txt")=="keep this" && git({"show",":score.txt"})=="partial" && id()!=base);
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="linked") {
+        const auto confirm=[&](bool fail=false){ click("confirmCommand"); wait(fail); };
+        const auto refresh=[&]{browser.refresh(); wait(); QTest::qWait(230);};
+        const auto tip=browser.head();
+        git({"branch","available"});
+        refresh(); browser.disclose("worktrees",true);
+        for (const auto &mode : QStringList{"Existing branch","New branch","Detached"}) {
+            menu("revision-0","Add worktree here…"); wait(); choose("choice-mode",mode);
+            if (mode=="New branch") type("input-branch","created");
+            const auto path=home.filePath(mode);
+            type("input-value",path); confirm();
+            check(git({"-C",path,"rev-parse","HEAD"}).trimmed()==tip.toLatin1());
+            check(git({"-C",path,"branch","--show-current"}).trimmed()==
+                  (mode=="Detached"?"":mode=="New branch"?"created":"available"));
+            check(git({"worktree","list","--porcelain"}).contains(path.toUtf8()));
+        }
+        const auto path=home.filePath("New branch");
+        const auto row="nav-worktrees/"+path;
+        refresh();
+        menu(row,"Lock worktree…"); wait(); type("input-value","Keep local"); confirm();
+        const auto locks=git({"worktree","list","--porcelain"});
+        check(locks.count("locked ")==1 && locks.contains("locked Keep local"));
+        refresh(); menu(row,"Unlock worktree…"); wait();
+        git({"worktree","unlock",path}); git({"worktree","lock","--reason","Replacement",path}); confirm(true);
+        check(git({"worktree","list","--porcelain"}).contains("locked Replacement"));
+        work.clearNotice(); refresh(); menu(row,"Unlock worktree…"); wait(); confirm();
+        check(!git({"worktree","list","--porcelain"}).contains("locked "));
+        refresh(); menu(row,"Remove worktree…"); wait();
+        save(path+"/score.txt","after review"); confirm(true);
+        check(contents(path+"/score.txt")=="after review" && git({"worktree","list","--porcelain"}).contains(path.toUtf8()));
+        git({"-C",path,"restore","score.txt"}); work.clearNotice(); refresh(); menu(row,"Remove worktree…"); wait(); confirm();
+        check(!QFileInfo::exists(path) && !git({"worktree","list","--porcelain"}).contains(path.toUtf8()) &&
+              git({"rev-parse","created"}).trimmed()==tip.toLatin1());
+        const auto kept=home.filePath("Existing branch"), expired=home.filePath("Detached");
+        git({"worktree","lock",kept});
+        check(QDir(expired).removeRecursively() && QDir().rename(kept,kept+" offline"));
+        git({"config","gc.worktreePruneExpire","now"});
+        refresh(); menu("nav-worktrees","Prune expired registrations…"); wait(); confirm();
+        const auto remaining=git({"worktree","list","--porcelain"});
+        check(remaining.contains(kept.toUtf8()) && !remaining.contains(expired.toUtf8()));
+        click("repositoryMenu"); click("menu-Contributors"); wait();
+        check(work.context()["text"].toString().isEmpty());
+        type("input-since","1990-01-01"); type("input-until","2099-01-01"); confirm();
+        check(work.context()["text"].toString().startsWith("1 non-merge commits"));
+        type("input-until","1991-01-01"); confirm();
+        check(work.context()["text"].toString().startsWith("0 non-merge commits")); shot("stats");
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="modules") {
+        const auto child=home.filePath("child");
+        const auto leaf=home.filePath("leaf");
+        git({"clone","-q",root,child}); git({"clone","-q",root,leaf});
+        git({"-C",child,"config","user.email","child@example.invalid"});
+        git({"-C",child,"config","user.name","Child"});
+        git({"-C",child,"-c","protocol.file.allow=always","submodule","add","-q",leaf,"nested"});
+        git({"-C",child,"commit","-qm","Add nested"});
+        const auto first=git({"-C",child,"rev-parse","HEAD"}).trimmed();
+        const auto refresh=[&]{ browser.refresh(); wait(); QTest::qWait(225); };
+        const auto confirm=[&](bool failure=false){click("confirmCommand"); wait(failure);};
+        const auto group=QString("nav-submodules");
+        auto row=group+"/vendor/child";
+        browser.disclose("submodules",true); QTest::qWait(200);
+        menu(group,"Add submodule…"); wait(); type("input-value",child); type("input-extra","vendor/child");
+        type("input-message","master"); confirm();
+        check(git({"ls-files","--stage","vendor/child"}).startsWith("160000 "+first) &&
+              git({"config","-f",".gitmodules","submodule.vendor/child.branch"})=="master\n");
+        git({"commit","-qm","Add vendor"}); refresh();
+        const auto address=QString("submodule.vendor/child.url");
+        git({"remote","add","origin",home.filePath("parent")});
+        menu(row,"Change module URL…"); wait(); type("input-value","../child"); confirm();
+        check(git({"config","-f",".gitmodules",address})=="../child\n" && git({"config",address}).trimmed()==child.toUtf8());
+        refresh(); menu(row,"Sync local URL…"); wait();
+        check(work.context()["resolved"]==child);
+        git({"config",address,"override"}); confirm(true);
+        check(git({"config",address})=="override\n"); work.clearNotice(); refresh();
+        menu(row,"Sync local URL…"); wait(); confirm();
+        check(git({"config",address}).trimmed()==child.toUtf8());
+        refresh(); menu(row,"Set tracked branch…"); wait(); click("input-value");
+        QTest::keyClick(window,Qt::Key_A,Qt::ControlModifier); QTest::keyClick(window,Qt::Key_Backspace); confirm();
+        check(git({"config","-f",".gitmodules","submodule.vendor/child.branch"},true).isEmpty());
+        git({"commit","-qam","Update module metadata"}); refresh();
+        menu(row,"Update submodule…"); wait(); click("toggle-option"); confirm();
+        check(QFileInfo::exists("vendor/child/nested/.git"));
+        save(child+"/score.txt","child change"); git({"-C",child,"commit","-qam","Change child"});
+        git({"-C","vendor/child","pull","--ff-only"}); git({"add","vendor/child"}); git({"commit","-qm","Advance pointer"});
+        const auto moved=git({"-C",child,"rev-parse","HEAD"}).trimmed();
+        const auto review=[&](int side,const QString &expected) {
+            refresh(); browser.reveal(browser.head()); wait(); click("revision-0"); wait();
+            auto *paths=item("changes");
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,paths->mapToScene(QPointF(66,14)).toPoint()); wait();
+            check(browser.media()["type"]=="gitlink" &&
+                  item("linkCommits-"+QString::number(side))->property("text").toString().contains(expected));
+        };
+        review(1,"Change child"); shot("gitlink");
+        git({"-C","vendor/child","checkout","-q",QString::fromLatin1(first)});
+        git({"commit","-qam","Reverse pointer"}); review(0,"Change child");
+        check(git({"-C","vendor/child","rev-parse","HEAD"}).trimmed()!=moved);
+        menu(row,"Pointer history"); wait();
+        check(browser.history()->rowCount()==git({"rev-list","HEAD","--","vendor/child"}).count('\n'));
+        browser.search("",""); wait(); refresh();
+        save("vendor/child/local","retain"); menu(row,"Move submodule…"); wait(true);
+        check(contents("vendor/child/local")=="retain" && QFile::remove("vendor/child/local"));
+        work.clearNotice(); refresh(); menu(row,"Move submodule…"); wait(); type("input-value","moved"); confirm();
+        check(!QFileInfo::exists("vendor/child") && git({"ls-files","-s","moved"}).startsWith("160000 "+first) &&
+              git({"-C","moved","rev-parse","HEAD"}).trimmed()==first);
+        git({"commit","-qm","Move module"}); row=group+"/moved"; refresh();
+        const auto before=contents(".gitmodules");
+        menu(row,"Deinitialize submodule…"); wait(); confirm();
+        check(!QFileInfo::exists("moved/.git") && git({"ls-files","-s","moved"}).startsWith("160000 "+first) &&
+              contents(".gitmodules")==before && git({"config",address},true).isEmpty());
+        save("score.txt","unrelated"); git({"add","score.txt"}); refresh();
+        menu(row,"Remove submodule…"); wait(); confirm();
+        check(git({"ls-files","moved"}).isEmpty() && git({"show",":score.txt"})=="unrelated" &&
+              git({"diff","--cached","--name-status"}).contains("D\tmoved"));
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="remotes") {
+        const auto upstream=home.filePath("Upstream"), fork=home.filePath("Fork");
+        const auto base=browser.head().toLatin1();
+        const auto refresh=[&] {browser.refresh(); wait(); QTest::qWait(150);};
+        const auto confirm=[&](bool failure=false){click("confirmCommand"); wait(failure);};
+        git({"clone","-q","--bare",root,upstream});
+        git({"clone","-q","--bare",root,fork});
+        menu("nav-remotes","Add remote…"); wait(); type("input-extra",fork); type("input-push",upstream);
+        click("toggle-option"); confirm();
+        check(git({"remote","get-url","origin"}).trimmed()==fork.toUtf8() &&
+              git({"remote","get-url","--push","origin"}).trimmed()==upstream.toUtf8() &&
+              git({"rev-parse","origin/master"}).trimmed()==base);
+        git({"branch","copy","master"}); refresh();
+        menu("nav-heads/copy","Set upstream…"); wait(); choose("choice-value","refs/remotes/origin/master"); confirm();
+        check(git({"config","branch.copy.remote"})=="origin\n" && git({"config","branch.copy.merge"})=="refs/heads/master\n");
+        menu("nav-remote/origin","Edit remote…"); wait();
+        type("input-name","team"); type("area-value",upstream+"\n"+fork);
+        type("area-push",fork+"\n"+upstream); shot("edit-remote"); confirm();
+        check(git({"config","--get-all","remote.team.url"})==(upstream+"\n"+fork+"\n").toUtf8() &&
+              git({"config","--get-all","remote.team.pushurl"})==(fork+"\n"+upstream+"\n").toUtf8() &&
+              git({"config","branch.copy.remote"})=="team\n" && git({"rev-parse","team/master"}).trimmed()==base);
+        refresh();
+        menu("nav-remote/team","Change push URL…"); wait(); type("area-value",fork); confirm();
+        check(git({"remote","get-url","--push","team"}).trimmed()==fork.toUtf8());
+        menu("nav-remote/team","Change push URL…"); wait(); click("area-value");
+        QTest::keyClick(window,Qt::Key_A,Qt::ControlModifier); QTest::keyClick(window,Qt::Key_Backspace); confirm();
+        check(git({"remote","get-url","--push","team"}).trimmed()==upstream.toUtf8());
+        git({"remote","add","origin",fork}); git({"fetch","-q","origin"});
+        git({"branch","--set-upstream-to=team/master","master"}); git({"config","branch.master.pushRemote","origin"});
+        save("score.txt","update"); git({"commit","-qam","Update"});
+        git({"push","-q",upstream,"HEAD:master"}); git({"push","-q",fork,"HEAD:master"});
+        git({"config","remote.origin.skipFetchAll","true"}); refresh();
+        click("command-fetch"); wait(); click("toggle-allRemotes"); confirm();
+        const auto head=git({"rev-parse","HEAD"});
+        check(git({"rev-parse","team/master"})==head && git({"rev-parse","origin/master"}).trimmed()==base);
+        refresh(); menu("nav-heads/copy","Fast-forward to upstream…"); wait(); confirm();
+        check(git({"rev-parse","copy"})==head && git({"rev-parse","HEAD"})==head);
+        menu("nav-heads/copy","Set upstream…"); wait(); click("toggle-option"); confirm();
+        check(git({"config","branch.copy.remote"},true).isEmpty() && git({"config","branch.copy.merge"},true).isEmpty());
+        git({"update-ref","refs/remotes/team/gone","HEAD"}); refresh();
+        menu("nav-remote/team","Review stale tracking refs…"); wait();
+        git({"update-ref","refs/remotes/team/later","HEAD"}); confirm(true);
+        check(git({"rev-parse","team/gone"})==head); work.clearNotice(); refresh();
+        menu("nav-remote/team","Review stale tracking refs…"); wait(); confirm();
+        check(git({"branch","-r","--list","team/gone","team/later"}).isEmpty() && git({"rev-parse","team/master"})==head);
+        settings(); click("repositorySettings"); click("settings-General");
+        choose("choose-fetchRemote","team"); closeSettings();
+        click("command-fetch"); wait(); click("toggle-allRemotes"); check(item("choice-value")->property("value")=="team"); click("syncCancel");
+        click("command-pull"); wait(); check(item("choice-value")->property("value")=="team"); click("syncCancel");
+        click("command-push"); wait(); check(item("choice-value")->property("value")=="origin"); click("syncCancel");
+        git({"config","remote.origin.push","refs/heads/master:refs/heads/publish"});
+        git({"update-ref","refs/remotes/origin/publish","HEAD"}); refresh();
+        click("command-push"); wait();
+        check(item("choice-value")->property("value")=="origin" && item("syncDestination")->property("value")=="publish");
+        click("syncCancel");
+        git({"config","--unset","remote.origin.push"});
+        settings(); click("repositorySettings"); click("settings-General"); choose("choose-pullMethod","Rebase"); closeSettings();
+        click("command-pull"); wait(); check(item("syncMethod")->property("value")=="Rebase"); click("syncCancel");
+        menu("nav-remote/team","Remove remote…"); wait();
+        git({"update-ref","refs/remotes/team/changed","HEAD"}); confirm(true);
+        check(git({"remote"}).contains("team")); work.clearNotice(); refresh();
+        menu("nav-remote/team","Remove remote…"); wait(); confirm();
+        check(git({"remote"})=="origin\n" && git({"rev-parse","origin/master"}).trimmed()==base &&
+              git({"for-each-ref","refs/remotes/team"}).isEmpty());
+        menu("nav-remotes","Add remote…"); wait(); type("input-value","missing"); type("input-extra",home.filePath("absent"));
+        click("toggle-option"); confirm(true);
+        check(git({"remote"}).contains("missing") && work.incidents()[root].toMap()["remote"]=="missing");
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="appearance") {
+        const auto date=[&] {return item("historyDate-0")->property("text").toString();};
+        const auto original=date();
+        settings(); click("settings-General");
+        check(item("choose-timeStyle")->property("value")=="Date");
+        check(item("choose-pullMethod")->property("placeholder")=="Last used per repository");
+        choose("choose-timeStyle","Date and time"); closeSettings();
+        const auto longDate=date();
+        check(longDate.contains(':') && longDate!=original);
+        settings(); click("repositorySettings"); click("settings-General");
+        click("setting-clock12"); closeSettings();
+        check(date().endsWith("AM") || date().endsWith("PM"));
+        settings(); click("repositorySettings"); click("settings-General");
+        click("inherit-clock12"); closeSettings(); check(date()==longDate);
+        settings(); click("settings-General"); choose("choose-timeStyle","Relative"); closeSettings();
+        check(date()=="Now" || date().contains("min ago"));
+        settings(); click("settings-General"); choose("choose-timeStyle","Regional"); type("preference-region","en_US"); closeSettings();
+        check(!date().isEmpty() && !date().contains("ago"));
+        settings(); click("settings-General"); choose("choose-timeStyle","Date"); closeSettings(); check(date()==original);
+        const auto theme=home.filePath("colors.json");
+        const auto importTheme=[&](const QByteArray &json){
+            save(theme,json); browse("importProfile",theme);
+            check(QTest::qWaitFor([&]{ return active->property("profileRequest").toInt()<0; }));
+        };
+        settings(); click("settings-Appearance");
+        importTheme(R"({"BasicColors":{"Window":"#222222","FG1":"#222222"}})");
+        check(!active->property("contrast").toString().isEmpty()); click("resetImport");
+        importTheme(R"({"BasicColors":{"Window":"#131820","Unknown":"#b0b0b0"},"GraphColors":["#51bdbb"],"GraphPenThickness":3})");
+        check(active->property("imported").toString().contains("Unknown") && item("themePreview"));
+        if (qEnvironmentVariableIsSet("REFSPEC_SHOTS"))
+            active->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/preview.png");
+        browse("importProfile",""); closeSettings();
+        check(QFile::remove(theme) && work.prefs()["themeOverrides"].toMap()["pen"].toInt()==3);
+        settings(); click("settings-Appearance"); click("resetImport"); closeSettings(false);
+        check(work.prefs()["themeOverrides"].toMap()["pen"].toInt()==3);
+        settings(); click("settings-Appearance"); click("resetImport");
+        importTheme("{"); check(!active->property("invalid").toString().isEmpty()); closeSettings(false);
+        save("score.txt",QByteArray("tab\t  value\n").repeated(120)); git({"commit","-qam","Mixed columns"}); browser.refresh(); wait();
+        browser.reveal(browser.head()); wait();
+        auto *paths=item("changes");
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,paths->mapToScene(QPointF(66,14)).toPoint()); wait();
+        for (int size : {12,16}) {
+            settings(); click("settings-Appearance"); if (size==12) click("resetImport");
+            choose("choose-finish",size==12?"Blue steel":"Bronze");
+            type("preference-uiFont","DejaVu Sans"); type("preference-uiSize",QString::number(size));
+            if (size==12) click("setting-hideRails");
+            click("settings-Comparison"); type("preference-codeFont","Liberation Mono");
+            type("preference-tabWidth",size==12?"2":"8"); type("preference-fontSize",size==12?"10":"25");
+            if (size==16) click("setting-split");
+            closeSettings();
+            check(work.prefs()["uiSize"].toInt()==size && work.prefs()["uiFont"]=="DejaVu Sans");
+            if (!browser.media().isEmpty() || browser.file()<0) browser.compare(0);
+            wait(); QTest::qWait(260);
+            auto *line=item("diffText-1");
+            const auto font=line->property("font").value<QFont>();
+            check(font.family()=="Liberation Mono" && font.pixelSize()==(size==12?10:25));
+            check(qAbs(line->property("tabStopDistance").toReal()-QFontMetricsF(font).horizontalAdvance(' ')*(size==12?2:8))<1.0);
+            auto *rail=item("diffRail");
+            auto *grip=visibleChild(rail,"scrollRail");
+            check(grip && rail->property("fade").toBool());
+            const auto width=rail->width();
+            QTest::mouseMove(window,{5,5}); QTest::qWait(1300); check(grip->opacity()<0.1);
+            const auto over=grip->mapToScene(grip->boundingRect().center()).toPoint();
+            QTest::mouseMove(window,over);
+            QTest::qWait(260); check(grip->opacity()>0.95 && rail->width()==width);
+            QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,over);
+            QTest::mouseMove(window,over+QPoint(0,28));
+            check(grip->property("pressed").toBool() && rail->property("offset").toReal()>0);
+            QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,over+QPoint(0,28));
+            check(!grip->property("pressed").toBool() && width==rail->width());
+            shot("size-"+QString::number(size));
+        }
+        click("revisionFiles"); wait(); click("treeFile-score.txt"); wait();
+        auto *reader=item("revisionReader")->property("editor").value<QQuickItem *>();
+        check(reader && reader->property("font").value<QFont>().family()=="Liberation Mono");
+        check(reader->property("text").toString().startsWith("tab\t  value"));
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="destinations") {
+        const auto directory=home.filePath("Projects/Local Projects");
+        const auto path=directory+"/Clone";
+        check(QDir().mkpath(directory));
+        git({"tag","-am","First release","release"});
+        save("score.txt","next"); git({"commit","-qam","Next"}); browser.refresh(); wait();
+        browser.disclose("tags",true);
+        menu("revision-0","Save archive…"); browse("","","revisionSave");
+        for (const auto &row : QStringList{"nav-tags/release","revision-0"}) {
+            const auto ref=row.startsWith("nav")?"release^{}":"HEAD";
+            for (const auto &format : QStringList{"zip","tar","tar.gz"}) {
+                const auto output=home.filePath(QString(ref)+"."+format);
+                menu(row,"Save archive…"); browse("",output,"revisionSave"); wait();
+                check(contents(output)==git({"archive","--format="+format,ref}));
+            }
+        }
+        settings(); click("settings-General");
+        type("preference-cloneDir",home.filePath("Not created"));
+        closeSettings();
+        click("showRepositories"); click("cloneRepository");
+        check(item("input-path")->property("text").toString().endsWith("Not created/"));
+        QTest::keyClick(window,Qt::Key_Escape); QTest::qWait(240);
+        settings(); click("settings-General"); browse("browse-cloneDir",directory,"settingsFolder");
+        check(item("preference-cloneDir")->property("text")==directory);
+        browse("browse-cloneDir","","settingsFolder"); click("setting-openChanges"); closeSettings();
+        check(work.prefs()["cloneDir"]==directory && work.section()=="dashboard");
+        click("showRepositories"); click("cloneRepository");
+        check(item("input-path")->property("text")==directory+"/");
+        type("input-path",path); type("input-url",QUrl::fromLocalFile(root).toString());
+        type("input-branch","master"); type("input-depth","1"); type("input-group","Local/Audio");
+        check(item("input-path")->property("text")==path); shot("clone");
+        click("confirmCommand"); wait();
+        check(QTest::qWaitFor([&]{return work.root()==path;})); wait();
+        check(git({"-C",path,"rev-list","--count","HEAD"})=="1\n" &&
+              git({"-C",path,"branch","--show-current"})=="master\n" && work.section()=="changes");
+        const auto entries=qobject_cast<Repositories *>(browser.repositories())->entries();
+        check(std::any_of(entries.begin(),entries.end(),[&](const QVariant &v){
+            return v.toMap()["path"]==path && v.toMap()["group"]=="Local/Audio";
+        }));
+        click("tab-0"); wait(); check(work.section()=="dashboard");
+        click("tab-1"); wait(); check(work.section()=="changes");
+        const auto bare=home.filePath("bare.git");
+        git({"clone","--bare","-q",root,bare}); browser.open(bare); wait();
+        check(work.bare() && work.section()=="dashboard");
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="artifacts") {
+        const auto confirm=[&]{click("confirmCommand"); wait();};
+        const auto original=browser.head();
+        git({"tag","-am","Tag","base"}); git({"branch","other"});
+        save("score.txt","second\n"); git({"commit","-qam","Second"}); browser.refresh(); wait();
+        menu("revision-1","Containing branches and tags…"); wait();
+        check(work.context()["refs"].toStringList().join('\n').toUtf8()+'\n'==git({"for-each-ref","--contains="+original,
+              "--format=%(refname:short)","refs/heads","refs/remotes","refs/tags"}));
+        QTest::keyClick(window,Qt::Key_Escape); QTest::qWait(180);
+        const auto fixed=item("tab-0")->width();
+        settings(); click("settings-General"); click("setting-openFirstChange"); click("setting-showTags");
+        click("setting-compactRefs"); type("preference-subjectGuide","8");
+        click("settings-Appearance"); click("setting-fixedTabs"); closeSettings();
+        check(item("tab-0")->width()!=fixed && !work.prefs()["showTags"].toBool() && !work.prefs()["compactRefs"].toBool());
+        click("revision-1"); wait(); click("revision-0"); wait();
+        check(browser.file()==0 && browser.files().first().toMap()["name"]=="score.txt");
+        menu("diffCell-1","Copy file as patch"); wait();
+        const auto copied=QGuiApplication::clipboard()->text().toUtf8();
+        check(copied.contains("-first\n+second\n"));
+        const auto patch=home.filePath("history.patch");
+        menu("diffCell-1","Save file patch…"); browse("",patch,"saveFilePatch"); wait();
+        check(contents(patch)==copied); git({"apply","--reverse","--check",patch});
+        save("score.txt","preserve stage\n"); git({"add","score.txt"});
+        menu("path-0","Restore from parent…"); wait(); confirm();
+        check(contents("score.txt")=="first\n" && git({"show",":score.txt"})=="preserve stage\n");
+        menu("path-0","Restore from commit…"); wait(); confirm();
+        check(contents("score.txt")=="second\n" && git({"show",":score.txt"})=="preserve stage\n");
+        click("changesPage"); wait(); work.setDraft("New title\nbody");
+        check(item("subjectMeter")->property("text")=="9/8");
+        work.choose(0); wait();
+        menu("diffCell-1","Copy file as patch"); wait();
+        const auto local=QGuiApplication::clipboard()->text().toUtf8();
+        check(local.contains("preserve stage"));
+        const auto edit=home.filePath("edit.patch");
+        menu("diffCell-1","Save file patch…"); browse("",edit,"saveFilePatch"); wait();
+        check(contents(edit)==local);
+        settings(); click("settings-Comparison"); click("setting-ignoreCR"); closeSettings();
+        check(work.prefs()["ignoreCR"].toBool() && item("patch"));
+        git({"restore","--staged","--worktree","--source=HEAD","score.txt"});
+        save("score.txt","saved\n"); save("untracked","untracked\n"); git({"stash","push","-qum","Saved changes"});
+        click("stashesPage"); wait(); click("stash-0"); wait();
+        const auto saved=home.filePath("stash.patch");
+        menu("stash-0","Export patch…"); browse("",saved,"revisionSave"); wait();
+        check(contents(saved)==git({"stash","show","-p","--binary","--include-untracked"}));
+        menu("stash-0","Branch from stash…"); type("input-value","recovered"); confirm();
+        check(git({"branch","--show-current"})=="recovered\n" && git({"stash","list"}).isEmpty() &&
+              contents("untracked")=="untracked\n" && contents("score.txt")=="saved\n");
+        save("empty",{}); save("binary",QByteArray("x\0y",3)); git({"add","empty","binary"});
+        git({"commit","-qm","Binary and empty"}); browser.refresh(); wait(); click("dashboardPage"); wait();
+        browser.reveal(browser.head()); wait(); click("revisionFiles"); wait();
+        for (const auto &name : QStringList{"empty","binary"}) {
+            const auto file=home.filePath("saved-"+name);
+            menu("treeFile-"+name,"Save revision file…"); browse("",file,"revisionSave"); wait();
+            check(contents(file)==contents(name));
+        }
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="routes") {
+        const auto base=browser.head();
+        git({"tag","-a","v1","-m","Base"}); git({"branch","other"});
+        git({"remote","add","origin",home.filePath("fixture")});
+        save("score.txt","second\n"); git({"commit","-qam","Second"});
+        browser.refresh(); wait(); browser.disclose("tags",true);
+        const auto head=browser.head();
+        const auto config=home.filePath("types.json");
+        save(config,R"([{"Type":"fix","PrefillShortDesc":"Correct "},{"Type":"docs"}])");
+        settings(); click("repositorySettings"); click("settings-General"); browse("importProfile",config);
+        check(QTest::qWaitFor([&]{return active->property("profileRequest").toInt()<0;})); closeSettings();
+        check(work.prefs()["commitTypes"].toList().first().toMap()["prefill"]=="Correct ");
+        git({"tag","noncommit","HEAD:score.txt"}); browser.refresh(); wait();
+        const auto selected=browser.commit()["id"];
+        menu("nav-tags/noncommit","Mark as comparison base"); menu("nav-heads/master","Compare with noncommit");
+        click("confirmCommand");
+        check(QTest::qWaitFor([&]{return !browser.busy() && browser.error().contains("Trees and blobs");}));
+        check(browser.commit()["id"]==selected && browser.endpoints().isEmpty());
+        browser.refresh(); wait();
+        const auto recorder=home.filePath("code"), trace=home.filePath("args");
+        save(recorder,"#!/bin/sh\nprintf '%s\\n' \"$@\" >\"$HOME/args\"\n");
+        check(QFile::setPermissions(recorder,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+        settings(); click("settings-Tools"); type("preference-editor",recorder);
+        choose("choose-editorMode","New window"); closeSettings();
+        save("score.txt","edits"); click("changesPage"); wait();
+        menu("path-0","Open in editor");
+        check(QTest::qWaitFor([&]{return QFileInfo(trace).size()>0;}));
+        check(contents(trace)=="--new-window\n"+root.toUtf8()+"/score.txt\n" && QFile::remove(trace));
+        git({"add","score.txt"}); work.refresh(); wait();
+        click("amend"); wait();
+        check(work.context()["author"].toString().contains("Test") && work.context()["staged"].toString().contains("score.txt"));
+        type("area-message","Amended"); click("confirmCommand"); wait();
+        check(browser.head()!=head && git({"log","-1","--format=%s"})=="Amended\n" && git({"show","HEAD:score.txt"})=="edits");
+        click("dashboardPage"); wait();
+        menu("nav-tags/v1","Mark as comparison base"); menu("nav-heads/master","Compare with v1");
+        click("confirmCommand"); wait(); check(browser.comparisonBase()==base);
+        browser.compareTo(""); wait(); browser.reveal(browser.head()); wait();
+        const auto find=[&](const QString &cmd) {
+            QTest::keyClick(window,Qt::Key_P,Qt::ControlModifier|Qt::ShiftModifier);
+            type("commandSearch",cmd); QTest::keyClick(window,Qt::Key_Return); QTest::qWait(240); wait();
+        };
+        find("Blame a file"); click("treeFile-score.txt"); wait();
+        check(browser.revision()["blame"].toBool() && browser.revision()["content"].toString().contains("edits"));
+        QTest::keyClick(window,Qt::Key_Escape); QTest::qWait(200);
+        find("Switch branch"); type("commandSearch","other"); QTest::keyClick(window,Qt::Key_Return);
+        QTest::qWait(160); wait(); check(work.context()["target"].toMap()["branch"]=="other");
+        QTest::keyClick(window,Qt::Key_Escape); QTest::qWait(240);
+        check(git({"branch","--show-current"})=="master\n");
+        find("Merge selected revision"); type("commandSearch","other"); QTest::keyClick(window,Qt::Key_Return);
+        QTest::qWait(160); wait(); check(work.context()["target"].toMap()["id"]==base);
+        QTest::keyClick(window,Qt::Key_Escape); QTest::qWait(230);
+        const auto actions=QStringList{"Commit","Tag","Branch","Remote","File"};
+        settings(); click("settings-Actions");
+        for (const auto &scope : actions) {
+            click("add-actions"); type("collectionName","Record "+scope);
+            type("actionProgram",recorder); choose("actionScope",scope);
+            type("collectionBody",scope+"\n{"+(scope=="Commit"?"id":scope.toLower())+"}");
+        }
+        closeSettings();
+        const auto exercise=[&](QString scope,QString row,QString target) {
+            menu(row,"Record "+scope+"…"); wait(); click("confirmCommand"); wait();
+            check(contents(trace)==(scope+"\n"+target+"\n").toUtf8() && QFile::remove(trace));
+        };
+        exercise("Commit","revision-1",base);
+        exercise("Tag","nav-tags/v1","v1");
+        exercise("Branch","nav-heads/other","other");
+        exercise("Remote","nav-remote/origin","origin");
+        menu("nav-heads/other","Record Branch…"); wait(); git({"branch","-f","other","HEAD"});
+        click("confirmCommand"); wait(true); check(!QFileInfo::exists(trace)); work.clearNotice();
+        save("score.txt","a file"); click("changesPage"); wait(); exercise("File","path-0","score.txt");
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="sequencer") {
+        const auto confirm=[&]{click("confirmCommand"); wait();};
+        git({"switch","-qc","upstream"});
+        save("side","unique"); git({"add","side"}); git({"commit","-qm","Upstream"});
+        git({"switch","-q","master"});
+        save("local","local"); git({"add","local"}); git({"commit","-qm","Local change"});
+        browser.refresh(); wait(); work.setDraft("Preserve this draft");
+        menu("nav-heads/upstream","Rebase onto this commit…"); wait();
+        check(work.context()["text"].toString().contains("Replay 1")); confirm();
+        check(git({"rev-parse","HEAD^"})==git({"rev-parse","upstream"}) && contents("local")=="local");
+        check(work.draft()=="Preserve this draft");
+        const auto before=browser.head();
+        git({"switch","-qc","conflict"}); save("score.txt","theirs\n"); git({"commit","-qam","Their version"});
+        git({"switch","-q","master"}); save("score.txt","ours\n"); git({"commit","-qam","Our version"});
+        browser.refresh(); wait();
+        const auto local=browser.head();
+        const auto interrupt=[&] {
+            menu("nav-heads/conflict","Rebase onto this commit…"); wait(); click("confirmCommand");
+            check(QTest::qWaitFor([&]{return !work.writing() && !work.busy() && !browser.busy() && work.operation()=="rebase";},8000));
+            work.clearNotice();
+            if (work.section()!="changes") {click("changesPage"); wait();}
+            auto *resume=visibleChild(window->contentItem(),"operation-continue");
+            check(item("operation-skip") && item("operation-abort") && resume && !resume->isEnabled());
+        };
+        interrupt(); click("operation-abort"); confirm();
+        check(work.operation().isEmpty() && browser.head()==local && contents("score.txt")=="ours\n");
+        click("dashboardPage"); wait(); interrupt();
+        save("score.txt","resolution\n"); git({"add","score.txt"}); work.refresh(); wait();
+        click("operation-continue"); confirm();
+        check(git({"rev-parse","HEAD^"})==git({"rev-parse","conflict"}) && contents("score.txt")=="resolution\n");
+        git({"switch","-qc","input",before});
+        save("alpha","first"); git({"add","alpha"}); git({"commit","-qm","Start batch"});
+        save("score.txt","overlap"); git({"commit","-qam","Middle conflict"});
+        save("omega","last"); git({"add","omega"}); git({"commit","-qm","End batch"});
+        git({"switch","-q","master"}); browser.refresh(); wait();
+        click("dashboardPage"); wait(); browser.filterRef("heads/input",1); wait();
+        click("revision-0"); wait();
+        auto *last=item("revision-2");
+        QTest::mouseClick(window,Qt::LeftButton,Qt::ShiftModifier,last->mapToScene(last->boundingRect().center()).toPoint());
+        wait(); menu("revision-2","Cherry-pick 3 commits…"); wait(); click("confirmCommand");
+        check(QTest::qWaitFor([&]{return !work.writing() && !work.busy() && !browser.busy() && work.operation()=="cherry-pick";},8000));
+        work.clearNotice();
+        if (work.section()!="changes") {click("changesPage"); wait();}
+        check(contents("alpha")=="first" && !QFileInfo::exists("omega") && work.sequenceProgress().contains("remaining"));
+        save("score.txt","resolved again"); git({"add","score.txt"}); work.refresh(); wait(); click("operation-continue"); confirm();
+        check(work.operation().isEmpty() && contents("omega")=="last");
+        check(git({"log","-3","--format=%s"})=="End batch\nMiddle conflict\nStart batch\n");
+        window->close();
+        return 0;
+    }
+    qFatal("Unknown interaction suite");
+}

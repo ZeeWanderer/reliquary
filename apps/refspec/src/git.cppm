@@ -1,0 +1,215 @@
+module;
+#include <QByteArray>
+#include <QHash>
+#include <QString>
+#include <stdexcept>
+#include <QVariant>
+#include <stop_token>
+#include <functional>
+
+export module refspec.git;
+
+export namespace refspec {
+// Reachability flows from each frozen tip to its parents in date order.
+struct Reach {
+    QHash<QString,int> tips;
+    bool tracked = false;
+};
+
+struct OwnershipError : std::runtime_error {
+    QString path;
+    explicit OwnershipError(QString root)
+        : std::runtime_error("Git rejected this repository because another account owns it."),path(root) {}
+};
+
+void trustDirectory(const QString &path,std::stop_token token);
+
+struct Repository {
+    QString path, gitDir, commonDir, head, branch, operation;
+    QString ownerName;
+    QVariantList refs;
+    QStringList tips, remotes;
+    QString divergence, upstream, tracking;
+    Reach reach;
+    bool bare = false;
+    bool truncated = false;
+};
+
+inline constexpr int batchSize = 128;
+
+struct HistoryBlock {
+    QByteArray ids;
+    QStringList lanes;
+    QByteArray membership;
+    QStringList paths;
+};
+
+struct Cursor {
+    QString start;
+    int skip = 0;
+    bool merged = false;
+    bool firstParent = false, topology = false;
+    QString mode, query;
+    QStringList tips;
+    QStringList lanes;
+    Reach reach;
+};
+
+struct Page {
+    QVariantList rows;
+    Cursor next;
+};
+
+struct Change {
+    QByteArray before, after;
+    QString oldMode, mode, oldId, id, status;
+};
+
+struct Details {
+    QString message;
+    QList<Change> paths;
+    bool boundary = false;
+};
+
+struct DiffOptions {
+    int context = 3;
+    bool full = false, spaces = false, cr = false;
+    bool filtered() const { return spaces || cr; }
+    QStringList arguments() const;
+};
+
+struct Patch {
+    QString notice;
+    QVariantList rows;
+    int insertions = 0, deletions = 0;
+    QVariantList split;
+    QVariantMap media;
+};
+
+QVariantMap navigation(const QString &path, bool bare, const QString &section, std::stop_token stop);
+Repository locate(QString directory, std::stop_token stop, bool moduleHint=false);
+Repository discover(QString directory, std::stop_token stop, bool moduleHint=false);
+QPair<QStringList,QString> findRepositories(const QString &path,std::stop_token stop);
+Page history(const QString &path, Cursor cursor, std::stop_token stop, const HistoryBlock &block={});
+QList<HistoryBlock> historyIndex(const QString &path, const Cursor &cursor, std::stop_token stop);
+Details inspect(const QString &path, const QString &commit, const QString &parent, std::stop_token stop);
+Patch compare(const QString &path, const Change &file, std::stop_token stop, const DiffOptions &options={});
+QString displayPath(const QByteArray &path);
+void checkTagCommits(const QString &path,const QStringList &ids,std::stop_token token);
+QVariantMap revisionRange(const QString &path,const QString &base,const QString &target,std::stop_token token);
+QVariantList tree(const QString &path, const QString &id, const QString &folder, std::stop_token stop);
+void saveStashPatch(const QString &path,const QString &id,const QString &destination,std::stop_token stop);
+void saveRevision(const QString &path,const QString &id,const QString &file,const QString &destination,
+                  bool privateCopy,std::stop_token stop);
+QVariantMap priorBlame(const QString &path,const QString &id,const QString &file,int line,std::stop_token token);
+QString readRevision(const QString &path, const QString &id, const QString &file, bool blame, std::stop_token stop);
+
+struct Location {
+    QString path, head, branch, gitDir, operation;
+    QByteArray index;
+    bool operator==(const Location &) const = default;
+};
+
+struct Entry {
+    QByteArray path, stamp;
+    QString status;
+    bool staged = false, conflict = false, partial = false;
+};
+
+QString effectiveGit();
+QString safeOutput(const QString &text);
+
+struct Snapshot {
+    Location location;
+    QList<Entry> entries;
+    QVariantList stashes;
+    QStringList remotes;
+    QByteArray remoteListing, fetchConfig;
+    QHash<QString,QString> syncTips;
+    QVariantMap info;
+};
+
+struct Preview {
+    Patch patch;
+    QByteArray raw;
+    QString ours, theirs, base, result;
+    QString oursId, theirsId;
+    bool editable = false, oursPresent = false, theirsPresent = false, wholeFile = false;
+    bool crlf = false;
+};
+
+struct SyncOptions {
+    QString source, method, changes;
+    bool force = false, noTags = false, allTags = false, noVerify = false, checkModules = false;
+    bool createBranch = false;
+};
+
+struct Command {
+    QString verb, value, extra, message;
+    int file = -1, stash = -1, hunk = -1;
+    QVariantList selection, paths;
+    bool option = false, allRemotes = false;
+    QVariantMap options;
+    SyncOptions sync;
+    DiffOptions diff;
+    QByteArray patch;
+    QStringList arguments;
+};
+
+struct Preferences {
+    Preferences() = default;
+    explicit Preferences(const QVariantMap &p) : syntax(p.value("syntax").toString()), theme(p.value("theme","Atom One Dark").toString()), colors(p.value("colors",true).toBool()),
+        marks(p.value("marks").toBool()), diff{p.value("contextLines",3).toInt(),p.value("fullText").toBool(),
+            p.value("ignoreSpaces").toBool(),p.value("ignoreCR").toBool()} {}
+    QString syntax;
+    QString theme = "Atom One Dark";
+    bool colors = true;
+    bool marks = false;
+    DiffOptions diff;
+};
+
+QVariantMap sharedIssues(const QString &path);
+void shareIssue(const QString &path,const QString &expected,const QVariantMap &rule,bool remove);
+QVariantMap loadProfile(const QString &kind,const QString &file);
+QVariantMap webRemotes(const QString &path,const QVariantMap &bases);
+QString webDestination(const QString &path,const QVariantMap &bases,const QString &name,const QString &expected,
+                       const QString &source,const QString &base,const QString &local);
+QVariantMap gitSettings(const QString &path,bool local);
+void changeSetting(const QString &path,bool local,const QVariantMap &expected,const QString &value,bool remove);
+Snapshot scan(const QString &path, const QString &section, std::stop_token stop,const QVariantMap &target={});
+Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, std::stop_token stop);
+using Progress = std::function<void(const QString &)>;
+QByteArray copySelection(const QByteArray &patch,int hunk,const QVariantList &lines);
+QString perform(const Snapshot &snapshot, const Command &command,std::stop_token stop={},Progress progress={});
+QString create(const QString &path, const QString &url, const QString &branch, int depth,std::stop_token stop,Progress progress);
+Details workingChanges(const QString &root,const QString &id,std::stop_token stop);
+Patch workingPatch(const QString &root,const QString &id,const Change &change,const Preferences &prefs,std::stop_token stop);
+Details stashDetails(const QString &path, const QVariantMap &stash, std::stop_token stop);
+Patch coloredCompare(const QString &path, const Change &file, const Preferences &prefs, std::stop_token stop);
+QVariantMap syntaxOptions();
+struct ComparisonFiles { QByteArray left, right; };
+QVariantMap mediaPreview(const ComparisonFiles &sides,bool added,bool removed);
+QByteArray revisionPatch(const QString &root,const QString &base,const QString &id,const Change &change,std::stop_token stop);
+ComparisonFiles readSides(const QString &root,const Change &change,std::stop_token stop);
+ComparisonFiles readSides(const Snapshot &state,int index,std::stop_token stop);
+}
+
+namespace refspec {
+struct Runner;
+QVariantMap reviewReplay(const Runner &git,const QString &verb,const QString &id);
+QString replay(const Runner &git,const QVariantMap &review,const Command &cmd);
+QVariantMap reviewLfs(const Runner &git,const QString &verb,const QVariantMap &target);
+QString applyLfs(const Runner &git,const QVariantMap &review,const QVariantMap &target);
+QVariantMap inspectTarget(const Runner &git,const QString &verb,const QVariantMap &target);
+QVariantMap reviewIntegration(const Runner &git,const QString &verb,const QVariantMap &target);
+QString integrateChanges(const Runner &git,const Snapshot &state,const Command &cmd);
+QString manage(const Runner &git,const Snapshot &state,const Command &cmd);
+Location identify(const Runner &git);
+void readNetwork(Snapshot &snapshot,const Runner &git,const QString &action);
+QString synchronize(const Snapshot &snapshot,const Command &command,const Runner &git);
+void checkLocation(const Runner &git, const Location &seen);
+QByteArray localDiff(const Runner &git, const Entry &entry,const DiffOptions &options);
+Patch parsePatch(const QByteArray &data, bool added, bool removed, std::stop_token stop);
+void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
+              const QString &before, const QString &after, const Preferences &prefs, std::stop_token stop);
+}

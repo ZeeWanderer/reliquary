@@ -4,6 +4,9 @@ import QtQuick
 Item {
     id: surface
     required property Flickable view
+    // A virtual list can refine its origin and extent as delegates arrive.
+    // Its owner stops motion on a real model or layout change.
+    property bool estimatedExtent: false
     property bool blocked: false
     property bool pageGestures: false
     property real interfaceScale: 1
@@ -18,8 +21,14 @@ Item {
         motion.stop()
         if (view.flicking) view.cancelFlick()
     }
+    function advanceTo(position: real) {
+        const bounded = Math.max(view.originY, Math.min(view.originY + travel, position))
+        view.contentY = bounded
+        if (bounded !== position) motion.stop()
+    }
     function seek(distance: real) {
-        view.contentY = view.originY + Math.max(0, Math.min(travel, distance))
+        motion.stop()
+        advanceTo(view.originY + distance)
     }
     function home() {
         stop()
@@ -32,13 +41,14 @@ Item {
         target: surface.view
         function onDragStarted() { motion.stop() }
         function onHeightChanged() { motion.stop() }
-        function onContentHeightChanged() { motion.stop() }
-        function onOriginYChanged() { motion.stop() }
+        function onWidthChanged() { motion.stop() }
+        function onContentHeightChanged() { if (!surface.estimatedExtent) motion.stop() }
+        function onOriginYChanged() { if (!surface.estimatedExtent) motion.stop() }
     }
     WheelMotion { id: motion }
     FrameAnimation {
         running: motion.running
-        onTriggered: if (motion.running) surface.seek(motion.advance())
+        onTriggered: if (motion.running) surface.advanceTo(motion.advance())
     }
 
     // Cover the view and any overhanging grip with a single wheel receiver.
@@ -73,8 +83,8 @@ Item {
             surface.verticalInput()
             if (discrete) {
                 const step = Application.styleHints.wheelScrollLines * 32
-                motion.turn(surface.offset, -units.y / 120 * step / surface.interfaceScale,
-                            0, surface.travel, surface.interfaceScale)
+                motion.turn(surface.view.contentY, -units.y / 120 * step / surface.interfaceScale,
+                            surface.view.originY, surface.view.originY + surface.travel, surface.interfaceScale)
             } else {
                 motion.stop()
                 surface.seek(surface.offset - units.y / surface.interfaceScale)

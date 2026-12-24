@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Refspec
+GenericName=Git Client
+Comment=Browse Git history, stage changes and resolve conflicts
+Type=Application
+Exec="@desktop_exec@" %f
+Icon=@PROJECT_SOURCE_DIR@/apps/refspec/resources/refspec.svg
+Categories=Development;RevisionControl;
+Keywords=Git;History;Diff;Branches;Repository;
+Terminal=false
+StartupNotify=true

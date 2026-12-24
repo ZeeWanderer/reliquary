@@ -1,0 +1,28 @@
+add_subdirectory(src)
+if(BUILD_TESTING)
+    add_executable(refspec-tests tests/browser.cpp)
+    target_link_libraries(refspec-tests PRIVATE refspec_ui Qt6::Test)
+    add_dependencies(refspec-tests refspec)
+    add_executable(refspec-workspace-tests tests/workspace.cpp)
+    target_link_libraries(refspec-workspace-tests PRIVATE refspec_ui Qt6::Test)
+    add_executable(refspec-interaction-tests tests/interactions.cpp)
+    target_link_libraries(refspec-interaction-tests PRIVATE refspec_ui Qt6::Test)
+    add_dependencies(refspec-workspace-tests refspec-interaction-tests)
+    set(refspec_cases navigation changes integration linked modules remotes appearance destinations artifacts routes sequencer tools avatars cabinet lfs tabs)
+    set(refspec_tests refspec_browser refspec_worktree refspec_scroll refspec_recovery)
+    foreach(scenario IN LISTS refspec_cases)
+        list(APPEND refspec_tests refspec_${scenario})
+        add_test(NAME refspec_${scenario} COMMAND refspec-interaction-tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" ${scenario})
+    endforeach()
+    add_test(NAME refspec_worktree COMMAND refspec-workspace-tests "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml")
+    add_test(NAME refspec_scroll COMMAND refspec-workspace-tests "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" scroll)
+    add_test(NAME refspec_recovery COMMAND refspec-workspace-tests "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" recovery)
+    add_test(NAME refspec_browser COMMAND Python3::Interpreter
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/repository.py" $<TARGET_FILE:refspec-tests>
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" $<TARGET_FILE:refspec>)
+    set_tests_properties(${refspec_tests} PROPERTIES TIMEOUT 120
+        FAIL_REGULAR_EXPRESSION "ReferenceError|TypeError|is not a type|Unable to assign|Binding loop|is not defined")
+    set_tests_properties(refspec_lfs PROPERTIES SKIP_RETURN_CODE 77)
+    set_tests_properties(refspec_worktree PROPERTIES TIMEOUT 210)
+endif()

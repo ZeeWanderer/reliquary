@@ -4,13 +4,16 @@
   <a href="apps/tracker/README.md"><img src="apps/tracker/resources/tracker.svg" width="112" height="112" alt="Tracker"></a>
   &emsp;
   <a href="apps/multitap/README.md"><img src="apps/multitap/resources/multitap.svg" width="112" height="112" alt="Multitap"></a>
+  &emsp;
+  <a href="apps/refspec/README.md"><img src="apps/refspec/resources/refspec.svg" width="112" height="112" alt="Refspec"></a>
 </p>
 <h1 align="center">Reliquary</h1>
 <p align="center">A collection of native, skeuomorphic desktop applications for KDE Plasma on Wayland.</p>
 
-- [Library](apps/library/README.md) arranges your ebooks on wooden shelves and opens them in a built-in reader.
-- [Tracker](apps/tracker/README.md) keeps your place in web novels, manga and shows and checks for new releases.
-- [Multitap](apps/multitap/README.md) lets you invite friends to Steam Remote Play Together and manage each guest’s controls.
+- [Library](apps/library/README.md) is a virtual bookshelf and reader for your personal ebook collection.
+- [Tracker](apps/tracker/README.md) is a card catalogue for the web novels, manga and shows you follow.
+- [Multitap](apps/multitap/README.md) is a control panel for hosting local multiplayer games online with Steam Remote Play Together.
+- [Refspec](apps/refspec/README.md) is a tabbed Git client for working across repositories and linked worktrees.
 
 ## Build and run
 
@@ -27,6 +30,7 @@ make install
 - GNU Make, CMake 3.28+, Ninja 1.11+, Git, curl and Python 3
 - Clang with C++23 support and matching `clang-scan-deps`. Matching LLD is recommended for cached Release ThinLTO.
 - OpenGL and Vulkan development files
+- Refspec uses KF6 Syntax Highlighting 6.20 or newer. Without the development package, its build uses Perl and downloads pinned KDE sources.
 
 On x86-64, the first build downloads the [pinned Qt kit](linux/qt.lock) to `.deps/qt/`. To use a matching kit of your own, set `QT_ROOT_DIR`. It must include Shader Tools and private Qt GUI headers.
 
@@ -50,6 +54,7 @@ Use `make run tracker` to build and open one app. See `make help` for all target
 | [Library and Reader](apps/library/README.md#local-files) | `~/.config/library/` | `~/.cache/library/library/` |
 | [Tracker](apps/tracker/README.md#local-files) | `~/.config/tracker/` | `~/.cache/tracker/tracker/` |
 | [Multitap](apps/multitap/README.md#local-files) | `~/.config/multitap/` | `~/.cache/multitap/multitap/` |
+| [Refspec](apps/refspec/README.md#local-files) | `~/.config/refspec/` | `~/.cache/refspec/refspec/` |
 
 `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` override `~/.config` and `~/.cache`. Back up your catalogues separately.
 

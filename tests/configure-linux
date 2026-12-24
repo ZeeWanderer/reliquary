@@ -16,12 +16,12 @@ mkdir -p "$HOME"
 touch kit/lib/cmake/Qt6/Qt6Config.cmake
 cp "$source_dir/Makefile" .
 cp "$source_dir"/tools/{configure,publish,qt}-linux tools/
-cp "$source_dir"/linux/{qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in} linux/
+cp "$source_dir"/linux/{qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in,refspec.desktop.in} linux/
 printf '#!/bin/bash\nexec clang++ "$@"\n' >compiler
 chmod +x compiler
 echo '{}' >vcpkg.json
 echo 'original' >sample
-for app in library tracker multitap; do
+for app in library tracker multitap refspec; do
     mkdir -p "apps/$app"
     cat >"apps/$app/CMakeLists.txt" <<'CMAKE'
 add_custom_target(${app}-fixture ALL
@@ -76,9 +76,13 @@ foreach(name IN ITEMS multitap multitap-steam)
     list(APPEND multitap_products "${output}")
 endforeach()
 add_custom_target(multitap ALL DEPENDS ${multitap_products})
+set(output "${CMAKE_BINARY_DIR}/bin/refspec$<$<CONFIG:Debug>:d>")
+add_custom_command(OUTPUT "${output}" COMMAND "${CMAKE_COMMAND}" -E copy
+    "${CMAKE_SOURCE_DIR}/sample" "${output}" DEPENDS sample)
+add_custom_target(refspec ALL DEPENDS "${output}")
 enable_testing()
 add_test(NAME other COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_SOURCE_DIR}/ran-other")
-foreach(app IN ITEMS library tracker multitap)
+foreach(app IN ITEMS library tracker multitap refspec)
     add_subdirectory(apps/${app})
 endforeach()
 include(linux/install.cmake)
@@ -98,6 +102,8 @@ check_launchers() {
     grep -Fx "Icon=$PWD/apps/library/resources/icons/library/256.png" "$1/applications/library.desktop"
     grep -Fx "Icon=$PWD/apps/library/resources/icons/library-reader.svg" "$1/applications/library-reader.desktop"
     grep -Fx "Exec=\"$PWD/bin/tracker\"" "$1/applications/tracker.desktop"
+    grep -Fx "Exec=\"$PWD/bin/refspec\" %f" "$1/applications/refspec.desktop"
+    grep -Fx "Icon=$PWD/apps/refspec/resources/refspec.svg" "$1/applications/refspec.desktop"
     grep -Fx "Icon=$PWD/apps/tracker/resources/tracker.svg" "$1/applications/tracker.desktop"
     grep -Fx "Exec=\"$PWD/bin/multitap\"" "$1/applications/multitap.desktop"
     grep -Fx "Icon=$PWD/apps/multitap/resources/multitap.svg" "$1/applications/multitap.desktop"
@@ -172,7 +178,7 @@ if PREFIX="$PWD/failed" make install tracker >failure.log 2>&1; then exit 1; fi
 test ! -e failed
 mv missing sample
 
-for app in multitap tracker library; do
+for app in multitap tracker library refspec; do
     check 1 test "individual $app" "$app"
     test -f "bin/$app"
     test "$(printf '%s ' ran-*)" = "ran-$app "
@@ -184,15 +190,15 @@ test "$(printf '%s ' ran-*)" = 'ran-multitap ran-tracker '
 test "$(printf '%s ' built-*)" = 'built-multitap-tests built-tracker-tests '
 rm ran-multitap ran-tracker built-multitap-tests built-tracker-tests
 check 1 test global
-test "$(printf '%s ' ran-*)" = 'ran-library ran-multitap ran-other ran-tracker '
-test "$(printf '%s ' built-*)" = 'built-library-tests built-multitap-tests built-tracker-tests '
-rm ran-library ran-multitap ran-other ran-tracker built-library-tests built-multitap-tests built-tracker-tests
+test "$(printf '%s ' ran-*)" = 'ran-library ran-multitap ran-other ran-refspec ran-tracker '
+test "$(printf '%s ' built-*)" = 'built-library-tests built-multitap-tests built-refspec-tests built-tracker-tests '
+rm ran-library ran-multitap ran-other ran-refspec ran-tracker built-library-tests built-multitap-tests built-refspec-tests built-tracker-tests
 check 1 install creation
 check_launchers "$HOME/.local/share"
 test ! -e bin/libraryd
 test ! -e "$HOME/.local/bin"
 test ! -e "$HOME/.local/lib"
-for name in library-render library-mcp library-cover.so library-http.so tracker tracker-mcp tracker-http.so multitap multitap-steam; do
+for name in library-render library-mcp library-cover.so library-http.so tracker tracker-mcp tracker-http.so multitap multitap-steam refspec; do
     cmp "bin/$name" "build/linux/bin/$name"
 done
 test bin/library-reader -ef bin/library
@@ -202,7 +208,7 @@ cmp bin/library build/linux/bin/library
 test ! -e research
 cmake --install build/linux --config Release --prefix "$PWD/direct"
 check_launchers "$PWD/direct/share"
-test "$(find direct ! -type d | wc -l)" = 4
+test "$(find direct ! -type d | wc -l)" = 5
 # Simulate an obsolete checkout symlink and verify that publishing is atomic.
 ln -sfnT ../unavailable bin/library
 check 1 build both
@@ -211,7 +217,7 @@ test ! -L bin/libraryd
 test ! -L bin/library
 test ! -L bin/library-reader
 cmp bin/libraryd build/linux/bin/libraryd
-for name in library-renderd library-mcpd library-coverd.so library-httpd.so trackerd tracker-mcpd tracker-httpd.so multitapd multitap-steamd; do
+for name in library-renderd library-mcpd library-coverd.so library-httpd.so trackerd tracker-mcpd tracker-httpd.so multitapd multitap-steamd refspecd; do
     cmp "bin/$name" "build/linux/bin/$name"
 done
 before=$(stat -c '%i' bin/library)
@@ -220,13 +226,13 @@ test "$(stat -c '%i' bin/library)" = "$before"
 export XDG_DATA_HOME="$PWD/custom data"
 PREFIX="$PWD/install" check 1 install staged
 check_launchers "$PWD/install/share"
-test "$(find install ! -type d | wc -l)" = 4
+test "$(find install ! -type d | wc -l)" = 5
 test ! -e "$XDG_DATA_HOME"
 check 1 desktop launcher
 check_launchers "$XDG_DATA_HOME"
 PREFIX=/usr DESTDIR="$PWD/stage" check 1 install destdir
 check_launchers "$PWD/stage/usr/share"
-test "$(find stage ! -type d | wc -l)" = 4
+test "$(find stage ! -type d | wc -l)" = 5
 echo 'changed' >sample
 check 1 install source-edit
 check_launchers "$XDG_DATA_HOME"
@@ -342,7 +348,7 @@ test "$(wc -l <downloads)" = 5
 test ! -e research
 cmake --install build/linux --config Release --prefix "$PWD/direct"
 check_launchers "$PWD/direct/share"
-test "$(find direct ! -type d | wc -l)" = 4
+test "$(find direct ! -type d | wc -l)" = 5
 # The published programs must survive disposal of the entire build tree.
 mv build old-build
 cmp sample bin/library

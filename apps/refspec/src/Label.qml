@@ -1,0 +1,12 @@
+import QtQuick
+
+Text {
+    property bool mono: false
+    readonly property var typography: Window.window?.work?.prefs
+    font.family: mono ? typography?.codeFont || "DejaVu Sans Mono" : typography?.uiFont || "Lato"
+    font.pixelSize: typography?.uiSize || 14
+    color: Window.window?.skin?.FG1 || "#dce0e5"
+    textFormat: Text.PlainText
+    elide: Text.ElideRight
+    verticalAlignment: Text.AlignVCenter
+}
