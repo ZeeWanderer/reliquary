@@ -34,6 +34,7 @@
 #include <stdexcept>
 
 import refspec.git;
+import refspec.tools;
 
 namespace {
 using Delivery = std::function<void()>;
@@ -56,53 +57,6 @@ QString key(const QString &path, const QString &branch)
     return "drafts/"+QString::fromLatin1(QCryptographicHash::hash(path.toUtf8()+'\0'+branch.toUtf8(),
                                                                  QCryptographicHash::Sha256).toHex());
 }
-QStringList editors()
-{
-    QStringList result;
-    for (auto name : {"kate","code","codium","zed","subl","idea","kdevelop","emacs","gedit"})
-        if (!QStandardPaths::findExecutable(name).isEmpty()) result << name;
-    return result;
-}
-QVariantList editorInfo(const QString &preferred)
-{
-    const QHash<QString,QStringList> identities{
-        {"kate",{"Kate","org.kde.kate"}},{"code",{"Visual Studio Code","visual-studio-code"}},
-        {"codium",{"VSCodium","vscodium"}},{"zed",{"Zed","dev.zed.Zed"}},
-        {"subl",{"Sublime Text","sublime-text"}},{"idea",{"IntelliJ IDEA","idea"}},
-        {"kdevelop",{"KDevelop","org.kde.kdevelop"}},{"emacs",{"Emacs","emacs"}},
-        {"gedit",{"Gedit","org.gnome.gedit"}}};
-    auto tools=editors();
-    if (!preferred.isEmpty()) tools.prepend(preferred);
-    QVariantList result;
-    QSet<QString> seen;
-    for (const auto &tool : tools) {
-        const auto path=QStandardPaths::findExecutable(tool);
-        const auto unique=path.isEmpty()?tool:QFileInfo(path).canonicalFilePath();
-        if (seen.contains(unique)) continue;
-        seen.insert(unique);
-        const auto executable=QFileInfo(tool).fileName();
-        const auto meta=identities.value(executable);
-        auto display=meta.value(0,executable);
-        auto icon=meta.value(1,executable);
-        for (const auto &id : QStringList{icon,executable}) {
-            const auto file=QStandardPaths::locate(QStandardPaths::ApplicationsLocation,id+".desktop");
-            if (file.isEmpty()) continue;
-            QFile entry(file);
-            if (!entry.open(QIODevice::ReadOnly)) continue;
-            bool main=false;
-            for (const auto &line : QString::fromUtf8(entry.read(65536)).split('\n')) {
-                if (line.startsWith('[')) main=line.trimmed()=="[Desktop Entry]";
-                if (!main) continue;
-                if (line.startsWith("Name=")) display=line.mid(5).trimmed();
-                if (line.startsWith("Icon=")) icon=line.mid(5).trimmed();
-            }
-            break;
-        }
-        result<<QVariantMap{{"name",display},{"icon",icon},{"program",tool},{"missing",path.isEmpty()}};
-    }
-    return result;
-}
-
 QString menuIcon(const QString &name)
 {
     static QCache<QString,QString> icons(32);
@@ -832,16 +786,27 @@ QString Workspace::newActionId() const { return QUuid::createUuid().toString(); 
 
 QString Workspace::resolvedProgram(const QString &tool,const QString &program) const
 {
+    if (tool=="editor") return refspec::editorProgram(program);
     if (!program.isEmpty()) return QStandardPaths::findExecutable(program);
     if (tool=="gitProgram") return QStandardPaths::findExecutable(refspec::effectiveGit());
-    if (tool=="editor") return QStandardPaths::findExecutable(editors().value(0));
-    if (tool=="terminal") {
-        for (auto name : {"konsole","kitty","alacritty","wezterm","xterm"}) {
-            const auto found=QStandardPaths::findExecutable(name);
-            if (!found.isEmpty()) return found;
-        }
-    }
+    if (tool=="terminal") return refspec::terminal({},{}).program;
     return {};
+}
+
+QStringList Workspace::editorModes(const QString &program) const
+{
+    return refspec::editorModes(program);
+}
+
+QVariantList Workspace::terminalPresets() const
+{
+    return refspec::terminalPresets();
+}
+
+QVariantMap Workspace::terminalCommand(const QString &program,const QString &arguments) const
+{
+    const auto command=refspec::terminal(program,arguments);
+    return {{"program",command.program},{"arguments",command.arguments}};
 }
 
 bool Workspace::executable(const QString &path) const
@@ -894,7 +859,7 @@ void Workspace::loadOptions()
     });
     job->setFuture(QtConcurrent::run([] {
         auto result = refspec::syntaxOptions();
-        result["editors"] = editors();
+        result["editors"] = refspec::editors();
         return result;
     }));
 }
@@ -1523,11 +1488,7 @@ int Workspace::loadDestinations(bool includeRemotes,const QString &only)
     });
     job->setFuture(QtConcurrent::run([=] {
         QVariantMap result{{"ticket",ticket},{"only",only}};
-        if (only.isEmpty()) {
-            result["editors"]=editorInfo(preferred);
-            result["projects"]=QDir(path).entryList({"*.code-workspace","*.sublime-project","*.kdev4"},
-                                                     QDir::Files|QDir::NoSymLinks,QDir::Name).mid(0,12);
-        }
+        if (only.isEmpty()) result["editors"]=refspec::editorMenu(preferred,path);
         if (includeRemotes) {
             try { result.insert(refspec::webRemotes(path,bases)); }
             catch (const std::exception &) { result["failure"]="Unable to read remotes"; }
@@ -1570,24 +1531,16 @@ void Workspace::launch(const QString &tool, const QString &target,const QString 
         const QUrl url(target,QUrl::StrictMode);
         if (url.isValid() && url.scheme()=="https" && !url.host().isEmpty() && url.userInfo().isEmpty())
             started=QDesktopServices::openUrl(url);
-    } else if (tool=="terminal" || tool=="editor") {
-        auto program = tool=="editor" && !editor.isEmpty() ? editor : d->prefs.value(tool).toString();
-        program=resolvedProgram(tool,program);
-        QStringList args;
-        if (tool=="terminal") {
-            args=QProcess::splitCommand(prefs().value("terminalArgs").toString());
-            for (auto &arg : args) arg.replace("{repo}",root().isEmpty()?QDir::homePath():root());
-        }
-        else {
-            const auto name=QFileInfo(program).fileName();
-            const auto mode=prefs().value("editorMode").toString();
-            const bool code=QStringList{"code","codium","code-insiders","cursor","zed"}.contains(name);
-            if (mode=="New window" && (code || name=="kate")) args<<"--new";
-            if (mode=="New window" && code && name!="zed") args[0]="--new-window";
-            if (mode=="Reuse window" && code) args<<(name=="zed" ? "--reuse" : "--reuse-window");
-            args<<path;
-        }
-        if (!program.isEmpty()) started=QProcess::startDetached(program,args,root().isEmpty()?QDir::homePath():root());
+    } else if (tool=="terminal") {
+        const auto command=refspec::terminal(d->prefs.value(tool).toString(),d->prefs.value("terminalArgs").toString());
+        const auto directory=root().isEmpty()?QDir::homePath():root();
+        auto args=QProcess::splitCommand(command.arguments);
+        for (auto &arg : args) arg.replace("{repo}",directory);
+        if (!command.program.isEmpty()) started=QProcess::startDetached(command.program,args,directory);
+    } else if (tool=="editor") {
+        const auto program=resolvedProgram(tool,editor.isEmpty()?d->prefs.value(tool).toString():editor);
+        const auto args=refspec::editorArguments(program,d->prefs.value("editorMode").toString(),path);
+        if (!program.isEmpty()) started=QProcess::startDetached(program,args,root());
     }
     if (!started) {
         d->error = "Cannot launch the selected tool. Check the path in Settings.";

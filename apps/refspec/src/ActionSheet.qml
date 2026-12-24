@@ -95,7 +95,7 @@ Controls.Popup {
         function item(label,verb,detail="",value="") { return {label,verb,detail,value} }
         function commandItems() {
             const entries=Commands.entries.filter(x=>x[0]!=="palette")
-            return entries.map(e=>({label:e[1],verb:e[0],detail:Commands.reason(e,browser) || e[4] || "",disabled:!!Commands.reason(e,browser)}))
+            return entries.map(e=>({label:e[1],verb:e[0],detail:Commands.reason(e,browser) || Commands.display(e[4] || ""),disabled:!!Commands.reason(e,browser)}))
         }
         const check=(name,label,on=false)=>record(name,label,on,"check")
         const multiline=(name,label,value="")=>record(name,label,value,"area")
@@ -235,7 +235,7 @@ Controls.Popup {
                 record("depth","Depth · 0 for complete history","0")
                 check("initialize","Initialize submodules recursively after opening")
             }
-            info=id==="clone" ? "Git uses the supplied URL and system credentials. Submodule initialization runs separately after cloning." : "Open an existing repository with Ctrl+O."
+            info=id==="clone" ? "Git uses the supplied URL and system credentials. Submodule initialization runs separately after cloning." : "Open an existing repository with "+Commands.shortcut("open")+"."
             confirm=id==="clone" ? "Clone" : "Create"; break
         case "switch":
             if (selection.branch) {

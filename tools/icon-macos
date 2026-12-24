@@ -1,0 +1,17 @@
+#!/bin/bash
+# Render each size from the same vector artwork used by the application.
+set -euo pipefail
+source=$1
+output=$2
+setdir="${output%.icns}.iconset"
+mkdir -p "$setdir"
+for size in 16 32 128 256 512; do
+    for scale in 1 2; do
+        pixels=$((size * scale))
+        suffix=
+        if [[ $scale == 2 ]]; then suffix=@2x; fi
+        sips -s format png -z "$pixels" "$pixels" "$source" \
+            --out "$setdir/icon_${size}x${size}$suffix.png" >/dev/null
+    done
+done
+iconutil -c icns "$setdir" -o "$output"

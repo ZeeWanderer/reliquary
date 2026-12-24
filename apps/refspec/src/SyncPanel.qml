@@ -248,20 +248,25 @@ Controls.Popup {
             objectName: "transferForm"
             anchors { top: heading.bottom; topMargin: 10; bottom: footer.top; bottomMargin: footer.gap; left: parent.left; right: parent.right }
             clip: true; boundsBehavior: Flickable.StopAtBounds; contentHeight: form.implicitHeight
+            // Switching transfers can give a control focus before the grid
+            // has laid out the new rows. Recheck once the new size settles.
+            function revealFocus() {
+                if (!panel.visible || contentHeight<=height) return
+                const item=panel.host.activeFocusItem
+                for (let p=item; p; p=p.parent) {
+                    if (p!==form) continue
+                    const top=item.mapToItem(form,0,0).y
+                    if (top<contentY) contentY=top
+                    else if (top+item.height>contentY+height) contentY=top+item.height-height
+                    break
+                }
+            }
+            onContentHeightChanged: Qt.callLater(revealFocus)
+            onHeightChanged: Qt.callLater(revealFocus)
             Connections {
                 target: panel.host
-                enabled: panel.visible && scroll.contentHeight>scroll.height
-                function onActiveFocusItemChanged() {
-                    const item=panel.host.activeFocusItem
-                    for (let p=item; p; p=p.parent) {
-                        if (p!==form) continue
-                        const top=item.mapToItem(form,0,0).y
-                        if (top<scroll.contentY) scroll.contentY=top
-                        else if (top+item.height>scroll.contentY+scroll.height)
-                            scroll.contentY=top+item.height-scroll.height
-                        break
-                    }
-                }
+                enabled: panel.visible
+                function onActiveFocusItemChanged() { scroll.revealFocus() }
             }
             ColumnLayout {
                 id: form

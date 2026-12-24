@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Commands.js" as Commands
 import QtQuick.Templates as T
 
 PopupFrame {
@@ -207,7 +208,7 @@ PopupFrame {
                     Label {
                         id: shortcut
                         anchors.right: parent.right; height: parent.height
-                        text: option.modelData.children ? (panel.opensLeft ? "◂" : "▸") : option.modelData.key || ""
+                        text: option.modelData.children ? (panel.opensLeft ? "◂" : "▸") : Commands.display(option.modelData.key || "")
                         mono: !option.modelData.children; font.pixelSize: option.modelData.children ? 15 : 11
                         color: option.current ? option.ink : "#c5cbd4"
                     }

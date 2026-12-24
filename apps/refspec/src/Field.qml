@@ -1,4 +1,5 @@
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import QtQuick.Controls.Basic as Controls
@@ -10,7 +11,7 @@ Controls.TextField {
     property bool search: true
     selectByMouse: true
     leftPadding: search ? 30 : 10; rightPadding: 9
-    font.family: Window.window?.work?.prefs?.uiFont || "Lato"
+    font.family: Window.window?.work?.prefs?.uiFont || Materials.uiFont
     font.pixelSize: (Window.window?.work?.prefs?.uiSize || 14)-1
     color: "#e6e9ec"; placeholderTextColor: "#9ca6af"
     selectionColor: "#995c25"

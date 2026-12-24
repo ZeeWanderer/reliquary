@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Commands.js" as Commands
 import QtQuick.Layouts
 import "Actions.js" as Actions
 import "Materials.js" as Materials
@@ -36,6 +37,8 @@ Window {
     property bool blockHelp: menuVisible || referenceVisible
     readonly property bool referenceVisible: !!reference.item?.visible
     Hotkey { host: frame; sequence: "F11"; label: "Toggle full screen"; onActivated: frame.placement.toggleFullscreen() }
+    Hotkey { host: frame; available: !!Commands.fullscreen; sequence: Commands.fullscreen; label: "Toggle full screen"; onActivated: frame.placement.toggleFullscreen() }
+    Hotkey { host: frame; available: !!Commands.minimize; sequence: Commands.minimize; label: "Minimize"; onActivated: frame.placement.minimize() }
     Hotkey { host: frame; command: "shortcuts"; available: !frame.blockHelp; onActivated: frame.showReference("shortcuts") }
 
     function shortcutRows() {
@@ -44,12 +47,15 @@ Window {
         // ListView gives focus to its current delegate. Its parent may
         // handle navigation even when the delegate has no bindings.
         for (let item=focus;item;item=item.parent) {
-            if (item.localKeys) { rows.push(...item.localKeys()); break }
+            if (item.localKeys) {
+                rows.push(...item.localKeys())
+                break
+            }
             if (item.cursorPosition!==undefined) break
         }
         if (focus?.cursorPosition!==undefined && focus.selectedText!==undefined) {
             for (const entry of Actions.edit(focus))
-                if (entry) rows.push(["Text editing",entry.label,entry.key])
+                if (entry) rows.push(["Text editing",entry.label,Commands.display(entry.key)])
         }
         for (const binding of hotkeys)
             if (binding.enabled) rows.push([binding.scope,binding.label,binding.nativeText])

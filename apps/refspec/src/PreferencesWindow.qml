@@ -75,29 +75,23 @@ RefspecWindow {
         raise()
         requestActivate()
     }
-    readonly property var terminals: ({
-        "Konsole":["konsole","--workdir {repo}"], "Kitty":["kitty","--directory {repo}"],
-        "Alacritty":["alacritty","--working-directory {repo}"], "WezTerm":["wezterm","start --cwd {repo}"],
-        "XTerm":["xterm",""]
-    })
-    readonly property string terminalPreset: Object.keys(terminals).find(k=>terminals[k][0]===values.terminal &&
-        terminals[k][1]===(values.terminalArgs || "")) || (values.terminal ? "Custom" : "Automatic")
+    readonly property var terminals: work.terminalPresets()
+    readonly property string terminalPreset: terminals.find(t=>t.program===values.terminal &&
+        t.arguments===(values.terminalArgs || ""))?.name || (values.terminal ? "Custom" : "Automatic")
     readonly property string mergeMode: values.mergeMode || (values.mergeProgram ? "Custom" : "Git")
-    function editorModes() {
-        const name=(values.editor || work.resolvedProgram("editor","")).split("/").pop()
-        if (["code","code-insiders","codium","cursor","zed"].includes(name)) return ["Default","New window","Reuse window"]
-        if (name==="kate") return ["Default","New window"]
-        return ["Default"]
-    }
+    function editorModes() { return work.editorModes(values.editor || "") }
+    function terminalCommand() { return work.terminalCommand(values.terminal || "",values.terminalArgs || "") }
     function chooseTool(key,value) {
         if (key==="terminalPreset") {
             if (value==="Custom") {
-                change("terminal",values.terminal || work.resolvedProgram("terminal",""))
+                const command=terminalCommand()
+                change("terminal",values.terminal || command.program)
+                change("terminalArgs",command.arguments)
                 return
             }
-            const preset=terminals[value] || ["",""]
-            change("terminal",preset[0])
-            change("terminalArgs",preset[1])
+            const preset=terminals.find(t=>t.name===value)
+            change("terminal",preset?.program || "")
+            change("terminalArgs",preset?.arguments || "")
             return
         }
         change(key,key==="pullMethod" ? Commands.pullId(value) : value)
@@ -107,7 +101,7 @@ RefspecWindow {
     readonly property var fields: ({
         "Appearance":[
             {key:"finish",label:"Cabinet finish",options:["Graphite","Blue steel","Bronze"],fallback:"Graphite"},
-            {key:"uiFont",label:"Interface font",choice:"fonts",fallback:"Lato"},
+            {key:"uiFont",label:"Interface font",choice:"fonts",fallback:Materials.uiFont},
             {key:"uiSize",label:"Interface size (12–16 px)",fallback:14},
             {key:"fixedTabs",label:"Fixed-width project tabs",toggle:true},
             {key:"hideRails",label:"Hide idle scroll bars",toggle:false}
@@ -137,7 +131,7 @@ RefspecWindow {
             {key:"colors",label:"Syntax highlighting",toggle:true},
             {key:"theme",label:"Color theme",choice:"themes",fallback:"Atom One Dark"},
             {key:"syntax",label:"Language",choice:"languages"},
-            {key:"codeFont",label:"Code font",choice:"fonts",fallback:"DejaVu Sans Mono"},
+            {key:"codeFont",label:"Code font",choice:"fonts",fallback:Materials.codeFont},
             {key:"tabWidth",label:"Tab width (spaces)",fallback:4},
             {key:"fontSize",label:"Code size (10–25 px)",fallback:13},
             {key:"contextLines",label:"Lines of context",fallback:3},
@@ -150,8 +144,8 @@ RefspecWindow {
             {key:"gitProgram",label:"Git executable (restart)",file:true,globalOnly:true},
             {key:"editor",label:"Editor",choice:"editors",file:true},
             {key:"editorMode",label:"Open editor",options:[],fallback:"Default"},
-            {key:"terminalPreset",label:"Terminal preset",options:["Automatic",...Object.keys(terminals),"Custom"]},
-            {key:"terminal",label:"Terminal",file:true,optionsList:["konsole","kitty","alacritty","wezterm","xterm"]},
+            {key:"terminalPreset",label:"Terminal preset",options:["Automatic",...terminals.map(t=>t.name),"Custom"]},
+            {key:"terminal",label:"Terminal",file:true,optionsList:terminals.map(t=>t.program)},
             {key:"terminalArgs",label:"Terminal arguments"},
             {key:"difftool",label:"Two-file diff program",file:true},
             {key:"diffArgs",label:"Diff arguments  {left} {right}"},
@@ -228,8 +222,9 @@ RefspecWindow {
         if (key==="mergetool" && mergeMode==="Git") return "git mergetool "+(values.mergetool ? "--tool="+values.mergetool : "· Git configuration")
         if (key==="mergeProgram" && mergeMode!=="Custom") return ""
         if (!["editor","difftool","mergeProgram","terminal"].includes(key)) return ""
-        const executable=work.resolvedProgram(key,values[key] || "")
-        const args=({terminal:values.terminalArgs,difftool:values.diffArgs || "{left} {right}",
+        const terminal=key==="terminal" ? terminalCommand() : null
+        const executable=terminal ? terminal.program : work.resolvedProgram(key,values[key] || "")
+        const args=({terminal:terminal?.arguments,difftool:values.diffArgs || "{left} {right}",
                      mergeProgram:values.mergeArgs || "{local} {base} {remote} {merged}"})[key] || ""
         return executable ? executable+"  "+args : (values[key] ? "Not found" : "No program selected")
     }

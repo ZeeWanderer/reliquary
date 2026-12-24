@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Commands.js" as Commands
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import QtQuick.Controls.Basic as Controls
@@ -158,7 +159,7 @@ Controls.Popup {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 RowLayout {
                     Label { Layout.fillWidth: true; text: viewer.file || "Select a file"; elide: Text.ElideLeft }
-                    Key { symbol: "search"; hint: "Find in file   Ctrl+F"; enabled: !!viewer.file; onClicked: viewer.beginFind() }
+                    Key { symbol: "search"; hint: "Find in file   "+Commands.display("Ctrl+F"); enabled: !!viewer.file; onClicked: viewer.beginFind() }
                     Key {
                         objectName: "previousBlame"; text: "Earlier"; visible: !!viewer.revision.blame
                         hint: "Show blame before the change to this line"

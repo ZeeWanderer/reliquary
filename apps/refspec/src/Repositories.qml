@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Commands.js" as Commands
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import QtQuick.Layouts
@@ -90,7 +91,7 @@ Panel {
         ColumnLayout {
             anchors.fill: parent; anchors.margins: 10; spacing: 6
             Key {
-                Layout.fillWidth: true; kind: Key.Command; text: "Open repository…"; hint: "Open repository  Ctrl+O"
+                Layout.fillWidth: true; kind: Key.Command; text: "Open repository…"; hint: "Open repository  "+Commands.shortcut("open")
                 onClicked: shelf.command("open")
             }
             Key { objectName: "cloneRepository"; Layout.fillWidth: true; text: "Clone…"; onClicked: shelf.command("clone") }
@@ -100,7 +101,7 @@ Panel {
                 hint: shelf.catalog.scanning ? text : "Add repositories up to three folders deep"
                 onClicked: shelf.catalog.scanning ? shelf.catalog.cancel() : picker.get().open()
             }
-            Key { objectName: "welcomeTerminal"; Layout.fillWidth: true; text: "Open terminal"; hint: "Open terminal   Ctrl+`"; onClicked: shelf.command("terminal") }
+            Key { objectName: "welcomeTerminal"; Layout.fillWidth: true; text: "Open terminal"; hint: "Open terminal   "+Commands.shortcut("terminal"); onClicked: shelf.command("terminal") }
             PopupLoader {
                 id: picker
                 sourceComponent: FolderDialog {

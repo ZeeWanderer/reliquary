@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "testhome.h"
 #include "repositories.h"
 #include "workspace.h"
 #include <algorithm>
@@ -17,10 +18,10 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QKeySequence>
 #include <QStyleHints>
 #include <QSignalSpy>
 #include <QStandardPaths>
-#include <QTemporaryDir>
 #include <QTest>
 
 #define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
@@ -60,19 +61,8 @@ public slots:
 
 int main(int argc,char **argv)
 {
-    QTemporaryDir home;
-    check(home.isValid() && QDir::setCurrent(home.path()));
-    for (const auto &key : QProcessEnvironment::systemEnvironment().keys())
-        if (key.startsWith("GIT_")) qunsetenv(key.toLatin1());
-    for (auto key : {"HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME","XDG_DATA_HOME","GIT_CEILING_DIRECTORIES"})
-        qputenv(key,home.path().toUtf8());
-    qputenv("GIT_CONFIG_NOSYSTEM","1");
-    if (!qEnvironmentVariableIsSet("REFSPEC_TEST_VIRTUAL")) {
-        qputenv("QT_QPA_PLATFORM","offscreen");
-        qputenv("QT_QUICK_BACKEND","software");
-    }
-    QSettings::setDefaultFormat(QSettings::IniFormat);
-    QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,qEnvironmentVariable("HOME"));
+    QTemporaryDir sandbox;
+    const auto home=testHome(sandbox);
     QGuiApplication app(argc,argv);
     app.setOrganizationName("refspec-test");
     Browser::configureUi();
@@ -344,6 +334,13 @@ int main(int argc,char **argv)
         window->close();
         return 0;
     }
+#ifdef Q_OS_MACOS
+    const auto control=Qt::MetaModifier;
+    const auto headModifiers=Qt::ControlModifier|Qt::ShiftModifier;
+#else
+    const auto control=Qt::ControlModifier;
+    const auto headModifiers=Qt::ControlModifier;
+#endif
     const auto helpSearch = [&](const QString &term,int count) {
         auto *filter=visibleChild(window->contentItem(),"shortcutSearch");
         auto *rows=visibleChild(window->contentItem(),"shortcutRows");
@@ -363,8 +360,8 @@ int main(int argc,char **argv)
     shot("shortcuts");
     helpSearch("Open selected project",1);
     helpSearch("Application menu F10",1);
-    helpSearch("Ctrl+Shift+Down",0);
-    helpSearch("Ctrl+Tab",0);
+    helpSearch(QKeySequence("Ctrl+Shift+Down").toString(QKeySequence::NativeText),0);
+    helpSearch(QKeySequence(control|Qt::Key_Tab).toString(QKeySequence::NativeText),0);
     QTest::keyClick(window,Qt::Key_Escape);
     check(query->hasActiveFocus() && query->property("text")=="keep this");
     query->setProperty("text","");
@@ -433,6 +430,7 @@ int main(int argc,char **argv)
     QFile welcomeDir(home.filePath("welcome-dir"));
     check(QTest::qWaitFor([&]{return welcomeDir.size()>0;}));
     qputenv("PATH",savedPath);
+    check(QFile::remove(welcomeTerminal));
     check(welcomeDir.open(QIODevice::ReadOnly) && welcomeDir.readAll()==home.path().toUtf8());
     check(browser.tabs().isEmpty() && work.root().isEmpty());
     const auto find=[&](const QString &name,bool staged=false) {
@@ -587,7 +585,13 @@ int main(int argc,char **argv)
     }
     {
         const auto data=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+#ifdef Q_OS_MACOS
+        // Foundation may spell the physical /private/var path as /var.
+        const auto support=home.filePath("Library/Application Support");
+        check(QDir().mkpath(support) && QFileInfo(data)==QFileInfo(support));
+#else
         check(data==home.path() || data.startsWith(home.path()+"/"));
+#endif
         const auto syntax=QDir(data).filePath("org.kde.syntax-highlighting/syntax");
         check(QDir().mkpath(syntax));
         const auto language=[&](int version,QByteArray keyword) {
@@ -727,7 +731,7 @@ int main(int argc,char **argv)
     };
     external(original,edit);
     QTest::keyClick(window,Qt::Key_F1);
-    helpSearch("Ctrl+Shift+D",1);
+    helpSearch(QKeySequence("Ctrl+Shift+D").toString(QKeySequence::NativeText),1);
     helpSearch("Next hunk",1);
     helpSearch("First change",1);
     window->activeFocusItem()->setProperty("text","Diff");
@@ -1233,6 +1237,17 @@ int main(int argc,char **argv)
     check(QDir().mkpath(home.filePath("applications")));
     save(home.filePath("applications/org.kde.kate.desktop"),
          "[Desktop Entry]\nName=Kate\nIcon="+QFileInfo(app.arguments().at(1)).dir().absoluteFilePath("../resources/refspec.svg").toUtf8()+"\n");
+#elif defined(Q_OS_MACOS)
+    const auto bundled=home.filePath("Applications/Visual Studio Code.app/Contents/Resources/app/bin/code");
+    check(QDir().mkpath(QFileInfo(bundled).absolutePath()));
+    save("session.code-workspace","{}");
+    save("session.sublime-project","{}");
+    save(bundled,"#!/bin/sh\nprintf '%s' \"$1\" > \"$HOME/bundled-project\"\n");
+    check(QFile::setPermissions(bundled,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+    qputenv("PATH",home.path().toUtf8()+":/usr/bin:/bin:/usr/sbin:/sbin");
+    const auto automatic=work.terminalCommand({},{});
+    check(automatic["program"]=="/usr/bin/open" && automatic["arguments"]=="-a Terminal {repo}");
+    check(work.terminalCommand("/usr/bin/open",{})["arguments"].toString().isEmpty());
 #endif
     const auto preferences=work.prefs();
     QSignalSpy destinations(&work,&Workspace::destinationsReady);
@@ -1245,6 +1260,20 @@ int main(int argc,char **argv)
     check(firstEditor["name"]=="Kate" && firstEditor["program"]=="kate");
 #ifdef Q_OS_LINUX
     check(firstEditor["image"].toString().startsWith("data:image/png;base64,"));
+#elif defined(Q_OS_MACOS)
+    const auto editors=destinations.first().first().toMap()["editors"].toList();
+    check(std::any_of(editors.begin(),editors.end(),[&](const QVariant &entry) {
+        const auto item=entry.toMap();
+        return item["name"]=="Visual Studio Code" && QFileInfo(item["program"].toString())==QFileInfo(bundled)
+            && !item["missing"].toBool() && item["projects"].toStringList()==QStringList{"session.code-workspace"}
+            && item["modes"].toStringList()==work.editorModes(bundled);
+    }));
+    work.launch("editor","",bundled);
+    QFile project(home.filePath("bundled-project"));
+    check(QTest::qWaitFor([&]{return project.size()>0;}));
+    check(project.open(QIODevice::ReadOnly) && project.readAll()==root.toUtf8());
+    check(QFile::remove("session.code-workspace") && QFile::remove("session.sublime-project"));
+    qputenv("PATH",home.path().toUtf8()+":"+programs);
 #endif
     check(visibleChild(window->contentItem(),"menu-Set web address for alias…"));
     check(visibleChild(window->contentItem(),"menu-Visit docs in browser"));
@@ -1301,7 +1330,7 @@ int main(int argc,char **argv)
     check(QFile::setPermissions(terminal,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
     work.savePrefs({{"terminal",terminal},{"terminalArgs","\"one argument\""}});
     wait();
-    QTest::keyClick(window,Qt::Key_QuoteLeft,Qt::ControlModifier);
+    QTest::keyClick(window,Qt::Key_QuoteLeft,control);
     QFile launched(home.filePath("terminal-dir"));
     check(QTest::qWaitFor([&]{return launched.size()>0;}));
     check(launched.open(QIODevice::ReadOnly) && launched.readAll()==root.toUtf8()+"|one argument");
@@ -1871,9 +1900,9 @@ int main(int argc,char **argv)
     click("confirmCommand"); wait();
     check(browser.current()==2 && browser.branch()=="main");
     check(git({"-C","../created","symbolic-ref","HEAD"})=="refs/heads/main\n");
-    QTest::keyClick(window,Qt::Key_Tab,Qt::ControlModifier); wait();
+    QTest::keyClick(window,Qt::Key_Tab,control); wait();
     check(browser.current()==0 && work.root()==root);
-    QTest::keyClick(window,Qt::Key_Tab,Qt::ControlModifier|Qt::ShiftModifier); wait();
+    QTest::keyClick(window,Qt::Key_Tab,control|Qt::ShiftModifier); wait();
     check(browser.current()==2 && work.root()==home.filePath("created"));
     check(catalog.entries().size()==3);
     check(QFile::link(root,home.filePath("alias")));
@@ -2112,7 +2141,8 @@ int main(int argc,char **argv)
     historyList->forceActiveFocus();
     QTest::keyClick(window,Qt::Key_F1);
     helpSearch("Follow parent",1);
-    helpSearch("Ctrl+Shift+Down",1);
+    helpSearch(QKeySequence("Alt+Down").toString(QKeySequence::NativeText),1);
+    helpSearch(QKeySequence("Ctrl+Shift+Down").toString(QKeySequence::NativeText),1);
     helpSearch("Diff next hunk",0);
     window->activeFocusItem()->setProperty("text","History");
     shot("shortcuts-history");
@@ -2144,7 +2174,7 @@ int main(int argc,char **argv)
     QTest::mouseClick(window,Qt::LeftButton,Qt::ControlModifier,remoteRevision->mapToScene(remoteRevision->boundingRect().center()).toPoint());
     wait();
     check(browser.comparisonBase()==oldHead && browser.commit()["id"].toByteArray()==incoming);
-    QTest::keyClick(window,Qt::Key_H,Qt::ControlModifier); wait();
+    QTest::keyClick(window,Qt::Key_H,headModifiers); wait();
     check(browser.commit()["id"]==oldHead && browser.comparisonBase().isEmpty() && browser.scope()=="All branches");
     check(visibleChild(window->contentItem(),"revision-"+QString::number(browser.selected()))->property("head").toBool());
     const auto expected=git({"rev-list","--date-order","HEAD","--branches","--remotes"}).trimmed().split('\n');
@@ -2181,10 +2211,10 @@ int main(int argc,char **argv)
     check(browser.comparisonBase()==oldHead && !browser.branchFocused());
     click("branchFocus"); wait();
     check(browser.comparisonBase()==oldHead && browser.branchFocused());
-    QTest::keyClick(window,Qt::Key_H,Qt::ControlModifier); wait();
+    QTest::keyClick(window,Qt::Key_H,headModifiers); wait();
     check(browser.branchFocused() && browser.commit()["id"]==oldHead && browser.comparisonBase().isEmpty());
     browser.disclose("heads",false);
-    QTest::keyClick(window,Qt::Key_H,Qt::ControlModifier); wait();
+    QTest::keyClick(window,Qt::Key_H,headModifiers); wait();
     check(browser.disclosures()["heads"].toBool() && browser.branchFocused());
     browser.activate(0); wait();
     check(!browser.branchFocused());

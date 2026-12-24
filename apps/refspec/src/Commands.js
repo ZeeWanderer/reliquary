@@ -1,4 +1,22 @@
 .pragma library
+.import Reliquary.Desktop as Desktop
+
+// Qt maps Ctrl to Command and Meta to physical Control on macOS.
+// Leave Hide, application switching and window cycling to the system.
+const mac = Qt.platform.os==="osx"
+const control = mac ? "Meta+" : "Ctrl+"
+const nextTab = control+"Tab"
+const previousTab = control+"Shift+Tab"
+const fullscreen = mac ? "Meta+Ctrl+F" : ""
+const minimize = mac ? "Ctrl+M" : ""
+const extendClick = mac ? "⇧click" : "Shift+click"
+const extendRange = mac ? "⇧↑ / ↓" : "Shift+↑ / ↓"
+
+function display(text) {
+    if (!text || !text.includes("+")) return text
+    if (text==="Ctrl+click") return mac ? "⌘click" : text
+    return Desktop.ShortcutText.nativeText(text) || text
+}
 
 // ID, label, symbol, availability, shortcut. Placement is an independent policy.
 const toolbarGroups = [["fetch","pull","push"],["stash","patch"],["actions"]]
@@ -18,7 +36,7 @@ const entries = [
     ["open","Open repository","", "always","Ctrl+O"],
     ["init","Create repository","", "always"],
     ["clone","Clone repository","", "always"],
-    ["head","Go to HEAD","head","project","Ctrl+H"],
+    ["head","Go to HEAD","head","project",mac ? "Ctrl+Shift+H" : "Ctrl+H"],
     ["focusBranch","Toggle current branch history","filter","project"],
     ["branch","Create branch","newBranch","working"],
     ["switch","Switch branch","","working"],
@@ -29,7 +47,7 @@ const entries = [
     ["patch","Apply patch","patch","working"],
     ["repoSettings","Repository settings","settings","project"],
     ["folder","Open folder","open","project","Ctrl+E"],
-    ["terminal","Open terminal","terminal","always","Ctrl+`"],
+    ["terminal","Open terminal","terminal","always",control+"`"],
     ["editor","Open in editor","editor","working"],
     ["actions","Custom actions","bolt","project"],
     ["log","Operations","log","always"],
@@ -75,6 +93,7 @@ const entries = [
 function key(id) {
     return entries.find(entry=>entry[0]===id)?.[4] || ""
 }
+function shortcut(id) { return display(key(id)) }
 function toolbar(order) {
     const keys=toolbarIds.map(id=>entries.find(e=>e[0]===id))
     const ids=Array.from(new Set((order || "").split(" ")))

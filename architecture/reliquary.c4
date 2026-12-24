@@ -28,13 +28,13 @@ model {
     macosProfile = component 'macOS build profile' {
       metadata {
         actions 'macos/build.mk' products 'macos/apps.list' source 'macos/platform.cmake'
-        configure 'tools/configure-macos' tests 'tests/configure-macos'
+        configure 'tools/configure-macos' tests 'tests/configure-macos' iconRenderer 'tools/icon-macos'
       }
-      description 'Select upstream Clang and its dependency scanner, the active macOS SDK and public Qt targets. Refspec is the first enabled product. Release and Debug use separate bundle directories. Tests stay command-line programs.'
+      description 'Select upstream Clang and its dependency scanner, the active macOS SDK and public Qt targets. Refspec is the first enabled product. Release and Debug use separate bundle directories and share a Finder icon generated from the app SVG. Tests stay command-line programs.'
     }
     bundles = component 'macOS application bundles' {
-      metadata { source 'macos/install.cmake' publish 'tools/bundle-macos' }
-      description 'Deploy each Release component with Qt frameworks and QML imports before replacing its staged bundle. Link it into Applications under the selected prefix. Update only links to this checkout. A failed deployment keeps the previous app available.'
+      metadata { source 'macos/install.cmake' publish 'tools/bundle-macos' paths 'macos/qt.conf' }
+      description 'Install plugin and QML paths relative to both Contents and Contents/MacOS before Qt deploys frameworks and signs the Release bundle. Qt chooses the latter prefix when launching the executable through the Applications link. Replace the staged copy only after deployment. Link it into Applications under the selected prefix. Update only links to this checkout. A failed deployment keeps the previous app available.'
     }
     install = component 'Linux desktop installation' {
       metadata { source 'linux/install.cmake' selection 'tools/installed-linux' script 'tools/kwin-linux' tests 'tests/configure-linux' }
@@ -47,17 +47,18 @@ model {
     placement = component 'Window placement' {
       metadata {
         opening 'shared/desktop/WindowFit.qml' source 'shared/desktop/windowplacement.cpp'
-        resize 'shared/desktop/ResizeHandle.qml' properties 'shared/desktop/windowplacement.h' session 'shared/desktop/placement.cpp'
+        resize 'shared/desktop/ResizeHandle.qml' drag 'shared/desktop/resizedrag.cpp' properties 'shared/desktop/windowplacement.h' session 'shared/desktop/placement.cpp'
         tests 'shared/tests/placement.cpp' wayland 'shared/tests/placement-wayland'
       }
-      description 'Persist the normal viewport separately from fullscreen and the underlying maximized state. Release fullscreen only at Wayland unmap. Leave maximized windows maximized during close so KWin runs its usual fade. Reveal the frame and margins on the first correctly sized windowed buffer, fitting to the display even without the script. Preserve the last frame through minimization. Demo and capture windows bypass saved placement.'
+      description 'Persist the normal viewport separately from fullscreen and the underlying maximized state. Delegate resizing to the window system. When Cocoa declines a frameless resize, use the global pointer delta from the initial frame. Keep opposite edges fixed and clamp to window size limits. Release fullscreen only at Wayland unmap. Leave maximized windows maximized during close so KWin runs its usual fade. Reveal the frame and margins on the first correctly sized windowed buffer, fitting to the display even without the script. Preserve the last frame through minimization. Demo and capture windows bypass saved placement.'
     }
     desktop = component 'Desktop application and system dialogs' {
       metadata {
         api 'shared/desktop/application.cppm' source 'shared/desktop/application.cpp'
+        keyNames 'shared/desktop/shortcuttext.h'
         tests 'shared/tests/pickers.cpp' session 'shared/tests/wayland-session'
       }
-      description 'Use Qt platform defaults on macOS. On Plasma select Wayland when available and use the desktop portal for Qt file and folder dialogs. Respect explicit platform and theme choices. Keep Qt Quick as the fallback. Restore the inherited environment before launching tools. The application owns selection policy, filters and destination validation.'
+      description 'Use Cocoa on macOS. Append existing Homebrew bin directories after the inherited search path for Finder launches and child tools. On Plasma select Wayland when available and use the desktop portal for Qt file and folder dialogs. Respect explicit platform and theme choices. Keep Qt Quick as the fallback. Restore Plasma startup overrides before launching tools. The application owns selection policy, filters and destination validation.'
     }
     popups = component 'On-demand dialogs' {
       metadata { source 'shared/desktop/PopupLoader.qml' }

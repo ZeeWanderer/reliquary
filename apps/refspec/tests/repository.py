@@ -84,6 +84,9 @@ def fixture():
 
 
 with tempfile.TemporaryDirectory() as temp:
+    if sys.platform == "darwin":
+        temp = str(Path(temp).resolve())
+        os.environ["CFFIXED_USER_HOME"] = temp
     root = Path(temp)
     repo = root / "project"
     repo.mkdir()

@@ -329,7 +329,11 @@ int main(int argc,char **argv)
     view->forceActiveFocus();
     QTest::keyClick(window,Qt::Key_End);
     check(QTest::qWaitFor([&]{return browser.selected()==browser.history()->total()-1 && !browser.busy();}));
+#ifdef Q_OS_MACOS
+    QTest::keyClick(window,Qt::Key_H,Qt::ControlModifier|Qt::ShiftModifier);
+#else
     QTest::keyClick(window,Qt::Key_H,Qt::ControlModifier);
+#endif
     check(QTest::qWaitFor([&]{return browser.selected()==headRow && !browser.busy();}));
     check(browser.branchFocused() && browser.commit()["id"]==browser.head());
     browser.focusBranch(false); ready();

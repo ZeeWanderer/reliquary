@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "Actions.js" as Actions
+import "Commands.js" as Commands
 
 Rectangle {
     id: list
@@ -68,7 +69,7 @@ Rectangle {
             list.work.choose(model[index].index)
         }
         function localKeys() { return Actions.fileKeys().concat(list.selectable ?
-            [["Files","Select a range","Shift+↑ / ↓"],["Files","Select this group","Ctrl+A"],
+            [["Files","Select a range",Commands.extendRange],["Files","Select this group",Commands.display("Ctrl+A")],
              ["Files",list.staged ? "Unstage selection" : "Stage selection","Space"]] : []) }
         Keys.onUpPressed: event=>choose(currentIndex-1,event.modifiers)
         Keys.onDownPressed: event=>choose(currentIndex+1,event.modifiers)

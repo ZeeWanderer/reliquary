@@ -8,6 +8,10 @@
 
 From the [repository root](../../README.md#build-and-run), run `make install refspec`. To open a project directly, run `bin/refspec /path/to/project`.
 
+On macOS, drag a repository folder onto Refspec in Finder or use `open -a "$HOME/Applications/Refspec.app" /path/to/project`. A running window accepts the folder as a tab. macOS may ask for access to protected folders such as Documents.
+
+**Mac shortcuts** use Command for Ctrl and Option for Alt in the instructions below. Use ⇧⌘H for HEAD, Control-Tab to switch projects and Control plus the grave accent key to open the terminal. ⌘M minimizes the window and ⌃⌘F toggles full screen.
+
 **Repositories** (Ctrl+R) searches saved projects, including closed tabs. Use **Scan folder** to add several at once.
 
 **Dashboard** opens at HEAD. **Current branch** keeps its upstream in view. **HEAD only** excludes incoming commits. Blue ↓ marks incoming commits and violet ↑ marks outgoing commits. Ctrl+click a second commit to compare, or press Ctrl+H to return to HEAD.
@@ -21,6 +25,10 @@ Ctrl+click **Fetch**, **Pull** or **Push** to run directly. The shortcuts are Ct
 Press **F1** to search shortcuts for the current view. The **☰** menu (F10) opens Settings (Ctrl+,) and SSH identities. You can copy a public key or its fingerprint from `~/.ssh/*.pub`.
 
 **Diff** uses Ctrl+G for a line on either side, Ctrl+Alt+↑ or ↓ for a change and F7 for a hunk. Ctrl+Shift+D opens read-only copies in the two-file diff program from Settings.
+
+**Open externally** looks for editor commands on PATH. On macOS it also checks the user and system Applications folders for bundled launchers for Visual Studio Code, Code Insiders, VSCodium, Cursor and Sublime Text. Finder launches retain the system search order and include the standard Homebrew bin directories. **Settings → Tools** shows the active Git executable and lets you choose another for the next launch.
+
+The **Automatic** terminal preset shows the command Refspec will run. On macOS it opens Terminal at the repository folder if no supported terminal command is on PATH. Choose **Custom** to edit the program or its arguments.
 
 <details>
 <summary>Adding diff languages and themes</summary>

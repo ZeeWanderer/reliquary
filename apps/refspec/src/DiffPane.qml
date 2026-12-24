@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Commands.js" as Commands
+import "Materials.js" as Materials
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import QtQuick.Layouts
@@ -435,7 +437,7 @@ Panel {
         // Recoloring the same lines must not destroy their delegates.
         readonly property var displayed: view.rows
         model: displayed.length
-        TextMetrics { id: metrics; text: " "; font.family: view.work.prefs.codeFont || "DejaVu Sans Mono"; font.pixelSize: view.work.prefs.fontSize || 13 }
+        TextMetrics { id: metrics; text: " "; font.family: view.work.prefs.codeFont || Materials.codeFont; font.pixelSize: view.work.prefs.fontSize || 13 }
         TextMetrics { id: columnMetric; text: "M"; font: metrics.font }
         readonly property real firstWidth: view.paired ? Math.round(width*view.ratio) : width
         readonly property real narrowest: view.paired ? Math.min(firstWidth,width-firstWidth) : width
@@ -572,7 +574,7 @@ Panel {
                 blocked: view.loading || view.work.writing
                 onClicked: view.display({ignoreSpaces:false,ignoreCR:false})
             }
-            Key { symbol: "prev"; visible: view.hunks.length>1; hint: "Previous hunk   Shift+F7"; onClicked: view.jump(-1) }
+            Key { symbol: "prev"; visible: view.hunks.length>1; hint: "Previous hunk   "+Commands.display("Shift+F7"); onClicked: view.jump(-1) }
             Label {
                 visible: view.hunks.length>0; Layout.leftMargin: 5; Layout.rightMargin: 5
                 text: (view.width>=580 ? "Hunk " : "")+(view.hunk+1)+" / "+view.hunks.length; font.pixelSize: 12

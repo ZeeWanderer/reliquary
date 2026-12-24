@@ -391,8 +391,8 @@ RefspecWindow {
     }
     component TabKey: Hotkey { host: win; scope: "Tabs"; available: win.opened && !win.popup }
     TabKey { sequence: "Ctrl+W"; label: "Close project"; onActivated: win.closeTab(win.browser.current) }
-    TabKey { sequence: "Ctrl+Tab"; label: "Next project"; onActivated: win.browser.activate((win.browser.current+1)%win.browser.tabs.length) }
-    TabKey { sequence: "Ctrl+Shift+Tab"; label: "Previous project"; onActivated: win.browser.activate((win.browser.current+win.browser.tabs.length-1)%win.browser.tabs.length) }
+    TabKey { sequence: Commands.nextTab; label: "Next project"; onActivated: win.browser.activate((win.browser.current+1)%win.browser.tabs.length) }
+    TabKey { sequence: Commands.previousTab; label: "Previous project"; onActivated: win.browser.activate((win.browser.current+win.browser.tabs.length-1)%win.browser.tabs.length) }
     component BackKey: Hotkey {
         host: win; scope: "History"; label: "Back to commit"
         available: win.history && win.browser.file>=0 && !win.popup && win.activeFocusItem?.cursorPosition===undefined
@@ -418,7 +418,7 @@ RefspecWindow {
         anchors.fill: parent; spacing: 6
         Key {
             objectName: "showRepositories"
-            visible: win.opened; text: "Repositories"; hint: "Repositories  Ctrl+R"
+            visible: win.opened; text: "Repositories"; hint: "Repositories  "+Commands.shortcut("repositories")
             onClicked: win.command("repositories")
         }
         ListView {
@@ -580,7 +580,7 @@ RefspecWindow {
                 }
             }
         }
-        Key { symbol: "plus"; hint: "Open repository  Ctrl+O"; onClicked: chooser.open() }
+        Key { symbol: "plus"; hint: "Open repository  "+Commands.shortcut("open"); onClicked: chooser.open() }
         Item { Layout.fillWidth: true }
         Readout {
             backlight: win.pending ? Readout.Amber : Readout.Mint
@@ -589,7 +589,7 @@ RefspecWindow {
                 anchors.fill: parent; enabled: !!win.browser.head
                 hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: win.command("head")
-                Tip { shown: parent.containsMouse; text: "Go to HEAD   Ctrl+H"; detail: win.browser.head }
+                Tip { shown: parent.containsMouse; text: "Go to HEAD   "+Commands.shortcut("head"); detail: win.browser.head }
             }
             Rectangle { x: 12; y: 11; width: 7; height: 7; radius: 4; color: win.opened ? parent.ink : "#596262" }
             Label {
@@ -601,7 +601,7 @@ RefspecWindow {
             Layout.leftMargin: 4; Layout.rightMargin: 22; spacing: 3
             Repeater { model: 10; Rectangle { width: 3; height: 15; radius: 1; color: "#202126" } }
         }
-        Key { objectName: "commandFinder"; symbol: "search"; hint: "Find command   Ctrl+Shift+P"; onClicked: win.command("palette") }
+        Key { objectName: "commandFinder"; symbol: "search"; hint: "Find command   "+Commands.shortcut("palette"); onClicked: win.command("palette") }
     }
     CommandBar {
         id: bar

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Commands.js" as Commands
 import QtQuick.Templates as T
 import QtQuick.Layouts
 
@@ -99,7 +100,7 @@ Item {
                 onClicked: desk.Window.window.inspect(desk.selected,false)
             }
             Key {
-                objectName: "revisionFiles"; text: list.compact ? "" : "Files"; symbol: list.compact ? "open" : ""; hint: "Browse all files at this commit   Ctrl+B"
+                objectName: "revisionFiles"; text: list.compact ? "" : "Files"; symbol: list.compact ? "open" : ""; hint: "Browse all files at this commit   "+Commands.shortcut("tree")
                 available: !!desk.selected.id; blocked: desk.browser.busy
                 onClicked: desk.Window.window.command("tree")
             }

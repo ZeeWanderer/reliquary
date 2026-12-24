@@ -125,6 +125,9 @@ public:
     Q_INVOKABLE void clearNotice();
     Q_INVOKABLE QString newActionId() const;
     Q_INVOKABLE QString resolvedProgram(const QString &tool,const QString &program={}) const;
+    Q_INVOKABLE QStringList editorModes(const QString &program) const;
+    Q_INVOKABLE QVariantList terminalPresets() const;
+    Q_INVOKABLE QVariantMap terminalCommand(const QString &program,const QString &arguments) const;
     Q_INVOKABLE bool executable(const QString &path) const;
     Q_INVOKABLE QStringList messages() const;
     Q_INVOKABLE void clearMessages();

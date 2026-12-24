@@ -33,7 +33,8 @@ qt_add_qml_module(reliquary_desktop STATIC
     URI Reliquary.Desktop
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Reliquary/Desktop"
     QML_FILES ${desktop_qml}
-    SOURCES desktop/wheelmotion.cpp desktop/wheelmotion.h
+    SOURCES desktop/shortcuttext.h desktop/wheelmotion.cpp desktop/wheelmotion.h
+            desktop/resizedrag.cpp desktop/resizedrag.h
             desktop/windowplacement.cpp desktop/windowplacement.h)
 target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/wheel.cppm desktop/application.cppm
     PRIVATE FILE_SET placement TYPE CXX_MODULES FILES desktop/placement.cppm

@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "testhome.h"
 #include "repositories.h"
 #include "workspace.h"
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QDropEvent>
 #include <QJSValue>
 #include <QImage>
@@ -22,7 +24,6 @@
 #include <QStyleHints>
 #include <QSignalSpy>
 #include <QStandardPaths>
-#include <QTemporaryDir>
 #include <QTest>
 
 #define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
@@ -54,20 +55,9 @@ static QQuickItem *visibleChild(QQuickItem *parent,const QString &name)
 
 int main(int argc,char **argv)
 {
-    QTemporaryDir home;
-    check(home.isValid() && QDir::setCurrent(home.path()));
-    for (const auto &key : QProcessEnvironment::systemEnvironment().keys())
-        if (key.startsWith("GIT_")) qunsetenv(key.toLatin1());
-    for (auto key : {"HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME","XDG_DATA_HOME","GIT_CEILING_DIRECTORIES"})
-        qputenv(key,home.path().toUtf8());
-    qputenv("GIT_CONFIG_NOSYSTEM","1");
-    if (!qEnvironmentVariableIsSet("REFSPEC_TEST_VIRTUAL")) {
-        qputenv("QT_QPA_PLATFORM","offscreen");
-        qputenv("QT_QUICK_BACKEND","software");
-    }
+    QTemporaryDir sandbox;
+    const auto home=testHome(sandbox);
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
-    QSettings::setDefaultFormat(QSettings::IniFormat);
-    QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,qEnvironmentVariable("HOME"));
     QGuiApplication app(argc,argv);
     app.setOrganizationName("refspec-test");
     Browser::configureUi();
@@ -214,6 +204,13 @@ int main(int argc,char **argv)
         check(idle>0);
         QTest::qWait(800);
         check(trace().size()==idle);
+        // Bare repositories have no worktree. Only the shared refs can wake this tab.
+        browser.open("../origin"); wait();
+        until([&]{return work.bare() && !browser.head().isEmpty();});
+        const auto tip=browser.head();
+        git({"-C","../origin","update-ref","refs/heads/master","HEAD^"});
+        until([&]{return browser.head()!=tip && !browser.head().isEmpty();});
+        check(browser.head()==QString::fromLatin1(git({"-C","../origin","rev-parse","HEAD"}).trimmed()));
         return 0;
     }
     QQuickWindow *active=window;
@@ -528,7 +525,7 @@ int main(int argc,char **argv)
         window->resize(1640,820);
         QTest::qWait(90);
         const auto linked=home.filePath("mix");
-        const auto library=home.filePath("library");
+        const auto library=home.filePath("audio-library");
         git({"worktree","add","-qb","editing",linked});
         git({"clone","-q",root,library});
         git({"-c","protocol.file.allow=always","submodule","add","-q",library,"vendor/fx"});
@@ -649,7 +646,31 @@ int main(int argc,char **argv)
         check(all->property("checked").toBool());
         shot("fetch-panel");
         click("syncCancel");
-        window->resize(860,540); QTest::qWait(200);
+#ifdef Q_OS_MACOS
+        // Queued pointer events can still use the old local coordinates.
+        // The second event at the same screen position must not move us again.
+        const auto beforeDrag=window->geometry();
+        const QPoint grip(9,9), move(50,30);
+        QTest::mousePress(window,Qt::LeftButton,{},grip);
+        QTest::mouseMove(window,grip+move);
+        const auto original=beforeDrag.adjusted(move.x(),move.y(),0,0);
+        check(window->geometry()==original);
+        QMouseEvent queued(QEvent::MouseMove,grip+move,beforeDrag.topLeft()+grip+move,
+                           Qt::NoButton,Qt::LeftButton,{});
+        QCoreApplication::sendEvent(window,&queued);
+        check(window->geometry()==original);
+        QTest::mouseRelease(window,Qt::LeftButton,{},grip);
+        // Clamp the other corner on release even without a final move.
+        const QPoint corner(window->width()-8,window->height()-8);
+        QTest::mousePress(window,Qt::LeftButton,{},corner);
+        QTest::mouseMove(window,corner-QPoint(60,40));
+        check(window->geometry()==original.adjusted(0,0,-60,-40));
+        QTest::mouseRelease(window,Qt::LeftButton,{},QPoint(200,200));
+        check(window->size()==window->minimumSize() && window->position()==original.topLeft());
+#else
+        window->resize(860,540);
+#endif
+        QTest::qWait(200);
         click("command-push"); wait(); shot("small-push");
         const auto dismiss=item("syncCancel")->mapRectToScene(item("syncCancel")->boundingRect());
         check(dismiss.bottom()<window->height());
@@ -813,10 +834,10 @@ int main(int argc,char **argv)
         check(server.waitForReadyRead(5000));
         const auto address=QString::fromUtf8(server.readLine().trimmed());
         check(address.startsWith("http://127.0.0.1:"));
-        save(".lfsconfig","[lfs]\n\turl = "+address.toUtf8()+"/store?token=private\n");
+        save(".lfsconfig","[lfs]\n\turl = "+address.toUtf8()+"/store?token=fixture-secret\n");
         lfs("Fetch-1"); confirm();
         check(work.context()["text"].toString().contains(address+"/store") &&
-              !work.context()["text"].toString().contains("private"));
+              !work.context()["text"].toString().contains("fixture-secret"));
         check(QFile::remove(".lfsconfig")); confirm(true);
         check(!QFileInfo::exists(".git/"+object)); work.clearNotice();
         check(!QFileInfo::exists(home.filePath("contact")));
@@ -1403,21 +1424,26 @@ int main(int argc,char **argv)
         browser.reveal(browser.head()); wait();
         auto *paths=item("changes");
         QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,paths->mapToScene(QPointF(66,14)).toPoint()); wait();
+#ifdef Q_OS_MACOS
+        const QString uiFont="Helvetica Neue",codeFont="Monaco";
+#else
+        const QString uiFont="DejaVu Sans",codeFont="Liberation Mono";
+#endif
         for (int size : {12,16}) {
             settings(); click("settings-Appearance"); if (size==12) click("resetImport");
             choose("choose-finish",size==12?"Blue steel":"Bronze");
-            type("preference-uiFont","DejaVu Sans"); type("preference-uiSize",QString::number(size));
+            type("preference-uiFont",uiFont); type("preference-uiSize",QString::number(size));
             if (size==12) click("setting-hideRails");
-            click("settings-Comparison"); type("preference-codeFont","Liberation Mono");
+            click("settings-Comparison"); type("preference-codeFont",codeFont);
             type("preference-tabWidth",size==12?"2":"8"); type("preference-fontSize",size==12?"10":"25");
             if (size==16) click("setting-split");
             closeSettings();
-            check(work.prefs()["uiSize"].toInt()==size && work.prefs()["uiFont"]=="DejaVu Sans");
+            check(work.prefs()["uiSize"].toInt()==size && work.prefs()["uiFont"]==uiFont);
             if (!browser.media().isEmpty() || browser.file()<0) browser.compare(0);
             wait(); QTest::qWait(260);
             auto *line=item("diffText-1");
             const auto font=line->property("font").value<QFont>();
-            check(font.family()=="Liberation Mono" && font.pixelSize()==(size==12?10:25));
+            check(font.family()==codeFont && font.pixelSize()==(size==12?10:25));
             check(qAbs(line->property("tabStopDistance").toReal()-QFontMetricsF(font).horizontalAdvance(' ')*(size==12?2:8))<1.0);
             auto *rail=item("diffRail");
             auto *grip=visibleChild(rail,"scrollRail");
@@ -1436,7 +1462,7 @@ int main(int argc,char **argv)
         }
         click("revisionFiles"); wait(); click("treeFile-score.txt"); wait();
         auto *reader=item("revisionReader")->property("editor").value<QQuickItem *>();
-        check(reader && reader->property("font").value<QFont>().family()=="Liberation Mono");
+        check(reader && reader->property("font").value<QFont>().family()==codeFont);
         check(reader->property("text").toString().startsWith("tab\t  value"));
         window->close();
         return 0;

@@ -61,17 +61,30 @@ With an explicit list, only the named items are selected. Use `make install trac
 
 ### macOS
 
-The first macOS target is **Refspec**. Native testing is pending. With Xcode Command Line Tools and Homebrew installed, run
+macOS builds **Refspec**. With Xcode Command Line Tools and Homebrew installed, run
 
 ```sh
-brew install cmake ninja llvm git qtbase qtdeclarative qtshadertools qtsvg qttools
+brew install cmake ninja llvm git git-lfs qtbase qtdeclarative qtshadertools qtsvg qttools
+make
 make test
 make install refspec
 ```
 
-The build uses Homebrew LLVM for C++23 modules and Qt 6.10 or later. Set `LLVM_ROOT` and `QT_ROOT_DIR` to use your own kits. The first build downloads KDE Syntax Highlighting if needed.
+The build uses upstream LLVM Clang 18+ with its matching `clang-scan-deps`, the active macOS SDK and Qt 6.10 or later. Set `LLVM_ROOT` and `QT_ROOT_DIR` to use your own kits. The first build downloads pinned KDE Syntax Highlighting sources if needed. Git LFS is optional for ordinary use and required for the LFS test.
 
-Install links `~/Applications/Refspec.app` to the deployed Release bundle in `build/macos/stage/`. Keep the checkout in place. Use `make install refspec PREFIX="$PWD/build/preview"` to try it under `build/preview/Applications/`.
+`make` builds Release and Debug. Run them as `bin/refspec` and `bin/refspecd`. Install deploys Qt frameworks, plugins and QML imports into an ad-hoc signed Release bundle in `build/macos/stage/` and links it into `~/Applications/`. Keep the checkout in place. Use `make update` to refresh links owned by this checkout.
+
+To try the installed app without changing your Applications folder, run
+
+```sh
+make install refspec PREFIX="$PWD/build/preview"
+open "$PWD/build/preview/Applications/Refspec.app"
+make update refspec PREFIX="$PWD/build/preview"
+codesign --verify --deep --strict build/macos/stage/Refspec.app
+build/preview/Applications/Refspec.app/Contents/MacOS/Refspec --capture build/preview/refspec.png
+```
+
+Quit the app and reopen it to use the new build. The preview link and the home installation share the same staged bundle and [Refspec preferences](apps/refspec/README.md#local-files). The capture command tests direct launch through the link and uses temporary preferences.
 
 ## Local files
 

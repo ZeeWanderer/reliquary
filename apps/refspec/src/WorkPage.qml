@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Commands.js" as Commands
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import QtQuick.Layouts
@@ -80,7 +81,7 @@ Item {
             ListView {
                 id: stashes
                 objectName: "stashList"
-                function localKeys() { return [["Stashes","Copy stash message","Ctrl+C"],["Stashes","Drop stash","Delete"]] }
+                function localKeys() { return [["Stashes","Copy stash message",Commands.display("Ctrl+C")],["Stashes","Drop stash","Delete"]] }
                 Keys.onPressed: event=>{
                     if (!page.entry.id || page.work.writing) return
                     if (event.matches(StandardKey.Copy)) page.browser.copyText(page.entry.title)
@@ -290,7 +291,7 @@ Item {
                 objectName: "emptyStashChanges"
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: page.saved && !page.work.busy && !page.work.error && !page.work.stale && !page.work.stashes.length
-                text: "View local changes"; hint: "Local Changes   Alt+2"
+                text: "View local changes"; hint: "Local Changes   "+Commands.display("Alt+2")
                 onClicked: page.command("changes")
             }
         }

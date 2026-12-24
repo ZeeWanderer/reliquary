@@ -11,7 +11,10 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QTimer>
+#include <optional>
 
 #ifdef RELIQUARY_DBUS
 import reliquary.activation;
@@ -74,6 +77,14 @@ int main(int argc,char **argv)
         : QDir(parser.positionalArguments().first()).absolutePath();
     const bool capture = parser.isSet("capture");
 
+    // The QML Settings object also writes defaults on destruction. Native
+    // preferences on macOS are shared even when a fixture sets HOME.
+    std::optional<QTemporaryDir> captureSettings;
+    if (capture) {
+        if (!captureSettings.emplace().isValid()) return 1;
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,captureSettings->path());
+    }
     Instance instance;
 #ifdef RELIQUARY_DBUS
     auto bus = QDBusConnection::sessionBus();

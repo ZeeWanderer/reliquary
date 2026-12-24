@@ -13,5 +13,10 @@ MouseArea {
     signal resizeStarted()
     cursorShape: diagonal ? (isLeft === isTop ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor)
                           : horizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor
-    onPressed: if (host.startSystemResize(modelData)) resizeStarted()
+    ResizeDrag { id: dragResize }
+    onPressed: event => {
+        if (dragResize.start(host, modelData, mapToGlobal(event.x, event.y))) resizeStarted()
+    }
+    onReleased: dragResize.stop()
+    onCanceled: dragResize.stop()
 }

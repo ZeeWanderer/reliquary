@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Commands.js" as Commands
 import QtQuick.Layouts
 import "Actions.js" as Actions
 
@@ -102,7 +103,7 @@ RowLayout {
             blocked: !bar.unlocked
             Layout.leftMargin: modelData.group ? 12 : 0
             KeySeparator { x: -8; visible: parent.modelData.group }
-            hint: modelData.label; hintDetail: modelData.key || modelData.detail
+            hint: modelData.label; hintDetail: Commands.display(modelData.key) || modelData.detail
             onClicked: modelData.run()
         }
     }

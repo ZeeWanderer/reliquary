@@ -1,5 +1,9 @@
 .pragma library
 
+// Use fonts available on the platform for both the text and its metrics.
+const uiFont = Qt.platform.os==="osx" ? Qt.application.font.family : "Lato"
+const codeFont = Qt.platform.os==="osx" ? "Menlo" : "DejaVu Sans Mono"
+
 const graphite = {Window:"#1b1f24",WindowBorder:"#25272d",Toolbar:"#45464e",FG1:"#dce0e5",
                   SystemAccentColor:"#ffbc61",graph:["#dcb780","#86b4d1","#89c3ae","#c68db4","#b9c783","#ada1de"],pen:1.7}
 const finishes = {

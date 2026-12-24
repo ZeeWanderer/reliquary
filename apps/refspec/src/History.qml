@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Commands.js" as Commands
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import "HistoryActions.js" as HistoryActions
@@ -307,7 +308,7 @@ Panel {
         T.ContextMenu.onRequested: p=>{
             const option=(name,label,group=false)=>Actions.item(label,()=>history.toggle(name),history.hidden.includes(name) ? "" : "✓",group)
             columns.Window.window.showMenu(columns,p,"History",[
-                history.browser.head && Actions.item("Go to HEAD",()=>history.Window.window.command("head"),"Ctrl+H"),
+                history.browser.head && Actions.item("Go to HEAD",()=>history.Window.window.command("head"),Commands.key("head")),
                 history.browser.tracking && Actions.item("Go to upstream",()=>history.jumpTo(history.browser.tracking)),
                 Actions.item("First parent only",()=>history.browser.historyOptions(!history.browser.firstParent,history.browser.topology),
                              history.browser.firstParent ? "✓" : "",true),
@@ -324,7 +325,7 @@ Panel {
         HoverHandler { id: legend }
         Tip {
             shown: legend.hovered; text: "Commit graph"
-            detail: "Green check   HEAD     Amber   Selection\n+   Merge     Cloud   Remote branch\n↓   Incoming     ↑   Outgoing\nCtrl+click a second commit to compare"
+            detail: "Green check   HEAD     Amber   Selection\n+   Merge     Cloud   Remote branch\n↓   Incoming     ↑   Outgoing\n"+Commands.display("Ctrl+click")+" a second commit to compare"
         }
         Head { visible: history.authors>0; x: parent.width-history.columnInset-history.dates-history.authors; text: "AUTHOR" }
         Head { visible: history.dates>0; x: parent.width-history.columnInset-history.dates; text: "DATE" }
@@ -347,9 +348,9 @@ Panel {
         onCountChanged: Qt.callLater(history.reportViewport)
         function localKeys() {
             return [["History","Move through commits","↑ / ↓"],["History","Jump a page","Page Up / Page Down"],
-                    ["History","First or last commit","Home / End"],["History","Follow parent","Alt+Down"],
-                    ["History","Select commit range","Shift+click"],["History","Compare with selection","Ctrl+click"],["History","Open first changed file","Return"],
-                    ["History","Copy summary","Ctrl+C"],["History","Commit menu","Menu / Shift+F10"]]
+                    ["History","First or last commit","Home / End"],["History","Follow parent",Commands.display("Alt+Down")],
+                    ["History","Select commit range",Commands.extendClick],["History","Compare with selection",Commands.display("Ctrl+click")],["History","Open first changed file","Return"],
+                    ["History","Copy summary",Commands.display("Ctrl+C")],["History","Commit menu","Menu / "+Commands.display("Shift+F10")]]
         }
         Keys.onPressed: event=>{
             if (event.matches(StandardKey.Copy)) {

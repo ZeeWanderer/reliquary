@@ -89,16 +89,13 @@ Rectangle {
                 option.image=item.image
                 option.editor=true
                 if (item.missing) option.reason="Unavailable · choose another editor in Settings"
-                const name=item.program.split("/").pop()
                 const mode=bar.work.prefs.editorMode
-                const code=["code","code-insiders","codium","cursor","zed"].includes(name)
-                const supported=code || (mode==="New window" && name==="kate")
+                const supported=item.modes.includes(mode)
                 option.detail="Repository"+(mode && mode!=="Default" ? (supported ? " · "+mode : " · editor default") : "")
                 entries.push(option)
                 if (item.missing) continue
                 const file=bar.work.section==="changes" ? bar.work.files[bar.work.file]?.name : ""
-                const targets=(items.projects || []).filter(p=>p.endsWith(".code-workspace") ? code && name!=="zed" :
-                    p.endsWith(".sublime-project") ? name==="subl" : name==="kdevelop")
+                const targets=item.projects.slice()
                 if (file) targets.unshift(file)
                 for (const target of targets) {
                     const entry=Actions.item(item.name+" · "+target,()=>bar.work.launch("editor",target,item.program))
@@ -158,7 +155,7 @@ Rectangle {
         readonly property string reason: Commands.reason(modelData,bar.browser)
         readonly property string shortcut: Commands.direct[modelData[0]] || ""
         hint: (modelData[0]==="branch" ? "Create branch at HEAD" : modelData[1])+
-              (shortcut ? " · Run directly with Ctrl+click or "+shortcut : "")+(reason ? " · "+reason : "")
+              (shortcut ? " · Run directly with "+Commands.display("Ctrl+click")+" or "+Commands.display(shortcut) : "")+(reason ? " · "+reason : "")
         MouseArea {
             anchors.fill: parent; enabled: !!cap.shortcut
             onPressed: event=>event.accepted=event.modifiers===Qt.ControlModifier
@@ -266,7 +263,7 @@ Rectangle {
             id: branch
             objectName: "branchPicker"
             T.ContextMenu.onRequested: p=>branch.Window.window.showMenu(branch,p,bar.browser.branch,[
-                bar.browser.head && Actions.item("Go to HEAD",()=>bar.command("head"),"Ctrl+H"),
+                bar.browser.head && Actions.item("Go to HEAD",()=>bar.command("head"),Commands.key("head")),
                 !bar.work.bare && Actions.item("Switch branch…",()=>bar.command("switch")),
                 !bar.work.bare && Actions.item("Set upstream…",()=>bar.command("upstream")),
                 bar.browser.headBranch && Actions.item("Copy branch name",()=>bar.browser.copyText(bar.browser.headBranch)),

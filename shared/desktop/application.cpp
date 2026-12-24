@@ -1,5 +1,6 @@
 module;
 #include <QGuiApplication>
+#include <QDir>
 #include <QScopeGuard>
 
 module reliquary.application;
@@ -7,6 +8,15 @@ module reliquary.application;
 namespace reliquary {
 QGuiApplication desktopApplication(int &argc, char **argv)
 {
+#ifdef Q_OS_MACOS
+    // Finder doesn't run the shell profile. Keep the caller's tool order
+    // and let Git subprocesses find helpers such as git-lfs too.
+    const auto inherited = qgetenv("PATH");
+    auto paths = (inherited.isEmpty() ? QByteArray("/usr/bin:/bin:/usr/sbin:/sbin") : inherited).split(':');
+    for (const auto *path : {"/opt/homebrew/bin", "/usr/local/bin"})
+        if (!paths.contains(path) && QDir(path).exists()) paths.append(path);
+    qputenv("PATH", paths.join(':'));
+#endif
 #ifdef RELIQUARY_PLASMA
     const bool preferWayland = !qEnvironmentVariableIsSet("QT_QPA_PLATFORM")
         && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY");

@@ -20,7 +20,7 @@ touch "$QT_ROOT_DIR/lib/cmake/Qt6/Qt6Config.cmake" "$QT_ROOT_DIR/lib/cmake/Qt6/Q
 cp "$source_dir/Makefile" .
 cp "$source_dir/apps/refspec/resources/Info.plist.in" apps/refspec/resources/
 cp "$source_dir"/tools/{configure,bundle}-macos tools/
-cp "$source_dir"/macos/{apps.list,build.mk,platform.cmake,install.cmake} macos/
+cp "$source_dir"/macos/{apps.list,build.mk,platform.cmake,install.cmake,qt.conf} macos/
 cp "$source_dir/cmake/platform.cmake" cmake/
 for tool in clang clang++ clang-scan-deps; do
     ln -s "${3:-$(dirname "$(command -v "$tool")")}/$tool" "$LLVM_ROOT/bin/$tool"
@@ -64,6 +64,11 @@ add_test(NAME refspec_fixture COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_SOURC
 CMAKE
 echo 'int main() { return 0; }' >apps/refspec/main.cpp
 cat >deploy.cmake <<'CMAKE'
+file(READ "${CMAKE_INSTALL_PREFIX}/Refspec.app/Contents/Resources/qt.conf" paths)
+if(NOT paths MATCHES "Plugins = PlugIns, [.][.]/PlugIns" OR
+   NOT paths MATCHES "QmlImports = Resources/qml, [.][.]/Resources/qml")
+    message(FATAL_ERROR "Set bundle-relative paths before signing")
+endif()
 if(EXISTS "$ENV{HOME}/fail")
     message(FATAL_ERROR "Simulated deployment failure")
 endif()
