@@ -1,0 +1,398 @@
+// External UX reference. No build, runtime or data dependency on SourceGit.
+model {
+  sourcegit = system 'SourceGit 2026.25' {
+    #observed
+    description 'Independent reference model of the Avalonia interface. Interactions describe reachable UI paths. Git writes are mediated by the owning repository.'
+    metadata { revision '197646fd4e4cdd344bc9baa21aaedfbb4de53865' }
+    shell = component 'Workspace and page tabs' {
+      metadata { inventory '01' templates 'Launcher LauncherPage LauncherTabBar CaptionButtons LauncherPagesCommandPalette ConfigureWorkspace' controls 'ChromelessWindow MacOSTrafficLightsSpacer Bookmark BookmarkSelector' }
+      description 'The launcher switches named workspaces, navigates welcome and open tabs, accepts tab drops and routes global shortcuts. Each LauncherPage owns its current popup and notifications. Center the name and optional dirty indicator between the bookmark and close key. When opening an unnamed submodule use the immediate owner as a prefix. Worktrees use the ordinary repository path.'
+    }
+    welcome = component 'Welcome and repository tree' {
+      metadata { inventory '02' templates 'Welcome WelcomeToolbar ScanRepositories OpenLocalRepository CreateGroup EditRepositoryNode MoveRepositoryNode DeleteRepositoryNode' }
+      description 'Search saved repositories or groups, edit bookmarks, open groups and scan roots. Status checks are configurable. The toolbar offers clone, open, terminal, group creation and scanning.'
+    }
+    connect = component 'Repository entry' {
+      metadata { inventory '03' templates 'Clone Init TrustRepository Askpass RemoteProtocolSwitcher' }
+      description 'Existing folder, init, clone, ownership and credential prompts are separate paths. Clone includes protocol, key, destination, extra parameters, submodules and library placement.'
+    }
+    repository = component 'Repository page' {
+      metadata { inventory '04' templates 'Repository RepositoryToolbar RepositoryCommandPalette PopupRunningStatus LoadingIcon ViewLogs' controls 'CommandLogContentPresenter CommandLogTime CommandPaletteDataTemplates PopupDataTemplates RepositoryCommandPaletteIcon RepositoryCommandPaletteTextBox' }
+      description 'Switch between history, working copy and stashes. Bare repositories suppress working pages. The repository owns sidebar visibility, operation strip, bisect state, filters, popup admission and logs.'
+    }
+    navigation = component 'Refs, tags and linked projects' {
+      metadata { inventory '05' templates 'BranchTree BranchSelector TagsView SubmodulesView FilterModeInGraph FilterModeSwitchButton' controls 'HistoryFilterIcon WorktreeDepthIcon WorktreeIcon' }
+      description 'Pinned, local and remote branches, tags, submodules and worktrees have separate context menus. Tree or flat modes, disclosure, sorting, filtering and selection change the available targets.'
+    }
+    history = component 'Commit graph and search' {
+      metadata { inventory '06' templates 'Histories CommitSearchView GotoRevisionSelector CommitRelationTracking' controls 'CommitGraph CommitRefsPresenter CommitTimeTextBlock CommitSubjectPresenter CommitStatusIndicator BisectStateIndicator' }
+      description 'Date or topology order, highlight mode, columns, current tip, decorated, first-parent and reflog filters. Search message, ID, author, path or changed content. Dispatch menus by selection count and ref type.'
+    }
+    inspect = component 'Commit details and comparisons' {
+      metadata { inventory '07' templates 'CommitDetail CommitBaseInfo CommitChanges CommitDetailStandalone Compare CompareCommandPalette RevisionCompare RevisionCompareStandalone SubmoduleRevisionCompare' controls 'CommitMessagePresenter Avatar DateTimePresenter' }
+      description 'Information, Changes and Files, inline or standalone. Compare supports endpoint swaps, file filtering, changes and branch-exclusive commits. Parent metadata, containment, links and authors have independent targets.'
+    }
+    files = component 'Snapshot files, history and blame' {
+      metadata { inventory '08' templates 'RevisionFiles RevisionFileTreeView RevisionFileContentViewer OpenFileCommandPalette FileHistories DirHistories FileHistoryCommandPalette Blame BlameCommandPalette GotoLineBar' }
+      description 'Navigate a revision tree, search, open or export a blob, follow file and directory history or walk blame through previous revisions. Line navigation and external viewers share file targets.'
+    }
+    changes = component 'Working copy' {
+      metadata { inventory '09' templates 'WorkingCopy ChangeCollectionView ChangeViewModeSwitcher AddToIgnore AssumeUnchangedManager Discard' controls 'ChangeStatusIcon' }
+      description 'Unstaged and staged selections are independent. Search, list, grid, tree, untracked toggle, ignore, assume unchanged, discard and conflict commands depend on status and selection.'
+    }
+    compose = component 'Commit composer' {
+      metadata { inventory '10' templates 'CommitMessageEditor CommitMessageToolBox ConventionalCommitMessageBuilder ConfirmEmptyCommit' }
+      description 'Draft, amend, sign-off, hooks, author reset, issue completion, templates, history and conventional message builder. Commit variants can auto-stage or push. Empty submissions have their own review.'
+    }
+    diff = component 'Diff and content viewers' {
+      metadata { inventory '11' templates 'DiffView TextDiffView ImageDiffView BinaryFileViewer' controls 'FileModeChange ImageContainer' }
+      description 'Compare text, binary, images or gitlinks. Text layout, context, whitespace and syntax are presentation controls. Writable changes expose stage, unstage and discard at chunk or selection scope.'
+    }
+    resolve = component 'Conflict editor' {
+      metadata { inventory '12' templates 'Conflict MergeConflictEditor' }
+      description 'Choose versions or edit blocks with both orders, undo and jump. Save and stage, cancel or open an external merger. The parent operation owns continue, skip and abort.'
+    }
+    stashes = component 'Stash list and snapshot' {
+      metadata { inventory '13' templates 'StashesPage StashChanges ApplyStash DropStash ClearStashes CheckoutBranchFromStash' controls 'StashSubjectPresenter' }
+      description 'Search saved entries, choose a changed file, restore index, apply selected changes, branch, drop or clear. Saving supports selected paths, staged only and choices about retained changes.'
+    }
+    branches = component 'Branch and checkout dialogs' {
+      metadata { inventory '14' templates 'CreateBranch Checkout CheckoutDetached CheckoutAndFastForward CheckoutCommandPalette RenameBranch EditBranchDescription DeleteBranch DeleteMultipleBranches SetUpstream DealWithLocalChangesMethod' controls 'BranchOrTagNameTextBox' }
+      description 'Create, overwrite, switch, detach, fast-forward, rename, describe, set or clear tracking and delete one or several branches. Local changes influence checkout choices.'
+    }
+    rewrite = component 'Integration and rewrite dialogs' {
+      metadata { inventory '15' templates 'Merge MergeMultiple MergeCommandPalette Rebase InteractiveRebase CherryPick Revert Reset ResetWithoutCheckout' }
+      description 'Merge mode or multiple heads, rebase sequence, single and multiple picks, mainline choice, revert, reset modes and moving a non-current branch. Sequence rows can be reordered and edited.'
+    }
+    sync = component 'Transport dialogs' {
+      metadata { inventory '16' templates 'Fetch FetchInto Pull Push PushRevision PushTag PushToNewBranch' }
+      description 'Choose remote, source and destination. Fetch one or all, fetch into a branch, pull, push a branch, a specific revision or tags. Options depend on the operation.'
+    }
+    remotes = component 'Remote configuration' {
+      metadata { inventory '17' templates 'AddRemote EditRemote SetPushURL PruneRemote DeleteRemote' }
+      description 'Add, rename, edit URL and SSH key, override or reset push address, toggle background fetch, prune and remove. Browser and clipboard entry points live on remote nodes.'
+    }
+    exchange = component 'Tags, patch and archive' {
+      metadata { inventory '18' templates 'CreateTag DeleteTag DeleteMultipleTags Archive Apply' }
+      description 'Create annotated or lightweight tags with signing or push options, remove one or several, archive snapshots, export patches and apply from file or clipboard.'
+    }
+    worktrees = component 'Linked worktree dialogs' {
+      metadata { inventory '19' templates 'AddWorktree CheckoutAsWorktree CheckoutRemoteBranchAsWorktree RemoveWorktree PruneWorktrees' }
+      description 'Create at a revision, check out a local or remote branch as a worktree and set tracking. Open, lock, unlock, prune or remove from the worktree section.'
+    }
+    modules = component 'Submodule dialogs' {
+      metadata { inventory '20' templates 'AddSubmodule UpdateSubmodules ChangeSubmoduleUrl SetSubmoduleBranch MoveSubmodule DeinitSubmodule DeleteSubmodule' }
+      description 'Add, update one or all, configure recursion and tracking, move, change URL, deinitialize or remove. A submodule opens as a repository with its own history.'
+    }
+    maintenance = component 'Cleanup and statistics' {
+      metadata { inventory '21' templates 'Cleanup Statistics' controls 'Chart PieChart' }
+      description 'Run repository cleanup or open a branch-scoped contribution report. Overview, month and week switch aggregation. Selecting an author changes the report.'
+    }
+    flow = component 'Git Flow' {
+      metadata { inventory '22' templates 'InitGitFlow GitFlowStart GitFlowFinish' }
+      description 'Configure branch names and prefixes. Start or finish a feature, release or hotfix according to the current branch and available integration.'
+    }
+    lfs = component 'Large File Storage' {
+      metadata { inventory '23' templates 'LFSFetch LFSPull LFSPush LFSPrune LFSTrackCustomPattern LFSLocks' }
+      description 'Install or use the LFS extension. Track files and patterns, transfer objects, prune and manage locks by remote, including ownership filters and force unlock.'
+    }
+    settings = component 'Preferences and repository configuration' {
+      metadata { inventory '24' templates 'Preferences RepositoryConfigure' controls 'ColorPicker' }
+      description 'Application defaults, Git config, signing, integration and appearance are separate from local overrides, message templates, issue rules and preferred services.'
+    }
+    tools = component 'External programs and custom actions' {
+      metadata { inventory '25' templates 'ConfigureCustomActionControls ExecuteCustomAction ExecuteCustomActionCommandPalette SSHKeyHelper' }
+      description 'Resolve editor names, icons and launch modes, terminal, merge tool or custom action. The external menu also resolves supported SSH remotes to browser links. Repository, branch, tag, remote, commit and file targets supply values to typed controls. Includes SSH key management.'
+    }
+    assistant = component 'Message assistant' {
+      metadata { inventory '26' templates 'AIAssistant EditApiKey' }
+      description 'Service, key storage, model and request settings feed generation. Review, copy, regenerate or insert a result into the message editor.'
+    }
+    help = component 'Application commands and prompts' {
+      metadata { inventory '27' templates 'About Hotkeys Alert Confirm ConfirmRestart SelfUpdate' controls 'ControlExtensions CopyButton ListBoxEx NameHighlightedTextBlock StealHotKey' }
+      description 'On Linux the title menu offers Preferences, F1 help, SSH Key Helper, config and cache folders, conditional updates, About and Quit. These exist independently of an active repository.'
+    }
+    toolbar = component 'Repository toolbar' {
+      description 'External programs, logs and statistics, network commands, stash, patch, branch, Git Flow, LFS, bisect, custom actions and cleanup. The current branch label, HEAD locator and two-way focus switch are independent.'
+    }
+    palette = component 'Command palettes' {
+      description 'The launcher picker combines pages and saved repositories. Repository commands run directly or open a child picker for blame, checkout, comparison, file history, merge, file or custom action.'
+    }
+    activity = component 'Popup, progress and notifications' {
+      description 'LauncherPage owns confirmation, running and dismissal states. Only a terminable running task offers termination. Commands can create a repository log separately from the notification.'
+    }
+    observer = component 'Refresh and watcher' {
+      description 'Opening starts a watcher and an auto-fetch timer and requests a full refresh. Timer checks depend on preferences and remote eligibility. A changed worktree can trigger a fresh status request.'
+    }
+    selection = data 'Commit selection' {
+      description 'An ordered selection controls the details pane. Zero clears it, one shows a commit, two compare, more show a count. The checked-out branch remains independent.'
+    }
+    state = data 'Repository settings and UI state' {
+      description 'Repository settings are keyed by the common directory. The Git directory supplies UI state such as filters and the last commit message. Workspace preferences govern the default page.'
+    }
+
+    shell -> welcome 'New tab'
+    shell -> help 'Application menu and shortcuts'
+    shell -> settings 'Global preferences'
+    shell -> palette 'Find a page or command'
+    shell -> repository 'Activate a repository tab'
+    shell -> activity 'Host the active page popup'
+    welcome -> connect 'Open, initialize or clone'
+    welcome -> tools 'Open terminal'
+    connect -> repository 'Open validated checkout'
+    repository -> state 'Restore filters, draft and settings'
+    repository -> observer 'Open or manually refresh'
+    repository -> navigation 'Display sections and counters'
+    repository -> history 'History page and bisect marks'
+    repository -> changes 'Working copy page'
+    repository -> stashes 'Stashes page'
+    repository -> settings 'Repository configuration'
+    repository -> toolbar 'Bind the current repository'
+    repository -> activity 'Confirm, run or report'
+    repository -> resolve 'Resume interrupted work'
+    observer -> navigation 'Refresh branches, tags and linked projects'
+    observer -> history 'Refresh commits'
+    observer -> changes 'Reconcile status unless bare'
+    observer -> stashes 'Update saved changes unless bare'
+    observer -> sync 'Fetch when configured and eligible'
+    toolbar -> history 'Locate HEAD, focus branch or start bisect'
+    toolbar -> sync 'Fetch, pull or push'
+    toolbar -> stashes 'Save all'
+    toolbar -> exchange 'Apply patch'
+    toolbar -> branches 'Create branch'
+    toolbar -> tools 'Editors, browser, terminal and actions'
+    toolbar -> maintenance 'Statistics or cleanup'
+    toolbar -> activity 'View logs'
+    toolbar -> flow 'Start or finish'
+    toolbar -> lfs 'Install or use LFS'
+    palette -> repository 'Open a page or command'
+    palette -> files 'Choose file, history or blame'
+    palette -> inspect 'Pick comparison endpoints'
+    palette -> branches 'Choose checkout'
+    palette -> rewrite 'Choose merge input'
+    palette -> tools 'Run a custom action'
+    navigation -> history 'Include or exclude tips and locate commits'
+    navigation -> branches 'Branch operations'
+    navigation -> remotes 'Remote operations'
+    navigation -> worktrees 'Worktree operations'
+    navigation -> modules 'Submodule operations'
+    navigation -> exchange 'Tag and archive operations'
+    navigation -> sync 'Pull, fetch into or push'
+    navigation -> rewrite 'Merge, rebase or move ref'
+    navigation -> inspect 'Compare branches or tags'
+    navigation -> tools 'Scoped actions'
+    history -> selection 'Click, extend or restore selection'
+    selection -> inspect 'Show one commit or compare two'
+    selection -> rewrite 'Pick or merge a set'
+    history -> branches 'Checkout or create here'
+    history -> exchange 'Archive, tag or save patches'
+    history -> sync 'Push revision'
+    history -> tools 'Commit actions'
+    inspect -> files 'Open snapshot or path history'
+    inspect -> diff 'Select a file and endpoints'
+    files -> diff 'Compare file revisions'
+    files -> history 'Follow an object ID'
+    files -> lfs 'Lock file on remote'
+    files -> tools 'External reader or file action'
+    changes -> compose 'Submit staged snapshot'
+    changes -> diff 'Preview staged or unstaged paths'
+    changes -> resolve 'Choose a conflict'
+    changes -> stashes 'Stash selected paths'
+    changes -> lfs 'Track or lock files'
+    changes -> tools 'Editor or custom action'
+    changes -> files 'Open path history or blame'
+    compose -> assistant 'Request message suggestion'
+    compose -> sync 'Commit and push'
+    compose -> activity 'Review empty commit and show errors'
+    diff -> changes 'Stage, unstage or discard a chunk'
+    diff -> inspect 'Inspect a gitlink comparison'
+    diff -> tools 'External comparison'
+    resolve -> changes 'Save result and stage'
+    resolve -> tools 'External merge'
+    stashes -> diff 'Select a saved path'
+    stashes -> branches 'Create branch from stash'
+    stashes -> exchange 'Export patch'
+    branches -> worktrees 'Checkout in another directory'
+    worktrees -> shell 'Open linked checkout'
+    modules -> shell 'Open child repository'
+    rewrite -> resolve 'Resolve a conflict'
+    remotes -> sync 'Fetch remote'
+    settings -> state 'Save defaults or overrides'
+    settings -> tools 'Configure integration or scoped actions'
+    settings -> assistant 'Select provider and credentials'
+    help -> tools 'SSH key helper'
+  }
+}
+
+views {
+  view sourcegitWorkspace of sourcegit {
+    title 'SourceGit · application, tabs and repository pages'
+    include sourcegit.shell, sourcegit.welcome, sourcegit.connect, sourcegit.repository, sourcegit.toolbar, sourcegit.palette
+    include sourcegit.navigation, sourcegit.history, sourcegit.changes, sourcegit.stashes, sourcegit.settings, sourcegit.help, sourcegit.activity
+  }
+  view sourcegitReview of sourcegit {
+    title 'SourceGit · navigating refs, commits and files'
+    include sourcegit.navigation, sourcegit.history, sourcegit.selection, sourcegit.inspect, sourcegit.files, sourcegit.diff, sourcegit.rewrite, sourcegit.branches, sourcegit.exchange
+  }
+  view sourcegitWorking of sourcegit {
+    title 'SourceGit · working copy, stashes and conflict recovery'
+    include sourcegit.repository, sourcegit.changes, sourcegit.stashes, sourcegit.compose, sourcegit.diff, sourcegit.resolve
+    include sourcegit.activity, sourcegit.sync, sourcegit.tools, sourcegit.assistant
+  }
+  view sourcegitOperations of sourcegit {
+    title 'SourceGit · toolbar, palette and context actions'
+    include sourcegit.toolbar, sourcegit.palette, sourcegit.navigation, sourcegit.sync, sourcegit.branches, sourcegit.rewrite
+    include sourcegit.worktrees, sourcegit.modules, sourcegit.remotes, sourcegit.maintenance, sourcegit.exchange, sourcegit.flow, sourcegit.lfs, sourcegit.tools
+  }
+  view sourcegitState of sourcegit {
+    title 'SourceGit · repository state, services and background work'
+    include sourcegit.repository, sourcegit.state, sourcegit.observer, sourcegit.settings, sourcegit.history, sourcegit.navigation
+    include sourcegit.changes, sourcegit.stashes, sourcegit.sync, sourcegit.tools, sourcegit.assistant
+  }
+  dynamic view sourcegitOpen {
+    variant sequence
+    title 'SourceGit · open and refresh a working repository'
+    sourcegit.shell -> sourcegit.welcome 'Choose a saved repository'
+    sourcegit.welcome -> sourcegit.connect 'Resolve ownership and Git directory'
+    sourcegit.connect -> sourcegit.repository 'Create the tab content'
+    sourcegit.repository -> sourcegit.state 'Read shared settings and worktree-specific state'
+    sourcegit.state -> sourcegit.repository 'Restore filters and draft. The default page comes from Preferences'
+    sourcegit.repository -> sourcegit.observer 'Start watcher and timer and request RefreshAll'
+    sourcegit.observer -> sourcegit.history 'Request commits, including branches, remotes and tags in normal unfiltered mode'
+    sourcegit.observer -> sourcegit.navigation 'Request refs, submodules and worktrees'
+    sourcegit.observer -> sourcegit.changes 'Request status even while browsing history'
+    sourcegit.observer -> sourcegit.stashes 'Request stash list'
+  }
+  dynamic view sourcegitDiff {
+    variant sequence
+    title 'SourceGit · text comparison actions'
+    sourcegit.changes -> sourcegit.diff 'Bind the selected path and staged side. History and stash comparisons are read only'
+    alt {
+      when 'First, previous, next or last change' {
+        sourcegit.diff -> sourcegit.diff 'Locate a contiguous changed block in the comparison. Preserve the commit'
+      }
+      when 'Context, full file or whitespace' {
+        sourcegit.diff -> sourcegit.settings 'Resolve visual lines, full text, whitespace and CR choices'
+        sourcegit.settings -> sourcegit.diff 'Rerun the diff with the original comparison options'
+      }
+      when 'Open external comparison' {
+        sourcegit.diff -> sourcegit.tools 'Use the external diff command or the configured graphical Git tool'
+      }
+      else 'Local selection or chunk' {
+        sourcegit.diff -> sourcegit.changes 'Map the displayed side to an ordered patch range. Apply according to staged state'
+        sourcegit.changes -> sourcegit.observer 'Reconcile the index and working copy'
+      }
+    }
+  }
+  dynamic view sourcegitSync {
+    variant sequence
+    title 'SourceGit · Fetch, Pull and Push from the repository toolbar'
+    sourcegit.toolbar -> sourcegit.repository 'Open a popup or request immediate execution with Ctrl or a hotkey'
+    sourcegit.repository -> sourcegit.sync 'Check availability. Bind any remote or branch from the invoking menu'
+    sourcegit.sync -> sourcegit.state 'Read remembered fetch flags and pull strategy'
+    alt {
+      when 'Fetch' {
+        sourcegit.sync -> sourcegit.activity 'Select one remote or all and bind force and tag options'
+      }
+      when 'Pull' {
+        sourcegit.sync -> sourcegit.changes 'Offer local change handling. Count edits again at execution'
+        sourcegit.sync -> sourcegit.activity 'Select upstream or matching branch and merge or rebase'
+      }
+      else 'Push' {
+        sourcegit.sync -> sourcegit.activity 'Choose local branch, push remote and existing or new destination. Update tracking visibility'
+      }
+    }
+    alt {
+      when 'Direct request and CanStartDirectly' {
+        sourcegit.repository -> sourcegit.activity 'Start the bound operation immediately'
+      }
+      else 'Review required' {
+        sourcegit.repository -> sourcegit.activity 'Attach below toolbar with a transparent mask. Accept Enter or dismiss before start'
+      }
+    }
+    sourcegit.activity -> sourcegit.sync 'Start once. Terminate signals cancellation while the popup awaits completion'
+    sourcegit.sync -> sourcegit.repository 'Complete the log and release the watcher lock'
+  }
+  dynamic view sourcegitBranchScope {
+    variant sequence
+    title 'SourceGit · locate, focus and search have different targets'
+    alt {
+      when 'Locate the current branch' {
+        sourcegit.toolbar -> sourcegit.navigation 'Select the current local branch'
+        sourcegit.toolbar -> sourcegit.repository 'Navigate to its commit and show history'
+        sourcegit.repository -> sourcegit.history 'Select the loaded row or query one commit for the inspector'
+      }
+      when 'Focus history' {
+        sourcegit.toolbar -> sourcegit.repository 'Toggle FocusOnCurrentBranch'
+        sourcegit.repository -> sourcegit.state 'Clear manual history filters on entry'
+        sourcegit.repository -> sourcegit.history 'Resolve the upstream and walk HEAD plus that ref when available. Omit reflog'
+      }
+      when 'Apply a manual branch or tag filter' {
+        sourcegit.navigation -> sourcegit.state 'Turn off branch focus'
+        sourcegit.state -> sourcegit.history 'Use the explicit inclusion or exclusion set'
+      }
+      when 'Search only the current branch' {
+        sourcegit.history -> sourcegit.repository 'Run a separate search rooted at HEAD for non-ID methods'
+      }
+    }
+  }
+  dynamic view sourcegitSelection {
+    variant sequence
+    title 'SourceGit · selection determines the inspector'
+    sourcegit.navigation -> sourcegit.history 'Choose a reference or change inclusion'
+    sourcegit.history -> sourcegit.selection 'Collect ordered graph selection'
+    alt {
+      when 'No selection' {
+        sourcegit.selection -> sourcegit.history 'Clear the detail context'
+      }
+      when 'One commit' {
+        sourcegit.selection -> sourcegit.inspect 'Bind information, changes and revision files'
+        sourcegit.inspect -> sourcegit.diff 'Select a changed path'
+      }
+      when 'Two commits' {
+        sourcegit.selection -> sourcegit.inspect 'Compare both revisions'
+        sourcegit.inspect -> sourcegit.diff 'Swap endpoints or choose a changed path'
+      }
+      else 'More than two' {
+        sourcegit.selection -> sourcegit.history 'Display count and selection-specific menu'
+        sourcegit.history -> sourcegit.rewrite 'Open a multi-pick or multi-merge review'
+      }
+    }
+  }
+  dynamic view sourcegitCommit {
+    variant sequence
+    title 'SourceGit · compare, stage and submit'
+    sourcegit.repository -> sourcegit.changes 'Show working copy'
+    sourcegit.changes -> sourcegit.diff 'Select unstaged path'
+    sourcegit.diff -> sourcegit.changes 'Stage selected lines or a chunk'
+    sourcegit.changes -> sourcegit.compose 'Choose a commit variant'
+    alt {
+      when 'No staged changes' {
+        sourcegit.compose -> sourcegit.activity 'Offer selected, all, empty or cancellation where applicable'
+      }
+      when 'Commit and push' {
+        sourcegit.compose -> sourcegit.sync 'Push only after commit succeeds'
+      }
+      else 'Local commit' {
+        sourcegit.compose -> sourcegit.changes 'Update both file lists after Git runs'
+      }
+    }
+  }
+  dynamic view sourcegitRecovery {
+    variant sequence
+    title 'SourceGit · interruption and recovery'
+    sourcegit.navigation -> sourcegit.rewrite 'Merge or rebase a branch'
+    sourcegit.rewrite -> sourcegit.repository 'Report interrupted state'
+    sourcegit.repository -> sourcegit.changes 'Show conflicting paths'
+    sourcegit.changes -> sourcegit.resolve 'Pick a path'
+    alt {
+      when 'Edit' {
+        sourcegit.resolve -> sourcegit.changes 'Save and stage resolution'
+        sourcegit.changes -> sourcegit.repository 'Continue when resolved'
+      }
+      else 'Cancel editor' {
+        sourcegit.resolve -> sourcegit.repository 'Keep operation pending for resolution, skip or abort'
+      }
+    }
+  }
+}

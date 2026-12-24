@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Refspec · Interaction review</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#eceeea;--dim:#abb8bc;--amber:#ffc56c;--edge:#364047;--base:#14191c;--panel:#1c2328}
+body{margin:0;background:var(--base);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{background:linear-gradient(#393e47,#272c32);border-bottom:2px solid #07090a}
+main,.frame{max-width:1540px;padding:18px 4%;margin:auto}
+.frame,.tools,nav,.caption{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.frame{padding-block:14px}
+.frame span,.index,th,small,.pill{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.045em}
+.frame span{color:#232529;background:#e4ddc2;padding:3px 11px;border-radius:2px;box-shadow:0 0 0 2px #101416,0 3px #101416}
+h1{font-size:19px;font-weight:600;margin:0 12px}
+small{color:var(--dim)}
+.frame small{margin-left:auto}
+nav{gap:5px;margin:3px 0 16px}
+button,select,input{font:inherit;background:#0f1417;color:inherit;border:1px solid #45515b;padding:8px 11px;border-radius:5px;min-width:0}
+button,select,summary{cursor:pointer}
+button{background:linear-gradient(#333b42,#283037);box-shadow:0 2px #080b0d}
+button:hover,select:hover{border-color:#91a0a5}
+button[aria-pressed=true]{color:#161919;background:linear-gradient(#eee7ce,#c3bda9);font-weight:650;border-color:#161a1e}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+p{margin:0 0 15px;color:var(--dim);max-width:100ch}
+input{flex:1 1 250px}
+select{max-width:100%}
+.caption{justify-content:space-between;margin:16px 0;color:var(--dim)}
+.index{color:var(--amber)}
+table{border-spacing:0;width:100%;background:var(--panel);table-layout:fixed}
+th{text-align:left;background:#262e34;color:#bfcbcf;text-transform:uppercase;position:sticky;top:0;z-index:1}
+td,th{vertical-align:top;padding:11px 14px;overflow-wrap:anywhere;border-bottom:1px solid var(--edge)}
+tr:nth-child(even){background:#192025}
+tbody tr:hover{background:#242e35}
+summary{color:var(--ink);font-weight:600}
+summary:hover,a{color:var(--amber)}
+.pill{display:inline-block;color:var(--accent,#c4cfd7);border:1px solid currentColor;padding:1px 6px;border-radius:3px;letter-spacing:.01em}
+.Missing{--accent:#ffa694}.Partial,.ambiguous{--accent:var(--amber)}.Verified,.scoped{--accent:#73debf}.Different{--accent:#94ccf8}.Deferred{--accent:#c6b0ea}
+small,code{display:block;overflow-wrap:anywhere;margin:4px 0}
+small{font-weight:400;letter-spacing:0}
+code{font-size:12px;color:#b1cddd;white-space:pre-wrap}
+details div{margin-top:8px;color:var(--dim);font-size:13px}
+td strong{font-weight:600;color:#e0e6e9}
+#more{display:block;margin:18px auto}
+[hidden]{display:none!important}
+@media(max-width:790px){thead{display:none}table,tbody,tr,td{display:block;width:100%}td{border:0;padding:6px 12px}tr{padding:7px 0;border-bottom:1px solid var(--edge)}td:before{content:attr(data-label);display:block;font-size:11px;color:var(--dim)}h1{margin:0}select{width:100%}}
+</style>
+<header><div class="frame"><span>REFSPEC</span><h1>Interaction review</h1><small id="version"></small></div></header>
+<main>
+<nav id="tabs" aria-label="Inspection mode"></nav>
+<p id="note"></p>
+<div class="tools">
+<input type="search" id="search" placeholder="Search controls, gestures, outcomes or files" aria-label="Search review">
+<select id="group" aria-label="Task group"></select>
+<select id="state" aria-label="Filter status"></select>
+<button id="unlinked" aria-pressed="false" hidden>Without a route reference</button>
+<button id="reset">Clear filters</button>
+</div>
+<div class="caption"><span class="index" aria-live="polite" id="count"></span><small id="counts"></small></div>
+<table><thead id="head"></thead><tbody id="body"></tbody></table>
+<button id="more">Show next 60</button>
+</main>
+<script>
+const data = /*INVENTORY*/
+const el = id => document.getElementById(id)
+const modes = {
+ review:["Review","Each row covers one entry point. Expand a title for details and evidence. Verified applies only to the stated result. Candidate lists overlap and do not measure completion."],
+ markup:["SourceGit controls","Static markup includes settings, key bindings, inputs and conditional controls. A declared field can be hidden, inactive or shared across several tasks."],
+ trace:["SourceGit handlers","Daedalus candidates include writable bindings, dynamic menu factories, event handlers and shortcuts. Check the actual setter and binding direction. Groups follow the declaring file. For example, look under Navigation for submodule menus and the repository toolbar for Git Flow."],
+ desktop:["Refspec controls","Independent scan of QML handlers, menu entries, shortcut declarations, command definitions and preference fields. Inspect the binding and its effect before declaring a match."]
+}
+const groups=Object.keys(data.groups).sort()
+const headers={review:["Interaction","SourceGit","Refspec","Finding","Review"],source:["Site","Control","Binding or handler","Conditions","Classification"]}
+const widths={review:[23,19,19,27,12],source:[24,18,25,21,12]}
+const counts=rows=>Object.entries(rows.reduce((a,r)=>{a[classify(r)]=(a[classify(r)]||0)+1;return a},{}))
+const classify=r=>r.review||r.confidence||(mode==='desktop'?r.surface:'Declared')
+function node(parent,tag,value,style){
+ const element=document.createElement(tag)
+ if(value!=null)element.textContent=value
+ if(style)element.className=style
+ return parent.appendChild(element)
+}
+function site(parent,path){
+ if(!path)return
+ const file=path.split('@')[0]
+ if(file.startsWith('src/')){
+  const a=node(parent,'a',file)
+  a.href='https://github.com/sourcegit-org/sourcegit/blob/'+data.revision+'/'+file
+  a.target='_blank';a.rel='noopener noreferrer'
+ }else node(parent,'code',file)
+}
+function facts(parent,record){
+ if(!record){node(parent,'small','No paired route');return}
+ node(parent,'strong',record.surface)
+ node(parent,'small',record.gesture)
+ for(const f of ['input','guard','choice','recovery'])if(record[f])node(parent,'small',record[f])
+}
+function row(r){
+ const tr=node(el('body'),'tr')
+ const columns=headers[mode==='review'?'review':'source'].map(label=>{
+  const td=node(tr,'td');td.dataset.label=label;return td
+ })
+ const [subject,source,app,effect,status]=columns
+ if(r.group)node(subject,'small',data.groups[r.group])
+ const fold=node(subject,'details')
+ node(fold,'summary',r.label||r.command||r.surface)
+ const info=node(fold,'div')
+ if(mode==='review'){
+  facts(source,r.reference);facts(app,r.desktop)
+  node(effect,'span',r.finding)
+  for(const [side,name] of [['reference','SourceGit'],['desktop','Refspec']]){
+   const route=r[side]
+   if(!route)continue
+   node(info,'strong',name)
+   for(const f of ['result','target','assumption','counterexample','check'])if(route[f])node(info,'div',route[f])
+   for(const pin of route.evidence||[])node(info,'code',pin)
+  }
+  site(info,r.origin)
+  site(info,r.desktop?.implementation||r.inspected)
+  for(const c of r.comparison||[])if(c.type==='facet'&&c.status==='different')node(info,'div',c.facet+' · '+c.before.join(', ')+' → '+c.after.join(', '))
+  node(info,'code',r.key)
+ }else{
+  site(info,r.source)
+  if(r.column)node(info,'small','Column '+r.column)
+  if(r.nearby.length){
+   node(info,'small','Routes citing these lines')
+   for(const key of r.nearby)node(info,'code',key)
+  }else node(info,'small','No route cites these lines')
+  for(const t of r.targets||[])node(info,'code',t)
+  node(source,'span',r.surface)
+  node(app,'code',r.gesture)
+  if(r.binding){
+   node(app,'span',r.binding.property+' → '+r.binding.path)
+   node(info,'div',r.binding.container+' · '+r.binding.direction)
+   if(r.scope)node(info,'code',r.scope)
+  }else node(app,'span',r.command)
+  node(effect,'small',r.guard||'—')
+ }
+ node(status,'span',classify(r),'pill '+classify(r))
+}
+let mode='review',filtered=[],shown=0
+function append(){
+ const next=filtered.slice(shown,shown+60)
+ next.forEach(row)
+ shown+=next.length
+ el('more').hidden=shown>=filtered.length
+ el('count').textContent=shown+' shown · '+filtered.length+' matching · '+data[mode].length+' total'
+}
+function filter(){
+ const query=el('search').value.toLowerCase().trim().split(/\s+/)
+ filtered=data[mode].filter(r=>{
+  if(el('group').value&&!el('group').disabled&&r.group!==el('group').value)return false
+  if(el('state').value&&classify(r)!==el('state').value)return false
+  if(mode!=='review'&&el('unlinked').ariaPressed==='true'&&r.nearby.length)return false
+  const text=(JSON.stringify(r)+' '+(data.groups[r.group]||'')).toLowerCase()
+  return query.every(word=>text.includes(word))
+ })
+ el('counts').textContent=mode==='review'?counts(filtered).map(([a,b])=>b+' '+a.toLowerCase()).join(' · '):''
+ el('body').replaceChildren()
+ shown=0;append()
+ if(!shown)node(node(el('body'),'tr'),'td','No matching entries. Clear filters to see all sites.').colSpan=5
+}
+function activate(tab){
+ mode=tab
+ for(const b of el('tabs').children)b.setAttribute('aria-pressed',String(b.id===tab))
+ el('group').disabled=tab==='desktop'
+ el('unlinked').hidden=tab==='review'
+ el('unlinked').ariaPressed='false'
+ el('state').replaceChildren(new Option('All states',''))
+ for(const [k] of counts(data[mode]).sort())el('state').add(new Option(k,k))
+ el('state').hidden=mode==='markup'
+ el('note').textContent=modes[mode][1]+(tab==='review'?'':' Line references help locate omissions. An overlap alone cannot verify a control.')
+ el('head').replaceChildren()
+ const h=node(el('head'),'tr'),layout=mode==='review'?mode:'source'
+ headers[layout].forEach((label,i)=>node(h,'th',label).style.width=widths[layout][i]+'%')
+ filter()
+}
+el('group').add(new Option('All task groups',''))
+for(const g of groups)el('group').add(new Option(data.groups[g],g))
+for(const [k,v] of Object.entries(modes)){
+ if(!data[k].length)continue
+ const b=node(el('tabs'),'button',v[0]+'  '+data[k].length)
+ b.id=k;b.onclick=()=>activate(k)
+}
+el('version').textContent='SourceGit · '+data.revision.slice(0,10)+'   /   '+data.templates+' templates'
+el('more').onclick=append
+for(const id of ['search','group','state'])el(id).oninput=filter
+el('unlinked').onclick=()=>{el('unlinked').ariaPressed=el('unlinked').ariaPressed==='true'?'false':'true';filter()}
+el('reset').onclick=()=>{el('unlinked').ariaPressed='false';for(const id of ['search','group','state'])el(id).value='';filter()}
+activate('review')
+</script>
+</html>

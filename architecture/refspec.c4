@@ -1,17 +1,53 @@
 diff refspec 'Refspec — proposed Git desktop' {
-  description 'Interaction design only. See architecture/refspec.md for page composition, recovery and acceptance scenarios.'
+  description 'Proposed workspace flows. See refspecDesktop for the implementation and refspecReview for interaction checks.'
   add {
     refspec = system 'Refspec' {
       #proposed
-      metadata { design 'architecture/refspec.md' }
+      metadata { desktop 'architecture/refspec-desktop.c4' comparison 'architecture/refspec-interactions.c4' review 'tools/refspec-review/README.md' }
       frame = component 'Window and project tabs' {
         description 'One tab per worktree. Separate searchable tab switcher, page selector and grouped icon toolbar. Keep the target and operation visible when commands move into More.'
       }
       commands = component 'Command catalog' {
-        description 'One stable ID for each command. Resolve its scope, target, enabled reason, shortcut and progress for the toolbar, palette, menus and keyboard.'
+        description 'One stable ID per intent. Resolve placement, target type, selection count, enabled reason, shortcut, effects and progress independently. Never substitute a highlighted commit for HEAD.'
+      }
+      applicationMenu = component 'Application menu and shortcut help' {
+        description 'Available with no project. Present global settings, active keyboard bindings, SSH identities, storage locations, About and Quit. Resolve bindings by focus and platform.'
+      }
+      identities = component 'SSH identities' {
+        description 'Display public identity names and fingerprints on request. Keep credential prompts with the system helper. A project can reference a chosen identity without owning its lifecycle.'
+      }
+      destinations = component 'Repository web destinations' {
+        description 'Resolve each remote separately from a clean HTTPS address, a known hosting rule or an explicit web base. No network probes. Never expose URL credentials or treat a private host alias as a web address.'
+      }
+      projects = component 'Workspace and project picker' {
+        description 'Manage ordered project sets independently of saved library groups and named panel layouts. Restore inactive entries as paths only. Loading or moving tabs does not open their worktrees.'
+      }
+      finder = component 'Command finder and target pickers' {
+        description 'Search all commands. Give choices a bounded inset. Keep creation, reset and dismissal separate from the entries. Keep the query, active tab and selection when backing out of a child picker.'
+      }
+      navigation = component 'Ref and project navigation' {
+        description 'Separate pinned refs, ordering, inclusion filters and tree disclosures from checkout. Worktrees and submodules expose related projects and their management commands.'
+      }
+      selection = data 'Ordered review targets' {
+        description 'Per worktree and graph generation retain a primary ID, comparison base or ordered set of immutable IDs, plus file bytes, side and chosen parent. HEAD and the pointed item remain independent.'
+      }
+      inspector = component 'Inspector and snapshot readers' {
+        description 'Zero targets show orientation. One shows metadata and paths. Two show a directed comparison. Many show a summary and batch actions. Detached inspections keep their original endpoints. Reuse file history, blame, media and comparison readers.'
+      }
+      composer = component 'Commit and patch composition' {
+        description 'Bind draft, authorship, issue references, template and optional message assistance to the reviewed staged set. Show any implicit stage or follow-up push as a separate step.'
+      }
+      plan = component 'Operation review and recovery' {
+        description 'Bind ordered targets, current branch, mutable inputs and remote expectations. Preview affected paths, refs, branches, linked trees and network destinations. Track each completed effect and recheck before retry. Keep the parent checkout separate from reviewed or automatic updates to initialized children.'
+      }
+      capabilities = component 'Optional integrations' {
+        description 'Resolve tools, provider links, LFS, Git Flow and optional message services only when requested. Show missing prerequisites at the relevant target. Never activate a service from repository content.'
+      }
+      reports = component 'Activity and inspection' {
+        description 'The status edge owns job progress, cancellation and failures. Repository reports own scoped statistics, locks and maintenance previews. Reads start when requested.'
       }
       preferences = component 'Settings' {
-        description 'Application defaults, explicit repository overrides and worktree session state have different owners. Preview presentation changes locally. Write Git settings only on explicit Apply.'
+        description 'Application defaults, explicit repository overrides and worktree session state have different owners. Preview presentation changes locally. Write Git settings only on explicit Apply. Keep normalized appearance and commit imports in the draft. Review changes to the shared issue file separately from settings.'
       }
       appearance = component 'Presentation' {
         description 'Source Code Librarian supplies the case, type, colors, materials and glyphs. Keep page identity, input, command ordering, accessibility and code highlighting independent of the chosen style.'
@@ -29,13 +65,13 @@ diff refspec 'Refspec — proposed Git desktop' {
         description 'Carry separate lexer states per revision and language. Return ranges for visible lines with a request generation. Compare and stage the original bytes independently of all styling.'
       }
       session = data 'Project and page state' {
-        description 'Separate window geometry, named page proportions and per-worktree selections. Keep commit drafts outside layout state.'
+        description 'Keep saved repositories, pins and groups independent of open tabs. Separate window geometry, named page proportions and per-worktree selections. Keep commit drafts outside layout state.'
       }
       page = component 'Page layout' {
         description 'Fixed arrangements with draggable dividers. Resolve the page and temporary compact or focus presentation before requesting data.'
       }
       dashboard = component 'Dashboard' {
-        description 'References, a full-height commit graph and an inspector. Opening a file preserves the graph location for Back.'
+        description 'Collapsible repository navigation beside a stable graph, commit file list and inline diff. Only Focus takes over the workspace.'
       }
       changes = component 'Local Changes' {
         description 'Independent unstaged and staged views of each path. Keep the composer tied to the staged snapshot.'
@@ -52,6 +88,15 @@ diff refspec 'Refspec — proposed Git desktop' {
       reads = component 'Visible reads' {
         description 'Separate immutable object reads from mutable state. Coalesce invalidations per worktree and ignore late completions.'
       }
+      history = component 'Revision walk' {
+        description 'Freeze all selected local and remote tips once, independently of sidebar limits. Render the first batch before completing the count. Keep a compact revision order for random access and bound the detailed rows retained for each worktree.'
+      }
+      objects = component 'Historical Git reads' {
+        description 'Use the installed Git with a private empty index, no remote protocols, external diff drivers or text conversion. Keep raw paths and compare immutable blob IDs.'
+      }
+      working = component 'Worktree reconciliation' {
+        description 'Only on demand. Read the real index. Merge event bursts and check known paths before scheduling a full scan. Use measured latency and contention to limit automatic work.'
+      }
       actions = component 'Git operations' {
         description 'Recheck the selected context before writing. Serialize conflicting jobs. Refresh from Git after success, failure or interruption.'
       }
@@ -60,7 +105,41 @@ diff refspec 'Refspec — proposed Git desktop' {
       }
 
       frame -> page 'Select a tab and page'
+      frame -> projects 'Choose a workspace or project'
+      projects -> session 'Save ordered identities separately from layouts'
+      projects -> page 'Activate one project'
+      frame -> finder 'Find a command'
+      finder -> commands 'Resolve scope and availability'
+      finder -> reads 'Populate only the requested target picker'
+      dashboard -> navigation 'Expand, order or filter'
+      navigation -> reads 'Freeze scope before reading history'
+      navigation -> commands 'Supply a named ref, remote or linked project'
+      dashboard -> selection 'Update explicit selection'
+      selection -> inspector 'Choose detail, comparison or batch summary'
+      selection -> commands 'Offer actions valid for these target types and count'
+      inspector -> diffView 'Compare exact paths and endpoints'
+      inspector -> reads 'Resolve containment, snapshot, blame and history on demand'
+      changes -> composer 'Bind staged paths and draft'
+      composer -> plan 'Review staged contents, commit and optional push'
+      stashes -> plan 'Restore a stash or selected paths'
+      commands -> plan 'Prepare compound and destructive changes'
+      plan -> actions 'Execute one checked step'
+      plan -> resolve 'Hand off an interrupted integration'
+      resolve -> plan 'Continue, skip or abort from observed Git state'
+      commands -> capabilities 'Resolve the selected feature'
+      capabilities -> tools 'Locate external programs'
+      capabilities -> plan 'Review effects and destinations'
+      commands -> reports 'Request a scoped report'
+      reports -> reads 'Request a bounded aggregation'
+      jobs -> reports 'Publish per-step results to the original project'
       frame -> commands 'Dispatch an icon, menu choice or shortcut'
+      frame -> applicationMenu 'Open the three-line key with or without a project'
+      applicationMenu -> commands 'Resolve application intent or effective shortcuts'
+      commands -> identities 'Inspect public SSH identities on request'
+      commands -> destinations 'Bind the initiating worktree and candidate remotes'
+      destinations -> preferences 'Resolve explicit web base and host rules'
+      destinations -> frame 'Return named choices or an explanation'
+      destinations -> tools 'Hand the selected URL to the desktop'
       frame -> session 'Restore tab order and locate the active worktree'
       frame -> appearance 'Render the same controls in the selected style'
       commands -> preferences 'Edit the selected scope'
@@ -88,6 +167,12 @@ diff refspec 'Refspec — proposed Git desktop' {
       stashes -> diffView 'Base and stash'
       resolve -> diffView 'Inputs and result'
       diffView -> reads 'Request a bounded comparison'
+      reads -> history 'Request a range anchored at a revision'
+      history -> objects 'Read visible commits'
+      reads -> objects 'Get paths and blobs for the selected endpoints'
+      objects -> git 'Read immutable objects independently of the live index'
+      reads -> working 'Reconcile a visible mutable view'
+      working -> git 'Read real worktree and index state without optional writes'
       reads -> git 'Read requested objects or reconcile affected paths'
       actions -> git 'Run one verified operation'
       actions -> reads 'Invalidate only affected state'
@@ -98,9 +183,84 @@ diff refspec 'Refspec — proposed Git desktop' {
     refspec.frame -> reliquary.popups 'Create dialogs on first use'
   }
   views {
+    dynamic view refspecSelection {
+      variant sequence
+      title 'Choose a review by selection count without moving HEAD'
+      refspec.dashboard -> refspec.selection 'Capture IDs in selection order within the current worktree and generation'
+      alt {
+        when 'Empty selection' {
+          refspec.selection -> refspec.inspector 'Clear the preview and offer Locate HEAD. Disable revision commands'
+        }
+        when 'One revision' {
+          refspec.selection -> refspec.inspector 'Show metadata, parents and paths'
+          refspec.inspector -> refspec.reads 'Resolve the selected file or its history at the frozen ID'
+        }
+        when 'Two revisions' {
+          refspec.selection -> refspec.inspector 'Label the first as base and the second as target. Swap changes direction'
+          refspec.inspector -> refspec.diffView 'Show changes in place with explicit endpoints'
+        }
+        else 'More than two revisions' {
+          refspec.selection -> refspec.inspector 'Show the count and ordered IDs without requesting individual diffs'
+          refspec.inspector -> refspec.commands 'Limit choices to valid batch operations'
+          refspec.commands -> refspec.plan 'Preview the actual pick, merge or export order'
+        }
+      }
+    }
+
+    dynamic view refspecActionTarget {
+      variant sequence
+      title 'Resolve the command and its owner before opening a form'
+      alt {
+        when 'Toolbar or overflow' {
+          refspec.frame -> refspec.commands 'Bind the active repository and HEAD, independent of graph selection'
+        }
+        when 'Context menu' {
+          refspec.navigation -> refspec.commands 'Bind the pointed ref. Use a selected set only when the point belongs to it'
+        }
+        else 'Finder' {
+          refspec.frame -> refspec.finder 'Search by intent'
+          refspec.finder -> refspec.commands 'Confirm required target type and collect missing values'
+        }
+      }
+      refspec.commands -> refspec.plan 'Capture IDs and expected state and show the resulting action'
+      refspec.plan -> refspec.reads 'Recheck the worktree, ref tips and any affected paths or remotes'
+      alt {
+        when 'Stale or unavailable' {
+          refspec.reads -> refspec.plan 'Show differences and require a fresh review'
+        }
+        else 'Valid' {
+          refspec.reads -> refspec.plan 'Return verified inputs'
+          refspec.plan -> refspec.actions 'Execute the exact operation once'
+          refspec.actions -> refspec.jobs 'Attach output and progress to the originating project'
+          refspec.jobs -> refspec.reports 'Expose progress and result on the status edge'
+        }
+      }
+    }
+
+    dynamic view refspecCommitAndPush {
+      variant sequence
+      title 'Keep the successful local commit if publishing fails'
+      refspec.changes -> refspec.composer 'Review the staged snapshot and draft'
+      refspec.composer -> refspec.plan 'Show optional staging, commit and push as distinct steps'
+      refspec.plan -> refspec.actions 'Verify inputs and submit the local commit'
+      refspec.actions -> refspec.reads 'Reconcile HEAD and index even on error'
+      alt {
+        when 'No verified commit' {
+          refspec.reads -> refspec.composer 'Keep the draft and show any hook edits. Stop before push'
+        }
+        else 'Verified commit' {
+          refspec.reads -> refspec.plan 'Record the new object ID and revalidate the approved destination'
+          refspec.plan -> refspec.actions 'Push the recorded object only if the source and destination still match'
+          refspec.actions -> refspec.reports 'Report local and remote outcomes independently. A rejection offers fetch, compare or retry push'
+        }
+      }
+    }
+
     dynamic view refspecWorkspace {
       variant sequence
       title 'Open a project, change pages and restore dividers'
+      refspec.frame -> refspec.session 'Filter saved paths, groups and pins locally, including closed projects'
+      refspec.session -> refspec.frame 'Return matching projects with open tab indicators'
       refspec.frame -> refspec.session 'Resolve a canonical worktree, or focus its open tab'
       refspec.session -> refspec.page 'Restore the last page, preferences and anchors. A new project opens on Dashboard'
       refspec.page -> refspec.reads 'Activate this view and retire the previous generation'
@@ -150,7 +310,7 @@ diff refspec 'Refspec — proposed Git desktop' {
     dynamic view refspecToolbar {
       variant sequence
       title 'Reflow the icon toolbar without changing the command'
-      refspec.frame -> refspec.commands 'Resolve command IDs, pin priority, shortcuts and availability'
+      refspec.frame -> refspec.commands 'Resolve toolbar eligibility separately from icons and shortcut identity. Keep Settings in application chrome'
       refspec.commands -> refspec.frame 'Keep ordered icons that fit. Put remaining items in labeled More with disabled reasons'
       refspec.frame -> refspec.commands 'Choose the same command by icon, name or shortcut'
       alt {
@@ -166,11 +326,52 @@ diff refspec 'Refspec — proposed Git desktop' {
       }
     }
 
+    dynamic view refspecApplicationMenu {
+      variant sequence
+      title 'Use application commands without opening a worktree'
+      refspec.frame -> refspec.applicationMenu 'Offer application commands on the title strip'
+      refspec.applicationMenu -> refspec.commands 'Capture the invoking control and current focus scope'
+      alt {
+        when 'Settings' {
+          refspec.commands -> refspec.preferences 'Open defaults or raise the existing draft without retargeting it'
+        }
+        when 'Keyboard shortcuts' {
+          refspec.commands -> refspec.applicationMenu 'Show the same bindings used by menus and keyboard dispatch, grouped by context'
+        }
+        else 'SSH identities' {
+          refspec.commands -> refspec.identities 'Show public keys and fingerprints or an empty state'
+        }
+      }
+    }
+
+    dynamic view refspecVisit {
+      variant sequence
+      title 'Visit the right repository from a remote or the external menu'
+      refspec.commands -> refspec.destinations 'Capture worktree, remote names, configured URLs and request generation'
+      refspec.destinations -> refspec.preferences 'Look up host rules and explicit web destinations locally'
+      refspec.destinations -> refspec.frame 'Offer a browser group with one labeled row per destination. Preserve current focus'
+      alt {
+        when 'Unknown SSH alias' {
+          refspec.frame -> refspec.preferences 'Offer an explicit web base for this remote'
+        }
+        when 'Menu closed, project switched or URL changed' {
+          refspec.frame -> refspec.destinations 'Discard stale results and suppress launch'
+        }
+        else 'Valid selection' {
+          refspec.frame -> refspec.destinations 'Recheck target and clean URL after the choice'
+          refspec.destinations -> refspec.tools 'Open exactly one selected HTTPS URL'
+        }
+      }
+    }
+
     dynamic view refspecSettings {
       variant sequence
       title 'Preview a style or change repository preferences'
-      refspec.frame -> refspec.preferences 'Open the requested scope and show inherited values'
+      refspec.frame -> refspec.preferences 'Raise one nonmodal window. Keep the original repository, draft and inherited values'
       alt {
+        when 'Save after a concurrent change' {
+          refspec.preferences -> refspec.frame 'Reject stale changes and offer reload or cancellation'
+        }
         when 'Appearance' {
           refspec.preferences -> refspec.appearance 'Preview type, material and control states'
           refspec.appearance -> refspec.frame 'Apply or revert without changing focus, command IDs, drafts or preferred splits'
@@ -232,6 +433,30 @@ diff refspec 'Refspec — proposed Git desktop' {
       }
     }
 
+    dynamic view refspecDiffControls {
+      variant sequence
+      title 'Review text and change display options without redirecting writes'
+      refspec.inspector -> refspec.diffView 'Bind the two sides, exact path and original worktree'
+      alt {
+        when 'Navigation or presentation' {
+          refspec.diffView -> refspec.frame 'Locate the changed block or numbered line. Keep the file and comparison endpoints'
+        }
+        when 'Context or whitespace' {
+          refspec.diffView -> refspec.reads 'Recompute the bounded preview. Restore the numbered line when present'
+          refspec.reads -> refspec.diffView 'Return signed lines, split pairs and explicit filter state'
+        }
+        when 'External comparison' {
+          refspec.diffView -> refspec.reads 'Read the exact two sides only on request'
+          refspec.reads -> refspec.tools 'Pass two read-only temporary copies. Release them when the tool exits'
+        }
+        else 'Partial write' {
+          refspec.diffView -> refspec.plan 'Require an unfiltered local patch. Confirm discard separately'
+          refspec.plan -> refspec.actions 'Verify checkout, index, file and raw diff again before applying the chosen range'
+          refspec.actions -> refspec.working 'Reconcile the affected side and selection'
+        }
+      }
+    }
+
     dynamic view refspecHighlight {
       variant sequence
       title 'Paint two revisions with independent syntax state'
@@ -252,18 +477,142 @@ diff refspec 'Refspec — proposed Git desktop' {
       }
     }
 
+    dynamic view refspecNavigation {
+      variant sequence
+      title 'Browse sections without changing a checkout'
+      refspec.dashboard -> refspec.session 'Restore disclosures for the active worktree. Search temporarily reveals matches'
+      refspec.dashboard -> refspec.reads 'On expansion or search request uncached worktree or submodule metadata'
+      refspec.reads -> refspec.objects 'Inspect registrations and local configuration without status or recursive initialization'
+      refspec.reads -> refspec.dashboard 'Deliver only to the owning tab. Mark unavailable entries and expose errors'
+      refspec.dashboard -> refspec.frame 'Open or activate a selected available path'
+    }
+
+    dynamic view refspecSync {
+      variant sequence
+      title 'Fetch, Pull and Push · review and direct execution'
+      refspec.frame -> refspec.commands 'Bind the active worktree and any contextual branch or remote'
+      refspec.commands -> refspec.reads 'Read configured destinations and action-specific inputs. Check local edits only for Pull'
+      refspec.reads -> refspec.plan 'Bind the source, upstream, destination and remembered choices for this worktree'
+      alt {
+        when 'Ctrl request with a resolved target and no review required' {
+          refspec.plan -> refspec.actions 'Run directly with one-shot options cleared'
+        }
+        else 'Normal invocation, ambiguous target, new branch or dirty pull' {
+          refspec.plan -> refspec.frame 'Show a tray under the toolbar. Recompute branches and flags on target changes'
+          refspec.frame -> refspec.actions 'Confirm the visible target and options once'
+        }
+      }
+      refspec.actions -> refspec.git 'Recheck worktree, index, tips and remote settings. Require an explicit lease to create or overwrite'
+      refspec.actions -> refspec.jobs 'Start the bound Git command. Bracket pull with any requested stash and restore'
+      refspec.jobs -> refspec.frame 'Show progress and Stop in the tray or status bar'
+      alt {
+        when 'Failed, interrupted or partly applied' {
+          refspec.jobs -> refspec.reports 'Record the failure and identify any retained stash. Review fresh state before retry'
+        }
+        else 'Completed' {
+          refspec.jobs -> refspec.reports 'Identify the updated destination and any intentionally saved changes'
+        }
+      }
+      refspec.actions -> refspec.reads 'Reconcile the original worktree even if the active tab changed'
+    }
+
+    dynamic view refspecFetch {
+      variant sequence
+      title 'Reconcile fetched commits without pulling'
+      refspec.commands -> refspec.reads 'List configured remotes and eligibility'
+      refspec.commands -> refspec.actions 'Resolve a named remote or all eligible remotes'
+      refspec.actions -> refspec.git 'Recheck destinations and run fetch without integrating changes'
+      refspec.actions -> refspec.jobs 'Report success or partial failure in the original worktree'
+      refspec.actions -> refspec.reads 'Invalidate the affected snapshot even after partial failure'
+      refspec.reads -> refspec.history 'Freeze local and remote tips and detached HEAD. Preserve explicit filters'
+      refspec.history -> refspec.dashboard 'Restore by object identity and update graph lanes, labels and total'
+    }
+
+    dynamic view refspecBranchScope {
+      variant sequence
+      title 'Choose graph roots independently of checkout, selection and search'
+      alt {
+        when 'Current branch' {
+          refspec.dashboard -> refspec.reads 'Use the frozen HEAD and distinct upstream tip. Keep the query'
+        }
+        when 'Select a reference' {
+          refspec.navigation -> refspec.reads 'Use the chosen ref or all branches. Leave branch focus and clear search'
+        }
+        when 'Go to HEAD' {
+          refspec.frame -> refspec.navigation 'Expose the checked-out branch'
+          refspec.navigation -> refspec.reads 'Locate HEAD inside branch focus or the full graph'
+        }
+      }
+      refspec.reads -> refspec.history 'Use one root set for ordering, count, reachability and scrolling'
+      refspec.history -> refspec.selection 'Keep surviving endpoints or fall back to HEAD in unfiltered history'
+      refspec.selection -> refspec.dashboard 'Show the matching file and parent only for the same comparison'
+      refspec.dashboard -> refspec.session 'Remember the successful focus change by worktree'
+    }
+
     dynamic view refspecHistory {
       variant sequence
-      title 'Inspect a commit and return to the same history row'
+      title 'Review files in place while keeping history and commit selection visible'
       refspec.dashboard -> refspec.reads 'Request visible graph rows for the chosen ref and filter'
-      refspec.reads -> refspec.git 'Page history and resolve commit and parent IDs'
+      refspec.reads -> refspec.history 'Resolve commit and parent IDs for the viewport'
       refspec.reads -> refspec.dashboard 'Show the graph and selected commit details'
       refspec.dashboard -> refspec.session 'Remember filter, selected ID and scroll anchor'
-      refspec.dashboard -> refspec.diffView 'Open a path at the chosen parent and commit'
+      refspec.dashboard -> refspec.diffView 'Select a path at the chosen parent or comparison base. Keep graph and file list mounted'
       refspec.diffView -> refspec.reads 'Read this immutable comparison'
-      refspec.reads -> refspec.git 'Request the patch without a working tree status scan'
+      refspec.reads -> refspec.objects 'Request the patch without a working tree status scan'
       refspec.reads -> refspec.diffView 'Deliver only to the requesting selection'
-      refspec.diffView -> refspec.dashboard 'Back restores the selected row and keyboard focus'
+      refspec.diffView -> refspec.dashboard 'Update the inline preview only. Leaving explicit Focus restores keyboard and scroll anchors'
+    }
+
+    dynamic view refspecObjectReads {
+      variant sequence
+      title 'Limit historical reads to the visible selection'
+      refspec.frame -> refspec.reads 'Open a project or switch the selected revision. Supersede obsolete reads'
+      refspec.reads -> refspec.history 'Freeze the tip set and search for this generation'
+      refspec.history -> refspec.objects 'Ask Git for 128 rows and one lookahead'
+      refspec.objects -> refspec.git 'Resolve commit and parent IDs with a private index'
+      refspec.reads -> refspec.dashboard 'Deliver only the current generation'
+      alt {
+        when 'More commits than the first batch' {
+          refspec.history -> refspec.objects 'Stream the matching revision IDs and preserve graph lanes'
+          refspec.history -> refspec.dashboard 'Size the scroll range from the full count'
+          refspec.dashboard -> refspec.history 'Request a visible range after a scroll or jump'
+          refspec.history -> refspec.objects 'Read the selected object IDs in order without walking the prefix'
+        }
+        else 'Complete first batch' {
+          refspec.history -> refspec.dashboard 'Use the exact row count already returned'
+        }
+      }
+      refspec.dashboard -> refspec.reads 'Inspect one revision and its selected parent'
+      refspec.reads -> refspec.objects 'List raw NUL-delimited paths, modes and blob IDs'
+      refspec.dashboard -> refspec.diffView 'Open one file'
+      refspec.diffView -> refspec.objects 'Check object sizes using IDs, keeping path bytes out of the command'
+      alt {
+        when 'Binary, oversized, unavailable or special entry' {
+          refspec.objects -> refspec.diffView 'Show an explicit explanation and retain file navigation'
+        }
+        else 'Bounded text' {
+          refspec.objects -> refspec.diffView 'Return rows with both line numbers, change signs and newline markers'
+        }
+      }
+    }
+
+    dynamic view refspecWorktreeReads {
+      variant sequence
+      title 'Defer mutable work and protect write boundaries'
+      refspec.git -> refspec.reads 'An external change invalidates mutable data'
+      alt {
+        when 'Inactive tab or historical view' {
+          refspec.reads -> refspec.session 'Remember invalidation without a scan or new count'
+        }
+        else 'Local Changes is visible' {
+          refspec.reads -> refspec.working 'Merge changed paths into one outstanding refresh'
+          refspec.working -> refspec.git 'Check literal paths in the actual worktree and index'
+          refspec.working -> refspec.changes 'Reconcile results and adjust the next refresh delay'
+        }
+      }
+      refspec.changes -> refspec.actions 'Request a reviewed write'
+      refspec.actions -> refspec.git 'Serialize by worktree and shared repository, verify inputs again and let Git acquire locks'
+      refspec.actions -> refspec.reads 'Reconcile affected scopes even after failure'
     }
 
     dynamic view refspecStage {

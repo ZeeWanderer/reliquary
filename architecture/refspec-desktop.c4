@@ -1,0 +1,161 @@
+model {
+  refspecApp = system 'Refspec' {
+    #observed
+    launcher = component 'Refspec desktop entry' {
+      metadata { source 'linux/refspec.desktop.in' artwork 'apps/refspec/resources/refspec.svg' }
+    }
+    main = component 'Workspace activation' {
+      metadata { source 'apps/refspec/src/main.cpp' }
+    }
+    window = component 'Window, tabs and status' {
+      metadata { source 'apps/refspec/src/Main.qml' frame 'apps/refspec/src/RefspecWindow.qml' keys 'apps/refspec/src/Key.qml' displays 'apps/refspec/src/Readout.qml' switches 'apps/refspec/src/Rocker.qml' materials 'apps/refspec/src/Materials.js' }
+      description 'Open saved projects, switch worktrees and dispatch keyboard commands. Use paths for identity. Center the stable title between fixed lamp and close positions. Show the immediate owner on submodule and linked worktree tabs. Cache the prefix for restored tabs. Query Git for common storage or a superproject only on a separate Git directory or a submodule hint. The Source Code Librarian case uses ivory command keys, graphite utilities, mint primary actions, oxide destructive actions and inset amber selections. Use rockers for options, recessed status displays and narrow adjustable seams. The header owns HEAD, the finder and the application menu. F10 opens the same menu on the welcome page and in a repository. One hint follows the active pointer or keyboard target per window. Operations stays available on the status edge even when no job is running.'
+    }
+    reference = component 'Application menu and reference panels' {
+      metadata {
+        source 'apps/refspec/src/ReferencePanel.qml' shortcut 'apps/refspec/src/Hotkey.qml'
+        help 'apps/refspec/src/ShortcutList.qml' identities 'apps/refspec/src/SshIdentities.qml'
+        desktop 'apps/refspec/src/application.cpp'
+      }
+      description 'Snapshot enabled shortcuts and focused control bindings before opening help. Scope the result to the invoking window. Read only public SSH files on a worker when requested. Keep folder resolution and public key discovery independent of the current repository.'
+    }
+    dashboard = component 'Qt Quick history dashboard' {
+      metadata {
+        source 'apps/refspec/src/Dashboard.qml'
+        graph 'apps/refspec/src/History.qml' node 'apps/refspec/src/HistoryRow.qml' badge 'apps/refspec/src/RefBadge.qml' symbols 'apps/refspec/src/RefMark.qml' avatars 'apps/refspec/src/AuthorMark.qml'
+        split 'apps/refspec/src/Divider.qml' rail 'apps/refspec/src/Rail.qml'
+        slot 'apps/refspec/src/ScrollWell.qml' grip 'apps/refspec/src/ScrollGrip.qml'
+        files 'apps/refspec/src/Changes.qml' row 'apps/refspec/src/PathRow.qml'
+        revision 'apps/refspec/src/Revision.qml' inspector 'apps/refspec/src/InspectorWindow.qml'
+      }
+      description 'Reuse reference symbols in the directory and graph. Draw optional local author patterns in history and commit details. Keep resize seams clear until interaction. Show the checked-out commit independently of review selection, ref labels and upstream membership. Inspect a commit, parent or explicit base in place. File selection changes only the preview. A separate inspector owns a fixed revision and its own comparison worker. Comparing against the checkout reads tracked differences only when requested. Shift selects an ordered range independently of the comparison base. List rows meet the pane or a visible scroll track. Current branch narrows the graph to HEAD and its upstream. Focus on the patch expands only the diff. Escape restores the split.'
+    }
+    navigation = component 'Repository navigation' {
+      metadata { source 'apps/refspec/src/Navigation.qml' reads 'apps/refspec/src/navigation.cpp' }
+      description 'Keep section keys and counts visible even when empty. Expand remotes above their branch lists. Store disclosures, include and exclude filters, branch pins, folder presentation and sort mode by worktree. Keep input order when comparing two peeled revisions. Show range membership independently of file differences. Filtering reveals matching rows temporarily. Read worktrees and submodules on demand, without status or initialization.'
+    }
+    settings = component 'Settings window' {
+      metadata { source 'apps/refspec/src/PreferencesWindow.qml' inputs 'apps/refspec/src/ActionInputs.qml' frame 'apps/refspec/src/RefspecWindow.qml' toolbar 'apps/refspec/src/ToolbarEditor.qml' lists 'apps/refspec/src/CollectionSettings.qml' config 'apps/refspec/src/GitSettings.qml' profiles 'apps/refspec/src/profiles.cpp' issues 'apps/refspec/src/issues.cpp' }
+      description 'Raise a single nonmodal window. Keep drafts tied to their opening worktree and check for stale defaults and overrides on save. Review each local or global Git configuration write independently with its effective value and origin. Preview imported colors and validate contrast before saving. Preserve action and template selection by identity. Repository actions can inherit, replace or explicitly clear the list. Exchange one reviewed rule with .issuetracker without staging the file.'
+    }
+    repositories = component 'Saved repositories' {
+      metadata { source 'apps/refspec/src/repositories.cpp' qt 'apps/refspec/src/repositories.h' panel 'apps/refspec/src/Repositories.qml' sets 'apps/refspec/src/WorkspaceSets.qml' }
+      description 'Keep canonical worktree paths, groups and pins independently of tabs. Search saved labels without opening repositories. Restore named sets in order, opening only their focused model. Nested group commands reuse the same tab loader. A targeted refresh reads one repository. Import existing recent paths once. Removal affects only the listing.'
+    }
+    commands = component 'Command bar and palette' {
+      metadata { menu 'apps/refspec/src/ActionMenu.qml' actions 'apps/refspec/src/Actions.js' source 'apps/refspec/src/CommandBar.qml' registry 'apps/refspec/src/Commands.js' forms 'apps/refspec/src/ActionSheet.qml' sync 'apps/refspec/src/SyncPanel.qml' frame 'apps/refspec/src/PopupFrame.qml' picker 'apps/refspec/src/Picker.qml' choice 'apps/refspec/src/ChoiceKey.qml' hint 'apps/refspec/src/Tip.qml' placement 'apps/refspec/src/Hint.qml' }
+      description 'Float framed Fetch, Pull and Push forms just below the toolbar. Direct requests use the same target selection and review guards. Group sync, local changes and custom actions independently from pages and checkout. More retains displaced keys. Open externally resolves desktop names, icons and named web destinations on demand. Resolve provider comparisons from a remote branch or a local upstream. Recheck tracking before opening the comparison. Require an explicit HTTPS base for unknown SSH aliases and recheck the chosen address at launch. Pickers keep creation and reset actions outside the list. The finder searches the full catalog and asks for a target. Fetch preference, pull upstream and push destination resolve separately. Run a contributor query only after the date range is submitted. Toolbar branch creation uses HEAD while a contextual branch uses the captured revision.'
+    }
+    workPage = component 'Local Changes, Stashes and Resolve' {
+      metadata { source 'apps/refspec/src/WorkPage.qml' groups 'apps/refspec/src/FileGroup.qml' resolution 'apps/refspec/src/Resolve.qml' }
+      description 'Keep the path aligned across staged and unstaged previews. Stage or stash selected paths with literal pathspecs. Keep both conflict blocks in either order before staging. Review publication only after the local commit succeeds. Group file edits with file navigation and separate them from hunk actions. Reserve the extra heading for a stash or an operation in progress. Resolve text blocks, distinguish missing sides from empty files and confirm whole-file replacement or deletion. Save the result separately from marking it resolved. A configured merger receives private files and returns a working copy for review.'
+    }
+    workspace = component 'Active worktree coordinator' {
+      metadata { source 'apps/refspec/src/workspace.cpp' qt 'apps/refspec/src/workspace.h' tests 'apps/refspec/tests/workspace.cpp' interactions 'apps/refspec/tests/interactions.cpp' }
+      description 'Load the visible worktree page on demand. Coalesce file notifications into a stale marker. Preserve drafts by branch and path. Attribute progress and the last failure to the originating worktree. Read recovery state from Git on reopen. Serialize writes across tabs and reconcile results against their original target.'
+    }
+    workingGit = component 'Worktree Git commands' {
+      metadata { source 'apps/refspec/src/work.cpp' partition 'apps/refspec/src/command_p.cppm' configuration 'apps/refspec/src/configuration.cpp' }
+      description 'Use the worktree index for status, stash inspection and working previews. Capture identity and path metadata. Allow transport for explicit remote operations.'
+    }
+    lfs = component 'Git LFS review and execution' {
+      metadata { source 'apps/refspec/src/lfs.cpp' test 'apps/refspec/tests/interactions.cpp' locks 'apps/refspec/tests/lfs-locks.py' }
+      description 'Probe Git LFS on demand. Review attributes, transfers, cache pruning and remote locks independently. Recheck the destination and the reviewed set before writing. Only Pull materializes downloaded objects in the worktree. Release verified locks by ID and report partial completion.'
+    }
+    integration = component 'Integration review and recovery' {
+      metadata { source 'apps/refspec/src/integration.cpp' }
+      description 'Inspect local changes, overlap, replay range and both reset effects and blockers before confirmation. Revalidate the captured worktree and selected objects. Use one Git sequencer for the reviewed order and show remaining steps from the owning worktree. Keep the saved stash on failed reapplication.'
+    }
+    operations = component 'Guarded Git writes' {
+      metadata { source 'apps/refspec/src/operations.cpp' transport 'apps/refspec/src/sync.cpp' management 'apps/refspec/src/management.cpp' replay 'apps/refspec/src/replay.cpp' }
+      description 'Recheck worktree, HEAD, branch, operation and index. Revalidate linear replay plans, index flags and initialized submodules before changing them. After checkout respect the worktree choice to skip, review or update changed gitlinks. Bind branch, tag, module and worktree changes to the reviewed object. Restore a reviewed path only after checking the original file identity, stage and source. Apply a saved patch separately from replacing the file. Report partial tag publication by remote. Revalidate files, stash identity, remote destinations, source and tracking tips and fetch configuration. Use explicit leases for creation and overwrite. Reconcile single and all-remote fetches even on partial failure. Pass literal paths and construct partial patches from the original diff.'
+    }
+    browser = component 'Worktree tabs and read coordinator' {
+      metadata { source 'apps/refspec/src/browser.cpp' qt 'apps/refspec/src/browser.h' tests 'apps/refspec/tests/browser.cpp' }
+      description 'Keep the active commit and comparison independent of scrolling. Persist branch focus per worktree. Retain search and surviving review endpoints on scope changes. Stop obsolete reads when switching worktrees or changing the search.'
+    }
+    timeline = component 'Virtual commit list' {
+      metadata { source 'apps/refspec/src/historymodel.cpp' qt 'apps/refspec/src/historymodel.h' viewport 'apps/refspec/src/History.qml' }
+      description 'Use identical traversal and ordering for the first page and the background index. Keep first-parent filtering independent of branch focus. A compact revision walk locates HEAD, records tip membership and gives the scrollbar its full extent. Request details near the visible rows and retain selected endpoints when evicting distant batches.'
+    }
+    history = component 'Revision walk and inspection' {
+      metadata { source 'apps/refspec/src/history.cpp' api 'apps/refspec/src/git.cppm' }
+      description 'Freeze all branch tips and HEAD, HEAD with its optional upstream, or one explicit ref. Order initial rows, filtered results and the index by commit date subject to ancestry. Keep the order of matching object IDs and the open graph lanes at each batch boundary. Preserve path bytes and blob IDs.'
+    }
+    patch = component 'Split and unified comparison' {
+      metadata { source 'apps/refspec/src/comparison.cpp' colors 'apps/refspec/src/highlight.cpp' display 'apps/refspec/src/DiffPane.qml' controls 'apps/refspec/src/DiffBar.qml' media 'apps/refspec/src/MediaReview.qml' rail 'apps/refspec/src/Rail.qml' }
+      description 'Keep the wheel target in display pixels across variable row estimates. Share vertical travel across both sides. Compare available gitlink commits locally without lazy fetch. Navigate individual changes within hunks. Place the overview beside the moving grip. Show both sides, line lookup, context, whitespace and rendering controls. Select characters independently of line actions. Export a Git patch from the reviewed endpoints. Show bounded image and byte pairs or local submodule IDs. Provide file snapshots to external comparisons on demand. Link KDE Syntax Highlighting on the reader workers. Cache line states and displayed spans separately per path, side and language. Invalidate on definition changes. Budget 8 MiB per reader for line state. Fall back to plain text beyond the per-side limits of 1 MiB, 80000 lines, a 16 KiB line or 1.5 seconds. Keep staging bytes separate and refuse partial writes while whitespace is hidden.'
+    }
+    git = component 'Local Git object reads' {
+      metadata { source 'apps/refspec/src/git.cpp' partition 'apps/refspec/src/process_p.cppm' tests 'apps/refspec/tests/repository.py' }
+      description 'Run Git off the UI thread. Supply a private absent index. Bound process output and duration. No polling or working tree status scan.'
+    }
+    launcher -> main 'Open a directory or file'
+    main -> window 'Create the workspace'
+    window -> dashboard 'Show the active review'
+    window -> repositories 'Show saved projects at startup or on Ctrl+R'
+    window -> browser 'Switch, move or close a project tab'
+    repositories -> browser 'Activate the existing tab or open the selected path'
+    repositories -> history 'Validate repository candidates only on an explicit folder scan'
+    dashboard -> browser 'Request the visible project and selection'
+    dashboard -> navigation 'Filter and expand sections'
+    navigation -> browser 'Select a scope or activate a worktree'
+    browser -> navigation 'Read uncached sections on a cancellable worker'
+    navigation -> git 'Read metadata with a private index'
+    window -> settings 'Open or raise Settings'
+    window -> reference 'Read active bindings before the overlay takes focus'
+    settings -> reference 'Offer help for the settings draft'
+    commands -> reference 'Open keyboard help, SSH identities, folders or About from a shared command'
+    reference -> browser 'Resolve XDG folders, list public identities or copy selected public material'
+    commands -> settings 'Open from the palette'
+    settings -> workspace 'Compare saved values and apply scoped preferences'
+    window -> commands 'Route shortcuts, toolbar, finder and operation log'
+    dashboard -> commands 'Capture the pointed revision for a contextual action'
+    navigation -> commands 'Pass the selected reference or remote'
+    workPage -> commands 'Offer actions for this file, hunk or stash'
+    window -> workPage 'Show active page'
+    commands -> browser 'Search, compare and inspect revisions'
+    commands -> workspace 'Prepare actions or discover external destinations separately'
+    browser -> workspace 'Bind visible worktree and branch'
+    workPage -> workspace 'Request preview, edit draft or submit a change'
+    workspace -> workingGit 'Read status and selected paths'
+    workspace -> operations 'Submit one bound operation'
+    workspace -> window 'Report progress, cancellation, results or stale state'
+    operations -> workingGit 'Recheck and execute'
+    workingGit -> lfs 'Request an LFS preview or lock list'
+    operations -> lfs 'Revalidate and run an approved LFS command'
+    workingGit -> integration 'Inspect a requested integration'
+    operations -> integration 'Execute the approved order or checkout policy'
+    workingGit -> patch 'Parse and decorate a selected file'
+    workspace -> patch 'Compare a saved path'
+    browser -> history 'Read refs or inspect a commit'
+    browser -> timeline 'Bind the active reference or search'
+    dashboard -> timeline 'Report the visible range and scroll position'
+    timeline -> history 'Get the first rows, the revision order or a visible batch'
+    browser -> patch 'Compare one pair of blobs'
+    history -> git 'Resolve local revision data'
+    patch -> git 'Read sizes and compare content'
+  }
+  reliquary.build -> refspecApp.main 'Publish bin/refspec'
+  reliquary.install -> refspecApp.launcher 'Register Refspec'
+  refspecApp.main -> reliquary.activation 'Forward a path to the existing window on the display'
+  refspecApp.window -> reliquary.placement 'Open the workspace and handle window state'
+  refspecApp.settings -> reliquary.placement 'Handle Settings window state independently'
+  refspecApp.dashboard -> reliquary.motion 'Scroll history and file lists'
+  refspecApp.workPage -> reliquary.motion 'Scroll file groups and the draft independently'
+  refspecApp.patch -> reliquary.motion 'Seek through the comparison alongside the overview'
+  refspecApp.git -> reliquary.gitEnv 'Start from the local Git environment'
+  refspecApp.workingGit -> reliquary.gitEnv 'Isolate project selection and SSH prompts'
+}
+views {
+  view refspecControls of refspecApp {
+    title 'Refspec · command entry points and target ownership'
+    include refspecApp.window, refspecApp.reference, refspecApp.repositories, refspecApp.dashboard, refspecApp.navigation
+    include refspecApp.workPage, refspecApp.settings, refspecApp.lfs, refspecApp.integration, refspecApp.commands, refspecApp.workspace, refspecApp.browser, refspecApp.operations
+  }
+  view refspecDesktop of refspecApp {
+    title 'Refspec · history, worktrees and Git commands'
+    include refspecApp.*
+    include reliquary.activation, reliquary.placement, reliquary.motion, reliquary.gitEnv
+  }
+}

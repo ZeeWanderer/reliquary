@@ -11,6 +11,7 @@ model {
         tracker 'apps/tracker/src/CMakeLists.txt'
         trackerCore 'apps/tracker/CMakeLists.txt'
         multitap 'apps/multitap/src/CMakeLists.txt'
+        refspec 'apps/refspec/src/CMakeLists.txt'
         configure 'tools/configure-linux'
         artwork 'linux/artwork.cmake'
         qt 'tools/qt-linux'
@@ -43,7 +44,7 @@ model {
         animation 'shared/desktop/wheelmotion.cpp' registration 'shared/desktop/wheelmotion.h'
         curve 'shared/desktop/wheel.cpp' api 'shared/desktop/wheel.cppm'
       }
-      description 'Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Tracker and Multitap share the draggable rail behavior. Each app supplies its own artwork.'
+      description 'Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Tracker, Multitap and Refspec share the draggable rail behavior. Each app supplies its own artwork.'
     }
     activation = component 'Window activation' {
       metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
@@ -84,14 +85,15 @@ model {
 }
 views {
   view applications {
-    title 'Three applications built from one checkout'
-    include linuxApp, tracker, multitap, steamClient, reliquary.*
+    title 'Four applications built from one checkout'
+    include linuxApp, tracker, multitap, refspecApp, steamClient, reliquary.*
   }
   view desktopIntegration {
     title 'Launchers and shared desktop behavior'
     include reliquary.build, reliquary.install, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
     include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.window, linuxApp.bookWindow, linuxApp.caseView
     include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
+    include refspecApp.launcher, refspecApp.main, refspecApp.window, refspecApp.dashboard
     include multitap.launcher, multitap.ui, multitap.panel
   }
   view stdioServers {
