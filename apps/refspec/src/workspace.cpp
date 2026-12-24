@@ -17,7 +17,6 @@
 #include <QElapsedTimer>
 #include <QDesktopServices>
 #include <QDir>
-#include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QJsonDocument>
 #include <QProcess>
@@ -216,62 +215,141 @@ struct Workspace::State {
     QThreadPool pool;
     std::stop_source stop, transferStop;
     QString transfer;
-    QFileSystemWatcher watcher;
-    QTimer debounce;
-    qint64 lastScan = 0;
-    int scanMs = 0;
-
+    using Events=refspec::WorktreeEvents;
     struct TallyResult {
-        std::shared_ptr<refspec::WorktreeEvents> events;
         refspec::Tallies totals;
         int statusMs=0;
     };
-    std::shared_ptr<refspec::WorktreeEvents> events;
+    std::shared_ptr<Events> events;
     std::unique_ptr<QSocketNotifier> notifier;
-    QTimer tallyDelay;
-    std::stop_source tallyStop;
-    bool tallyVisible=false, counting=false, pendingCount=false;
+    std::stop_source observation,tallyStop;
+    QTimer delay;
+    QElapsedTimer burst;
+    static constexpr unsigned Totals=8;
+    unsigned pending=0, refreshing=0;
+    bool tallyVisible=false, counting=false, held=false, browsing=false, installing=false;
     qint64 lastCount=0;
-    int countMs=0;
+    bool returning=false, notified=false;
+    int countMs=0,scanMs=0;
 
     explicit State(Workspace &w) : ui(w)
     {
         pool.setMaxThreadCount(1);
         pool.setExpiryTimeout(10000);
-        tallyDelay.setSingleShot(true);
-        QObject::connect(&tallyDelay,&QTimer::timeout,&ui,[this] { count(); });
-        debounce.setSingleShot(true);
-        QObject::connect(&debounce,&QTimer::timeout,&ui,[this] {
-            if (busy || writing || ui.section()!="changes") return;
-            markStale();
-        });
-        auto invalidate = [this] {
-            if (!writing && ui.section()=="changes") debounce.start(qBound(250,scanMs*3,5000));
-        };
-        QObject::connect(&watcher,&QFileSystemWatcher::fileChanged,&ui,invalidate);
-        QObject::connect(&watcher,&QFileSystemWatcher::directoryChanged,&ui,invalidate);
+        delay.setSingleShot(true);
+        QObject::connect(&delay,&QTimer::timeout,&ui,[this] { reconcile(); });
     }
-    ~State() { stop.request_stop(); tallyStop.request_stop(); }
+    ~State() { observation.request_stop(); stop.request_stop(); tallyStop.request_stop(); }
 
     Position &position() { return positions[root]; }
 
+    void cancelRefresh()
+    {
+        if (!refreshing) return;
+        stop.request_stop();
+        pending|=std::exchange(refreshing,0u);
+    }
+
     void stopCounting(bool detach=false)
     {
-        tallyDelay.stop();
         tallyStop.request_stop();
-        counting=pendingCount=false;
+        counting=false;
         if (detach) {
+            cancelRefresh();
+            observation.request_stop();
+            installing=false;
             notifier.reset();
             events.reset();
-            lastCount=countMs=0;
+            pending=0;
+            notified=false;
+            delay.stop();
+            burst.invalidate();
+            lastCount=countMs=scanMs=0;
         }
     }
 
-    void scheduleCount()
+    void monitor()
     {
-        if (!tallyVisible || gitDir.isEmpty() || bare || writing) return;
-        if (counting) pendingCount=true;
-        else tallyDelay.start(qBound(250,countMs*3,5000));
+        if (!tallyVisible || events || installing || gitDir.isEmpty()) return;
+        installing=true;
+        observation=std::stop_source{};
+        const auto token=observation.get_token();
+        auto *task=new QFutureWatcher<std::shared_ptr<Events>>(&ui);
+        QObject::connect(task,&QFutureWatcherBase::finished,&ui,[this,task,token] {
+            task->deleteLater();
+            if (token.stop_requested()) return;
+            installing=false;
+            events=task->result();
+            if (events->descriptor()>=0) {
+                notifier=std::make_unique<QSocketNotifier>(events->descriptor(),QSocketNotifier::Read);
+                QObject::connect(notifier.get(),&QSocketNotifier::activated,&ui,[this,token] {
+                    // Only the serial worker mutates watch sets, including new ref directories.
+                    notifier->setEnabled(false);
+                    auto *read=new QFutureWatcher<unsigned>(&ui);
+                    QObject::connect(read,&QFutureWatcherBase::finished,&ui,[this,read,token] {
+                        read->deleteLater();
+                        if (token.stop_requested()) return;
+                        notifier->setEnabled(true);
+                        const auto flags=read->result();
+                        if (flags) notified=true;
+                        requestUpdate(flags);
+                    });
+                    read->setFuture(QtConcurrent::run(&pool,[watch=events,token] { return watch->drain(token); }));
+                });
+            }
+            resume();
+        });
+        task->setFuture(QtConcurrent::run(&pool,[path=bare?QString{}:root,git=gitDir,common=commonDir,token] {
+            return std::make_shared<Events>(path,git,common,token);
+        }));
+    }
+
+    void requestUpdate(unsigned flags)
+    {
+        if (!tallyVisible || gitDir.isEmpty()) return;
+        if (bare) flags&=Events::Refs;
+        if (!flags) return;
+        pending|=flags;
+        if (!burst.isValid()) burst.start();
+        // Bound postponement under a continuous stream of saves.
+        const int cost=ui.section()=="dashboard" ? countMs : qMax(scanMs,countMs);
+        const int gap=qBound(250,cost*3,5000);
+        delay.start(qBound(0,2*gap-int(burst.elapsed()),gap));
+    }
+
+    void scheduleCount() { requestUpdate(Totals); }
+
+    void resume()
+    {
+        if (pending && !delay.isActive() && !(held && stale) && !browsing && !busy && !writing &&
+            !counting && !refreshing && !installing) delay.start(0);
+    }
+
+    void reconcile()
+    {
+        burst.invalidate();
+        if (!pending || !tallyVisible || installing || busy || writing || browsing || counting || refreshing) return;
+        const bool affectsReview=(pending&Events::Refs) ||
+            (ui.section()=="changes" && (pending&Events::Files)) ||
+            (ui.section()=="stashes" && (pending&Events::Stash));
+        if (held && affectsReview) {
+            // A focus check alone is no evidence of an external edit.
+            if (notified && !stale) { stale=true; emit ui.activityChanged(); }
+            return;
+        }
+        notified=false;
+        if (stale) { stale=false; emit ui.activityChanged(); }
+        if (pending&Events::Refs) {
+            pending&=~Events::Refs;
+            emit ui.referencesChanged();
+            return; // Resume after discovery. A new HEAD may also replace this page.
+        }
+        if (ui.section()=="changes" && (pending&Events::Files)) reload(true);
+        else if (ui.section()=="stashes" && (pending&Events::Stash)) reload(true);
+        else {
+            pending=0;
+            count();
+        }
     }
 
     void publish(refspec::Tallies totals)
@@ -282,17 +360,6 @@ struct Workspace::State {
         position().countedHead=head;
         stashCounts[commonDir]=totals.stashes;
         if (changed) emit ui.talliesChanged();
-    }
-
-    void listen(const std::shared_ptr<refspec::WorktreeEvents> &watch)
-    {
-        if (!tallyVisible || events || !watch) return;
-        events=watch;
-        if (events->descriptor()<0) return;
-        notifier=std::make_unique<QSocketNotifier>(events->descriptor(),QSocketNotifier::Read);
-        QObject::connect(notifier.get(),&QSocketNotifier::activated,&ui,[this] {
-            if (events->changed()) scheduleCount();
-        });
     }
 
     void count()
@@ -309,33 +376,25 @@ struct Workspace::State {
             counting=false;
             const auto result=task->result();
             countMs=result.statusMs;
-            listen(result.events);
             publish(result.totals);
-            if (std::exchange(pendingCount,false)) scheduleCount();
+            resume();
         });
-        task->setFuture(QtConcurrent::run(&pool,[path=root,git=gitDir,common=commonDir,watch=events,token] {
+        task->setFuture(QtConcurrent::run(&pool,[path=root,watch=events,token] {
             TallyResult result;
             if (token.stop_requested()) return result;
             try {
-                result.events=watch ? watch : std::make_shared<refspec::WorktreeEvents>(path,git,common,token);
                 // Back off based on actual status cost. Time queued behind
                 // another read and one-time watch setup should not slow future updates.
                 QElapsedTimer timer;
                 timer.start();
-                result.totals=refspec::readStatus(path,token,nullptr,result.events.get());
+                if (watch) watch->reconcileDirectories(token);
+                result.totals=refspec::readStatus(path,token,nullptr,watch.get());
                 result.statusMs=int(timer.elapsed());
             } catch (const std::exception &) {
                 // Leave unavailable counters dark. The page owns visible errors.
             }
             return result;
         }));
-    }
-
-    void markStale()
-    {
-        stale = true;
-        scheduleCount();
-        emit ui.activityChanged();
     }
 
     void saveDraft()
@@ -349,16 +408,9 @@ struct Workspace::State {
         }
     }
 
-    void unwatch()
-    {
-        debounce.stop();
-        auto watches = watcher.files()+watcher.directories();
-        if (!watches.isEmpty()) watcher.removePaths(watches);
-    }
-
     void reset()
     {
-        unwatch();
+        cancelRefresh();
         stop.request_stop();
         scanning = busy = stale = false;
         afterScan.clear();
@@ -372,8 +424,10 @@ struct Workspace::State {
         context.clear();
     }
 
-    void read(Read read,Delivery failed={},bool scan=false)
+    void read(Read read,Delivery failed={},bool scan=false,unsigned background=0)
     {
+        cancelRefresh();
+        refreshing=background;
         // An explicit preview or operation takes priority over a slow count.
         if (counting) {
             stopCounting();
@@ -382,17 +436,19 @@ struct Workspace::State {
         stop.request_stop();
         stop = std::stop_source{};
         const auto token = stop.get_token();
-        scanning=scan;
-        busy = true;
-        emit ui.activityChanged();
+        scanning=scan && !background;
+        busy=!background;
+        if (!background) emit ui.activityChanged();
         auto *task = new QFutureWatcher<Delivery>(&ui);
         QObject::connect(task,&QFutureWatcher<Delivery>::finished,&ui,[this,task,token] {
             task->deleteLater();
             if (token.stop_requested()) return;
             scanning=busy=false;
+            const auto quiet=std::exchange(refreshing,0u);
             auto deliver = task->result();
             if (deliver) deliver();
-            emit ui.activityChanged();
+            if (!quiet || stale || !error.isEmpty()) emit ui.activityChanged();
+            resume();
         });
         task->setFuture(QtConcurrent::run(&pool,[this,read=std::move(read),failed=std::move(failed),token]() -> Delivery {
             if (token.stop_requested()) return {};
@@ -402,21 +458,6 @@ struct Workspace::State {
                 return [this,reason=QString::fromUtf8(e.what()),failed] { error=reason; if (failed) failed(); };
             }
         }));
-    }
-
-    void watch()
-    {
-        unwatch();
-        if (ui.section()!="changes") return;
-        QStringList paths{root,snapshot.location.gitDir+"/HEAD",snapshot.location.gitDir+"/index"};
-        if (snapshot.location.branch.startsWith("refs/")) paths << snapshot.location.gitDir+"/"+snapshot.location.branch;
-        if (selected>=0) {
-            const auto &entry = snapshot.entries.at(selected);
-            const auto file = root+"/"+QString::fromUtf8(entry.path);
-            paths << file << QFileInfo(file).absolutePath();
-        }
-        paths.removeDuplicates();
-        watcher.addPaths(paths);
     }
 
     static QString display(const QString &text) { return refspec::safeOutput(text); }
@@ -449,7 +490,7 @@ struct Workspace::State {
         stopCounting();
         owner = path;
         if (action!="gitSetting" && action!="shareIssue") {
-            if (!creation) unwatch();
+            cancelRefresh();
             stop.request_stop();
             scanning=busy=false;
         }
@@ -458,7 +499,7 @@ struct Workspace::State {
         writing = true;
         const bool network=action=="lfsReview" || action=="clone" || action=="remote" || action=="moduleSync" || action=="moduleUpdate" || action=="moduleAdd" || action=="submodules" ||
                            action=="fetch" || action=="pull" || action=="push" ||
-                           action=="pushTag" || action=="pushRevision" || action=="fetchInto" || action=="remotePrune";
+                           action=="pushTag" || action=="pushRevision" || action=="fetchInto" || action=="remotePrune" || action=="deleteRemoteBranch";
         transferStop=std::stop_source{};
         const auto token=transferStop.get_token();
         if (network) transfer=action=="lfsReview" ? "Git LFS…" : action=="clone" ? "Cloning…" : action=="remote" ? "Adding remote…" : action.startsWith("module") || action=="submodules" ? "Updating submodules…" :
@@ -590,22 +631,27 @@ struct Workspace::State {
         }
     }
 
-    void reload()
+    void reload(bool quiet=false)
     {
         const auto page = ui.section();
         if (root.isEmpty() || page=="dashboard" || (writing && owner==root)) return;
-        if (page=="changes") stopCounting();
-        debounce.stop();
+        cancelRefresh();
+        if (page=="changes") {
+            stopCounting();
+            pending&=~(Events::Files|Events::Stash|Totals);
+        } else pending&=~Events::Stash;
         stale = false;
         const auto start = QDateTime::currentMSecsSinceEpoch();
-        const bool monitor=page=="changes" && tallyVisible && !gitDir.isEmpty();
+        const auto background=quiet ? unsigned(page=="changes" ? Events::Files : Events::Stash) : 0u;
         const auto prefs=refspec::Preferences(ui.diffOptions());
-        read([this,path=root,prefs,where=position(),page,start,monitor,current=events,git=gitDir,common=commonDir,
+        const bool reuse=quiet && selected>=0 && page=="changes" && error.isEmpty() &&
+            !preview.editable && !preview.wholeFile && !preview.patch.rows.isEmpty();
+        read([this,path=root,prefs,where=position(),page,start,quiet,observed=events,
+              reuse,priorEntry=reuse ? snapshot.entries.at(selected) : refspec::Entry{},priorLocation=snapshot.location,
               priorRows=files,shown=preview](std::stop_token token) {
-            auto observed=current;
-            if (monitor && !observed) observed=std::make_shared<refspec::WorktreeEvents>(path,git,common,token);
+            if (observed && page=="changes") observed->reconcileDirectories(token);
             auto data = refspec::scan(path,page,token);
-            if (monitor) for (const auto &entry : std::as_const(data.entries))
+            if (observed) for (const auto &entry : std::as_const(data.entries))
                 if (entry.status=="?" || entry.status=="A") observed->trackParents(entry.path);
             // Resolve the selected path against the new index on the worker.
             // Publish the list, selection and matching patch in one GUI delivery.
@@ -626,7 +672,13 @@ struct Workspace::State {
                     }
                 } else if (!data.entries.isEmpty()) {
                     next.file=selectedEntry(data.entries,where);
-                    next.view=refspec::preview(data,next.file,prefs,token);
+                    const auto &entry=data.entries.at(next.file);
+                    // Reuse only the exact reviewed file, side and index generation.
+                    if (reuse && priorLocation==data.location && priorEntry.path==entry.path &&
+                        priorEntry.stamp==entry.stamp && priorEntry.staged==entry.staged &&
+                        priorEntry.status==entry.status && !entry.conflict)
+                        next.view=shown;
+                    else next.view=refspec::preview(data,next.file,prefs,token);
                 }
             } catch (const std::exception &e) {
                 // A failed preview must not hide the other files or leave the old patch actionable.
@@ -634,10 +686,8 @@ struct Workspace::State {
             }
             const bool rowsChanged=priorRows!=next.rows;
             const bool reviewChanged=!sameReview(shown,next.view);
-            return [this,data=std::move(data),next=std::move(next),page,start,rowsChanged,reviewChanged,
-                    observed=std::move(observed)]() mutable {
-                lastScan=QDateTime::currentMSecsSinceEpoch();
-                scanMs=int(lastScan-start);
+            return [this,data=std::move(data),next=std::move(next),page,start,rowsChanged,reviewChanged,quiet]() mutable {
+                scanMs=int(QDateTime::currentMSecsSinceEpoch()-start);
                 if (data.location.head!=head || data.location.branch!=(branch.isEmpty()?QString{}:"refs/heads/"+branch)) {
                     emit ui.changedHead(root);
                     return;
@@ -646,6 +696,9 @@ struct Workspace::State {
                     snapshot.info.value("progress")!=data.info.value("progress") || ui.operation()!=data.location.operation;
                 const bool viewChanged=selected!=next.file || stash!=next.stash || files.value(selected)!=next.rows.value(next.file) ||
                     reviewChanged;
+                if (quiet && viewChanged && next.file>=0 && selected>=0 &&
+                    files.at(selected).toMap()["path"]==next.rows.at(next.file).toMap()["path"])
+                    emit ui.refreshingPreview();
                 snapshot=std::move(data);
                 files=std::move(next.rows);
                 saved=std::move(next.details);
@@ -655,9 +708,7 @@ struct Workspace::State {
                 if (!next.problem.isEmpty()) error=next.problem;
                 if (stash>=0) position().stash=snapshot.stashes.at(stash).toMap()["id"].toString();
                 rememberFile();
-                watch();
                 if (page=="changes") {
-                    listen(observed);
                     publish(snapshot.tallies);
                 } else if (ui.stashCount()!=snapshot.stashes.size()) {
                     stashCounts[commonDir]=int(snapshot.stashes.size());
@@ -677,11 +728,12 @@ struct Workspace::State {
                     ui.prepare(action,std::exchange(afterTarget,{}));
                 }
             };
-        },[this] {
+        },[this,quiet] {
+            if (quiet) { stale=true; return; }
             reset();
             emit ui.filesChanged();
             emit ui.previewChanged();
-        },true);
+        },true,background);
     }
 };
 
@@ -689,6 +741,7 @@ Workspace::Workspace() : d(std::make_unique<State>(*this))
 {
     // Let the new branch and any active changes preview finish loading first.
     connect(this,&Workspace::activityChanged,this,[this] {
+        d->resume();
         if (!d->modulesDue || d->busy || d->writing) return;
         d->modulesDue=false;
         if (d->error.isEmpty()) prepare("moduleSync");
@@ -704,9 +757,28 @@ void Workspace::setTallyVisible(bool visible)
 {
     if (d->tallyVisible==visible) return;
     d->tallyVisible=visible;
-    if (visible) d->scheduleCount();
-    else d->stopCounting(true);
+    if (visible) {
+        d->monitor();
+        if (d->returning) d->requestUpdate(State::Events::All);
+        else d->scheduleCount();
+    } else {
+        d->returning=true;
+        d->stopCounting(true);
+    }
 }
+bool Workspace::reviewHeld() const { return d->held; }
+void Workspace::setReviewHeld(bool held)
+{
+    d->held=held;
+    if (held) d->cancelRefresh();
+    d->resume();
+}
+void Workspace::setBrowsing(bool active)
+{
+    d->browsing=active;
+    if (!active) d->resume();
+}
+void Workspace::recheckRefs() { d->requestUpdate(State::Events::Refs); }
 bool Workspace::bare() const { return d->bare; }
 bool Workspace::busy() const { return d->busy; }
 bool Workspace::scanning() const { return d->scanning; }
@@ -990,9 +1062,11 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
                        bool loaded, const QString &operation, const QString &gitDir, const QString &commonDir)
 {
     const bool different = path!=root();
+    d->cancelRefresh();
     d->stopCounting(different || gitDir!=d->gitDir || commonDir!=d->commonDir);
     const auto oldSection=section();
     const auto oldOperation=this->operation();
+    const bool sameBranch=!different && branch==d->branch;
     const auto oldDraft=d->draft;
     const auto oldRecovered=d->recovered;
     const bool wasBare=d->bare;
@@ -1031,14 +1105,17 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
     if (different && loaded && d->position().countedHead!=head) d->position().changes=-1;
     if (newPage) emit talliesChanged();
     const auto name = key(path,branch);
-    d->draft = d->remember ? d->settings.value(name+"/message").toString() : QString{};
-    d->recovered = !d->draft.isEmpty() && head!=d->settings.value(name+"/head").toString();
+    if (d->remember || !sameBranch) {
+        d->draft = d->remember ? d->settings.value(name+"/message").toString() : QString{};
+        d->recovered = !d->draft.isEmpty() && head!=d->settings.value(name+"/head").toString();
+    }
     if (newPage) emit sectionChanged();
     if (newPage || oldDraft!=d->draft || oldRecovered!=d->recovered) emit draftChanged();
     if (newPage || oldOperation!=operation) emit filesChanged();
     if (newPage) emit previewChanged();
     emit activityChanged();
     if (loaded) {
+        d->monitor();
         d->scheduleCount();
         if (!path.isEmpty() && path==d->initializeAfterOpen) {
             d->initializeAfterOpen.clear();
@@ -1094,16 +1171,14 @@ void Workspace::refresh()
 
 void Workspace::checkUpdates()
 {
+    // Focus also covers unsupported filesystems and directories beyond the watch budget.
     if (QDateTime::currentMSecsSinceEpoch()-d->lastCount>qMax(2000,8*d->countMs))
-        d->scheduleCount();
-    if (section()=="changes" && !busy() && !writing() &&
-        QDateTime::currentMSecsSinceEpoch()-d->lastScan>qMax(2000,8*d->scanMs)) {
-        d->markStale();
-    }
+        d->requestUpdate(State::Events::All);
 }
 
 void Workspace::cancel()
 {
+    d->cancelRefresh();
     d->stop.request_stop();
     d->scanning=d->busy=false;
     d->afterScan.clear();
@@ -1140,7 +1215,6 @@ void Workspace::loadPreview(int index,bool restyle)
         d->preview={};
         emit previewChanged();
         d->rememberFile();
-        d->watch();
     }
     const auto prefs=refspec::Preferences(diffOptions());
     const auto selectedStash=section()=="stashes";

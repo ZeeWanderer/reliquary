@@ -107,6 +107,11 @@ int main(int argc,char **argv)
         const auto point=item->mapToScene({item->width()*fraction,item->height()/2}).toPoint();
         QContextMenuEvent request(QContextMenuEvent::Mouse,point,window->mapToGlobal(point));
         QGuiApplication::sendEvent(window,&request);
+        if (name.startsWith("revision-")) {
+            if (action.endsWith(" date")) click("menu-Copy");
+            if (action.startsWith("Create ")) click("menu-Create");
+            if (action.startsWith("Compare with ")) click("menu-Compare");
+        }
         if (!QTest::qWaitFor([&]{return visibleChild(window->contentItem(),"menu-"+action);},1500))
             qFatal("Missing menu action %s on %s",qPrintable(action),qPrintable(name));
     };
@@ -2629,6 +2634,7 @@ int main(int argc,char **argv)
         check(list && browser.commit()["id"]==id);
         list->forceActiveFocus();
         QTest::keyClick(window,Qt::Key_Menu);
+        click("menu-Rewrite history");
         click("menu-"+label); wait();
         check(work.context()["target"].toMap()["id"]==id);
     };

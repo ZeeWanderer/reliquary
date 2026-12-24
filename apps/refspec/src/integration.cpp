@@ -131,6 +131,13 @@ QVariantMap reviewIntegration(const Runner &git,const QString &verb,const QVaria
     commitId(id);
     const auto head=git.line({"rev-parse","--verify","HEAD"});
     const auto changes=git.run({"status","--porcelain=v1","-z","--no-renames","--untracked-files=all"});
+    if (verb=="merge" && sequence(target).size()>1) {
+        check(changes.isEmpty(),"Commit or stash local edits before merging multiple tips.");
+        check(!sequence(target).contains(head),"Omit HEAD from the tips to merge.");
+        auto review=reviewSequence(git,verb,target);
+        review["text"]="Merge the selected tips together. Git skips redundant ancestors and stops on complex conflicts.";
+        return review;
+    }
     const auto files=git.run({"diff","--name-only","-z","--no-renames",head,id,"--"}).split('\0');
     QVariantMap stamps;
     QStringList overlaps;
@@ -203,7 +210,11 @@ QString integrateChanges(const Runner &git,const Snapshot &state,const Command &
         else args<<"--ff";
         if (options["pause"].toBool()) args<<"--no-commit";
         if (!cmd.message.isEmpty() && policy!="Squash") args<<"-m"<<cmd.message;
-        git.run(args<<id);
+        if (target["fastForward"].toBool()) check(policy=="Fast-forward only","Use a fast-forward merge.");
+        if (sequence(target).size()>1) {
+            check(policy=="Merge commit","Merge the selected tips together.");
+            git.run(args+sequence(target));
+        } else git.run(args<<id);
     } else if (verb=="rebase") {
         return preserving(git,cmd,{"rebase","--no-autostash",id});
     } else if (verb=="switch") {

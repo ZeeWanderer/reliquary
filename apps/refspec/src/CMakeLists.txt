@@ -1,5 +1,5 @@
 include(../syntax.cmake)
-add_library(refspec_git STATIC git.cpp configuration.cpp issues.cpp profiles.cpp history.cpp navigation.cpp comparison.cpp work.cpp status.cpp sync.cpp operations.cpp integration.cpp management.cpp lfs.cpp replay.cpp highlight.cpp)
+add_library(refspec_git STATIC git.cpp configuration.cpp issues.cpp profiles.cpp history.cpp navigation.cpp comparison.cpp work.cpp status.cpp events.cpp sync.cpp operations.cpp integration.cpp management.cpp lfs.cpp replay.cpp highlight.cpp)
 target_sources(refspec_git PUBLIC FILE_SET CXX_MODULES FILES git.cppm
     PRIVATE FILE_SET internals TYPE CXX_MODULES FILES process_p.cppm command_p.cppm)
 target_link_libraries(refspec_git PUBLIC Qt6::Core PRIVATE reliquary_git KF6::SyntaxHighlighting)
@@ -39,7 +39,7 @@ qt_add_shaders(refspec_ui indicators PREFIX "/" BASE "../resources" GLSL "300 es
 qt_add_executable(refspec main.cpp)
 qt_add_qml_module(refspec URI Refspec.App QML_FILES
     Main.qml RefspecWindow.qml Hotkey.qml ReferencePanel.qml ShortcutList.qml SshIdentities.qml Dashboard.qml Changes.qml History.qml HistoryRow.qml AuthorMark.qml RefBadge.qml PathRow.qml Navigation.qml Tip.qml Hint.qml PopupFrame.qml PreferencesWindow.qml GitSettings.qml CollectionSettings.qml ActionInputs.qml Panel.qml Field.qml Revision.qml
-    Commands.js Actions.js ActionMenu.qml ActionSheet.qml SyncPanel.qml TransferDisplay.qml CommandBar.qml Editor.qml WorkPage.qml Resolve.qml DiffPane.qml MediaReview.qml DiffBar.qml FileGroup.qml
-    Materials.js Indicator.qml IndicatorSettings.qml Rocker.qml Readout.qml RefMark.qml Key.qml KeySeat.qml KeySeparator.qml Picker.qml ChoiceKey.qml Label.qml ScrollWell.qml ScrollGrip.qml Rail.qml Divider.qml Legend.qml ToolbarEditor.qml Repositories.qml WorkspaceSets.qml InspectorWindow.qml)
+    Commands.js Actions.js HistoryActions.js ActionMenu.qml MenuPanel.qml ActionSheet.qml SyncPanel.qml TransferDisplay.qml CommandBar.qml Editor.qml WorkPage.qml Resolve.qml DiffPane.qml MediaReview.qml DiffBar.qml FileGroup.qml
+    Materials.js Indicator.qml IndicatorSettings.qml Rocker.qml Readout.qml RefMark.qml KeySymbol.qml Key.qml KeySeat.qml KeySeparator.qml Picker.qml ChoiceKey.qml Label.qml ScrollWell.qml ScrollGrip.qml Rail.qml Divider.qml Legend.qml ToolbarEditor.qml Repositories.qml WorkspaceSets.qml InspectorWindow.qml)
 target_link_libraries(refspec PRIVATE refspec_ui reliquary_activation)
 set_target_properties(refspec PROPERTIES DEBUG_POSTFIX d)

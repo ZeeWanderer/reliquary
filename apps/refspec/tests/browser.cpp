@@ -166,7 +166,17 @@ int main(int argc,char **argv)
         QTest::qWait(80);
         check(window->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/middle.png"));
     }
-    // Move the live refs while paging. The current list must keep its frozen walk.
+    browser.search("message","On server only");
+    ready();
+    check(browser.history()->rowCount()==1 && browser.commit()["subject"]=="On server only");
+    const auto remoteId=browser.commit()["id"].toByteArray();
+    browser.clearSearch();
+    ready();
+    check(QTest::qWaitFor([&]{return browser.history()->total()==ids.size();}));
+    // Pin a real range while the refs move. Every page must still belong
+    // to the original revision walk until the range is released.
+    auto *panel=window->findChild<QQuickItem *>("historyPanel");
+    check(panel && panel->setProperty("rangeEnd",1) && work.reviewHeld());
     auto env=QProcessEnvironment::systemEnvironment();
     for (const auto name : {"GIT_DIR","GIT_INDEX_FILE","GIT_TRACE2_EVENT"}) env.remove(name);
     QProcess move;
@@ -186,19 +196,14 @@ int main(int argc,char **argv)
         if (begin>0) check(browser.history()->row(begin)["edges"].toList().first().toMap()["upper"].toBool());
     }
     check(browser.commit()["id"].toByteArray()==ids.first());
-    browser.search("message","On server only");
-    ready();
-    check(browser.history()->rowCount()==1 && browser.commit()["subject"]=="On server only");
-    const auto remoteId=browser.commit()["id"].toByteArray();
-    browser.clearSearch();
-    ready();
-    check(QTest::qWaitFor([&]{return browser.history()->total()==ids.size();}));
     scroll(ids.size()-1);
     browser.select(browser.history()->rowCount()-1);
     ready();
     check(browser.files().first().toMap()["status"]=="A");
     browser.compare(0); ready();
-    browser.refresh(); ready();
+    check(QTest::qWaitFor([&]{return work.stale();}));
+    check(panel->setProperty("rangeEnd",-1));
+    check(QTest::qWaitFor([&]{return !work.stale() && !browser.busy() && browser.history()->total()==ids.size()-1;}));
     check(browser.history()->total()==ids.size()-1 && browser.selected()==ids.size()-2);
     check(browser.commit()["id"].toByteArray()==ids.last() && browser.file()==0);
     browser.back();

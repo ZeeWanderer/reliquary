@@ -3,6 +3,13 @@
 function item(label,run,key="",group=false,danger=false) {
     return {label,run,key,group,danger}
 }
+function entries(options) {
+    return options.filter(a=>a && (a.run || a.children))
+}
+function submenu(label,options,group=false) {
+    const children=typeof options==="function" ? options : entries(options)
+    return (typeof children==="function" || children.length) && {label,children,group}
+}
 function edit(field) {
     return [
         !field.readOnly && field.canUndo && item("Undo",()=>field.undo(),"Ctrl+Z"),

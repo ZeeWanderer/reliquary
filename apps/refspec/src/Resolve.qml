@@ -9,6 +9,7 @@ Panel {
     required property var entry
     property real ratio: 0.45
     property bool base: false
+    readonly property bool modified: !!work.conflict.editable && result.text!==work.conflict.result
     readonly property bool markers: /^(<<<<<<<|=======|>>>>>>>)( |$)/m.test(result.text)
     readonly property var block: {
         const match=/^<<<<<<<[^\n]*\n([\s\S]*?)^=======\n([\s\S]*?)^>>>>>>>[^\n]*(?:\n|$)/m.exec(result.text)

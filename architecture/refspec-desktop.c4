@@ -9,7 +9,7 @@ model {
     }
     window = component 'Window, tabs and status' {
       metadata { source 'apps/refspec/src/Main.qml' frame 'apps/refspec/src/RefspecWindow.qml' keys 'apps/refspec/src/Key.qml' sockets 'apps/refspec/src/KeySeat.qml' displays 'apps/refspec/src/Readout.qml' switches 'apps/refspec/src/Rocker.qml' materials 'apps/refspec/src/Materials.js' lights 'apps/refspec/src/Indicator.qml' shader 'apps/refspec/resources/indicator.frag' }
-      description 'Open saved projects, switch worktrees and dispatch keyboard commands. Use paths for identity. Center the stable title between fixed lamp and close positions. Show the immediate owner on submodule and linked worktree tabs. Cache the prefix for restored tabs. Query Git for common storage or a superproject only on a separate Git directory or a submodule hint. The Source Code Librarian case uses ivory command keys, graphite utilities, mint primary actions, oxide destructive actions and ember pilot strips on selectors. Light a selector only for a mode applied to the current content. Use a raised action key for Resume and a plain utility key for More. Temporary locks stop input without changing the keys’ material or depth. Caps, glyphs and counters travel together. A raised cap casts a narrow shadow. A latched key rests behind the curved near edge of the socket. Both travel one logical pixel under pressure. A toggle releases its latch on click while a page key follows the selected page. Unlit lenses stay visible. Shade only the lens and its fringe at display scale. Keep steady lights free of animation timers. Use a painted fallback on the software renderer. Every smoked display uses a single backlight for the glass and the legend. Use rockers for options, recessed status displays and narrow adjustable seams. The header owns HEAD, the finder and the application menu. F10 opens the same menu on the welcome page and in a repository. One hint follows the active pointer or keyboard target per window. Operations stays available on the status edge even when no job is running.'
+      description 'Open saved projects, switch worktrees and dispatch keyboard commands. Use paths for identity. Center the stable title between fixed lamp and close positions. Show the immediate owner on submodule and linked worktree tabs. Cache the prefix for restored tabs. Query Git for common storage or a superproject only on a separate Git directory or a submodule hint. The Source Code Librarian case uses ivory command keys, graphite utilities, mint primary actions, oxide destructive actions and ember pilot strips on selectors. Light a selector only for a mode applied to the current content. Use a raised action key for Resume and a plain utility key for More. Temporary locks stop input without changing the keys’ material or depth. Caps, glyphs and counters travel together. A raised cap casts a narrow shadow. A latched key rests behind the curved near edge of the socket. Both travel one logical pixel under pressure. A toggle releases its latch on click while a page key follows the selected page. Unlit lenses stay visible. Shade only the lens and its fringe at display scale. A pilot has a bright core and a colored edge within the same slot when lit. Keep steady lights free of animation timers. Use a painted fallback on the software renderer. Every smoked display uses a single backlight for the glass and the legend. Use rockers for options, recessed status displays and narrow adjustable seams. The header owns HEAD, the finder and the application menu. F10 opens the same menu on the welcome page and in a repository. One hint follows the active pointer or keyboard target per window. Operations stays available on the status edge even when no job is running.'
     }
     reference = component 'Application menu and reference panels' {
       metadata {
@@ -22,13 +22,14 @@ model {
     dashboard = component 'Qt Quick history dashboard' {
       metadata {
         source 'apps/refspec/src/Dashboard.qml'
+        context 'apps/refspec/src/HistoryActions.js'
         graph 'apps/refspec/src/History.qml' node 'apps/refspec/src/HistoryRow.qml' badge 'apps/refspec/src/RefBadge.qml' symbols 'apps/refspec/src/RefMark.qml' avatars 'apps/refspec/src/AuthorMark.qml'
         split 'apps/refspec/src/Divider.qml' rail 'apps/refspec/src/Rail.qml'
         slot 'apps/refspec/src/ScrollWell.qml' grip 'apps/refspec/src/ScrollGrip.qml'
         files 'apps/refspec/src/Changes.qml' row 'apps/refspec/src/PathRow.qml'
         revision 'apps/refspec/src/Revision.qml' inspector 'apps/refspec/src/InspectorWindow.qml'
       }
-      description 'Reuse reference symbols in the directory and graph. Draw optional local author patterns in history and commit details. Keep resize seams clear until interaction. Mark the checkout in mint and the review selection in amber. Give incoming and outgoing rows distinct arrows and subtle tints. Neutral local labels and blue clouds identify refs independently of sync direction. Inspect a commit, parent or explicit base in place. File selection changes only the preview. A separate inspector owns a fixed revision and its own comparison worker. Comparing against the checkout reads tracked differences only when requested. Shift selects an ordered range independently of the comparison base. List rows meet the pane or a visible scroll track. Current branch narrows the graph to HEAD and its upstream. Focus on the patch expands only the diff. Escape restores the split.'
+      description 'Reuse reference symbols in the directory and graph. Draw optional local author patterns in history and commit details. Keep resize seams clear until interaction. Mark the checkout in mint and the review selection in amber. Give incoming and outgoing rows distinct arrows and subtle tints. Neutral local labels and blue clouds identify refs independently of sync direction. Inspect a commit, parent or explicit base in place. File selection changes only the preview. A separate inspector owns a fixed revision and its own comparison worker. Comparing against the checkout reads tracked differences only when requested. Shift selects an ordered range independently of the comparison base. List rows meet the pane or a visible scroll track. The fixed branch key beside History narrows the graph to HEAD and its upstream. Its pilot tracks the active scope. Keep the clear action inside the search field and restore that scope when clearing a query. Focus on the patch expands only the diff. Escape restores the split.'
     }
     navigation = component 'Repository navigation' {
       metadata { source 'apps/refspec/src/Navigation.qml' reads 'apps/refspec/src/navigation.cpp' }
@@ -43,8 +44,12 @@ model {
       description 'Keep canonical worktree paths, groups and pins independently of tabs. Search saved labels without opening repositories. Restore named sets in order, opening only their focused model. Nested group commands reuse the same tab loader. A targeted refresh reads one repository. Import existing recent paths once. Removal affects only the listing.'
     }
     commands = component 'Command bar and palette' {
-      metadata { menu 'apps/refspec/src/ActionMenu.qml' actions 'apps/refspec/src/Actions.js' source 'apps/refspec/src/CommandBar.qml' registry 'apps/refspec/src/Commands.js' forms 'apps/refspec/src/ActionSheet.qml' sync 'apps/refspec/src/SyncPanel.qml' feedback 'apps/refspec/src/TransferDisplay.qml' frame 'apps/refspec/src/PopupFrame.qml' picker 'apps/refspec/src/Picker.qml' choice 'apps/refspec/src/ChoiceKey.qml' hint 'apps/refspec/src/Tip.qml' placement 'apps/refspec/src/Hint.qml' }
+      metadata { menu 'apps/refspec/src/ActionMenu.qml' flyout 'apps/refspec/src/MenuPanel.qml' glyphs 'apps/refspec/src/KeySymbol.qml' actions 'apps/refspec/src/Actions.js' source 'apps/refspec/src/CommandBar.qml' registry 'apps/refspec/src/Commands.js' forms 'apps/refspec/src/ActionSheet.qml' sync 'apps/refspec/src/SyncPanel.qml' feedback 'apps/refspec/src/TransferDisplay.qml' frame 'apps/refspec/src/PopupFrame.qml' picker 'apps/refspec/src/Picker.qml' choice 'apps/refspec/src/ChoiceKey.qml' hint 'apps/refspec/src/Tip.qml' placement 'apps/refspec/src/Hint.qml' }
       description 'Keep the three network keys ivory with dark printed glyphs. The upper right corner of Pull lights for incoming commits and Push for outgoing commits. Use blue and rose by default. Both light on divergence. The lens follows the cap bevel and travels with the key. Fetch has no lamp. Match the History arrows and derive the signals from local tracking refs without polling remotes. Preserve fixed tally windows for Local Changes and Stashes. Count paths once per worktree and share the last observed stash count across linked worktrees. Leave an unchecked window dark and show a dim zero for an empty result. Read both totals together while the toolbar is visible. Float framed Fetch, Pull and Push forms just below the toolbar. A full-width footer lens uses mint for the destination and sanitized address. The entire display turns amber on a warning or failure. The second row holds an engraved, unlit Details key on the left and fixed display keys on the right. Each key changes its legend and backlight together. Disable the action in place during a transfer. Dock selectable details below the form for long addresses, multiple targets, risks or errors. Reserve clearance before opening so the form, lens and all keys stay in place. Escape retracts the report first. Only Git counters light the segmented meter. Direct requests use the same target selection and review guards with progress and Stop on the status edge. Group sync, local changes and custom actions independently from pages and checkout. More retains displaced keys. Open externally resolves desktop names, icons and named web destinations on demand. Resolve provider comparisons from a remote branch or a local upstream. Recheck tracking before opening the comparison. Require an explicit HTTPS base for unknown SSH aliases and recheck the chosen address at launch. Pickers keep creation and reset actions outside the list. The finder searches the full catalog and asks for a target. Fetch preference, pull upstream and push destination resolve separately. Run a contributor query only after the date range is submitted. Toolbar branch creation uses HEAD while a contextual branch uses the captured revision.'
+    }
+    menus = component 'Context menus' {
+      metadata { controller 'apps/refspec/src/ActionMenu.qml' panel 'apps/refspec/src/MenuPanel.qml' commit 'apps/refspec/src/HistoryActions.js' checks 'apps/refspec/tests/interactions.cpp' }
+      description 'The invoking window owns one menu chain. Adjacent panels share one overlay and stay within the window. A smoked readout identifies the target above shallow graphite keys. Fixed lamps mark the open path. Track vertical movement immediately. Pause briefly before opening a group and protect diagonal movement toward an open child. Keyboard entry selects the first available action. Pointer entry lights only the pointed action. Right opens a group and Left or Escape returns one level. An outside press closes the chain. A leaf closes all panels before dispatch. Never run a mutation on hover. Retain the original repository and pointed object through review. Invalidate the menu if its owner or history changes.'
     }
     workPage = component 'Local Changes, Stashes and Resolve' {
       metadata { source 'apps/refspec/src/WorkPage.qml' groups 'apps/refspec/src/FileGroup.qml' resolution 'apps/refspec/src/Resolve.qml' }
@@ -52,11 +57,15 @@ model {
     }
     workspace = component 'Active worktree coordinator' {
       metadata { source 'apps/refspec/src/workspace.cpp' qt 'apps/refspec/src/workspace.h' tests 'apps/refspec/tests/workspace.cpp' interactions 'apps/refspec/tests/interactions.cpp' }
-      description 'Load the visible worktree page on demand. Keep the last complete view during a same-page scan. Publish paths, selection and patch together. Clear the old review on a different page, unrelated worktree or failed read. For the active tab, debounce toolbar counts on open, filesystem events, focus and writes. Cancel superseded reads. Keep counters independent of selections, drafts and pending commands. Changes in an open preview still require review. Preserve drafts by branch and path. Attribute progress and the last failure to the originating worktree. Read recovery state from Git on reopen. Serialize writes across tabs and reconcile results against their original target.'
+      description 'Load the visible worktree page on demand. Keep the last complete view during a same-page scan. Publish paths, selection and patch together. Clear the old review on a different page, unrelated worktree or failed read. While visible, combine external events into a pending set. Back off based on measured read cost. Run a quiet page refresh or a count, yielding to foreground actions. Protect forms, line selections and resolution drafts. Indicate a deferred change on the status display and resume on release. Recheck on focus and reactivation. Preserve drafts by branch and path. Attribute progress and the last failure to the originating worktree. Read recovery state from Git on reopen. Serialize writes across tabs and reconcile results against their original target.'
+    }
+    observation = component 'Local repository events' {
+      metadata { source 'apps/refspec/src/events.cpp' interface 'apps/refspec/src/git.cppm' verification 'apps/refspec/tests/interactions.cpp' }
+      description 'Observe the visible tab until it is hidden or replaced. Classify private HEAD, index and operation markers separately from shared configuration, packed and loose refs, linked worktree directories and stash. A socket notifier wakes the serial reader. Drain at most sixteen 16 KiB buffers per delivery. Queue overflow requests reconciliation of every scope. Derive up to 2,048 worktree directory watches from the index and newly reported paths. Bound loose ref directories separately. Recheck after focus or return, with F5 as a fallback. Never poll remote servers or enumerate running processes.'
     }
     workingGit = component 'Worktree Git commands' {
       metadata { source 'apps/refspec/src/work.cpp' status 'apps/refspec/src/status.cpp' partition 'apps/refspec/src/command_p.cppm' configuration 'apps/refspec/src/configuration.cpp' }
-      description 'Use the worktree index for status, stash inspection and working previews. Read both tallies with porcelain v2 and the stash header. Materialize path metadata only for Local Changes. Watch the active root, Git metadata and up to 2,048 directories containing tracked or newly reported paths. Capture identity and path metadata. Allow transport for explicit remote operations.'
+      description 'Use the worktree index for status, stash inspection and working previews. Read both tallies with porcelain v2 and the stash header. Materialize path metadata only for Local Changes. Capture identity and path metadata. Allow transport for explicit remote operations.'
     }
     lfs = component 'Git LFS review and execution' {
       metadata { source 'apps/refspec/src/lfs.cpp' test 'apps/refspec/tests/interactions.cpp' locks 'apps/refspec/tests/lfs-locks.py' }
@@ -64,7 +73,7 @@ model {
     }
     integration = component 'Integration review and recovery' {
       metadata { source 'apps/refspec/src/integration.cpp' }
-      description 'Inspect local changes, overlap, replay range and both reset effects and blockers before confirmation. Revalidate the captured worktree and selected objects. Use one Git sequencer for the reviewed order and show remaining steps from the owning worktree. Keep the saved stash on failed reapplication.'
+      description 'Review every selected merge tip together. Prefill edit, squash and fixup on a checked linear replay plan. Bind remote deletion to one destination and its exact observed tip. For configured Git Flow branches recheck the tool, configuration, refs and worktree before finishing. Inspect local changes, overlap, replay range and both reset effects and blockers before confirmation. Revalidate the captured worktree and selected objects. Use one Git sequencer for the reviewed order and show remaining steps from the owning worktree. Keep the saved stash on failed reapplication.'
     }
     operations = component 'Guarded Git writes' {
       metadata { source 'apps/refspec/src/operations.cpp' transport 'apps/refspec/src/sync.cpp' management 'apps/refspec/src/management.cpp' replay 'apps/refspec/src/replay.cpp' }
@@ -110,14 +119,21 @@ model {
     commands -> settings 'Open from the palette'
     settings -> workspace 'Compare saved values and apply scoped preferences'
     window -> commands 'Route shortcuts, toolbar, finder and operation log'
-    dashboard -> commands 'Capture the pointed revision for a contextual action'
+    dashboard -> menus 'Use the pointed commit unless it belongs to the selected range. Offer only range actions for multiple commits'
+    navigation -> menus 'Reuse the same branch and tag commands for graph labels, commit references and sidebar rows'
+    menus -> browser 'Read full messages and identities on demand. Export the selected IDs as one oldest-first patch series'
+    menus -> commands 'Send immutable targets to the appropriate review. Reuse keyboard and toolbar action forms'
     navigation -> commands 'Pass the selected reference or remote'
     workPage -> commands 'Offer actions for this file, hunk or stash'
     window -> workPage 'Show active page'
     commands -> browser 'Search, compare and inspect revisions'
     commands -> workspace 'Prepare actions or discover external destinations separately'
     browser -> workspace 'Bind visible worktree and branch'
+    workspace -> browser 'Recheck reference changes without launching a worktree scan for a remote update'
     workPage -> workspace 'Request preview, edit draft or submit a change'
+    window -> workspace 'Report visibility, focus and reviews that must stay stable'
+    workspace -> observation 'Subscribe for the visible worktree. Retire the previous subscription'
+    observation -> workspace 'Merge affected scopes behind a bounded delay'
     workspace -> workingGit 'Count worktree paths and stashes. Load selected paths on demand'
     workspace -> operations 'Submit one bound operation'
     workspace -> window 'Report progress, cancellation, results or stale state'
@@ -151,7 +167,12 @@ views {
   view refspecControls of refspecApp {
     title 'Refspec · command entry points and target ownership'
     include refspecApp.window, refspecApp.reference, refspecApp.repositories, refspecApp.dashboard, refspecApp.navigation
-    include refspecApp.workPage, refspecApp.settings, refspecApp.lfs, refspecApp.integration, refspecApp.commands, refspecApp.workspace, refspecApp.browser, refspecApp.operations
+    include refspecApp.menus, refspecApp.workPage, refspecApp.settings, refspecApp.lfs, refspecApp.integration, refspecApp.commands, refspecApp.workspace, refspecApp.browser, refspecApp.operations
+  }
+  view refspecRefresh of refspecApp {
+    title 'Refspec · active tab refresh and foreground priority'
+    include refspecApp.window, refspecApp.dashboard, refspecApp.workPage, refspecApp.workspace, refspecApp.observation
+    include refspecApp.browser, refspecApp.timeline, refspecApp.history, refspecApp.workingGit, refspecApp.operations
   }
   view refspecDesktop of refspecApp {
     title 'Refspec · history, worktrees and Git commands'

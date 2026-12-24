@@ -16,6 +16,14 @@ Item {
     readonly property var file: work.files[work.file] || ({})
     readonly property var entry: work.stashes[work.stash] || ({})
     readonly property bool resolving: !saved && !!file.conflict
+    readonly property bool reviewHeld: !!resolution.item?.modified || (saved ? stashRail.scrolling : unstaged.reviewHeld) ||
+                                       staged.reviewHeld || (comparing && diff.reviewHeld)
+    Connections {
+        target: page.work
+        function onRefreshingPreview() {
+            if (page.comparing) diff.pending=diff.anchor()
+        }
+    }
     readonly property bool comparing: !!file.path && !resolving
     readonly property bool focused: diff.expanded && comparing
     property real ratio: 0.25
@@ -39,7 +47,7 @@ Item {
                 Label {
                     id: number
                     anchors.centerIn: parent; mono: true
-                    text: page.saved ? page.work.stashes.length+" saved" : page.work.stale ? "Refresh • F5" :
+                    text: page.saved ? page.work.stashes.length+" saved" :
                           page.fileCount+(page.fileCount===1 ? " file" : " files")
                     color: parent.ink; font.pixelSize: 11
                 }
@@ -65,6 +73,7 @@ Item {
             readonly property real available: parent.height-composer.height-bottomGrip.height-groupGrip.height
             height: Math.round(available*page.groups)
             FileGroup {
+                id: unstaged
                 anchors.fill: parent; work: page.work; visible: !page.saved
                 group: page.conflicts ? "conflicts" : "unstaged"
             }
@@ -302,6 +311,7 @@ Item {
             onStepFile: by => page.step(by)
         }
         Loader {
+            id: resolution
             anchors.fill: parent
             active: page.resolving
             sourceComponent: Resolve {

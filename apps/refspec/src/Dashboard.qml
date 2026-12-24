@@ -6,6 +6,7 @@ import QtQuick.Layouts
 Item {
     id: desk
     required property var browser
+    readonly property bool reviewHeld: history.reviewHeld || (preview && patch.reviewHeld)
     property alias hiddenHistory: history.hidden
     property real leftRatio: 0.18
     property real rightRatio: 0.27
@@ -61,7 +62,7 @@ Item {
     }
     History {
         id: history
-        onRefMenu: (owner,at,item)=>refs.menu(owner,at,item)
+        navigation: refs
         visible: !desk.focused; browser: desk.browser
         anchors.left: left.right; anchors.right: parent.right
         readonly property real maxHeight: desk.height-split.height-215

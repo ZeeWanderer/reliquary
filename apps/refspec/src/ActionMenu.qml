@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Actions.js" as Actions
 import QtQuick.Controls.Basic as Controls
 
 Controls.Popup {
@@ -7,114 +8,116 @@ Controls.Popup {
     objectName: "actionMenu"
     parent: Controls.Overlay.overlay
     popupType: Controls.Popup.Item
-    focus: true; modal: true; dim: false; padding: 8; margins: 7
-    closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+    focus: true; modal: true; dim: false; padding: 0
+    closePolicy: Controls.Popup.NoAutoClose
+    width: parent.width; height: parent.height
     property Item owner
-    property string caption
-    property var actions: []
-    width: Math.min(298,parent.width-14)
-    height: Math.min(parent.height-14,items.contentHeight+heading.height+18)
-    background: PopupFrame {}
+    property var panels: []
+    background: Item {}
+    contentItem: Item {
+        id: deck
+        MouseArea {
+            anchors.fill: parent; acceptedButtons: Qt.AllButtons
+            onPressed: menu.close()
+            onWheel: event=>event.accepted=true
+        }
+    }
+    Component { id: factory; MenuPanel {} }
+
     function present(source,point,title,options) {
-        const entries=options.filter(a=>a && a.run)
+        const entries=Actions.entries(options)
         if (!entries.length) return
+        trim(0)
         owner=source
-        caption=title
-        actions=entries
-        items.forceLayout()
-        x=Math.max(7,Math.min(point.x,parent.width-width-7))
-        y=Math.max(7,Math.min(point.y,parent.height-height-7))
         open()
-        items.currentIndex=0
-        items.positionViewAtBeginning()
-        items.forceActiveFocus()
+        return push(point,title,entries)
     }
-    function appendItems(entries) {
-        const selected=items.currentIndex
-        actions=actions.concat(entries)
-        items.forceLayout()
-        items.currentIndex=selected
+    function push(origin,caption,actions,selectFirst=true) {
+        const baseWidth=panels[0]?.baseWidth || (actions.some(a=>a.symbol) ? 260 : 298)
+        const panel=factory.createObject(deck,{menu,depth:panels.length,origin,caption,actions,baseWidth})
+        panels.push(panel)
+        panel.activate(selectFirst)
+        return panel
     }
-    function choose(index) {
-        const action=actions[index]
-        if (!action || action.reason) return
+    function trim(count) {
+        intent.stop()
+        if (panels.length<=count) return
+        while (panels.length>count) {
+            const old=panels.pop()
+            old.visible=false
+            old.destroy()
+        }
+        if (count) {
+            panels[count-1].expanded=-1
+            panels[count-1].activate()
+        }
+    }
+    function expand(panel,index,top,keyboard) {
+        intent.stop()
+        if (panel.expanded===index) {
+            if (keyboard) panels[panel.depth+1].activate()
+            return
+        }
+        const children=panel.actions[index].children
+        const branch=typeof children==="function" ? children() : {items:children}
+        const entries=Actions.entries(branch.items)
+        if (!entries.length) return
+        trim(panel.depth+1)
+        panel.expanded=index
+        const right=panel.x+panel.width-2, left=panel.x-panel.width+2
+        const child=push(Qt.point(panel.opensLeft ? left : right,top),"",entries,keyboard)
+        child.preferLeft=panel.opensLeft
+        if (branch.opened) branch.opened(child)
+    }
+    // Protect only movement aimed at the open child. Project the last
+    // pointer segment onto its near edge, in either opening direction.
+    function aimedAt(child,from,to) {
+        const dx=to.x-from.x
+        if (!dx) return false
+        const edge=dx>0 ? child.x : child.x+child.width
+        const distance=(edge-to.x)/dx
+        if (distance<0) return false
+        const y=to.y+distance*(to.y-from.y)
+        return y>=child.y-5 && y<=child.y+child.height+5
+    }
+    function hover(panel,index,from,to) {
+        const child=panels[panel.depth+1]
+        if (intent.running && intent.panel===panel && intent.index===index && !child) return
+        intent.stop()
+        if (panel.expanded===index) return
+        const crossing=child && from && aimedAt(child,from,to)
+        if (!crossing) {
+            if (child) trim(panel.depth+1)
+            panel.highlight(index)
+            if (!panel.actions[index].children) return
+        }
+        // Delay opening a flyout during a sweep, never ordinary row feedback.
+        intent.panel=panel
+        intent.index=index
+        intent.interval=crossing ? 160 : 80
+        intent.start()
+    }
+    function leave(panel) {
+        if (intent.panel===panel) intent.stop()
+    }
+    Timer {
+        id: intent
+        property MenuPanel panel
+        property int index
+        onTriggered: {
+            if (!panel?.visible) return
+            if (panel.expanded>=0) {
+                menu.trim(panel.depth+1)
+                panel.highlight(index)
+            }
+            if (panel.actions[index].children) panel.choose(index)
+        }
+    }
+    function invoke(action) {
         const valid=owner && owner.visible && owner.enabled
         close()
         if (valid) action.run()
     }
-    onClosed: { actions=[]; owner=null }
+    onClosed: { trim(0); owner=null }
     onOwnerChanged: if (!owner && visible) close()
-    contentItem: Item {
-        Label {
-            id: heading
-            width: parent.width; height: text ? 29 : 0
-            text: menu.caption; color: "#ffbf65"; font.pixelSize: 12; font.weight: Font.Black
-            leftPadding: 10; rightPadding: 10; elide: Text.ElideMiddle
-        }
-        ListView {
-            id: items
-            anchors.fill: parent; anchors.topMargin: heading.height
-            model: menu.actions; clip: true; boundsBehavior: Flickable.StopAtBounds
-            keyNavigationWraps: true
-            Accessible.role: Accessible.PopupMenu
-            Accessible.name: menu.caption
-            Keys.onPressed: event=>{
-                if (event.key===Qt.Key_Home) { currentIndex=0; positionViewAtBeginning(); event.accepted=true }
-                if (event.key===Qt.Key_End) { currentIndex=count-1; positionViewAtEnd(); event.accepted=true }
-            }
-            Keys.onReturnPressed: menu.choose(currentIndex)
-            Keys.onEnterPressed: menu.choose(currentIndex)
-            Keys.onSpacePressed: menu.choose(currentIndex)
-            Keys.onEscapePressed: menu.close()
-            delegate: Controls.AbstractButton {
-                id: option
-                required property int index
-                required property var modelData
-                objectName: "menu-"+modelData.label
-                Accessible.role: Accessible.MenuItem
-                text: modelData.label
-                enabled: !modelData.reason
-                Accessible.description: modelData.reason || ""
-                width: menuRail.rowWidth
-                height: topPadding+(modelData.reason || modelData.detail ? 47 : 31)
-                topPadding: modelData.group && index ? 6 : 0
-                leftPadding: modelData.editor ? 35 : 10; rightPadding: 10; bottomPadding: 0
-                focusPolicy: Qt.NoFocus
-                onHoveredChanged: if (hovered) items.currentIndex=index
-                onClicked: menu.choose(index)
-                background: Item {
-                    Rectangle { visible: option.topPadding>0; x: 6; y: 2; width: parent.width-12; height: 1; color: "#494d55" }
-                    Rectangle {
-                        anchors.fill: parent; anchors.topMargin: option.topPadding; radius: 3
-                        color: option.ListView.isCurrentItem ? "#55412a" : "transparent"
-                    }
-                }
-                contentItem: Item {
-                    Image {
-                        visible: !!source.toString()
-                        x: -25; y: 6; width: 19; height: 19
-                        source: option.modelData.image || ""; smooth: true
-                    }
-                    Label {
-                        visible: !!option.modelData.editor && !option.modelData.image
-                        x: -25; height: 31; text: "‹/›"; color: "#8cc7ed"; mono: true
-                    }
-                    Label {
-                        width: parent.width-shortcut.width-4; height: 31
-                        text: option.text; color: !option.enabled ? "#a7adb6" : option.modelData.danger ? "#ffaa92" : option.ListView.isCurrentItem ? "#ffcc84" : "#e0e2e8"
-                    }
-                    Label {
-                        visible: !!text; y: 25; height: 19; width: parent.width
-                        text: option.modelData.reason || option.modelData.detail || ""; elide: Text.ElideMiddle; font.pixelSize: 12; color: "#b4b9c5"
-                    }
-                    Label {
-                        id: shortcut
-                        anchors.right: parent.right; height: parent.height
-                        text: option.modelData.key || ""; mono: true; font.pixelSize: 11; color: "#bbc1c9"
-                    }
-                }
-            }
-        }
-        Rail { id: menuRail; view: items }
-    }
 }

@@ -5,6 +5,7 @@ import Reliquary.Desktop
 ScrollSurface {
     id: track
     anchors.fill: view
+    readonly property bool scrolling: rail.pressed || view.moving || coasting
     property Component overview
     readonly property bool fade: !!Window.window?.work?.prefs?.hideRails
     onOffsetChanged: if (fade) linger.restart()

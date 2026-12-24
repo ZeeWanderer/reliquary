@@ -11,6 +11,7 @@ Rectangle {
     readonly property bool conflict: group==="conflicts"
     readonly property string caption: saved ? "Saved paths" : conflict ? "Unresolved" : staged ? "Staged" : "Unstaged"
     readonly property int count: items.count
+    readonly property bool reviewHeld: marked.length>1 || fileRail.scrolling
     readonly property bool locked: work.writing || work.scanning
     readonly property bool selectable: !saved && !conflict
     readonly property string operation: staged ? "unstage" : "stage"

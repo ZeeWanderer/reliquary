@@ -116,6 +116,8 @@ QString displayPath(const QByteArray &path);
 void checkTagCommits(const QString &path,const QStringList &ids,std::stop_token token);
 QVariantMap revisionRange(const QString &path,const QString &base,const QString &target,std::stop_token token);
 QVariantList tree(const QString &path, const QString &id, const QString &folder, std::stop_token stop);
+QString commitText(const QString &path,const QStringList &ids,const QString &field,std::stop_token stop);
+void saveCommitPatches(const QString &path,const QStringList &ids,const QString &destination,std::stop_token stop);
 void saveStashPatch(const QString &path,const QString &id,const QString &destination,std::stop_token stop);
 void saveRevision(const QString &path,const QString &id,const QString &file,const QString &destination,
                   bool privateCopy,std::stop_token stop);
@@ -143,17 +145,25 @@ struct Tallies {
 
 class WorktreeEvents {
 public:
+    enum Change : unsigned { Files=1, Stash=2, Refs=4, All=Files|Stash|Refs };
+    // An empty worktree denotes a bare repository.
     WorktreeEvents(const QString &root, const QString &gitDir, const QString &commonDir, std::stop_token stop);
     ~WorktreeEvents();
     WorktreeEvents(const WorktreeEvents &) = delete;
     WorktreeEvents &operator=(const WorktreeEvents &) = delete;
     int descriptor() const { return fd; }
-    bool changed() const;
+    unsigned drain(std::stop_token stop);
     void trackParents(QByteArrayView path);
+    void reconcileDirectories(std::stop_token stop);
 private:
-    int fd = -1, index = -1, refs = -1, logs = -1;
+    void watchRefs(std::stop_token stop);
+    int fd=-1, local=-1, shared=-1, refs=-1, logs=-1, stashLog=-1, trees=-1;
     QByteArray base;
+    QString common;
+    QSet<int> refDirs;
     QSet<QByteArray> directories;
+    QHash<int,QByteArray> watched;
+    bool newDirectory=true, newIndex=true;
 };
 
 Tallies readStatus(const QString &root, std::stop_token stop, QList<Entry> *entries=nullptr, WorktreeEvents *watch=nullptr);

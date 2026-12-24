@@ -1,4 +1,5 @@
 module;
+#include <algorithm>
 #include <QDateTime>
 #include <QCryptographicHash>
 #include <QDirListing>
@@ -138,25 +139,36 @@ Repository discover(QString directory, std::stop_token stop, bool moduleHint)
     repo.remotes = git.line({"remote"}).split('\n',Qt::SkipEmptyParts);
     QString upstream, tracking;
     QHash<QString,QString> targets;
+    const auto flow=repo.bare ? Flow{} : configuredFlow({repo.path,stop});
     const auto refs = git.read({"for-each-ref","--sort=refname",
-        "--format=%(refname)%00%(objectname)%00%(symref)%00%(upstream)",
+        "--format=%(refname)%00%(objectname)%00%(symref)%00%(upstream)%00%(worktreepath)%00",
         "refs/heads","refs/remotes"},32*1024*1024);
-    auto addRef = [&](const QString &full, const QString &id, const QByteArray &tracks={}) {
+    auto addRef = [&](const QString &full, const QString &id, const QByteArray &tracks={}, const QByteArray &checkout={}) {
         if (repo.refs.size()==4096) { repo.truncated = true; return; }
         QVariantMap row{{"name",full.section('/',2)},{"kind",full.section('/',1,1)},{"id",id}};
         if (tracks.startsWith("refs/remotes/")) row["trackingRef"]=QString::fromUtf8(tracks.sliced(13));
+        if (full.startsWith("refs/heads/")) {
+            const auto kind=flow.family(full.mid(11));
+            if (!kind.isEmpty()) row["flow"]=kind;
+        }
+        if (!checkout.isEmpty()) row["checkout"]=QString::fromUtf8(checkout);
         repo.refs<<row;
     };
-    for (const auto &line : refs.split('\n')) {
+    // Worktree paths can contain newlines. Only the record terminator
+    // following the last NUL separates adjacent refs.
+    for (qsizetype offset=0;offset<refs.size();) {
         git.check();
-        const auto f = line.split('\0');
-        if (f.size()!=4 || !f[2].isEmpty()) continue;
+        const auto end=refs.indexOf(QByteArrayView("\0\n",2),offset);
+        if (end<0) throw std::runtime_error("Incomplete reference list.");
+        const auto f=refs.mid(offset,end-offset).split('\0');
+        offset=end+2;
+        if (f.size()!=5 || !f[2].isEmpty()) continue;
         const auto id = QString::fromLatin1(f[1]);
         if (!objectName(id)) continue;
         const QString full = QString::fromUtf8(f[0]);
         addTip(id);
         repo.reach.tips[id] |= full.startsWith("refs/heads/") ? Local : Remote;
-        addRef(full,id,f[3]);
+        addRef(full,id,f[3],f[4]);
         targets.insert(full,id);
         if (full=="refs/heads/"+repo.branch) upstream = QString::fromUtf8(f[3]);
     }
@@ -373,6 +385,7 @@ Page history(const QString &path, Cursor cursor, std::stop_token stop, const His
         if (identity.isEmpty()) identity=fields.at(i+2);
         const auto pattern=QCryptographicHash::hash(identity,QCryptographicHash::Sha256).first(3).toHex();
         page.rows << QVariantMap{{"authorMark",QString::fromLatin1(pattern)},{"fileAtCommit",block.paths.value(page.rows.size())},{"id",id},{"status",status(mask,cursor.reach.tracked)},{"parents",parents},{"author",QString::fromUtf8(fields.at(i+2))},
+            {"onHead",bool(mask & Head)},{"reachKnown",mask!=0},
             {"authorDate",QString::fromLatin1(fields.at(i+5))},{"commitDate",QString::fromLatin1(fields.at(i+6))},
             {"seconds",time.toSecsSinceEpoch()},{"date",time.toString("yyyy-MM-dd hh:mm")},{"subject",QString::fromUtf8(fields.at(i+4))},
             {"column",cursor.mode.isEmpty() ? column : 0},{"edges",edges},
@@ -428,6 +441,69 @@ QVariantList tree(const QString &path, const QString &id, const QString &folder,
     return items;
 }
 
+namespace {
+void checkSelection(const QStringList &ids)
+{
+    if (ids.isEmpty() || !std::all_of(ids.cbegin(),ids.cend(),objectName))
+        throw std::runtime_error("Select commit revisions.");
+}
+
+void writePatch(const Objects &git,QSaveFile &out,const QStringList &args)
+{
+    git.read(args,1024*1024,false,[&](QByteArrayView chunk) {
+        if (out.write(chunk.data(),chunk.size())!=chunk.size()) throw std::runtime_error("Failed to save the patch.");
+    },{},true);
+}
+}
+
+QString commitText(const QString &path,const QStringList &ids,const QString &field,std::stop_token stop)
+{
+    checkSelection(ids);
+    const auto format=field=="message" ? "%B" : field=="author" ? "%an <%ae>" :
+                      field=="committer" ? "%cn <%ce>" : field=="subject" || field=="summary" ? "%s" : "";
+    if (!*format) throw std::runtime_error("Unknown commit field.");
+    Objects git(path,stop);
+    QStringList values;
+    int remaining=16*1024*1024;
+    for (qsizetype i=0;i<ids.size();i+=256) {
+        const auto batch=ids.mid(i,256);
+        const auto data=git.read(QStringList{"log","--no-walk=unsorted","-z","--no-notes","--no-decorate",
+                                  QString("--format=%H%x00")+format}+batch+QStringList{"--"},remaining);
+        remaining-=int(data.size());
+        const auto fields=data.split('\0');
+        if (fields.size()!=2*batch.size()+1) throw std::runtime_error("Cannot read every selected commit.");
+        for (qsizetype j=0;j<batch.size();++j) {
+            if (fields[2*j]!=batch[j].toLatin1()) throw std::runtime_error("Unexpected commit order.");
+            auto value=QString::fromUtf8(fields[2*j+1]);
+            if (value.endsWith('\n')) value.chop(1);
+            if (field=="summary") value.prepend(batch[j].left(10)+" - ");
+            values.append(value);
+        }
+    }
+    return values.join(field=="message" ? "\n-----\n" : "\n");
+}
+
+void saveCommitPatches(const QString &path,const QStringList &ids,const QString &destination,std::stop_token stop)
+{
+    checkSelection(ids);
+    Objects git(path,stop);
+    QSaveFile out(destination);
+    if (!out.open(QIODevice::WriteOnly)) throw std::runtime_error("Cannot open the patch destination.");
+    // Exact selection, oldest first. format-patch drops merge commits and
+    // reverses the input even with --no-walk. Include the first-parent diff.
+    for (qsizetype end=ids.size();end>0;) {
+        const auto start=qMax<qsizetype>(0,end-256);
+        auto batch=ids.mid(start,end-start);
+        std::reverse(batch.begin(),batch.end());
+        writePatch(git,out,QStringList{"show","--no-walk=unsorted","--format=email","--no-notes","--no-decorate",
+                   "--root","--stat","--patch","--binary","--full-index","--no-ext-diff","--no-textconv",
+                   "--diff-merges=first-parent"}+batch+QStringList{"--"});
+        end=start;
+    }
+    git.check();
+    if (!out.commit()) throw std::runtime_error("Cannot save the patch series.");
+}
+
 void saveStashPatch(const QString &path,const QString &id,const QString &destination,std::stop_token stop)
 {
     if (!QRegularExpression("^(?:[0-9a-f]{40}|[0-9a-f]{64})$").match(id).hasMatch())
@@ -435,10 +511,7 @@ void saveStashPatch(const QString &path,const QString &id,const QString &destina
     Objects git(path,stop);
     QSaveFile out(destination);
     if (!out.open(QIODevice::WriteOnly)) throw std::runtime_error("Cannot open the patch destination.");
-    git.read({"stash","show","-p","--binary","--include-untracked","--no-ext-diff","--no-textconv",id},
-             1024*1024,false,[&](QByteArrayView chunk) {
-        if (out.write(chunk.data(),chunk.size())!=chunk.size()) throw std::runtime_error("Failed to save the patch.");
-    },{},true);
+    writePatch(git,out,{"stash","show","-p","--binary","--include-untracked","--no-ext-diff","--no-textconv",id});
     git.check();
     if (!out.commit()) throw std::runtime_error("Cannot save the patch.");
 }

@@ -22,6 +22,7 @@ class Workspace final : public QObject {
     Q_PROPERTY(QVariantList files READ files NOTIFY filesChanged)
     Q_PROPERTY(int changeCount READ changeCount NOTIFY talliesChanged)
     Q_PROPERTY(int stashCount READ stashCount NOTIFY talliesChanged)
+    Q_PROPERTY(bool reviewHeld READ reviewHeld WRITE setReviewHeld)
     Q_PROPERTY(bool tallyVisible READ tallyVisible WRITE setTallyVisible)
     Q_PROPERTY(QVariantList stashes READ stashes NOTIFY filesChanged)
     Q_PROPERTY(int stash READ stash NOTIFY filesChanged)
@@ -65,6 +66,10 @@ public:
     int changeCount() const;
     int stashCount() const;
     bool tallyVisible() const;
+    bool reviewHeld() const;
+    void setReviewHeld(bool held);
+    void setBrowsing(bool active);
+    void recheckRefs();
     void setTallyVisible(bool visible);
     QVariantList stashes() const;
     int stash() const;
@@ -143,6 +148,8 @@ signals:
     void destinationsReady(const QVariantMap &destinations);
     void prepared(const QString &action);
     void projectReady(const QString &path,const QString &group);
+    void referencesChanged();
+    void refreshingPreview();
     void changedHead(const QString &path);
     void completed(const QString &action,bool success);
 private:

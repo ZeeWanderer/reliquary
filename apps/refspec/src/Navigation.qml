@@ -130,6 +130,11 @@ Panel {
     property var comparison: null
     onProjectChanged: comparison=null
     function menu(owner,p,row) {
+        const branch=menuFor(row,false)
+        const menu=nav.Window.window.showMenu(owner,p,branch.name,branch.items)
+        branch.opened(menu)
+    }
+    function menuFor(row,embedded) {
         const work=browser.workspace
         const ref=browser.refs[row.ref]
         const local=ref?.kind==="heads", current=local && row.active
@@ -141,19 +146,24 @@ Panel {
             .find(r=>ref.name.startsWith(r+"/"))
         const modulePath=row.id.startsWith("submodules/") && row.relative
         const manageModule=modulePath && write && (!row.path || !browser.tabs.includes(row.path))
+        const full=ref && ref.kind+"/"+ref.name
+        const includesRef=full && browser.filters.includes(full)
+        const excludesRef=full && browser.filters.includes("^"+full)
         const pin=ref && ref.kind!=="tags" ? "pin/"+ref.kind+"/"+ref.name : ""
         const layout=["heads","remotes","tags"].includes(row.id)
         const linked=row.path && row.id.startsWith("worktrees/") && !row.current
+        const elsewhere=local && !current && ref.checkout
+        const tracking=from ? {tracking:name,suggest:name.slice(from.length+1)} : {}
         const prepare=(verb)=>work.prepare(verb,{id:oid,subject:name,branch:name,remote,tag:ref?.kind==="tags" ? name : "",path:modulePath || row.path || ""})
         const admin=(condition,verb,title,danger=false,group=false)=>condition && !work.writing &&
             Actions.item(title+"…",()=>prepare(verb),"",group,danger)
         const base=comparison
-        const menu=nav.Window.window.showMenu(owner,p,name,[
+        const items=[
             row.group && !query && Actions.item(row.show ? "Collapse" : "Expand",()=>choose(row)),
             layout && Actions.item(groups.treeRefs ? "Flat names" : "Group by folder",()=>browser.disclose("treeRefs",!groups.treeRefs)),
             layout && Actions.item(groups.sortRefs ? "Git order" : "Natural sort",()=>browser.disclose("sortRefs",!groups.sortRefs)),
-            pin && Actions.item("Include in history",()=>browser.filterRef(ref.kind+"/"+ref.name,1)),
-            pin && Actions.item("Exclude from history",()=>browser.filterRef(ref.kind+"/"+ref.name,-1)),
+            ref && Actions.item("Include in history",()=>browser.filterRef(full,includesRef ? 0 : 1),includesRef ? "✓" : ""),
+            ref && Actions.item("Exclude from history",()=>browser.filterRef(full,excludesRef ? 0 : -1),excludesRef ? "✓" : ""),
             pin && Actions.item(groups[pin] ? "Unpin branch" : "Pin branch",()=>browser.disclose(pin,!groups[pin])),
             admin(write && row.id==="submodules","moduleAdd","Add submodule"),
             modulePath && Actions.item("Pointer history",()=>browser.search("path",modulePath)),
@@ -169,20 +179,23 @@ Panel {
             admin(linked && !row.locked,"lockWorktree","Lock worktree"),
             admin(linked && row.locked,"unlockWorktree","Unlock worktree"),
             admin(linked && !row.locked && !browser.tabs.includes(row.path),"workRemove","Remove worktree",true),
-            oid && Actions.item("Locate in history",()=>browser.reveal(oid)),
+            !embedded && oid && Actions.item("Locate in history",()=>browser.reveal(oid)),
             row.ref!==undefined && Actions.item(row.ref===-2 ? "Show all branches" : "Filter to this history",()=>choose(row)),
-            oid && browser.head && oid!==browser.head && Actions.item("Compare with HEAD",()=>browser.reveal(oid,browser.head)),
-            oid && Actions.item("Compare revisions…",()=>nav.Window.window.compareRevisions(
+            !embedded && oid && browser.head && oid!==browser.head && Actions.item("Compare with HEAD",()=>browser.reveal(oid,browser.head)),
+            !embedded && oid && Actions.item("Compare revisions…",()=>nav.Window.window.compareRevisions(
                 {id:oid,ref:ref ? ref.kind+"/"+name : "",base})),
             oid && Actions.item(base?.id===oid ? "Clear comparison base" : "Mark as comparison base",
                                ()=>nav.comparison=base?.id===oid ? null : {id:oid,name,ref:ref ? ref.kind+"/"+name : ""}),
             oid && base && base.id!==oid && Actions.item("Compare with "+base.name,()=>nav.Window.window.compareRevisions({id:oid,ref:ref ? ref.kind+"/"+name : "",base})),
-            write && local && !current && Actions.item("Switch to this branch…",()=>prepare("switch"),"",true),
-            write && oid && Actions.item("Create branch here…",()=>prepare("branch")),
-            !work.writing && oid && Actions.item("Create tag here…",()=>prepare("tag")),
-            !work.writing && oid && Actions.item("Add worktree here…",()=>prepare("worktree")),
-            write && oid && oid!==browser.head && Actions.item("Merge into current branch…",()=>prepare("merge")),
-            write && oid && oid!==browser.head && Actions.item("Rebase onto this commit…",()=>prepare("rebase")),
+            elsewhere && Actions.item("Open worktree",()=>browser.visitProject(elsewhere),"",true),
+            from && write && Actions.item("Check out tracking branch…",()=>work.prepare("branch",Object.assign({id:oid,subject:name},tracking)),"",true),
+            write && local && !current && !elsewhere && Actions.item("Switch to this branch…",()=>prepare("switch"),"",true),
+            !embedded && write && oid && Actions.item("Create branch here…",()=>prepare("branch")),
+            !embedded && !work.writing && oid && Actions.item("Create tag here…",()=>prepare("tag")),
+            !work.writing && oid && !elsewhere && (!embedded || from || (local && !current)) &&
+                Actions.item("Add worktree here…",()=>work.prepare("worktree",Object.assign({id:oid,subject:name,existing:local && !current ? name : ""},tracking))),
+            !embedded && write && oid && oid!==browser.head && Actions.item("Merge into current branch…",()=>prepare("merge")),
+            !embedded && write && oid && oid!==browser.head && Actions.item("Rebase onto this commit…",()=>prepare("rebase")),
             !work.writing && remote && Actions.item("Fetch from "+remote+"…",()=>prepare("fetch"),"",true),
             row.id==="remotes" && !work.writing && Actions.item("Add remote…",()=>nav.command("remote")),
             row.id==="heads" && write && browser.head && Actions.item("Create branch at HEAD…",()=>work.prepare("branch",{id:browser.head,subject:browser.branch})),
@@ -200,26 +213,33 @@ Panel {
                 Actions.item("Push tag…",()=>work.prepare("pushTag",{tag:name,id:oid})),
             ref?.kind==="tags" && Actions.item("Save archive…",()=>nav.Window.window.saveRevision(oid,"")),
             local && !work.writing && Actions.item("Push…",()=>work.prepare("push",{source:name,id:oid})),
-            admin(write && local && !current && ref.trackingRef && browser.refs.some(r=>r.kind==="remotes" && r.name===ref.trackingRef && r.id!==oid),"fastForward","Fast-forward to upstream"),
-            admin(write && local,"rename","Rename local branch",false,true),
+            current && write && browser.tracking && browser.tracking!==oid &&
+                Actions.item("Fast-forward to upstream…",()=>work.prepare("merge",{id:browser.tracking,subject:ref.trackingRef,fastForward:true})),
+            admin(write && local && !current && !elsewhere && ref.trackingRef && browser.refs.some(r=>r.kind==="remotes" && r.name===ref.trackingRef && r.id!==oid),"fastForward","Fast-forward to upstream"),
+            admin(write && local && !elsewhere && ref.flow,"finishFlow","Finish "+ref?.flow,false,true),
+            admin(write && local && !elsewhere,"rename","Rename local branch",false,true),
             admin(local,"branchDescription","Branch description"),
-            admin(write && local && !current && browser.head,"resetOther","Reset branch",true),
-            admin(write && local && !current,"branchDelete","Delete merged branch",true),
+            admin(write && local && !current && !elsewhere && browser.head,"resetOther","Reset branch",true),
+            admin(write && local && !current && !elsewhere,"branchDelete","Delete merged branch",true),
+            from && !work.writing && Actions.item("Delete remote branch…",()=>work.prepare("deleteRemoteBranch",
+                {id:oid,remote:from,branch:tracking.suggest}),"",true,true),
             admin(ref?.kind==="tags","deleteTag","Delete local tag",true,true),
             ...(remote ? nav.Window.window.objectActions("Remote",{remote}) : []),
             ...(oid && ref ? nav.Window.window.objectActions(ref.kind==="tags"?"Tag":"Branch",
                 Object.assign({id:oid,ref:"refs/"+ref.kind+"/"+name},ref.kind==="tags"?{tag:name}:{branch:name})) : []),
             ref && Actions.item("Copy name",()=>browser.copyText(name),"",true),
-            oid && Actions.item("Copy commit ID",()=>browser.copyText(oid)),
+            !embedded && oid && Actions.item("Copy commit ID",()=>browser.copyText(oid)),
             row.path && Actions.item("Copy path",()=>browser.copyText(row.path))
-        ])
-        if (remote || from) nav.Window.window.remoteActions(menu,remote || from,from ? ref.name.slice(from.length+1) : "")
-        else if (local && ref.trackingRef) {
-            const upstream=browser.remotes.slice().sort((a,b)=>b.length-a.length)
-                .find(r=>ref.trackingRef.startsWith(r+"/"))
-            if (upstream && browser.refs.some(r=>r.kind==="remotes" && r.name===ref.trackingRef))
-                nav.Window.window.remoteActions(menu,upstream,ref.trackingRef.slice(upstream.length+1),name)
-        }
+        ]
+        return {name,items,opened:menu=>{
+            if (remote || from) nav.Window.window.remoteActions(menu,remote || from,tracking.suggest || "")
+            else if (local && ref.trackingRef) {
+                const upstream=browser.remotes.slice().sort((a,b)=>b.length-a.length)
+                    .find(r=>ref.trackingRef.startsWith(r+"/"))
+                if (upstream && browser.refs.some(r=>r.kind==="remotes" && r.name===ref.trackingRef))
+                    nav.Window.window.remoteActions(menu,upstream,ref.trackingRef.slice(upstream.length+1),name)
+            }
+        }}
     }
     function choose(row,expand) {
         if (!row) return

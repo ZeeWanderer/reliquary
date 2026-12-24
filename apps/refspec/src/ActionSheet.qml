@@ -272,7 +272,8 @@ Controls.Popup {
             break
         case "branch": case "tag":
             info=target ? "Start at "+subject : "Start at HEAD"
-            record("value",id==="branch" ? "New branch" : "New tag")
+            record("value",id==="branch" ? "New branch" : "New tag",selection.suggest || "")
+            if (selection.tracking) info+="\nTrack "+selection.tracking
             if (id==="branch") check("switchAfter","Switch after creation",true)
             else {
                 pick("type","Tag type","Lightweight",["Lightweight","Annotated","Signed"])
@@ -281,9 +282,10 @@ Controls.Popup {
             confirm=id==="branch" ? "Create branch" : "Create tag"; break
         case "worktree":
             info=ctx.text+"\nBase for a detached checkout or new branch   "+subject
-            pick("mode","Checkout","Detached",Object.keys(ctx.available).length ? ["Detached","New branch","Existing branch"] : ["Detached","New branch"])
-            record("branch","New branch")
-            pick("existing","Available branch",Object.keys(ctx.available)[0] || "",Object.keys(ctx.available))
+            pick("mode","Checkout",selection.tracking ? "New branch" : ctx.available[selection.existing] ? "Existing branch" : "Detached",
+                 Object.keys(ctx.available).length ? ["Detached","New branch","Existing branch"] : ["Detached","New branch"])
+            record("branch","New branch",selection.suggest || "")
+            pick("existing","Available branch",ctx.available[selection.existing] ? selection.existing : Object.keys(ctx.available)[0] || "",Object.keys(ctx.available))
             record("value","New absolute path"); confirm="Add worktree"; break
         case "stash":
             record("value","Stash message"); check("option","Include untracked files")
@@ -396,8 +398,14 @@ Controls.Popup {
             }
             break
         case "branchDelete": info=ctx.text+"\nGit will reject an unmerged branch."; caution=true; confirm="Delete"; break
-        case "unlockWorktree": case "workPrune": case "remoteDelete": case "remotePrune": case "deleteTag":
+        case "unlockWorktree": case "workPrune": case "remoteDelete": case "remotePrune": case "deleteTag": case "deleteRemoteBranch":
             info=ctx.text; caution=true; break
+        case "finishFlow":
+            info=ctx.text
+            check("rebase","Rebase before merging")
+            check("squash","Squash commits")
+            check("keep","Keep the branch after finishing",true)
+            caution=true; confirm="Finish "+ctx.kind; break
         case "fastForward": info=ctx.text; confirm="Fast-forward"; break
         case "remote":
             info="Use a Git URL or local path. SSH identities and credentials come from Git and the system."
@@ -438,7 +446,14 @@ Controls.Popup {
         case "merge": case "rebase": case "detach":
             info=branch+"   ←   "+subject+"\n"+origin+"\n"+(ctx.text || "")
             if (id==="merge") {
-                pick("policy","Strategy","Allow fast-forward",["Allow fast-forward","Fast-forward only","Merge commit","Squash"])
+                if (selection.fastForward) {
+                    info+="\nFast-forward only"
+                    set("policy","Fast-forward only"); confirm="Fast-forward"; break
+                }
+                if (ctx.order) {
+                    info+="\n"+ctx.order
+                    set("policy","Merge commit")
+                } else pick("policy","Strategy","Allow fast-forward",["Allow fast-forward","Fast-forward only","Merge commit","Squash"])
                 check("pause","Stop before creating a merge commit")
                 multiline("message","Merge message · optional","")
             } else if (ctx.dirty) pick("changes","Local changes","Preserve",["Preserve","Stash and reapply","Leave stashed"])

@@ -93,7 +93,7 @@ function label(id) {
         "branchDescription":"Branch description","mergeTarget":"Choose a revision to merge","resetOther":"Reset branch","fastForward":"Fast-forward branch",
         "remoteEdit":"Edit remote","pushURL":"Change push URL","remotePrune":"Prune remote","remoteDelete":"Remove remote",
         "workRemove":"Remove worktree","workPrune":"Prune expired registrations","lockWorktree":"Lock worktree",
-        "unlockWorktree":"Unlock worktree","deleteTag":"Delete local tag",
+        "unlockWorktree":"Unlock worktree","deleteTag":"Delete local tag","deleteRemoteBranch":"Delete remote branch","finishFlow":"Finish Git Flow branch",
         "interactive":"Interactive rebase","reword":"Reword commit","dropCommit":"Drop commit",
         "trust":"Repository ownership","hiddenPaths":"Assumed unchanged","hideFile":"Assume unchanged","showFile":"Resume tracking changes",
         "createPR":"Create pull request",

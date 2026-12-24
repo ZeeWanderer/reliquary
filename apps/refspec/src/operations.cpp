@@ -242,6 +242,16 @@ QByteArray copySelection(const QByteArray &patch,int hunk,const QVariantList &li
     return output;
 }
 
+static QString trackingStart(const Runner &git,const Snapshot &state,const QString &from)
+{
+    const auto tracking=state.info["target"].toMap()["tracking"].toString();
+    if (tracking.isEmpty()) return from;
+    const auto ref="refs/remotes/"+tracking;
+    git.run({"check-ref-format",ref});
+    require(git.line({"rev-parse","--verify",ref})==from,"The remote branch changed. Review it again.");
+    return ref;
+}
+
 QString perform(const Snapshot &state, const Command &cmd,std::stop_token stop,Progress progress)
 {
     const auto &loc = state.location;
@@ -358,9 +368,11 @@ QString perform(const Snapshot &state, const Command &cmd,std::stop_token stop,P
         git.run({loc.operation,"--"+verb});
     } else if (verb=="branch") {
         git.run({"check-ref-format","--branch",argument(cmd.value)});
-        const auto from=argument(cmd.extra.isEmpty()?loc.head:cmd.extra);
-        if (cmd.options.value("switchAfter",true).toBool()) git.run({"switch","-c",cmd.value,from});
-        else git.run({"branch","--no-track",cmd.value,from});
+        const auto id=argument(cmd.extra.isEmpty()?loc.head:cmd.extra);
+        const auto from=trackingStart(git,state,id);
+        const auto mode=from==id ? "--no-track" : "--track";
+        if (cmd.options.value("switchAfter",true).toBool()) git.run({"switch","--no-overwrite-ignore",mode,"-c",cmd.value,from});
+        else git.run({"branch",mode,cmd.value,from});
     } else if (verb=="switch" || verb=="detach" || verb=="merge" || verb=="rebase" ||
                verb=="cherry-pick" || verb=="revert" || verb=="hardReset") {
         return integrateChanges(git,state,cmd);
@@ -409,6 +421,9 @@ QString perform(const Snapshot &state, const Command &cmd,std::stop_token stop,P
         } else if (mode=="New branch") {
             const auto name=argument(cmd.options["branch"].toString());
             git.run({"check-ref-format","refs/heads/"+name});
+            const auto start=trackingStart(git,state,revision);
+            if (start!=revision) args<<"--track";
+            revision=start;
             args<<"-b"<<name;
         } else args<<"--detach";
         git.run(args<<"--"<<path<<revision);

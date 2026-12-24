@@ -130,7 +130,7 @@ struct Browser::State {
     Read pending;
     std::stop_source stop;
     QStringList dropFailures;
-    bool running = false;
+    bool running = false, checking=false;
     bool attaching = false;
     QMap<QString,std::stop_source> sectionJobs;
     void stopSections()
@@ -154,6 +154,10 @@ struct Browser::State {
                 repositories.group(path,group);
             }
             ui.open(path);
+        });
+        QObject::connect(&ui,&Browser::activityChanged,&ui,[this] { workspace.setBrowsing(running || bool(pending)); });
+        QObject::connect(&workspace,&Workspace::referencesChanged,&ui,[this] {
+            if (active>=0) ui.load(tab().repo.path,true,true);
         });
         QObject::connect(&workspace,&Workspace::changedHead,&ui,[this](const QString &path) {
             QString common;
@@ -193,7 +197,12 @@ struct Browser::State {
         QObject::connect(&watcher,&QFutureWatcher<Delivery>::finished,&ui,[this] {
             auto result = watcher.result();
             running = false;
-            if (!stop.stop_requested()) result();
+            const bool external=std::exchange(checking,false);
+            if (!stop.stop_requested()) {
+                if (external && (workspace.reviewHeld() || workspace.busy() || workspace.writing() || !workspace.tallyVisible()))
+                    workspace.recheckRefs();
+                else result();
+            }
             start();
             if (!running && !pending && !tab().review.isEmpty())
                 emit ui.restoreReview(std::exchange(tab().review,{}));
@@ -205,6 +214,7 @@ struct Browser::State {
 
     void cancel()
     {
+        if (std::exchange(checking,false)) workspace.recheckRefs();
         stop.request_stop();
         delay.stop();
         pending = {};
@@ -212,9 +222,12 @@ struct Browser::State {
         error.clear();
     }
 
-    void schedule(Read read, int debounce=0)
+    void schedule(Read read, int debounce=0, bool external=false)
     {
-        cancel();
+        // Passive discovery is scheduled only when idle. Preserve any
+        // foreground diagnostic until the user initiates another operation.
+        if (!external) cancel();
+        checking=external;
         pending = std::move(read);
         if (debounce) delay.start(debounce);
         start();
@@ -243,12 +256,12 @@ struct Browser::State {
         }));
     }
 
-    void attach(bool keepReview=false)
+    void attach(bool keepReview=false,bool sameWorktree=false)
     {
         stopSections();
         attaching = true;
         const auto &r = tab().repo;
-        workspace.attach(r.path,r.branch,r.head,r.bare,tab().loaded,r.operation,r.gitDir,r.commonDir);
+        if (!sameWorktree) workspace.attach(r.path,r.branch,r.head,r.bare,tab().loaded,r.operation,r.gitDir,r.commonDir);
         attaching = false;
         emit ui.sectionsChanged();
         emit ui.projectChanged();
@@ -599,6 +612,29 @@ void Browser::readFile(const QString &file,bool blame)
     });
 }
 
+void Browser::copyCommits(const QStringList &ids,const QString &field)
+{
+    const auto root=state->workspace.root();
+    if (root.isEmpty()) return;
+    state->schedule([this,root,ids,field](std::stop_token token) {
+        auto text=refspec::commitText(root,ids,field,token);
+        return [this,text=std::move(text)] { copyText(text); };
+    });
+}
+
+void Browser::savePatches(const QString &root,const QStringList &ids,const QUrl &url)
+{
+    if (root!=state->workspace.root() || root.isEmpty() || busy() || !url.isLocalFile()) {
+        state->error="Review the selected commits and destination again.";
+        emit activityChanged();
+        return;
+    }
+    state->schedule([root,ids,url](std::stop_token token) {
+        refspec::saveCommitPatches(root,ids,url.toLocalFile(),token);
+        return [] {};
+    });
+}
+
 void Browser::saveStash(const QString &root,const QString &id,const QUrl &url)
 {
     if (root!=state->workspace.root() || root.isEmpty() || busy() || !url.isLocalFile()) {
@@ -799,7 +835,8 @@ QString Browser::summary() const
     return QString("+%1   −%2").arg(p.insertions).arg(p.deletions);
 }
 QString Browser::error() const { return state->error; }
-bool Browser::busy() const { return state->running || bool(state->pending); }
+// User commands may preempt background discovery even during a file dialog.
+bool Browser::busy() const { return !state->checking && (state->running || bool(state->pending)); }
 
 QStringList Browser::dropFailures() const { return state->dropFailures; }
 
@@ -858,7 +895,7 @@ void Browser::open(const QString &path)
     load(path,false);
 }
 
-void Browser::load(const QString &path,bool preserve)
+void Browser::load(const QString &path,bool preserve,bool external)
 {
     const auto &old = state->tab();
     Tab pending;
@@ -888,19 +925,22 @@ void Browser::load(const QString &path,bool preserve)
     const bool moduleHint=state->owners.contains(path) || std::ranges::any_of(
         old.sections.value("submodules").toMap().value("rows").toList(),
         [&path](const QVariant &row){ return row.toMap().value("path")==path; });
-    state->schedule([this,path,t=std::move(pending),oid,offset,restoreFocus,moduleHint,settled,automatic,
+    state->schedule([this,path,t=std::move(pending),oid,offset,restoreFocus,moduleHint,settled,automatic,external,
                      previousRepo=old.repo,previous=selected()](std::stop_token token) mutable -> Delivery {
         t.repo = refspec::discover(path,token,moduleHint);
         t.loaded = true;
-        if (automatic && t.repo==previousRepo) {
-            return [this] {
+        const bool sameWorktree=external && t.repo.head==previousRepo.head && t.repo.branch==previousRepo.branch &&
+            t.repo.operation==previousRepo.operation && t.repo.gitDir==previousRepo.gitDir &&
+            t.repo.commonDir==previousRepo.commonDir && t.repo.bare==previousRepo.bare;
+        if ((automatic || external) && t.repo==previousRepo) {
+            return [this,external] {
                 auto &t=state->tab();
                 t.loaded=true;
                 state->stopSections();
                 for (const auto &name:t.sections.keys()) t.staleSections.insert(name);
                 emit refreshSections();
                 const auto &r=t.repo;
-                state->workspace.attach(r.path,r.branch,r.head,r.bare,true,r.operation,r.gitDir,r.commonDir);
+                if (!external) state->workspace.attach(r.path,r.branch,r.head,r.bare,true,r.operation,r.gitDir,r.commonDir);
             };
         }
         if (restoreFocus && QSettings().value(focusKey(t.repo.path)).toBool()) t.reference=currentBranch;
@@ -914,7 +954,7 @@ void Browser::load(const QString &path,bool preserve)
         t.scope = t.mode.isEmpty() ? t.reference : t.mode+" · "+t.query;
         const auto reach=followsHead(t.scope) ? t.repo.reach : refspec::Reach{};
         auto seed = HistoryModel::read(t.repo.path,tips,t.mode,t.query,token,{oid,t.base},reach.tips,reach.tracked,t.firstParent,t.topology);
-        return [this,t=std::move(t),seed=std::move(seed),oid,offset,previous,settled]() mutable {
+        return [this,t=std::move(t),seed=std::move(seed),oid,offset,previous,settled,sameWorktree]() mutable {
             t.history = std::make_shared<HistoryModel>(seed);
             t.selected = t.history->find(oid);
             if (t.selected<0 || (!t.base.isEmpty() && t.history->find(t.base)<0)) {
@@ -960,9 +1000,9 @@ void Browser::load(const QString &path,bool preserve)
                 state->tabs[index] = t;
             }
             state->active = index;
-            state->attach(keep);
+            state->attach(keep,sameWorktree);
         };
-    });
+    },0,external);
 }
 
 bool Browser::openProjects(const QStringList &paths,int active)
@@ -1001,6 +1041,7 @@ void Browser::activate(int tab)
     state->active = tab;
     state->attach();
     if (!state->tab().loaded) refresh();
+    else state->workspace.recheckRefs();
     emit activityChanged();
 }
 
@@ -1018,6 +1059,7 @@ void Browser::closeTab(int tab)
     if (visible) {
         state->attach();
         if (current()>=0 && !state->tab().loaded) refresh();
+        else if (current()>=0) state->workspace.recheckRefs();
         emit activityChanged();
     } else emit projectChanged();
 }

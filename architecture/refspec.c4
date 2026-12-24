@@ -8,7 +8,7 @@ diff refspec 'Refspec — proposed Git desktop' {
         description 'One tab per worktree. Separate searchable tab switcher, page selector and grouped icon toolbar. Keep the target and operation visible when commands move into More.'
       }
       commands = component 'Command catalog' {
-        description 'One stable ID per intent. Resolve placement, target type, selection count, enabled reason, shortcut, effects and progress independently. Never substitute a highlighted commit for HEAD.'
+        description 'One stable ID per intent. Resolve placement, target type, selection count, enabled reason, shortcut, effects and progress independently. Never substitute a highlighted commit for HEAD. Keep the pointed revision and range commands separate. Share branch and tag submenus with the directory. Only a leaf can open an operation review.'
       }
       applicationMenu = component 'Application menu and shortcut help' {
         description 'Available with no project. Present global settings, active keyboard bindings, SSH identities, storage locations, About and Quit. Resolve bindings by focus and platform.'
@@ -215,7 +215,7 @@ diff refspec 'Refspec — proposed Git desktop' {
           refspec.frame -> refspec.commands 'Bind the active repository and HEAD, independent of graph selection'
         }
         when 'Context menu' {
-          refspec.navigation -> refspec.commands 'Bind the pointed ref. Use a selected set only when the point belongs to it'
+          refspec.navigation -> refspec.commands 'Bind the pointed commit or ref and retain it across submenus. Use a selected set only when the point belongs to it'
         }
         else 'Finder' {
           refspec.frame -> refspec.finder 'Search by intent'
@@ -627,21 +627,51 @@ diff refspec 'Refspec — proposed Git desktop' {
 
     dynamic view refspecWorktreeReads {
       variant sequence
-      title 'Defer mutable work and protect write boundaries'
-      refspec.git -> refspec.reads 'An external change invalidates mutable data'
+      title 'Budget Git reads after external changes'
+      refspec.frame -> refspec.reads 'Observe only the visible worktree and its shared Git storage. Recheck on return'
+      refspec.git -> refspec.reads 'Classify path, index, stash and reference changes. Ignore transient locks'
+      refspec.reads -> refspec.reads 'Merge bursts, scale the delay by measured read cost and keep one trailing request. Foreground work wins'
       alt {
-        when 'Inactive tab or historical view' {
-          refspec.reads -> refspec.session 'Remember invalidation without a scan or new count'
+        when 'References, configuration or operation markers' {
+          refspec.reads -> refspec.objects 'Discover local tips and upstreams without touching the worktree index'
+          refspec.objects -> refspec.history 'Replace a changed revision snapshot. Keep an unchanged graph'
+          refspec.history -> refspec.dashboard 'Restore the review by object identity and reconcile the checkout'
         }
-        else 'Local Changes is visible' {
-          refspec.reads -> refspec.working 'Merge changed paths into one outstanding refresh'
-          refspec.working -> refspec.git 'Check literal paths in the actual worktree and index'
-          refspec.working -> refspec.changes 'Reconcile results and adjust the next refresh delay'
+        when 'Files or index, Local Changes visible' {
+          refspec.reads -> refspec.working 'Use one status for both counts and paths. Resolve the selected side and patch'
+          refspec.working -> refspec.changes 'Publish the complete result only for the current request'
+        }
+        else 'Other visible pages' {
+          refspec.reads -> refspec.working 'Request counts only. Refresh an open stash list when its reflog changes'
+          refspec.working -> refspec.frame 'Update changed totals without replacing the visible comparison'
         }
       }
       refspec.changes -> refspec.actions 'Request a reviewed write'
       refspec.actions -> refspec.git 'Serialize by worktree and shared repository, verify inputs again and let Git acquire locks'
       refspec.actions -> refspec.reads 'Reconcile affected scopes even after failure'
+    }
+
+    dynamic view refspecExternalChanges {
+      variant sequence
+      title 'Keep the current review while another tool works'
+      refspec.git -> refspec.reads 'Local state changes outside this window'
+      alt {
+        when 'A form, scroll gesture, selected range or unsaved resolution needs a stable view' {
+          refspec.reads -> refspec.frame 'Show a steady pending change in the status display. Keep the original target'
+          refspec.frame -> refspec.reads 'Resume on release or explicit refresh. Revalidate every submitted write'
+        }
+        when 'An editor saves or Git stages a file' {
+          refspec.reads -> refspec.changes 'Keep the commit draft and resolve the selected byte path and side again'
+          refspec.changes -> refspec.diffView 'Preserve the visible line for a surviving path'
+        }
+        when 'Stash entries move' {
+          refspec.reads -> refspec.stashes 'Follow the selected stash by object ID'
+        }
+        else 'A fetch, push, checkout or commit moves refs' {
+          refspec.reads -> refspec.dashboard 'Keep the search, selected commit and surviving comparison. Update HEAD and the branch directory'
+          refspec.dashboard -> refspec.frame 'Show observed incoming and outgoing counts with steady lamps. Never infer a running command'
+        }
+      }
     }
 
     dynamic view refspecStage {

@@ -6,6 +6,7 @@
 #include <QContextMenuEvent>
 #include <QDesktopServices>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QMimeData>
 #include <QDropEvent>
@@ -75,10 +76,16 @@ int main(int argc,char **argv)
     git({"config","user.email","test@example.invalid"});
     save("score.txt","first\n");
     git({"add","score.txt"}); git({"commit","-qm","First"});
-    if (app.arguments().value(2)=="cabinet") {
+    if (app.arguments().value(2)=="cabinet" || app.arguments().value(2)=="external") {
         check(QDir().mkpath("engine/audio"));
         save("engine/audio/mix.cpp","first\n");
         git({"add","engine/audio/mix.cpp"}); git({"commit","-qm","Nested file"});
+    }
+    if (app.arguments().value(2)=="external") {
+        git({"init","-q","--bare","-b","master","../origin"});
+        git({"remote","add","origin",home.path()+"/origin"});
+        git({"push","-qu","origin","master"});
+        git({"clone","-q","../origin","../peer"});
     }
     Browser browser;
     browser.remember(true);
@@ -100,6 +107,113 @@ int main(int argc,char **argv)
         check(window->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/"+name+".png"));
     };
     browser.open(root); wait();
+    if (app.arguments().value(2)=="external") {
+        const auto until=[&](auto condition) {
+            check(QTest::qWaitFor([&]{return !browser.busy() && !work.busy() && condition();},8000));
+            wait();
+        };
+        until([&]{return work.changeCount()==0 && !browser.tracking().isEmpty();});
+        const auto first=browser.head();
+        auto *history=browser.history();
+        const auto tracePath=home.path()+"/commands";
+        qputenv("GIT_TRACE2_EVENT",tracePath.toUtf8());
+        const auto trace=[&] {
+            QFile file(tracePath);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+        };
+        const QString path="engine/audio/mix.cpp";
+        for (int i=0;i<30;++i) save(path,QByteArray::number(i)+"\n");
+        until([&]{return work.changeCount()==1;});
+        QTest::qWait(550);
+        check(trace().count("\"--show-stash\"")==1 && !trace().contains("for-each-ref"));
+        check(browser.history()==history && work.section()=="dashboard");
+        work.show("changes"); wait();
+        work.setDraft("Still composing");
+        const auto before=work.lines();
+        check(!before.isEmpty());
+        auto *diff=visibleChild(window->contentItem(),"workDiff");
+        check(diff);
+        diff->setProperty("chosen",QVariantList{1});
+        save(path,"external change\n");
+        until([&]{return work.stale();});
+        check(work.lines()==before);
+        shot("held");
+        diff->setProperty("chosen",QVariantList{});
+        until([&]{return !work.stale() && work.lines()!=before;});
+        check(work.draft()=="Still composing");
+        git({"add",path});
+        until([&]{return work.files().value(work.file()).toMap()["staged"].toBool();});
+        git({"commit","-qm","Outside"});
+        until([&]{return browser.head()!=first && work.files().isEmpty() && work.changeCount()==0;});
+        check(browser.divergence().contains("↑1") && work.draft()=="Still composing" && work.recovered());
+        work.show("dashboard");
+        git({"push","-q"});
+        until([&]{return browser.tracking()==browser.head();});
+        git({"-C","../peer","pull","-q","--ff-only"});
+        save("../peer/score.txt","incoming\n");
+        git({"-C","../peer","-c","user.name=Peer","-c","user.email=peer@example.invalid","commit","-qam","Incoming"});
+        git({"-C","../peer","push","-q"});
+        const auto prior=browser.commit()["id"];
+        const auto counts=trace().count("\"--show-stash\"");
+        git({"fetch","-q"});
+        until([&]{return browser.divergence().contains("↓1");});
+        check(browser.commit()["id"]==prior && trace().count("\"--show-stash\"")==counts);
+        shot("fetched");
+        git({"pull","-q","--ff-only"});
+        until([&]{return browser.tracking()==browser.head();});
+        git({"branch","level/one/nested"});
+        const auto hasBranch=[&] {
+            for (const auto &ref:browser.refs()) if (ref.toMap()["name"]=="level/one/nested") return true;
+            return false;
+        };
+        until(hasBranch);
+        git({"branch","-D","level/one/nested"});
+        until([&]{return !hasBranch();});
+        work.show("stashes"); wait();
+        save(path,"first stash\n"); git({"stash","push","-qm","stash A"});
+        until([&]{return work.stashes().size()==1 && work.stashCount()==1;});
+        const auto saved=work.stashes().first().toMap()["id"];
+        save(path,"second stash\n"); git({"stash","push","-qm","stash B"});
+        until([&]{return work.stashes().size()==2 && work.stash()==1;});
+        check(work.stashes().at(1).toMap()["id"]==saved);
+        git({"stash","drop","-q"});
+        until([&]{return work.stashes().size()==1 && work.stash()==0;});
+        git({"switch","-qc","topic"});
+        until([&]{return browser.branch()=="topic";});
+        check(work.draft().isEmpty());
+        git({"switch","-q","master"});
+        until([&]{return browser.branch()=="master" && work.draft()=="Still composing";});
+        // New directories can arrive already clean, with no untracked rows.
+        git({"worktree","add","-qb","linked","../linked"});
+        browser.open("../linked"); wait();
+        until([&]{return browser.branch()=="linked" && work.changeCount()==0;});
+        git({"-C","../linked","branch","elsewhere"});
+        until([&] {
+            for (const auto &ref:browser.refs()) if (ref.toMap()["name"]=="elsewhere") return true;
+            return false;
+        });
+        check(QDir().mkpath("added/after"));
+        save("added/after/file","initial\n");
+        git({"add","added"}); git({"commit","-qm","New directory"});
+        const auto latest=QString::fromLatin1(git({"rev-parse","HEAD"}).trimmed());
+        browser.activate(0);
+        until([&]{return browser.head()==latest && work.changeCount()==0;});
+        save("added/after/file","edited\n");
+        until([&]{return work.changeCount()==1;});
+        check(work.root()==root);
+        check(QDir().mkpath("clean/subtree"));
+        save("clean/subtree/file","clean\n");
+        git({"add","clean"}); git({"commit","-qm","New clean subtree"});
+        until([&]{return browser.head()!=latest;});
+        save("clean/subtree/file","edited\n");
+        until([&]{return work.changeCount()==2;});
+        QTest::qWait(750);
+        const auto idle=trace().size();
+        check(idle>0);
+        QTest::qWait(800);
+        check(trace().size()==idle);
+        return 0;
+    }
     QQuickWindow *active=window;
     const auto item=[&](const QString &id) {
         QQuickItem *result=nullptr;
@@ -166,6 +280,14 @@ int main(int argc,char **argv)
         QContextMenuEvent event(QContextMenuEvent::Mouse,p,active->mapToGlobal(p));
         QGuiApplication::sendEvent(active,&event);
         QTest::qWait(40);
+        if (row.startsWith("revision-")) {
+            if (entry=="Revert commit…") click("menu-Integrate");
+            if (entry=="Reset to this commit…") click("menu-Rewrite history");
+            if (entry=="Add worktree here…") click("menu-Create");
+            if (entry=="Open score.txt" || entry=="Containing branches and tags…") click("menu-Navigate");
+            if (entry=="Save archive…" || entry=="Save as patch…") click("menu-Export");
+            if (entry=="Record Commit…") click("menu-Custom actions");
+        }
         auto *action=visibleChild(window->contentItem(),"menu-"+entry);
         if (!action || action->mapToScene(action->boundingRect().bottomLeft()).y()>window->height()-12) {
             QTest::keyClick(active,Qt::Key_End);
@@ -226,6 +348,180 @@ int main(int argc,char **argv)
         active->requestActivate();
         check(QTest::qWaitForWindowActive(active));
     };
+    if (app.arguments().value(2)=="menus") {
+        git({"tag","start"});
+        save("score.txt","second\n");
+        git({"commit","-qam","Second","-m","Extra body"});
+        save("score.txt","third\n");
+        git({"commit","-qam","Third"});
+        git({"init","-q","--bare","-b","master","../origin"});
+        git({"remote","add","origin",home.filePath("origin")});
+        git({"push","-qu","origin","master"});
+        git({"push","-q","origin","HEAD:refs/heads/spare"});
+        browser.refresh(); wait();
+        const auto head=browser.head();
+        const auto second=QString::fromLatin1(git({"rev-parse","HEAD~"}).trimmed());
+        const auto context=[&](int row,double fraction=0.35) {
+            auto *owner=item("revision-"+QString::number(row));
+            const auto point=owner->mapToScene({owner->width()*fraction,owner->height()/2}).toPoint();
+            QContextMenuEvent event(QContextMenuEvent::Mouse,point,window->mapToGlobal(point));
+            QGuiApplication::sendEvent(window,&event);
+            QTest::qWait(55);
+        };
+        const auto has=[&](QString label){return visibleChild(window->contentItem(),"menu-"+label)!=nullptr;};
+        const auto key=[&](Qt::Key code){QTest::keyClick(window,code); QTest::qWait(45);};
+        const auto center=[&](QString name) {
+            auto *row=item(name);
+            return row->mapToScene(row->boundingRect().center()).toPoint();
+        };
+        context(1);
+        check(has("Review commit") && !has("Copy message"));
+        key(Qt::Key_End); key(Qt::Key_Right);
+        check(has("Copy message"));
+        shot("copy");
+        key(Qt::Key_Left); check(!has("Copy message"));
+        key(Qt::Key_Right); key(Qt::Key_Escape);
+        check(has("Review commit") && !has("Copy message"));
+        key(Qt::Key_Escape); check(!has("Review commit"));
+        // Cross the next row on the way into a child. Then move straight
+        // through the parent list with that same child open.
+        context(1);
+        const auto opener=center("menu-Rewrite history");
+        QTest::mouseMove(window,opener);
+        const auto highlighted=[](QQuickItem *row) {
+            return row->parentItem()->parentItem()->property("currentItem").value<QQuickItem *>();
+        };
+        const auto child=center("menu-Drop commit…");
+        check(!highlighted(item("menu-Drop commit…")));
+        QTest::mouseMove(window,opener+(child-opener)/4);
+        QTest::qWait(35);
+        QTest::mouseMove(window,child);
+        QTest::qWait(190);
+        auto *pointed=item("menu-Drop commit…");
+        check(highlighted(pointed)==pointed);
+        QTest::mouseMove(window,opener);
+        QList<qint64> delays;
+        for (const auto &name : QStringList{"Push revision…","Export","Copy commit ID","Copy"}) {
+            auto *row=item("menu-"+name);
+            const auto point=row->mapToScene(row->boundingRect().center()).toPoint();
+            QElapsedTimer elapsed;
+            elapsed.start();
+            QTest::mouseMove(window,point,1);
+            check(QTest::qWaitFor([&]{return highlighted(row)==row;},800));
+            delays<<elapsed.elapsed();
+            QTest::qWait(15);
+        }
+        if (qEnvironmentVariableIsSet("REFSPEC_SHOTS")) qInfo()<<"Pointer to menu selection (ms)"<<delays;
+        check(delays.first()<130);
+        check(!has("Drop commit…"));
+        check(QTest::qWaitFor([&]{return has("Copy message");},1000));
+        click("menu-Copy message"); wait();
+        check(QGuiApplication::clipboard()->text()=="Second\n\nExtra body" && browser.head()==head);
+        context(1); click("menu-Copy"); click("menu-Copy committer"); wait();
+        check(QGuiApplication::clipboard()->text()=="Test <test@example.invalid>");
+        context(0,0.98);
+        click("menu-References"); click("menu-Remote  ·  origin/spare");
+        check(has("Check out tracking branch…") && has("Delete remote branch…"));
+        check(center("menu-Copy name").x()<center("menu-References").x());
+        shot("refs");
+        key(Qt::Key_Escape); check(has("Remote  ·  origin/spare") && !has("Copy name"));
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,{12,12});
+        check(!has("References"));
+        context(2); click("menu-Tag  ·  start"); click("menu-Copy name");
+        check(QGuiApplication::clipboard()->text()=="start");
+        for (auto mode:QStringList{"edit","squash","fixup"}) {
+            context(1); click("menu-Rewrite history");
+            if (mode=="edit") shot("rewrite");
+            click(mode=="edit" ? "menu-Edit commit…" : mode=="squash" ? "menu-Squash into parent…" : "menu-Fix up parent…");
+            wait();
+            check(item("area-message")->property("text").toString().contains(mode+" "+second));
+            key(Qt::Key_Escape);
+        }
+        click("revision-0"); wait();
+        QTest::mouseClick(window,Qt::LeftButton,Qt::ShiftModifier,center("revision-1"));
+        context(2);
+        check(has("Review commit") && !has("Revert 2 commits…"));
+        key(Qt::Key_Escape);
+        item("history")->forceActiveFocus();
+        QTest::keyClick(window,Qt::Key_C,Qt::ControlModifier); wait();
+        check(QGuiApplication::clipboard()->text()==head.left(10)+" - Third\n"+second.left(10)+" - Second");
+        context(1);
+        check(has("Revert 2 commits…") && !has("Rewrite history") && !has("Create"));
+        shot("range");
+        click("menu-Copy"); click("menu-Copy subjects"); wait();
+        check(QGuiApplication::clipboard()->text()=="Third\nSecond");
+        context(0); click("menu-Save as patches…");
+        const auto patch=home.filePath("series.patch");
+        browse("",patch,"revisionSave"); wait();
+        check(contents(patch).startsWith("From "+second.toUtf8()));
+        git({"clone","-q",".","../replay"});
+        git({"-C","../replay","reset","-q","--hard","start"});
+        git({"-C","../replay","-c","user.name=Test","-c","user.email=test@example.invalid","am","-q",patch});
+        check(git({"-C","../replay","rev-parse","HEAD^{tree}"})==git({"rev-parse","HEAD^{tree}"}));
+        click("revision-0"); wait();
+        const auto remote=[&] {
+            context(0,0.95); click("menu-References"); click("menu-Remote  ·  origin/spare");
+        };
+        remote(); click("menu-Check out tracking branch…"); wait();
+        check(item("input-value")->property("text")=="spare");
+        click("toggle-switchAfter"); click("confirmCommand"); wait();
+        check(git({"rev-parse","spare@{upstream}"}).trimmed()==head.toLatin1());
+        remote(); click("menu-Delete remote branch…"); wait();
+        git({"--git-dir=../origin","update-ref","refs/heads/spare",second});
+        click("confirmCommand"); wait(true);
+        check(git({"--git-dir=../origin","rev-parse","spare"}).trimmed()==second.toLatin1());
+        work.clearNotice();
+        git({"--git-dir=../origin","update-ref","refs/heads/spare",head});
+        remote(); click("menu-Delete remote branch…"); wait(); click("confirmCommand"); wait();
+        git({"--git-dir=../origin","rev-parse","--verify","spare"},true);
+        check(git({"rev-parse","spare"}).trimmed()==head.toLatin1());
+
+        // Exercise a real multi-head merge. Neither tip contains the other.
+        for (const auto &name : QStringList{"left","right"}) {
+            git({"switch","-qc",name,"master"}); save(name,name.toUtf8());
+            git({"add",name}); git({"commit","-qm",name});
+        }
+        git({"switch","-q","master"});
+        browser.refresh(); wait();
+        click("revision-0"); wait();
+        QTest::mouseClick(window,Qt::LeftButton,Qt::ShiftModifier,center("revision-1"));
+        context(1); click("menu-Merge 2 commits…"); wait();
+        check(work.context()["order"].toString().split('\n').size()==2);
+        click("confirmCommand"); wait();
+        check(contents("left")=="left" && contents("right")=="right");
+        const auto parents=git({"show","-s","--format=%P","HEAD"}).trimmed().split(' ');
+        check(parents.size()==3 && parents.first()==head.toLatin1());
+        for (const auto &name : QStringList{"left","right"}) check(parents.contains(git({"rev-parse",name}).trimmed()));
+        click("revision-0"); wait();
+        menu("revision-0","Save as patch…");
+        const auto merged=home.filePath("merge.patch");
+        browse("",merged,"revisionSave"); wait();
+        check(contents(merged).contains("diff --git a/left b/left") && contents(merged).contains("diff --git a/right b/right"));
+
+        // Optional Git Flow is an external tool. Record its actual argument
+        // vector and ensure stale target refs prevent invoking it.
+        const auto helper=home.filePath("git-flow");
+        save(helper,"#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/recorded-flow\"\n");
+        check(QFile::setPermissions(helper,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+        qputenv("PATH",home.path().toUtf8()+":"+qgetenv("PATH"));
+        git({"branch","develop","master"});
+        git({"config","gitflow.branch.master","master"});
+        git({"config","gitflow.branch.develop","develop"});
+        git({"config","gitflow.prefix.feature","feature/"});
+        git({"switch","-qc","feature/mixer"}); git({"commit","--allow-empty","-qm","Mixer"});
+        browser.refresh(); wait(); click("revision-0"); wait();
+        const auto finish=[&] {
+            context(0); click("menu-Current  ·  feature/mixer"); click("menu-Finish feature…"); wait();
+        };
+        finish();
+        git({"branch","-f","develop","HEAD~2"});
+        click("confirmCommand"); wait(true);
+        check(!QFile::exists(home.filePath("recorded-flow")));
+        work.clearNotice(); browser.refresh(); wait();
+        finish(); click("toggle-squash"); click("confirmCommand"); wait();
+        check(contents(home.filePath("recorded-flow"))=="feature\nfinish\n--squash\n--keep\nmixer\n");
+        return 0;
+    }
     if (app.arguments().value(2)=="tabs") {
         window->resize(1640,820);
         QTest::qWait(90);
@@ -306,6 +602,35 @@ int main(int argc,char **argv)
             git({"update-ref","refs/remotes/origin/"+QString(name),"HEAD"});
         git({"branch","--set-upstream-to=origin/master","master"});
         browser.refresh(); wait();
+        const auto exerciseHistory=[&](const QString &size) {
+            auto *field=item("search");
+            auto *focus=item("branchFocus");
+            // TextInput's painted bounds depend on the text. Measure the control's seat.
+            const auto bounds=[](QQuickItem *control) {
+                return control->mapRectToScene(QRectF(0,0,control->width(),control->height()));
+            };
+            const auto original=bounds(field), key=bounds(focus);
+            check(focus->property("symbol")=="branch" && focus->property("text").toString().isEmpty());
+            check(!visibleChild(window->contentItem(),"clearHistorySearch"));
+            click("branchFocus"); wait();
+            check(browser.branchFocused() && focus->property("lit").toBool());
+            type("search","First");
+            check(bounds(field)==original && original.contains(bounds(item("clearHistorySearch"))));
+            click("clearHistorySearch");
+            check(field->hasActiveFocus() && field->property("text").toString().isEmpty());
+            type("search","First");
+            QTest::keyClick(window,Qt::Key_Return); wait();
+            check(browser.scope()=="message · First" && browser.history()->rowCount()==1);
+            check(bounds(field)==original && original.contains(bounds(item("clearHistorySearch"))));
+            QTest::mouseMove(window,QPoint(12,12));
+            shot("history-search-"+size);
+            click("clearHistorySearch"); wait();
+            check(browser.scope()==browser.reference() && browser.branchFocused());
+            check(!visibleChild(window->contentItem(),"clearHistorySearch"));
+            click("branchFocus"); wait();
+            check(!browser.branchFocused() && bounds(field)==original && bounds(focus)==key);
+        };
+        exerciseHistory("wide");
         click("nav-remote/origin"); click("nav-tags");
         check(item("count-remotes")->property("text")=="2" && item("count-remote/origin")->property("text")=="3");
         check(item("nav-remotes/origin/render")->property("child").toBool());
@@ -340,6 +665,7 @@ int main(int argc,char **argv)
         check(item("toggle-noVerify")->property("checked").toBool());
         check(item("transferForm")->property("contentY")==scrollY);
         click("syncCancel"); shot("small-cabinet");
+        exerciseHistory("narrow");
         const auto totals=[&](int changes,int stashes) {
             if (!QTest::qWaitFor([&]{return work.changeCount()==changes && work.stashCount()==stashes;}))
                 qFatal("Expected %d changes and %d stashes, saw %d and %d",changes,stashes,work.changeCount(),work.stashCount());

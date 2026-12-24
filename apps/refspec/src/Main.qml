@@ -86,12 +86,14 @@ RefspecWindow {
         else if (!browser.busy) { treeTarget=""; command("tree") }
     }
     function stashPaths(paths) { sheet.get().form("stashPaths",{paths}) }
-    function saveRevision(id,path,stash=false) {
+    function savePatches(ids) { saveRevision(ids[0],"",false,ids) }
+    function saveRevision(id,path,stash=false,patches=[]) {
         const dialog=exporter.get()
         dialog.root=work.root
         dialog.oid=id
         dialog.path=path
         dialog.stash=stash
+        dialog.patches=patches
         dialog.open()
     }
     PopupLoader {
@@ -102,11 +104,15 @@ RefspecWindow {
             property string oid
             property string path
             property bool stash
-            title: stash ? "Export stash with untracked files" : path ? "Save "+path : "Archive "+oid.slice(0,12)
+            property var patches: []
+            readonly property bool patch: stash || patches.length>0
+            title: patches.length ? (patches.length>1 ? "Save "+patches.length+" commits as a patch series" : "Save patch for "+oid.slice(0,12)) :
+                   stash ? "Export stash with untracked files" : path ? "Save "+path : "Archive "+oid.slice(0,12)
             fileMode: FileDialog.SaveFile
-            defaultSuffix: stash ? "patch" : path ? "" : "zip"
-            nameFilters: stash ? ["Git patch (*.patch *.diff)"] : path ? ["All files (*)"] : ["Repository archive (*.zip *.tar *.tar.gz)"]
-            onAccepted: stash ? win.browser.saveStash(root,oid,selectedFile) : win.browser.saveRevision(root,oid,path,selectedFile,false)
+            defaultSuffix: patch ? "patch" : path ? "" : "zip"
+            nameFilters: patch ? ["Git patch (*.patch *.diff)"] : path ? ["All files (*)"] : ["Repository archive (*.zip *.tar *.tar.gz)"]
+            onAccepted: patches.length ? win.browser.savePatches(root,patches,selectedFile) :
+                        stash ? win.browser.saveStash(root,oid,selectedFile) : win.browser.saveRevision(root,oid,path,selectedFile,false)
         }
     }
     Component { id: inspector; InspectorWindow {} }
@@ -267,6 +273,10 @@ RefspecWindow {
         }
     }
     onActiveChanged: if (active && work) work.checkUpdates()
+    Binding {
+        target: win.work; property: "reviewHeld"
+        value: win.popup || exporter.showing || (win.history ? dashboard.reviewHeld : working.reviewHeld)
+    }
     Binding {
         target: win.work; property: "tallyVisible"
         value: win.opened && win.visible && win.visibility!==Window.Minimized
@@ -643,7 +653,7 @@ RefspecWindow {
         Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: win.failure ? "#f48b70" : win.pending ? "#ffb652" : "#6ac9aa" }
         Label {
             Layout.fillWidth: true; mono: true; font.pixelSize: 12
-            text: win.failure.split("\n")[0] || win.work.notice || (win.opened ? (win.history ? "History   "+win.browser.scope : win.work.section==="stashes" ? "Stashes" : "Local Changes") : "Repositories")
+            text: win.failure.split("\n")[0] || (win.work.stale ? "Repository changed · finish this review to refresh" : "") || win.work.notice || (win.opened ? (win.history ? "History   "+win.browser.scope : win.work.section==="stashes" ? "Stashes" : "Local Changes") : "Repositories")
             color: win.failure ? "#ffbdab" : "#bbc2c9"
             MouseArea {
                 anchors.fill: parent
@@ -680,7 +690,7 @@ RefspecWindow {
                 id: signalText
                 anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 9
                 horizontalAlignment: Text.AlignHCenter; mono: true
-                text: (!syncBox.showing && win.work.transfer) || (win.work.writing ? "Working…" : win.pending ? "Reading…" : win.work.stale ? "Refresh • F5" : "READY")
+                text: (!syncBox.showing && win.work.transfer) || (win.work.writing ? "Working…" : win.pending ? "Reading…" : win.work.stale ? (win.popup ? "UPDATE HELD" : "Changed • F5") : "READY")
                 color: parent.ink; font.pixelSize: 11
             }
         }

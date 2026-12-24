@@ -2,10 +2,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import "Actions.js" as Actions
+import "HistoryActions.js" as HistoryActions
 import QtQuick.Layouts
 
 Panel {
     id: history
+    objectName: "historyPanel"
+    readonly property bool reviewHeld: rail.scrolling || (first>=0 && last>first)
     readonly property int columnInset: rail.trackWidth+4
     required property var browser
     property var hidden: []
@@ -73,66 +76,24 @@ Panel {
         for (const key in decorations) result[key]=decorations[key].map(r=>r.name).join("  ·  ")
         return result
     }
-    signal refMenu(Item owner,point at,var item)
-    function badgeMenu(owner,p,ref) {
-        if (ref.kind==="current") {
-            const active=browser.refs.findIndex(r=>r.kind==="heads" && r.name===browser.headBranch)
-            refMenu(owner,p,{id:active<0 ? "HEAD" : "heads/"+ref.name,name:ref.name,ref:active,active:true})
-        } else refMenu(owner,p,{id:ref.kind+"/"+ref.name,name:ref.name,ref:ref.index})
+    required property var navigation
+    function reference(ref) {
+        if (ref.kind!=="current") return {id:ref.kind+"/"+ref.name,name:ref.name,ref:ref.index}
+        const active=browser.refs.findIndex(r=>r.kind==="heads" && r.name===browser.headBranch)
+        return {id:active<0 ? "HEAD" : "heads/"+ref.name,name:ref.name,ref:active,active:true}
     }
+    function badgeMenu(owner,p,ref) { navigation.menu(owner,p,reference(ref)) }
     function menu(owner,p,entry,index) {
         if (!entry.id) return
         const win=history.Window.window
-        const work=browser.workspace
-        const id=entry.id, other=browser.commit.id
-        const range=includes(index) ? timeline.orderedIds(first,last) : []
-        const target={id,subject:entry.subject}
-        const active=browser.head===id, canWrite=!work.writing && !work.bare
-        const copy=(title,value,key="",group=false)=>Actions.item(title,()=>browser.copyText(value),key,group)
-        const prepare=(title,action,group=false,danger=false)=>Actions.item(title,()=>work.prepare(action,target),"",group,danger)
-        win.showMenu(owner,p,range.length>1 ? range.length+" commits   ·   "+range[range.length-1].slice(0,8)+" → "+range[0].slice(0,8) :
-                     id.slice(0,10)+"   "+entry.subject,[
-            range.length>1 && Actions.item("Copy "+range.length+" commit IDs",()=>browser.copyText(range.join("\n"))),
-            range.length>1 && Actions.item("Compare range endpoints",()=>{
-                history.rangeEnd=-1
-                browser.reveal(range[0],range[range.length-1])
-            }),
-            Actions.item("Open separate inspector",()=>win.inspect(entry,false)),
-            !work.bare && Actions.item("Compare with working tree",()=>win.inspect(entry,true)),
-            Actions.item("Review commit",()=>pick(index,false)),
-            other && other!==id && other!==browser.head && Actions.item("Compare with selected",()=>browser.reveal(id,other),"Ctrl+click"),
-            !active && browser.head && Actions.item("Compare with HEAD",()=>browser.reveal(id,browser.head),other===browser.head ? "Ctrl+click" : ""),
-            Actions.item("Containing branches and tags…",()=>work.prepare("containing",target)),
-            Actions.item("Save archive…",()=>win.saveRevision(id,"")),
-            entry.fileAtCommit && Actions.item("Open "+entry.fileAtCommit,()=>win.showTree(index,entry.fileAtCommit)),
-            entry.fileAtCommit && copy("Copy historical path",entry.fileAtCommit),
-            Actions.item("Browse files here",()=>win.showTree(index),"Ctrl+B"),
-            entry.parents?.length && Actions.item("Go to first parent",()=>jumpTo(entry.parents[0]),"Alt+↓"),
-            Actions.item("History by this author",()=>browser.search("author",entry.author)),
-            copy("Copy commit ID",id,"",true),
-            copy("Copy subject",entry.subject),
-            copy("Copy author",entry.author),
-            copy("Copy author date",entry.authorDate),
-            copy("Copy committer date",entry.commitDate),
-            ...work.issueLinks((entry.subject || "")+(other===id ? "\n"+browser.message : "")).map(item=>Actions.item("Open "+item.label,()=>work.launch("issue",item.url))),
-            ...win.objectActions("Commit",target),
-            other===id && browser.message && copy("Copy message",entry.subject+"\n\n"+browser.message),
-            !work.writing && browser.remotes.length && prepare("Push revision…","pushRevision",true),
-            !work.writing && prepare("Create tag here…","tag",true),
-            canWrite && prepare("Create branch here…","branch"),
-            !work.writing && prepare("Add worktree here…","worktree"),
-            canWrite && !active && prepare("Check out detached…","detach",true),
-            canWrite && !active && prepare("Merge into current branch…","merge"),
-            canWrite && !active && prepare("Rebase onto this commit…","rebase"),
-            canWrite && (range.length>1 || !active) && Actions.item(range.length>1 ? "Cherry-pick "+range.length+" commits…" : "Cherry-pick…",
-                ()=>work.prepare("cherry-pick",{id,ids:range.length>1 ? range : [id]})),
-            canWrite && Actions.item(range.length>1 ? "Revert "+range.length+" commits…" : "Revert commit…",
-                ()=>work.prepare("revert",{id,ids:range.length>1 ? range : [id]}),"",false,true),
-            canWrite && browser.headBranch && entry.parents.length<2 && prepare("Interactive rebase from here…","interactive",true),
-            canWrite && browser.headBranch && entry.parents.length<2 && prepare("Reword commit…","reword"),
-            canWrite && browser.headBranch && entry.parents.length<2 && prepare("Drop commit…","dropCommit",false,true),
-            canWrite && !active && prepare("Reset to this commit…","reset",false,true)
-        ])
+        if (includes(index) && last>first) {
+            const ids=timeline.orderedIds(first,last)
+            if (ids.length!==last-first+1) return
+            win.showMenu(owner,p,ids.length+" commits   ·   "+ids[ids.length-1].slice(0,8)+" → "+ids[0].slice(0,8),
+                         HistoryActions.range(win,history,ids))
+        } else {
+            win.showMenu(owner,p,entry.id.slice(0,10)+"   "+entry.subject,HistoryActions.single(win,history,entry,index))
+        }
     }
     property int rangeEnd: -1
     readonly property int first: Math.min(browser.selected,rangeEnd)
@@ -214,23 +175,22 @@ Panel {
     titleBar: RowLayout {
         objectName: "historyHeader"
         anchors.fill: parent; anchors.leftMargin: 13; anchors.rightMargin: 7
+        Legend { text: "History"; Layout.rightMargin: 4 }
+        Key {
+            objectName: "branchFocus"
+            Layout.preferredWidth: 32; Layout.preferredHeight: 32
+            symbol: "branch"; lit: history.browser.branchFocused
+            enabled: !!history.browser.head
+            readonly property string roots: (history.browser.headBranch || "HEAD")+
+                (history.browser.tracking ? " and "+history.browser.upstream : "")
+            hint: history.browser.headBranch ? "Current branch" : "HEAD only"
+            hintDetail: lit ? "Showing "+roots+" · Click for all branches" : "Focus history on "+roots
+            onClicked: history.browser.focusBranch(!lit)
+        }
         Key {
             visible: history.first>=0 && history.last>history.first
             text: (history.last-history.first+1)+" selected ×"; hint: "Clear commit range"
             onClicked: history.rangeEnd=-1
-        }
-        Legend { text: "History"; Layout.rightMargin: 4 }
-        Key {
-            objectName: "branchFocus"
-            symbol: "filter"; lit: history.browser.branchFocused
-            text: history.width<745 ? "" : history.browser.headBranch ? "Current branch" : "HEAD"
-            enabled: !!history.browser.head
-            Accessible.checkable: true
-            Accessible.checked: lit
-            readonly property string roots: (history.browser.headBranch || "HEAD")+
-                (history.browser.tracking ? " and "+history.browser.upstream : "")
-            hint: lit ? "Showing "+roots+" · Show all branches" : "Focus history on "+roots
-            onClicked: history.browser.focusBranch(!lit)
         }
         Item { Layout.fillWidth: true }
 
@@ -268,15 +228,53 @@ Panel {
             id: match
             objectName: "search"
             Layout.preferredWidth: Math.min(280,history.width*0.38); Layout.minimumWidth: 94
+            rightPadding: 30
+            Accessible.name: "Search history"
             placeholderText: history.searched ? history.browser.scope : "Find message or ID   ↵"
             onAccepted: {
                 const term=text.trim()
                 if (term) history.browser.search(/^[0-9a-f]{7,64}$/i.test(term) ? "id" : "message",term)
                 else if (history.searched) history.browser.clearSearch()
             }
-            Keys.onEscapePressed: { clear(); table.forceActiveFocus() }
+            Keys.onEscapePressed: {
+                if (!length && history.searched) history.browser.clearSearch()
+                clear()
+                table.forceActiveFocus()
+            }
+            T.AbstractButton {
+                objectName: "clearHistorySearch"
+                visible: match.length>0 || history.searched
+                anchors.right: parent.right; anchors.rightMargin: 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: 26; height: 25
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
+                Accessible.name: "Clear history search"
+                onClicked: {
+                    match.clear()
+                    match.forceActiveFocus()
+                    if (history.searched) history.browser.clearSearch()
+                }
+                background: Rectangle {
+                    radius: 3
+                    color: parent.down ? "#414b50" : parent.hovered ? "#273034" : "transparent"
+                    border.color: parent.visualFocus ? "#ffbf65" : "transparent"
+                }
+                contentItem: Item {
+                    Repeater {
+                        model: [-45,45]
+                        Rectangle {
+                            required property int modelData
+                            anchors.centerIn: parent
+                            width: 13; height: 1.6; radius: 0.8
+                            rotation: modelData; antialiasing: true
+                            color: "#c1cbd0"
+                        }
+                    }
+                }
+                Tip { shown: parent.hovered || parent.visualFocus; text: "Clear history search" }
+            }
         }
-        Key { visible: history.searched; symbol: "close"; hint: "Clear history search"; onClicked: history.browser.clearSearch() }
     }
     component Head: Label {
         font.weight: Font.Black; font.letterSpacing: 1; color: "#b3bdc9"; font.pixelSize: 10; height: 30
@@ -356,7 +354,10 @@ Panel {
         Keys.onPressed: event=>{
             if (event.matches(StandardKey.Copy)) {
                 const c=history.browser.commit
-                if (c.id) history.browser.copyText(c.id.slice(0,10)+" - "+c.subject)
+                if (history.first>=0 && history.last>history.first) {
+                    const ids=history.timeline.orderedIds(history.first,history.last)
+                    if (ids.length) history.browser.copyCommits(ids,"summary")
+                } else if (c.id) history.browser.copyText(c.id.slice(0,10)+" - "+c.subject)
             } else if (event.key===Qt.Key_Menu || (event.key===Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
                 if (currentItem) history.menu(currentItem,Qt.point(history.graph,24),history.browser.commit,currentIndex)
             } else if (event.key===Qt.Key_Down && (event.modifiers & Qt.AltModifier))

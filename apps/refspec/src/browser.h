@@ -79,6 +79,8 @@ public:
     Q_INVOKABLE void readFile(const QString &file,bool blame);
     Q_INVOKABLE Browser *inspector(const QVariantMap &commit,bool working);
     Q_INVOKABLE void dismissRevision();
+    Q_INVOKABLE void copyCommits(const QStringList &ids,const QString &field);
+    Q_INVOKABLE void savePatches(const QString &root,const QStringList &ids,const QUrl &url);
     Q_INVOKABLE void saveStash(const QString &root,const QString &id,const QUrl &url);
     Q_INVOKABLE void saveRevision(const QString &root,const QString &id,const QString &file,const QUrl &url,bool external);
     Q_INVOKABLE void moveTab(int from,int to);
@@ -163,7 +165,7 @@ signals:
     void ownershipReview(const QString &path);
 private:
     bool loadingKeys = false;
-    void load(const QString &path,bool preserve);
+    void load(const QString &path,bool preserve,bool external=false);
     struct State;
     std::unique_ptr<State> state;
 };

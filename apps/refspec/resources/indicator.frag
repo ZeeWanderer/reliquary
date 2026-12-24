@@ -58,16 +58,16 @@ vec4 pilot(vec2 p)
 {
     vec2 q = p - .5 * u.extent;
     vec2 halfSize = vec2(.5 * u.extent.x - 6., 1.);
-    float d = length(max(abs(q) - halfSize + .4, 0.)) - .4;
-    float core = bell(q.x, halfSize.x * 1.05) * bell(q.y, .62);
-    vec3 glass = mix(u.tint.rgb, mix(u.tint.rgb, white, .69), .19 + .76 * core);
-    glass = mix(glass, u.tint.rgb * .8, .54 * min(1., q.y * q.y));
-    glass = mix(glass, white, .31 * bell(q.y + .6, .25));
-    vec4 spill = halo(.39 * bell(max(d,0.), 1.15) + .13 * bell(max(d,0.), 2.55));
-    vec3 wall = mix(seam, u.tint.rgb, spill.a + .11 * bell(d, .33));
-    vec3 rim = mix(q.y > 0. ? white : seam, u.tint.rgb, spill.a);
-    vec4 bevel = mix(spill, vec4(rim, 1.) * .39, inside(d - 1.6));
-    return mix(bevel, vec4(mix(wall, glass, inside(d)), 1.), inside(d - 1.));
+    float d = length(max(abs(q) - halfSize + .5, 0.)) - .5;
+    // A hot line behind tinted glass. Keep it broad enough to survive
+    // sampling at 1x, with the hue strongest along the lower edge.
+    float core = bell(q.y + .31, .51) * (.72 + .28 * bell(q.x, halfSize.x));
+    vec3 glass = mix(sqrt(u.tint.rgb), white, .82 * core);
+    vec3 rim = mix(seam, u.tint.rgb, .52 + .24 * bell(d, .62));
+    float falloff = max(d - .75, 0.);
+    vec4 spill = halo(.46 * bell(falloff, .94) + .12 * bell(falloff, 2.3));
+    vec4 lens = vec4(mix(rim, glass, inside(d)), 1.);
+    return mix(spill, lens, inside(d - 1.));
 }
 
 void main()

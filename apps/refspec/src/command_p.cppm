@@ -25,6 +25,13 @@ QByteArray invoke(const QString &root, const QString &program, QStringList args,
                   bool network = false, bool optional = false,
                   const std::function<void(const QString &)> &progress = {},
                   const QString &sequence={},const QString &messageFile={});
+struct Flow {
+    QString program,production,development;
+    QString feature,release,hotfix;
+    QString family(const QString &branch) const;
+    QString prefix(const QString &kind) const;
+};
+Flow configuredFlow(const Runner &git);
 QByteArray fetchConfig(const Runner &git);
 QByteArray stamp(const QString &root, const QByteArray &path);
 QString localName(const QByteArray &bytes);

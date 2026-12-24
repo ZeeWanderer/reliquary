@@ -25,8 +25,7 @@ Window {
     function showMenu(owner,point,title,entries) {
         const at=owner.mapToItem(contentItem,point.x,point.y)
         context.active=true
-        context.item.present(owner,at,title,entries)
-        return context.item
+        return context.item.present(owner,at,title,entries)
     }
     function dismissMenuExcept(owner) {
         if (context.item?.visible && context.item.owner!==owner) context.item.close()

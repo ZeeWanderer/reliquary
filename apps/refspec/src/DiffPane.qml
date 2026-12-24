@@ -35,6 +35,7 @@ Panel {
     property bool wrap: true
     property int block: 0
     property int hunk: 0
+    readonly property bool reviewHeld: chosen.length>0 || !!range || saveDialog.visible || rail.scrolling
     property var chosen: []
     readonly property var selected: new Set(chosen)
     property var range: null
@@ -581,7 +582,7 @@ Panel {
                 objectName: "applyHunk"
                 visible: view.stageable && !view.filtered && view.hunks.length>0; kind: Key.Primary
                 blocked: view.work.busy || view.work.writing
-                text: (view.staged ? "Unstage " : "Stage ")+(view.chosen.length ? view.chosen.length+" lines" : "hunk")
+                text: (view.staged ? "Unstage " : "Stage ")+(view.chosen.length ? view.chosen.length+(view.chosen.length===1 ? " line" : " lines") : "hunk")
                 onClicked: view.work.run(view.staged ? "unstage" : "stage",{hunk:view.hunk,lines:view.chosen})
             }
         }

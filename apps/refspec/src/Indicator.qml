@@ -33,9 +33,13 @@ Loader {
                 c.lineWidth=1
                 c.strokeStyle="#14191e"
                 if (lens.strip) {
-                    c.fillStyle=light
-                    c.fillRect(6,7,width-12,2)
-                    c.fillStyle="#70ffffff"
+                    c.fillStyle=Qt.alpha(light,.24)
+                    c.fillRect(4,5,width-8,6)
+                    c.fillStyle=Qt.alpha(light,.5)
+                    c.fillRect(5,6,width-10,4)
+                    c.fillStyle=Qt.tint(light,"#45ffffff")
+                    c.fillRect(6,8,width-12,1)
+                    c.fillStyle=Qt.tint(light,"#c8ffffff")
                     c.fillRect(6,7,width-12,1)
                 } else {
                     const g=c.createRadialGradient(18,14,0,18,14,6)

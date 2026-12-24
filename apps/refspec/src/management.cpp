@@ -6,6 +6,7 @@ module;
 #include <QSaveFile>
 #include <QRegularExpression>
 #include <QVariant>
+#include <QStandardPaths>
 #include <stdexcept>
 #include <stop_token>
 #include <functional>
@@ -27,7 +28,7 @@ void checkName(const QString &value)
 }
 
 const QStringList branches{"rename","branchDelete","branchDescription","fastForward","resetOther","setTracking"};
-const QStringList remotes{"remoteEdit","pushURL","remoteDelete","remotePrune"};
+const QStringList remotes{"deleteRemoteBranch","remoteEdit","pushURL","remoteDelete","remotePrune"};
 const QStringList modules{"moduleAdd","moduleURL","moduleLocalURL","moduleBranch","moduleMove","moduleUpdate","moduleDelete","moduleDeinit"};
 const QStringList worktrees{"lockWorktree","unlockWorktree","workRemove","workPrune"};
 
@@ -251,11 +252,76 @@ static QVariantMap reviewIgnore(const Runner &git,const QVariantMap &target)
                     preview.join('\n')+(list.size()>21 ? "\n…" : "")},{"matches",stampOf(matches)}};
 }
 
+QString Flow::prefix(const QString &kind) const
+{
+    if (kind=="feature") return feature;
+    if (kind=="release") return release;
+    if (kind=="hotfix") return hotfix;
+    return {};
+}
+
+QString Flow::family(const QString &branch) const
+{
+    if (program.isEmpty() || production.isEmpty() || development.isEmpty() ||
+        branch==production || branch==development) return {};
+    for (const auto &kind : QStringList{"feature","release","hotfix"}) {
+        const auto start=prefix(kind);
+        if (!start.isEmpty() && branch.startsWith(start) && branch.size()>start.size()) return kind;
+    }
+    return {};
+}
+
+Flow configuredFlow(const Runner &git)
+{
+    Flow flow;
+    flow.program=QStandardPaths::findExecutable("git-flow");
+    if (flow.program.isEmpty()) return {};
+    const auto data=git.run({"config","--null","--get-regexp",R"(^gitflow\.)"},{},false,true);
+    QVariantMap config;
+    for (const auto &line : data.split('\0')) {
+        const int at=line.indexOf('\n');
+        if (at>0) config[QString::fromUtf8(line.left(at))]=QString::fromUtf8(line.mid(at+1));
+    }
+    flow.production=config["gitflow.branch.master"].toString();
+    flow.development=config["gitflow.branch.develop"].toString();
+    const bool next=config["gitflow.initialized"].toBool();
+    if (next) {
+        for (const auto &key : config.keys()) {
+            if (!key.startsWith("gitflow.branch.") || !key.endsWith(".type") || config[key]!="base") continue;
+            const auto branch=key.sliced(15,key.size()-20);
+            if (config.contains("gitflow.branch."+branch+".parent")) flow.development=branch;
+            else flow.production=branch;
+        }
+    }
+    const auto prefix=[&](const QString &kind) {
+        if (next && config.contains("gitflow.branch."+kind+".prefix"))
+            return config.value("gitflow.branch."+kind+".prefix").toString();
+        return config.value("gitflow.prefix."+kind).toString();
+    };
+    flow.feature=prefix("feature");
+    flow.release=prefix("release");
+    flow.hotfix=prefix("hotfix");
+    return flow;
+}
+
 QVariantMap inspectTarget(const Runner &git,const QString &verb,const QVariantMap &target)
 {
     QVariantMap info{{"management",verb}};
     const auto id=target.value("id").toString();
-    if (verb=="interactive" || verb=="reword" || verb=="dropCommit") return reviewReplay(git,verb,id);
+    if (verb=="interactive" || verb=="reword" || verb=="dropCommit") {
+        auto review=reviewReplay(git,verb,id);
+        const auto mode=target["mode"].toString();
+        if (verb=="interactive" && !mode.isEmpty()) {
+            const int row=mode=="edit" ? 0 : 1;
+            check((mode=="edit" || mode=="squash" || mode=="fixup") &&
+                  review["ids"].toStringList().size()>row && review["ids"].toStringList().at(row)==target["change"],
+                  "Review the selected commit and its parent again.");
+            auto plan=review["plan"].toString().split('\n');
+            plan[row].replace(0,4,mode);
+            review["plan"]=plan.join('\n');
+        }
+        return review;
+    }
     if (verb=="merge" || verb=="rebase" || verb=="hardReset" ||
         verb=="cherry-pick" || verb=="revert" || ((verb=="switch" || verb=="detach") && !id.isEmpty()))
         return reviewIntegration(git,verb,target);
@@ -330,6 +396,29 @@ QVariantMap inspectTarget(const Runner &git,const QString &verb,const QVariantMa
                                  "refs/heads","refs/remotes","refs/tags"});
         info["text"]=id.left(12);
         info["refs"]=QString::fromUtf8(refs).split('\n',Qt::SkipEmptyParts);
+    } else if (verb=="finishFlow") {
+        const auto branch=target["branch"].toString();
+        const auto flow=configuredFlow(git);
+        const auto kind=flow.family(branch);
+        check(!kind.isEmpty(),"Review the configured Git Flow branch again.");
+        const auto suffix=branch.mid(flow.prefix(kind).size());
+        checkName(suffix);
+        check(git.line({"rev-parse","--verify","refs/heads/"+branch})==id,"The branch moved. Refresh and review it.");
+        check(identify(git).operation.isEmpty() && git.run({"status","--porcelain=v1","-z"}).isEmpty(),
+              "Finish the current operation and commit or stash edits first.");
+        QStringList bases{flow.development};
+        if (kind!="feature") bases.prepend(flow.production);
+        QString text="Finish "+branch+" at "+id.left(12);
+        for (const auto &base : bases) {
+            const auto tip=git.line({"rev-parse","--verify","refs/heads/"+base});
+            text+="\nInto "+base+"   "+tip.left(12);
+        }
+        const auto refs=git.run({"for-each-ref","--format=%(refname)%00%(objectname)%00%(worktreepath)","refs/heads","refs/tags"});
+        info["stamp"]=stampOf(refs+'\0'+git.run({"config","--null","--get-regexp",R"(^gitflow\.)"}));
+        info["program"]=flow.program;
+        info["kind"]=kind;
+        info["suffix"]=suffix;
+        info["text"]=text+"\nGit Flow may switch branches, write tags and delete the source branch. If it stops, check the resulting refs before retrying.";
     } else if (branches.contains(verb)) {
         const auto branch=target.value("branch").toString();
         checkName(branch);
@@ -383,6 +472,18 @@ QVariantMap inspectTarget(const Runner &git,const QString &verb,const QVariantMa
         const auto refs=git.run({"for-each-ref","--format=%(refname)%09%(objectname)","refs/remotes/"+name+"/"});
         info["stamp"]=stampOf(fetch+'\0'+push+'\0'+fetchConfig(git)+'\0'+refs);
         auto text=name+"\nFetch   "+cleanMessage(QString::fromUtf8(fetch))+"\nPush   "+cleanMessage(QString::fromUtf8(push));
+        if (verb=="deleteRemoteBranch") {
+            const auto branch=target["branch"].toString();
+            checkName(branch);
+            git.run({"check-ref-format","refs/heads/"+branch});
+            check(push.trimmed().split('\n').size()==1 && !push.trimmed().isEmpty() &&
+                  git.line({"config","--bool","--get","remote."+name+".mirror"},true)!="true",
+                  "Choose a non-mirror remote with one push destination.");
+            check(!id.isEmpty() && git.line({"rev-parse","--verify","refs/remotes/"+name+"/"+branch})==id,
+                  "The remote branch changed. Fetch and review again.");
+            text="Delete "+name+"/"+branch+" at "+id+" on the server.\n"+text+
+                 "\nLocal branches will be kept. Git will reject a changed server tip.";
+        }
         if (verb=="remoteDelete") text+="\nRemoving this remote also removes its local tracking refs.\n"+QString::fromUtf8(refs);
         if (verb=="remotePrune") {
             const auto dry=git.run({"remote","prune","--dry-run",name},{},true);
@@ -453,6 +554,14 @@ QString manage(const Runner &git,const Snapshot &state,const Command &cmd)
     const auto id=target.value("id").toString();
     const auto path=target.value("path").toString();
     if (verb=="interactive" || verb=="reword" || verb=="dropCommit") return replay(git,expected,cmd);
+    if (verb=="finishFlow") {
+        QStringList args{expected["kind"].toString(),"finish"};
+        for (const auto &key : QStringList{"rebase","squash","keep"})
+            if (cmd.options[key].toBool()) args<<"--"+key;
+        args<<expected["suffix"].toString();
+        invoke(git.root,expected["program"].toString(),args,{},git.stop,4*1024*1024,120000);
+        return "Finished "+branch+".";
+    }
     if (verb=="patchReview") {
         git.run(expected["arguments"].toStringList(),expected["bytes"].toByteArray());
         return "Patch applied.";
@@ -520,6 +629,10 @@ QString manage(const Runner &git,const Snapshot &state,const Command &cmd)
         git.run({"update-ref","-m","Refspec "+verb,"refs/heads/"+branch,expected.value("tip").toString(),id});
     } else if (verb=="deleteTag") {
         git.run({"update-ref","-d","refs/tags/"+target.value("tag").toString(),expected.value("object").toString()});
+    } else if (verb=="deleteRemoteBranch") {
+        const auto ref="refs/heads/"+branch;
+        git.run({"push","--no-follow-tags","--recurse-submodules=no","--force-with-lease="+ref+":"+id,"--",name,":"+ref},{},true);
+        return "Deleted "+name+"/"+branch+".";
     } else if (verb=="remoteDelete") git.run({"remote","remove",name});
     else if (verb=="remotePrune") git.run({"remote","prune",name},{},true);
     else if (verb=="pushURL" || verb=="remoteEdit") {
