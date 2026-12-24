@@ -41,7 +41,8 @@ def fixture():
     Path("-strange\nname").write_bytes(b"<b>plain</b>")
     Path("image").write_bytes(b"a\0b")
     Path("large").write_bytes(b"x" * (1024 * 1024 + 1))
-    Path(os.fsdecode(b"bad\xff")).write_bytes(b"file")
+    # APFS requires valid UTF-8 file names.
+    Path("unicode-♪" if sys.platform == "darwin" else os.fsdecode(b"bad\xff")).write_bytes(b"file")
     Path("side").unlink()
     git("add", "-A")
     git("commit", "-qm", "Review", "-m", "Details")

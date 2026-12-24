@@ -1,0 +1,41 @@
+# Make and CMake must agree on the products that exist on this system.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(reliquary_platform linux)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    set(reliquary_platform macos)
+else()
+    message(FATAL_ERROR "Unsupported target system: ${CMAKE_SYSTEM_NAME}")
+endif()
+
+set(profile "${PROJECT_SOURCE_DIR}/${reliquary_platform}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${profile}/apps.list")
+file(STRINGS "${profile}/apps.list" products)
+foreach(product IN LISTS products)
+    if(NOT product MATCHES "^([a-z0-9-]+) ([A-Za-z0-9]+)$")
+        message(FATAL_ERROR "Invalid entry in ${profile}/apps.list: ${product}")
+    endif()
+    list(APPEND supported_apps "${CMAKE_MATCH_1}")
+    set(bundle_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
+endforeach()
+# A native configure can also build a smaller graph without provisioning
+# dependencies for the rest of the platform. Never cache the default list.
+set(RELIQUARY_APPS "" CACHE STRING "Subset of platform apps to configure (semicolon-separated)")
+set(apps ${RELIQUARY_APPS})
+if(NOT apps)
+    set(apps ${supported_apps})
+endif()
+list(REMOVE_DUPLICATES apps)
+foreach(app IN LISTS apps)
+    if(NOT app IN_LIST supported_apps)
+        message(FATAL_ERROR "Unsupported app '${app}' on ${reliquary_platform}. Available: ${supported_apps}")
+    endif()
+endforeach()
+message(STATUS "Reliquary ${reliquary_platform}: ${apps}")
+include("${profile}/platform.cmake")
+
+# Only the public GUI gets the platform's packaging rules. Keep tests,
+# renderers and command-line tools ordinary executables.
+function(reliquary_add_desktop app)
+    qt_add_executable(${app} ${ARGN})
+    reliquary_configure_desktop(${app})
+endfunction()

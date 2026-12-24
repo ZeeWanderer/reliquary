@@ -25,7 +25,7 @@ Press **F1** to search shortcuts for the current view. The **☰** menu (F10) op
 <details>
 <summary>Adding diff languages and themes</summary>
 
-Refspec uses KDE Syntax Highlighting. Under `$XDG_DATA_HOME/org.kde.syntax-highlighting/` (normally `~/.local/share/org.kde.syntax-highlighting/`), put [language definitions](https://docs.kde.org/stable_kf6/en/kate/katepart/highlight.html) in `syntax/` as XML and [color themes](https://docs.kde.org/stable_kf6/en/kate/katepart/color-themes.html) in `themes/` as JSON files ending in `.theme`.
+Refspec uses KDE Syntax Highlighting. Under `org.kde.syntax-highlighting/` in `$XDG_DATA_HOME` (normally `~/.local/share/`) on Linux or `~/Library/Application Support/` on macOS, put [language definitions](https://docs.kde.org/stable_kf6/en/kate/katepart/highlight.html) in `syntax/` as XML and [color themes](https://docs.kde.org/stable_kf6/en/kate/katepart/color-themes.html) in `themes/` as JSON files ending in `.theme`.
 
 To override a bundled definition or theme, increase its `version` or `revision` respectively. Reopen Settings to refresh the list, then reselect the file in the diff.
 
@@ -33,6 +33,7 @@ To override a bundled definition or theme, increase its `version` or `revision` 
 
 ## Local files
 
-`~/.config/refspec/refspec.conf` stores settings, project paths, layouts, commit drafts and custom actions.
+Settings include project paths, layouts, commit drafts and custom actions.
 
-[XDG overrides and caches](../../README.md#local-files)
+- Linux uses `~/.config/refspec/refspec.conf`. See [XDG overrides and caches](../../README.md#local-files).
+- macOS uses the `org.reliquary.refspec` preferences domain and `~/Library/Caches/refspec/refspec/`.

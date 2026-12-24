@@ -1,20 +1,26 @@
 # A headless process must never inherit the desktop's link interface.
-add_library(reliquary_mcp STATIC mcp/entry.cpp mcp/stdio.cpp mcp/schema.cpp mcp/sibling.cpp)
-target_sources(reliquary_mcp
-    PUBLIC FILE_SET CXX_MODULES FILES mcp/entry.cppm mcp/stdio.cppm mcp/schema.cppm mcp/sibling.cppm
-    PRIVATE FILE_SET internals TYPE CXX_MODULES FILES mcp/protocol_p.cppm)
-target_link_libraries(reliquary_mcp PUBLIC Qt6::Core)
-set_target_properties(reliquary_mcp PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+if("library" IN_LIST apps OR "tracker" IN_LIST apps)
+    add_library(reliquary_mcp STATIC mcp/entry.cpp mcp/stdio.cpp mcp/schema.cpp mcp/sibling.cpp)
+    target_sources(reliquary_mcp
+        PUBLIC FILE_SET CXX_MODULES FILES mcp/entry.cppm mcp/stdio.cppm mcp/schema.cppm mcp/sibling.cppm
+        PRIVATE FILE_SET internals TYPE CXX_MODULES FILES mcp/protocol_p.cppm)
+    target_link_libraries(reliquary_mcp PUBLIC Qt6::Core)
+    set_target_properties(reliquary_mcp PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+endif()
 
-add_library(reliquary_git STATIC git/environment.cpp)
-target_sources(reliquary_git PUBLIC FILE_SET CXX_MODULES FILES git/environment.cppm)
-target_link_libraries(reliquary_git PUBLIC Qt6::Core)
-set_target_properties(reliquary_git PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+if("tracker" IN_LIST apps OR "refspec" IN_LIST apps)
+    add_library(reliquary_git STATIC git/environment.cpp)
+    target_sources(reliquary_git PUBLIC FILE_SET CXX_MODULES FILES git/environment.cppm)
+    target_link_libraries(reliquary_git PUBLIC Qt6::Core)
+    set_target_properties(reliquary_git PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+endif()
 
-add_library(reliquary_activation STATIC desktop/activation.cpp)
-target_sources(reliquary_activation PUBLIC FILE_SET CXX_MODULES FILES desktop/activation.cppm)
-target_link_libraries(reliquary_activation PUBLIC Qt6::DBus Qt6::Gui)
-set_target_properties(reliquary_activation PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+if(RELIQUARY_PLASMA)
+    add_library(reliquary_activation STATIC desktop/activation.cpp)
+    target_sources(reliquary_activation PUBLIC FILE_SET CXX_MODULES FILES desktop/activation.cppm)
+    target_link_libraries(reliquary_activation PUBLIC Qt6::DBus Qt6::Gui)
+    set_target_properties(reliquary_activation PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+endif()
 
 set(desktop_qml desktop/ScrollSurface.qml desktop/ScrollRail.qml desktop/WindowFit.qml
     desktop/ResizeHandle.qml desktop/PopupLoader.qml)
@@ -42,7 +48,11 @@ foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
         "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_autogen/mocs_compilation_${config}.cpp"
         PROPERTIES CXX_SCAN_FOR_MODULES ON)
 endforeach()
-target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate Qt6::DBus)
+target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick)
+if(RELIQUARY_PLASMA)
+    target_compile_definitions(reliquary_desktop PRIVATE RELIQUARY_PLASMA)
+    target_link_libraries(reliquary_desktop PRIVATE Qt6::GuiPrivate Qt6::DBus)
+endif()
 target_include_directories(reliquary_desktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/desktop")
 
 if(BUILD_TESTING)
@@ -51,8 +61,10 @@ if(BUILD_TESTING)
     target_link_libraries(test-placement PRIVATE reliquary_desktop Qt6::Test)
     add_test(NAME placement COMMAND test-placement)
     set_tests_properties(placement PROPERTIES TIMEOUT 20 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    find_program(KWIN_WAYLAND kwin_wayland)
-    if(KWIN_WAYLAND)
+    if(RELIQUARY_PLASMA)
+        find_program(KWIN_WAYLAND kwin_wayland)
+    endif()
+    if(RELIQUARY_PLASMA AND KWIN_WAYLAND)
         set(virtual_desktop "${CMAKE_CURRENT_SOURCE_DIR}/tests/wayland-session" "${DBUS_RUN_SESSION}" "${KWIN_WAYLAND}")
         add_test(NAME placement_wayland COMMAND ${virtual_desktop} $<TARGET_FILE:test-placement>
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/placement-wayland")

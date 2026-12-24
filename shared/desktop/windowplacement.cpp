@@ -1,8 +1,10 @@
 #include "windowplacement.h"
 
+#ifdef RELIQUARY_PLASMA
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusReply>
+#endif
 #include <QEvent>
 #include <QGuiApplication>
 #include <QScreen>
@@ -11,6 +13,7 @@
 
 import reliquary.placement;
 
+#ifdef RELIQUARY_PLASMA
 // KWin owns global coordinates on Wayland. Only its script can exchange
 // the normal rectangle, and only with the primary window in this process.
 class PlacementBridge final : public QObject {
@@ -51,6 +54,8 @@ private:
     QString &position;
     const QSize size;
 };
+#include "windowplacement.moc"
+#endif
 
 void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
 {
@@ -92,8 +97,10 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
     if (!group.isEmpty()) {
         if (awaitingNormal && QGuiApplication::platformName().startsWith("wayland"))
             host->installEventFilter(this);
-        if (reliquary::restorePlacement(host, group, resumeSession))
-            new PlacementBridge(this, normalPosition, window->size());
+        [[maybe_unused]] const bool primary = reliquary::restorePlacement(host, group, resumeSession);
+#ifdef RELIQUARY_PLASMA
+        if (primary) new PlacementBridge(this, normalPosition, window->size());
+#endif
         connect(host, &QWindow::visibleChanged, this, [this](bool visible) {
             if (!visible) save();
         });
@@ -233,5 +240,3 @@ void WindowPlacement::toggleMaximized()
         window->showMaximized();
     }
 }
-
-#include "windowplacement.moc"

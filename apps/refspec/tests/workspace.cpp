@@ -71,6 +71,8 @@ int main(int argc,char **argv)
         qputenv("QT_QPA_PLATFORM","offscreen");
         qputenv("QT_QUICK_BACKEND","software");
     }
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,qEnvironmentVariable("HOME"));
     QGuiApplication app(argc,argv);
     app.setOrganizationName("refspec-test");
     Browser::configureUi();
@@ -584,7 +586,9 @@ int main(int argc,char **argv)
         work.refresh(); wait();
     }
     {
-        const auto syntax=home.filePath("org.kde.syntax-highlighting/syntax");
+        const auto data=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+        check(data==home.path() || data.startsWith(home.path()+"/"));
+        const auto syntax=QDir(data).filePath("org.kde.syntax-highlighting/syntax");
         check(QDir().mkpath(syntax));
         const auto language=[&](int version,QByteArray keyword) {
             auto xml=QByteArray(R"(<?xml version="1.0" encoding="UTF-8"?>
@@ -1225,9 +1229,11 @@ int main(int argc,char **argv)
     check(QFile::setPermissions(editor,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
     qputenv("PATH",home.path().toUtf8()+":"+programs);
     check(QStandardPaths::findExecutable("kate")==editor);
+#ifdef Q_OS_LINUX
     check(QDir().mkpath(home.filePath("applications")));
     save(home.filePath("applications/org.kde.kate.desktop"),
          "[Desktop Entry]\nName=Kate\nIcon="+QFileInfo(app.arguments().at(1)).dir().absoluteFilePath("../resources/refspec.svg").toUtf8()+"\n");
+#endif
     const auto preferences=work.prefs();
     QSignalSpy destinations(&work,&Workspace::destinationsReady);
     click("projectTools");
@@ -1236,7 +1242,10 @@ int main(int argc,char **argv)
     check(links.size()==2 && links["docs"]=="https://example.invalid/team/project");
     check(links["public"]=="https://github.com/example/atlas");
     const auto firstEditor=destinations.first().first().toMap()["editors"].toList().first().toMap();
-    check(firstEditor["name"]=="Kate" && firstEditor["image"].toString().startsWith("data:image/png;base64,"));
+    check(firstEditor["name"]=="Kate" && firstEditor["program"]=="kate");
+#ifdef Q_OS_LINUX
+    check(firstEditor["image"].toString().startsWith("data:image/png;base64,"));
+#endif
     check(visibleChild(window->contentItem(),"menu-Set web address for alias…"));
     check(visibleChild(window->contentItem(),"menu-Visit docs in browser"));
     QDesktopServices::setUrlHandler("https",&files,"opened");

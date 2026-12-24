@@ -1,3 +1,6 @@
+find_package(libzip CONFIG REQUIRED)
+find_package(libmupdf CONFIG REQUIRED)
+
 set(library_source "${CMAKE_CURRENT_SOURCE_DIR}")
 # Keep libzip's static zlib private. Otherwise system libpng can bind half
 # its inflate calls to the executable and half to the system's libz.

@@ -7,6 +7,7 @@ module;
 #include <QVariant>
 #include <stop_token>
 #include <functional>
+#include <memory>
 
 export module refspec.git;
 
@@ -156,14 +157,20 @@ public:
     void trackParents(QByteArrayView path);
     void reconcileDirectories(std::stop_token stop);
 private:
+    int fd=-1;
+#ifdef Q_OS_MACOS
+    struct Stream;
+    std::unique_ptr<Stream> stream;
+#else
     void watchRefs(std::stop_token stop);
-    int fd=-1, local=-1, shared=-1, refs=-1, logs=-1, stashLog=-1, trees=-1;
+    int local=-1, shared=-1, refs=-1, logs=-1, stashLog=-1, trees=-1;
     QByteArray base;
     QString common;
     QSet<int> refDirs;
     QSet<QByteArray> directories;
     QHash<int,QByteArray> watched;
     bool newDirectory=true, newIndex=true;
+#endif
 };
 
 Tallies readStatus(const QString &root, std::stop_token stop, QList<Entry> *entries=nullptr, WorktreeEvents *watch=nullptr);

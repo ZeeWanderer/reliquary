@@ -17,7 +17,21 @@
 
 ## Build and run
 
-Run these commands from the repository root using a bootstrapped vcpkg checkout.
+Run Make at the repository root. With no app names, each action covers the apps available on your system. `make update` only refreshes installations from this checkout.
+
+| Action | All supported apps | Refspec only |
+| --- | --- | --- |
+| Build Release and Debug | `make` | `make build refspec` |
+| Build Release | `make release` | `make release refspec` |
+| Test | `make test` | `make test refspec` |
+| Install | `make install` | `make install refspec` |
+| Update installed apps | `make update` | `make update refspec` |
+
+Use `make run refspec` to build and open Refspec. See `make help` for the available apps and actions.
+
+### Linux
+
+All four apps target KDE Plasma on Wayland. Start with a bootstrapped vcpkg checkout.
 
 ```sh
 export VCPKG_ROOT=/path/to/vcpkg
@@ -39,23 +53,29 @@ On x86-64, the first build downloads the [pinned Qt kit](linux/qt.lock) to `.dep
 
 `make install` updates the Release binaries and registers launchers in `$XDG_DATA_HOME/applications/` (normally `~/.local/share/applications/`). They point into this checkout. Run the command again if you move it.
 
-After pulling changes, run `make update`. It rebuilds the apps whose launchers point into this checkout and refreshes the KWin script if installed. A disabled script stays disabled.
+`make update` checks the paths in installed launchers. It refreshes the KWin script if installed and leaves a disabled script disabled.
 
 On Plasma Wayland, bare `make install` includes **Reliquary Window Placement** in `$XDG_DATA_HOME/kwin/scripts/reliquary-placement/`. It restores the windowed position after a maximized restart. Disable it in **System Settings → KWin Scripts** or remove it with `make uninstall kwin`.
 
 With an explicit list, only the named items are selected. Use `make install tracker multitap` for just those apps or `make install tracker multitap kwin` to include the script.
 
-| Action | Default | Selected items |
-| --- | --- | --- |
-| Build Release and Debug | `make` | `make build library` |
-| Build Release | `make release` | `make release multitap` |
-| Test | `make test` | `make test tracker multitap` |
-| Install | `make install` | `make install tracker` |
-| Update installed apps | `make update` | `make update tracker multitap` |
+### macOS
 
-Use `make run tracker` to build and open one app. See `make help` for all targets.
+The first macOS target is **Refspec**. Native testing is pending. With Xcode Command Line Tools and Homebrew installed, run
+
+```sh
+brew install cmake ninja llvm git qtbase qtdeclarative qtshadertools qtsvg qttools
+make test
+make install refspec
+```
+
+The build uses Homebrew LLVM for C++23 modules and Qt 6.10 or later. Set `LLVM_ROOT` and `QT_ROOT_DIR` to use your own kits. The first build downloads KDE Syntax Highlighting if needed.
+
+Install links `~/Applications/Refspec.app` to the deployed Release bundle in `build/macos/stage/`. Keep the checkout in place. Use `make install refspec PREFIX="$PWD/build/preview"` to try it under `build/preview/Applications/`.
 
 ## Local files
+
+Linux uses the following directories. See [Refspec’s local files](apps/refspec/README.md#local-files) for macOS.
 
 | App | Settings and private state | Rebuildable caches |
 | --- | --- | --- |

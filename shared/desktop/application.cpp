@@ -7,6 +7,7 @@ module reliquary.application;
 namespace reliquary {
 QGuiApplication desktopApplication(int &argc, char **argv)
 {
+#ifdef RELIQUARY_PLASMA
     const bool preferWayland = !qEnvironmentVariableIsSet("QT_QPA_PLATFORM")
         && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY");
     if (preferWayland) qputenv("QT_QPA_PLATFORM", "wayland");
@@ -26,6 +27,7 @@ QGuiApplication desktopApplication(int &argc, char **argv)
         if (preferPortal) qunsetenv("QT_QPA_PLATFORMTHEME");
         if (preferWayland) qunsetenv("QT_QPA_PLATFORM");
     });
+#endif
     return QGuiApplication(argc, argv);
 }
 }

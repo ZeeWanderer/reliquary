@@ -8,7 +8,7 @@ module;
 #include <QTimer>
 #include <memory>
 #include <utility>
-#ifdef Q_OS_LINUX
+#ifdef RELIQUARY_PLASMA
 #include <QPlatformSurfaceEvent>
 #include <QtGui/private/qguiapplication_p.h>
 #include <QtGui/private/qsessionmanager_p.h>
@@ -20,7 +20,7 @@ module;
 
 module reliquary.placement;
 
-#ifdef Q_OS_LINUX
+#ifdef RELIQUARY_PLASMA
 // KWin snapshots the requested bounds when Qt destroys the xdg_toplevel.
 // Releasing fullscreen in visibleChanged(false) is too early. While those
 // handlers save state, KWin can start a second animation over the close.
@@ -60,7 +60,7 @@ bool reliquary::restorePlacement(QWindow *window, const QString &group, bool res
             window->setPosition(position.toPoint());
         return false;
     }
-#ifdef Q_OS_LINUX
+#ifdef RELIQUARY_PLASMA
     // Wayland owns coordinates. Give KWin a stable xdg_toplevel name before
     // mapping the surface. A second reader must never replace the first
     // reader's live compositor session.

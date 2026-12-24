@@ -1,11 +1,12 @@
 model {
   refspecApp = system 'Refspec' {
     #observed
-    launcher = component 'Refspec desktop entry' {
-      metadata { source 'linux/refspec.desktop.in' artwork 'apps/refspec/resources/refspec.svg' }
+    launcher = component 'Refspec launcher' {
+      metadata { source 'linux/refspec.desktop.in' bundle 'apps/refspec/resources/Info.plist.in' artwork 'apps/refspec/resources/refspec.svg' }
     }
     main = component 'Workspace activation' {
       metadata { source 'apps/refspec/src/main.cpp' }
+      description 'On Plasma, claim a per-display D-Bus service or forward to the existing window. On macOS, accept folder events from Finder. A direct executable invocation accepts a worktree path on either system.'
     }
     window = component 'Window, tabs and status' {
       metadata { source 'apps/refspec/src/Main.qml' frame 'apps/refspec/src/RefspecWindow.qml' keys 'apps/refspec/src/Key.qml' sockets 'apps/refspec/src/KeySeat.qml' displays 'apps/refspec/src/Readout.qml' switches 'apps/refspec/src/Rocker.qml' materials 'apps/refspec/src/Materials.js' lights 'apps/refspec/src/Indicator.qml' shader 'apps/refspec/resources/indicator.frag' }
@@ -60,8 +61,8 @@ model {
       description 'Load the visible worktree page on demand. Keep the last complete view during a same-page scan. Publish paths, selection and patch together. Clear the old review on a different page, unrelated worktree or failed read. While visible, combine external events into a pending set. Back off based on measured read cost. Run a quiet page refresh or a count, yielding to foreground actions. Protect forms, line selections and resolution drafts. Indicate a deferred change on the status display and resume on release. Recheck on focus and reactivation. Preserve drafts by branch and path. Attribute progress and the last failure to the originating worktree. Read recovery state from Git on reopen. Serialize writes across tabs and reconcile results against their original target.'
     }
     observation = component 'Local repository events' {
-      metadata { source 'apps/refspec/src/events.cpp' interface 'apps/refspec/src/git.cppm' verification 'apps/refspec/tests/interactions.cpp' }
-      description 'Observe the visible tab until it is hidden or replaced. Classify private HEAD, index and operation markers separately from shared configuration, packed and loose refs, linked worktree directories and stash. A socket notifier wakes the serial reader. Drain at most sixteen 16 KiB buffers per delivery. Queue overflow requests reconciliation of every scope. Derive up to 2,048 worktree directory watches from the index and newly reported paths. Bound loose ref directories separately. Recheck after focus or return, with F5 as a fallback. Never poll remote servers or enumerate running processes.'
+      metadata { source 'apps/refspec/src/events.cpp' macos 'apps/refspec/src/events_macos.cpp' interface 'apps/refspec/src/git.cppm' verification 'apps/refspec/tests/interactions.cpp' }
+      description 'Observe the visible tab until it is hidden or replaced. Classify private HEAD, index and operation markers separately from shared configuration, packed and loose refs, linked worktree directories and stash. A socket notifier wakes the serial reader. Linux drains at most sixteen 16 KiB inotify buffers per delivery, with separate caps of 2,048 worktree directories and 2,048 loose ref directories. macOS batches recursive FSEvents on a serial queue and signals the reader through a pipe. Dropped events request reconciliation of every scope. Recheck after focus or return, with F5 as a fallback. Never poll remote servers or enumerate running processes.'
     }
     workingGit = component 'Worktree Git commands' {
       metadata { source 'apps/refspec/src/work.cpp' status 'apps/refspec/src/status.cpp' partition 'apps/refspec/src/command_p.cppm' configuration 'apps/refspec/src/configuration.cpp' }
@@ -115,7 +116,7 @@ model {
     window -> reference 'Read active bindings before the overlay takes focus'
     settings -> reference 'Offer help for the settings draft'
     commands -> reference 'Open keyboard help, SSH identities, folders or About from a shared command'
-    reference -> browser 'Resolve XDG folders, list public identities or copy selected public material'
+    reference -> browser 'Resolve app folders, list public identities or copy selected public material'
     commands -> settings 'Open from the palette'
     settings -> workspace 'Compare saved values and apply scoped preferences'
     window -> commands 'Route shortcuts, toolbar, finder and operation log'
@@ -154,7 +155,8 @@ model {
   }
   reliquary.build -> refspecApp.main 'Publish bin/refspec'
   reliquary.install -> refspecApp.launcher 'Register Refspec'
-  refspecApp.main -> reliquary.activation 'Forward a path to the existing window on the display'
+  reliquary.bundles -> refspecApp.launcher 'Link the deployed Refspec bundle'
+  refspecApp.main -> reliquary.activation 'On Plasma, forward a path to the existing window on the display'
   refspecApp.window -> reliquary.placement 'Open the workspace and handle window state'
   refspecApp.settings -> reliquary.placement 'Handle Settings window state independently'
   refspecApp.dashboard -> reliquary.motion 'Scroll history and file lists'

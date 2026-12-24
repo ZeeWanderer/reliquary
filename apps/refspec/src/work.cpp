@@ -46,11 +46,11 @@ QByteArray invoke(const QString &root, const QString &program, QStringList args,
     // Git appends its editor filename. No text from a commit or form becomes a shell command.
     if (!sequence.isEmpty()) {
         env.insert("REFSPEC_SEQUENCE",sequence);
-        env.insert("GIT_SEQUENCE_EDITOR","/usr/bin/cp -- \"$REFSPEC_SEQUENCE\"");
+        env.insert("GIT_SEQUENCE_EDITOR","/bin/cp -- \"$REFSPEC_SEQUENCE\"");
     }
     if (!messageFile.isEmpty()) {
         env.insert("REFSPEC_MESSAGE",messageFile);
-        env.insert("GIT_EDITOR","/usr/bin/cp -- \"$REFSPEC_MESSAGE\"");
+        env.insert("GIT_EDITOR","/bin/cp -- \"$REFSPEC_MESSAGE\"");
     }
     env.insert("GIT_MERGE_AUTOEDIT","no");
     env.insert("GIT_PAGER","cat");
@@ -151,8 +151,13 @@ QByteArray stamp(const QString &root, const QByteArray &path)
         throw std::runtime_error("Cannot inspect the selected path.");
     }
     QByteArray result;
+#ifdef Q_OS_MACOS
+    const auto changed=info.st_ctimespec, modified=info.st_mtimespec;
+#else
+    const auto changed=info.st_ctim, modified=info.st_mtim;
+#endif
     for (qint64 n : QList<qint64>{qint64(info.st_dev),qint64(info.st_ino),info.st_mode,info.st_size,
-                                   info.st_ctim.tv_sec,info.st_ctim.tv_nsec,info.st_mtim.tv_sec,info.st_mtim.tv_nsec})
+                                   changed.tv_sec,changed.tv_nsec,modified.tv_sec,modified.tv_nsec})
         result += QByteArray::number(n) + '/';
     return result;
 }

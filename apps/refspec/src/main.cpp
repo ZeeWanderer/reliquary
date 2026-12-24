@@ -1,7 +1,11 @@
 #include "browser.h"
 #include <QCommandLineParser>
+#ifdef RELIQUARY_DBUS
 #include <QCryptographicHash>
 #include <QDBusConnection>
+#else
+#include <QFileOpenEvent>
+#endif
 #include <QDir>
 #include <QGuiApplication>
 #include <QIcon>
@@ -9,28 +13,51 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#ifdef RELIQUARY_DBUS
 import reliquary.activation;
+#endif
 import reliquary.application;
 
 class Instance : public QObject {
     Q_OBJECT
+#ifdef RELIQUARY_DBUS
     Q_CLASSINFO("D-Bus Interface","org.refspec.Window")
+#endif
 public:
     Browser browser;
     QQuickWindow *window = nullptr;
 
+#ifdef RELIQUARY_DBUS
 public slots:
     Q_SCRIPTABLE void Activate(const QString &token,const QString &directory)
     {
         reliquary::activateWindow(window,token);
         if (QDir::isAbsolutePath(directory)) browser.open(directory);
     }
+#else
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type()!=QEvent::FileOpen) return false;
+        const auto path=static_cast<QFileOpenEvent *>(event)->file();
+        if (path.isEmpty()) return false;
+        browser.open(path);
+        if (window) {
+            window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
+            window->raise();
+            window->requestActivate();
+        }
+        return true;
+    }
+#endif
 };
 
 int main(int argc,char **argv)
 {
     auto app = reliquary::desktopApplication(argc, argv);
     app.setOrganizationName("refspec");
+#ifdef Q_OS_MACOS
+    app.setOrganizationDomain("reliquary.org");
+#endif
     app.setApplicationName("refspec");
     app.setApplicationDisplayName("Refspec");
     app.setDesktopFileName("refspec");
@@ -48,6 +75,7 @@ int main(int argc,char **argv)
     const bool capture = parser.isSet("capture");
 
     Instance instance;
+#ifdef RELIQUARY_DBUS
     auto bus = QDBusConnection::sessionBus();
     if (!capture && bus.isConnected()) {
         auto display = qgetenv("WAYLAND_DISPLAY");
@@ -61,6 +89,9 @@ int main(int argc,char **argv)
     }
     if (!qEnvironmentVariableIsSet("QSG_RHI_BACKEND") && app.platformName()=="wayland")
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+#else
+    if (!capture) app.installEventFilter(&instance);
+#endif
     auto &browser = instance.browser;
     browser.remember(!capture,path.isEmpty());
     if (!path.isEmpty()) browser.open(path);

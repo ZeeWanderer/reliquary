@@ -9,11 +9,14 @@
 #include <QQuickWindow>
 #include <QProcess>
 #include <QTest>
+#include <QSettings>
 
 #define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
 
 int main(int argc,char **argv)
 {
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,qEnvironmentVariable("HOME"));
     QGuiApplication app(argc,argv);
     app.setOrganizationName("refspec");
     Browser::configureUi();
@@ -87,7 +90,11 @@ int main(int argc,char **argv)
     check(!hasRow("heads/master") && !hasRow("remotes/up/topic/remote"));
     browser.disclose("heads",true);
     check(hasRow("heads/master"));
+#ifdef Q_OS_MACOS
+    check(file("unicode-♪")>=0);
+#else
     check(file("[bytes] 62 61 64 ff")>=0);
+#endif
     auto *graph=window->findChild<QQuickItem *>("history");
     check(graph && graph->isVisible());
     const auto anchor=graph->property("contentY");

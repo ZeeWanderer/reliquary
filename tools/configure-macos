@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+preset=$1
+dir=$2
+# Use the same LLVM distribution for compilation and module discovery.
+if [[ -z ${LLVM_ROOT:-} ]]; then LLVM_ROOT=$(brew --prefix llvm); fi
+# A Homebrew upgrade retargets opt/llvm. Put the real path in Ninja's
+# compiler command so old module files cannot survive a version change.
+LLVM_ROOT=$(cd "$LLVM_ROOT" && pwd -P)
+export CC="$LLVM_ROOT/bin/clang" CXX="$LLVM_ROOT/bin/clang++"
+for tool in "$CC" "$CXX" "$LLVM_ROOT/bin/clang-scan-deps"; do
+    [[ -x $tool ]] || { echo "Missing $tool. Install Homebrew llvm or set LLVM_ROOT." >&2; exit 1; }
+done
+if [[ -z ${QT_ROOT_DIR:-} ]]; then QT_ROOT_DIR=$(brew --prefix); fi
+[[ -f $QT_ROOT_DIR/lib/cmake/Qt6/Qt6Config.cmake ]] || {
+    echo "Install the Qt packages listed in README.md or set QT_ROOT_DIR to a macOS Qt kit." >&2; exit 1;
+}
+export QT_ROOT_DIR
+export PATH="$LLVM_ROOT/bin:$PATH"
+if [[ -z ${SDKROOT:-} ]]; then SDKROOT=$(xcrun --sdk macosx --show-sdk-path); fi
+export SDKROOT
+mkdir -p "$dir"
+stamp="$dir/.configure-state"
+state=$(
+    printf '%s\n' "$preset" "$LLVM_ROOT" "$QT_ROOT_DIR" "$SDKROOT" "${MACOSX_DEPLOYMENT_TARGET:-}" \
+        "${CMAKE_PREFIX_PATH:-}" "${CXXFLAGS:-}" "${CFLAGS:-}" "${LDFLAGS:-}"
+    "$CXX" --version
+    cmake --version
+    ninja --version
+    for file in CMake*Presets.json tools/configure-macos "$QT_ROOT_DIR"/lib/cmake/Qt6/Qt6ConfigVersion*.cmake; do
+        cksum "$file"
+    done
+)
+if [[ -n ${FORCE_CONFIGURE:-} || ! -f $stamp || $(<"$stamp") != "$state" ]]; then
+    rm -f "$stamp"
+    cmake --fresh --preset "$preset" -DCMAKE_OSX_SYSROOT="$SDKROOT"
+elif [[ ! -f $dir/CMakeCache.txt || ! -f $dir/build-Release.ninja || ! -f $dir/build-Debug.ninja ]]; then
+    cmake --preset "$preset" -DCMAKE_OSX_SYSROOT="$SDKROOT"
+else
+    exit 0
+fi
+printf '%s\n' "$state" >"$stamp"

@@ -1,0 +1,111 @@
+#!/bin/bash
+# Run the real Make, SDK selection, CMake bundle properties, component install
+# and update logic. Only the Qt deployment step and SDK are stand-ins on Linux.
+set -euo pipefail
+source_dir=$1
+sandbox=$(mktemp -d "$2/macos-test.XXXXXXXX")
+trap 'rm -rf "$sandbox"' EXIT
+cd "$sandbox"
+unset MAKEFLAGS MFLAGS MAKEOVERRIDES FORCE_CONFIGURE PREFIX DESTDIR VCPKG_ROOT
+export HOME="$PWD/Test User" PRESET=macos
+export QT_ROOT_DIR="$PWD/Qt Kit" LLVM_ROOT="$PWD/LLVM"
+if [[ $(uname -s) == Darwin ]]; then
+    SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+else
+    SDKROOT=/
+fi
+export SDKROOT
+mkdir -p tools macos cmake apps/refspec/resources "$HOME" "$QT_ROOT_DIR/lib/cmake/Qt6" "$LLVM_ROOT/bin"
+touch "$QT_ROOT_DIR/lib/cmake/Qt6/Qt6Config.cmake" "$QT_ROOT_DIR/lib/cmake/Qt6/Qt6ConfigVersion.cmake"
+cp "$source_dir/Makefile" .
+cp "$source_dir/apps/refspec/resources/Info.plist.in" apps/refspec/resources/
+cp "$source_dir"/tools/{configure,bundle}-macos tools/
+cp "$source_dir"/macos/{apps.list,build.mk,platform.cmake,install.cmake} macos/
+cp "$source_dir/cmake/platform.cmake" cmake/
+for tool in clang clang++ clang-scan-deps; do
+    ln -s "${3:-$(dirname "$(command -v "$tool")")}/$tool" "$LLVM_ROOT/bin/$tool"
+done
+# Make the native preset available to the fixture on either host.
+python3 - "$source_dir/CMakePresets.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as source:
+    presets = json.load(source)
+for item in presets["configurePresets"]:
+    if item["name"] == "macos":
+        item.pop("condition")
+with open("CMakePresets.json", "w") as out:
+    json.dump(presets, out)
+PY
+cat >CMakeLists.txt <<'CMAKE'
+cmake_minimum_required(VERSION 3.28)
+set(CMAKE_SYSTEM_NAME Darwin)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+project(Fixture VERSION 1.0 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 23)
+if(CMAKE_TOOLCHAIN_FILE OR NOT CMAKE_PREFIX_PATH STREQUAL "$ENV{QT_ROOT_DIR}")
+    message(FATAL_ERROR "Unexpected platform dependencies")
+endif()
+include(cmake/platform.cmake)
+# Test CMake's actual Darwin bundle layout without linking a Mach-O on Linux.
+set(CMAKE_CXX_LINK_EXECUTABLE "\"${CMAKE_COMMAND}\" -E copy /usr/bin/true <TARGET>")
+function(qt_add_executable app)
+    add_executable(${app} ${ARGN})
+endfunction()
+function(qt_generate_deploy_qml_app_script)
+    set(deploy "${CMAKE_SOURCE_DIR}/deploy.cmake" PARENT_SCOPE)
+endfunction()
+enable_testing()
+add_subdirectory(apps/refspec)
+include(macos/install.cmake)
+CMAKE
+cat >apps/refspec/CMakeLists.txt <<'CMAKE'
+reliquary_add_desktop(refspec main.cpp)
+add_test(NAME refspec_fixture COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_SOURCE_DIR}/tested")
+CMAKE
+echo 'int main() { return 0; }' >apps/refspec/main.cpp
+cat >deploy.cmake <<'CMAKE'
+if(EXISTS "$ENV{HOME}/fail")
+    message(FATAL_ERROR "Simulated deployment failure")
+endif()
+file(WRITE "${CMAKE_INSTALL_PREFIX}/Refspec.app/Contents/deployed" "deployed")
+CMAKE
+invoke() { make host=Darwin "$@"; }
+reject() { if invoke "$@" >/dev/null 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi; }
+reject install tracker
+reject install kwin
+invoke update
+test ! -d build
+invoke build
+test -x bin/refspec
+test -x bin/refspecd
+test "$(readlink bin/refspec)" != "$(readlink bin/refspecd)"
+invoke test refspec
+test -f tested
+link="$HOME/Applications/Refspec.app"
+invoke install refspec PREFIX="$PWD/Staged Apps"
+test -L "$PWD/Staged Apps/Applications/Refspec.app"
+test ! -e "$link"
+invoke install
+test -L "$link"
+test -f "$link/Contents/Info.plist"
+python3 - "$link/Contents/Info.plist" <<'PY'
+import plistlib, sys
+with open(sys.argv[1], "rb") as source:
+    info = plistlib.load(source)
+assert info["CFBundleIdentifier"] == "org.reliquary.refspec"
+assert info["CFBundleExecutable"] == "Refspec"
+assert info["CFBundleDocumentTypes"][0]["LSHandlerRank"] == "Alternate"
+PY
+test -f "$link/Contents/deployed"
+touch "$link/old" "$HOME/fail"
+reject update
+test -f "$link/old"
+rm "$HOME/fail"
+invoke update refspec
+test ! -e "$link/old"
+rm "$link"
+mkdir "$link"
+touch "$link/foreign"
+reject install
+invoke update
+test -f "$link/foreign"

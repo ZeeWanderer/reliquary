@@ -42,7 +42,7 @@ foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
 endforeach()
 set_source_files_properties(commandline.cpp main.cpp mcp/main.cpp account.cpp drawer.cpp git.cpp gitpanel.cpp desktopinstance.cpp catalogue.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
-qt_add_executable(tracker main.cpp commandline.cpp)
+reliquary_add_desktop(tracker main.cpp commandline.cpp)
 target_sources(tracker PRIVATE FILE_SET CXX_MODULES FILES commandline.cppm)
 qt_add_qml_module(tracker URI Tracker.App QML_FILES
     PaperDialog.qml PaperCheck.qml AniListMark.qml
@@ -51,4 +51,4 @@ qt_add_qml_module(tracker URI Tracker.App QML_FILES
 target_link_libraries(tracker PRIVATE tracker_desktop reliquary_mcp)
 target_compile_definitions(tracker PRIVATE TRACKER_MCP="$<TARGET_FILE_NAME:tracker-mcp>")
 add_dependencies(tracker tracker-mcp)
-set_target_properties(tracker tracker-mcp PROPERTIES DEBUG_POSTFIX d)
+set_target_properties(tracker-mcp PROPERTIES DEBUG_POSTFIX d)

@@ -19,7 +19,7 @@ touch kit/lib/cmake/Qt6/Qt6Config.cmake
 cp "$source_dir/Makefile" .
 cp "$source_dir"/tools/{configure,publish,qt,kwin,installed}-linux tools/
 cp -R "$source_dir/linux/kwin" linux/
-cp "$source_dir"/linux/{qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in,refspec.desktop.in} linux/
+cp "$source_dir"/linux/{apps.list,build.mk,qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in,refspec.desktop.in} linux/
 printf '#!/bin/bash\nexec clang++ "$@"\n' >compiler
 chmod +x compiler
 echo '{}' >vcpkg.json
@@ -88,6 +88,7 @@ add_test(NAME other COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_SOURCE_DIR}/ran
 foreach(app IN ITEMS library tracker multitap refspec)
     add_subdirectory(apps/${app})
 endforeach()
+set(apps library tracker multitap refspec)
 include(linux/install.cmake)
 CMAKE
 

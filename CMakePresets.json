@@ -2,12 +2,26 @@
   "version": 5,
   "configurePresets": [
     {
-      "name": "linux",
-      "displayName": "Linux · Qt SDK and vcpkg",
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "name": "desktop",
+      "hidden": true,
       "generator": "Ninja Multi-Config",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "installDir": "${sourceDir}/build/${presetName}/stage",
+      "cacheVariables": {
+        "CMAKE_CONFIGURATION_TYPES": "Release;Debug",
+        "CMAKE_DEFAULT_BUILD_TYPE": "Release",
+        "CMAKE_CROSS_CONFIGS": "",
+        "CMAKE_PREFIX_PATH": "$penv{QT_ROOT_DIR}"
+      }
+    },
+    {
+      "name": "linux",
+      "displayName": "Linux · Qt SDK and vcpkg",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
       "environment": {
         "VCPKG_DOWNLOADS": "${sourceDir}/build/vcpkg/downloads",
@@ -15,18 +29,47 @@
         "VCPKG_DISABLE_METRICS": "1"
       },
       "cacheVariables": {
-        "CMAKE_CONFIGURATION_TYPES": "Release;Debug",
-        "CMAKE_DEFAULT_BUILD_TYPE": "Release",
-        "CMAKE_CROSS_CONFIGS": "",
-        "CMAKE_PREFIX_PATH": "$penv{QT_ROOT_DIR}",
         "VCPKG_INSTALL_OPTIONS": "--x-buildtrees-root=${sourceDir}/build/${presetName}/vcpkg/buildtrees;--x-packages-root=${sourceDir}/build/${presetName}/vcpkg/packages"
+      },
+      "inherits": "desktop"
+    },
+    {
+      "name": "macos",
+      "displayName": "macOS · Qt and LLVM",
+      "inherits": "desktop",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
       }
     }
   ],
   "buildPresets": [
-    { "name": "linux", "configurePreset": "linux" }
+    {
+      "name": "linux",
+      "configurePreset": "linux"
+    },
+    {
+      "name": "macos",
+      "configurePreset": "macos"
+    }
   ],
   "testPresets": [
-    { "name": "linux", "configurePreset": "linux", "configuration": "Release", "output": { "outputOnFailure": true } }
+    {
+      "name": "linux",
+      "configurePreset": "linux",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "macos",
+      "configurePreset": "macos",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
   ]
 }

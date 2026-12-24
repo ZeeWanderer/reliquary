@@ -12,17 +12,31 @@ model {
         trackerCore 'apps/tracker/CMakeLists.txt'
         multitap 'apps/multitap/src/CMakeLists.txt'
         refspec 'apps/refspec/src/CMakeLists.txt'
-        configure 'tools/configure-linux'
-        artwork 'linux/artwork.cmake'
-        qt 'tools/qt-linux'
-        pin 'linux/qt.lock'
-        publish 'tools/publish-linux'
         presets 'CMakePresets.json'
-        ports 'vcpkg.json'
+        selection 'cmake/platform.cmake'
       }
-      description 'Make selects all apps or the names following an action. One pinned Qt kit, vcpkg manifest and Ninja graph. Compile C++23 partitions privately and scan native importers. Each configuration has its own module maps and two-pass Qt resource objects. Publish the selected executables and modules to bin/. Scoped tests use each app’s CTest directory. The full suite adds shared checks.'
+      description 'Make selects products for the native host. CMake validates the target system and optional subset against the same app list. Build only enabled subdirectories. Keep module maps separate per configuration. Scoped tests use each app’s CTest directory. The full suite adds shared checks.'
     }
-    install = component 'Desktop installation' {
+    linuxProfile = component 'Linux build profile' {
+      metadata {
+        actions 'linux/build.mk' products 'linux/apps.list' source 'linux/platform.cmake'
+        configure 'tools/configure-linux' linker 'linux/link.cmake' artwork 'linux/artwork.cmake'
+        qt 'tools/qt-linux' pin 'linux/qt.lock' ports 'vcpkg.json' publish 'tools/publish-linux'
+      }
+      description 'Build the four desktop apps with the pinned Qt kit and vcpkg. The Plasma backend uses private Wayland interfaces and D-Bus. Check linker compatibility before enabling ThinLTO. Publish binaries and sibling modules to bin/.'
+    }
+    macosProfile = component 'macOS build profile' {
+      metadata {
+        actions 'macos/build.mk' products 'macos/apps.list' source 'macos/platform.cmake'
+        configure 'tools/configure-macos' tests 'tests/configure-macos'
+      }
+      description 'Select upstream Clang and its dependency scanner, the active macOS SDK and public Qt targets. Refspec is the first enabled product. Release and Debug use separate bundle directories. Tests stay command-line programs.'
+    }
+    bundles = component 'macOS application bundles' {
+      metadata { source 'macos/install.cmake' publish 'tools/bundle-macos' }
+      description 'Deploy each Release component with Qt frameworks and QML imports before replacing its staged bundle. Link it into Applications under the selected prefix. Update only links to this checkout. A failed deployment keeps the previous app available.'
+    }
+    install = component 'Linux desktop installation' {
       metadata { source 'linux/install.cmake' selection 'tools/installed-linux' script 'tools/kwin-linux' tests 'tests/configure-linux' }
       description 'Install registers launchers with absolute checkout paths. With no selectors it includes the KWin script on Plasma Wayland. Update discovers launchers belonging to this checkout and refreshes the installed script without changing its enabled state. Explicit selections limit either action to the named apps and script. Library and Reader share a Release target. Script-only operations skip the build. Staging leaves the running desktop alone.'
     }
@@ -43,7 +57,7 @@ model {
         api 'shared/desktop/application.cppm' source 'shared/desktop/application.cpp'
         tests 'shared/tests/pickers.cpp' session 'shared/tests/wayland-session'
       }
-      description 'Select Wayland when available and use the desktop portal for Qt file and folder dialogs. Respect explicit platform and theme choices. Keep Qt Quick as the fallback. Restore the inherited environment before launching tools. The application owns selection policy, filters and destination validation.'
+      description 'Use Qt platform defaults on macOS. On Plasma select Wayland when available and use the desktop portal for Qt file and folder dialogs. Respect explicit platform and theme choices. Keep Qt Quick as the fallback. Restore the inherited environment before launching tools. The application owns selection policy, filters and destination validation.'
     }
     popups = component 'On-demand dialogs' {
       metadata { source 'shared/desktop/PopupLoader.qml' }
@@ -77,13 +91,19 @@ model {
       metadata { source 'shared/mcp/sibling.cpp' api 'shared/mcp/sibling.cppm' }
       description 'Resolve a versioned factory beside the executable on first use. Keep the resolved implementation loaded for the process lifetime.'
     }
-    build -> install 'Refresh selected Release products before installing launchers'
+    build -> linuxProfile 'Linux target and app list'
+    build -> macosProfile 'Darwin target and app list'
+    linuxProfile -> install 'Publish selected Release products'
+    macosProfile -> bundles 'Install selected Release bundles'
+    linuxProfile -> activation 'Enable D-Bus activation'
+    linuxProfile -> desktop 'Select portal defaults'
+    macosProfile -> desktop 'Use Qt Cocoa'
     install -> kwin 'Select explicitly or include in the Plasma Wayland default install'
     kwin -> placement 'Exchange the normal frame with the primary session owner over D-Bus'
   }
-  reliquary.build -> linuxApp.server 'Publish the matching cover and HTTP modules beside library-mcp'
-  reliquary.build -> linuxApp.art 'Embed artwork and compile shaders'
-  reliquary.build -> linuxApp.engine 'Link MuPDF into the worker'
+  reliquary.linuxProfile -> linuxApp.server 'Publish the matching cover and HTTP modules beside library-mcp'
+  reliquary.linuxProfile -> linuxApp.art 'Embed artwork and compile shaders'
+  reliquary.linuxProfile -> linuxApp.engine 'Link MuPDF into the worker'
   reliquary.install -> linuxApp.launcher 'Register Library and Library Reader'
   linuxApp.app -> reliquary.desktop 'Use system pickers for the shelf and standalone reader'
   tracker.ui -> reliquary.desktop 'Pick catalogue folders and comparison files'
@@ -105,9 +125,15 @@ views {
     title 'Four applications built from one checkout'
     include linuxApp, tracker, multitap, refspecApp, steamClient, reliquary.*
   }
+  view nativeBuild {
+    title 'Native builds and installation'
+    include reliquary.build, reliquary.linuxProfile, reliquary.macosProfile, reliquary.install, reliquary.bundles
+    include reliquary.desktop, reliquary.activation, reliquary.kwin
+    include linuxApp.launcher, tracker.launcher, multitap.launcher, refspecApp.launcher
+  }
   view desktopIntegration {
     title 'Launchers and shared desktop behavior'
-    include reliquary.build, reliquary.install, reliquary.kwin, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
+    include reliquary.install, reliquary.bundles, reliquary.kwin, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
     include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.window, linuxApp.bookWindow, linuxApp.caseView
     include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
     include refspecApp.launcher, refspecApp.main, refspecApp.window, refspecApp.dashboard

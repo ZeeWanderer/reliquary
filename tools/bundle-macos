@@ -1,0 +1,51 @@
+#!/bin/bash
+# Also runs under the stock macOS Bash 3.2.
+set -euo pipefail
+action=$1
+build=$2
+destination=$3
+shift 3
+unset DESTDIR
+stage="$build/stage"
+for app in "$@"; do
+    name=$(awk -v key="$app" '$1==key {print $2}' macos/apps.list)
+    [[ -n $name ]] || { echo "Unknown app: $app" >&2; exit 1; }
+    bundle="$stage/$name.app"
+    link="$destination/$name.app"
+    case $action in
+        publish)
+            executable="$build/bin/$destination/$name.app/Contents/MacOS/$name"
+            [[ -x $executable ]] || { echo "Missing executable: $executable" >&2; exit 1; }
+            mkdir -p bin
+            [[ $destination != Debug ]] || app=${app}d
+            ln -sfn "$executable" "bin/$app"
+            ;;
+        installed|install)
+            owned=false
+            if [[ -L $link && $(readlink "$link") == "$bundle" ]]; then owned=true; fi
+            if [[ $action == installed ]]; then
+                if $owned; then echo "$app"; fi
+                continue
+            fi
+            if ! $owned && [[ -L $link || -e $link ]]; then
+                echo "Will not replace an unrelated application: $link" >&2
+                exit 1
+            fi
+            # Deploy away from the working app. Leave it intact if Qt fails.
+            mkdir -p "$stage" "$destination"
+            temp=$(mktemp -d "$stage/.deploy.XXXXXXXX")
+            trap 'rm -rf "$temp"' EXIT
+            cmake --install "$build" --config Release --prefix "$temp" --component "$app"
+            test -x "$temp/$name.app/Contents/MacOS/$name"
+            if [[ -d $bundle ]]; then mv "$bundle" "$temp/previous"; fi
+            if ! mv "$temp/$name.app" "$bundle"; then
+                if [[ -d $temp/previous ]]; then mv "$temp/previous" "$bundle"; fi
+                exit 1
+            fi
+            if ! $owned; then ln -s "$bundle" "$link"; fi
+            rm -rf "$temp"
+            trap - EXIT
+            ;;
+        *) exit 2 ;;
+    esac
+done

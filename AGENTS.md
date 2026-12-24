@@ -6,12 +6,13 @@
 - This repository is public. Review `.context/records/` before committing and remove personal attribution, private paths, account details, catalog contents and session history. Cite files available in a fresh checkout. Apollo's local state stays ignored.
 - Keep durable decisions, evidence and unfinished goals in Apollo. Use a short Codex goal pointing to the owning Apollo record when requested.
 - Commit only when explicitly requested. Otherwise leave edits in the working tree without asking for a commit.
-- Maintain the shared LikeC4 model in `architecture/` and verify changed views in Daedalus. Start with `applications` and the relevant views from `currentDesktop`, `trackerDesktop`, `multitapDesktop` and `stdioServers`. Library's `managed` proposal describes intended behavior.
+- Maintain the shared LikeC4 model in `architecture/` and verify changed views in Daedalus. Start with `applications` and the relevant views from `currentDesktop`, `trackerDesktop`, `multitapDesktop`, `refspecDesktop`, `nativeBuild` and `stdioServers`. Library's `managed` proposal describes intended behavior.
 - Keep standalone guides useful without local tools. Avoid duplicate research journals and task lists.
 
 ## Working here
 
 - Implement a decided design across its consumers before building. Keep app-specific code, private Qt headers and QML together in each app's `src/`. Use small named module interfaces, ordinary implementation units and private `:name_p` partitions where appropriate. Keep headless targets independent of Qt Quick.
 - Share mechanisms in `shared/`. Keep catalog formats, access policies, provider behavior and visuals with the app. Keep shipping artwork in each app's `resources/`. For Library use lowercase, hyphenated names by component and Qt's `@2x` raster suffix. Record renames in `library:resource-names`.
-- Run Make at the repository root. Append app names to scope an action, for example `make test multitap` or `make build tracker`. Use `make test` for the full Release suite including shared tests and `make` for both configurations. Target KDE on Wayland. Inspect rendered frames for UI changes. Stage desktop checks with a prefix under `build/`.
+- Run Make at the repository root. Append app names to scope an action, for example `make test multitap` or `make build tracker`. Use `make test` for the full Release suite including shared tests and `make` for both configurations. Inspect rendered frames for UI changes. Stage desktop checks with a prefix under `build/`.
+- Linux targets KDE Plasma on Wayland. The first macOS target is Refspec. Make and CMake share each platform’s `apps.list` (target and display name). Keep SDK selection, desktop dependencies and packaging in the platform profile. Use `reliquary_add_desktop` for GUI executables. Verify app bundles and native file events on a Mac.
 - Keep generated files in `build/`, executables in `bin/`, local kits in `.deps/` and investigations in `research/`. Builds, tests and operation must be independent of research. Use disposable data for tests. Leave live catalogs, import sources and backups alone unless asked.
