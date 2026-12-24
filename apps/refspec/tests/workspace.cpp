@@ -2308,24 +2308,36 @@ int main(int argc,char **argv)
     check(display && display->property("percent")==-1 && !visibleChild(display,"transferMeter"));
     auto *address=visibleChild(display,"transferAddress");
     check(address && address->property("color")==display->property("mint"));
-    const auto displayPosition=display->mapToScene({});
+    const auto footerBounds=[&] {
+        QList<QRectF> bounds;
+        for (const auto name : {"transferDisplay","confirmCommand","syncCancel"}) {
+            auto *item=visibleChild(window->contentItem(),name);
+            check(item);
+            bounds.append(item->mapRectToScene(item->boundingRect()));
+        }
+        return bounds;
+    };
+    const auto idleBounds=footerBounds();
+    shot("sync-idle");
     click("confirmCommand");
     check(QTest::qWaitFor([&]{return QFileInfo::exists(".git/in-hook");},5000));
     check(work.writing() && !work.transfer().isEmpty());
     check(QTest::qWaitFor([&]{return display->property("percent")==42;}));
     check(visibleChild(display,"transferMeter") && transferText("transferStatus").contains("42%"));
-    check(display->mapToScene({})==displayPosition);
     shot("sync-running");
+    check(footerBounds()==idleBounds && !visibleChild(window->contentItem(),"confirmCommand")->isEnabled());
     click("syncCancel"); wait(true);
     check(work.error().contains("stopped") && work.transfer().isEmpty());
-    check(display->mapToScene({})==displayPosition && !visibleChild(display,"transferMeter"));
+    check(!visibleChild(display,"transferMeter"));
     check(transferText("transferStatus")=="Transfer stopped.");
     check(address->property("color")==display->property("mint"));
     check(git({"--git-dir=../remote","rev-parse","master"}).trimmed()==beforeStop);
     shot("sync-stopped");
+    check(footerBounds()==idleBounds);
     click("transferDetails");
     check(transferText("transferReport")==work.error());
     shot("sync-details");
+    check(footerBounds()==idleBounds);
     click("transferDetails");
     check(!visibleChild(window->contentItem(),"transferReport"));
     click("syncCancel");

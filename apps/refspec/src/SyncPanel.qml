@@ -333,6 +333,11 @@ Controls.Popup {
             id: footer
             readonly property int gap: panel.remotes.length ? 22 : 0
             anchors.bottom: parent.bottom; width: parent.width; height: display.implicitHeight; spacing: 8
+            // Size both key sockets before the transfer so the lens never moves.
+            FontMetrics { id: lettering; font: confirm.legendFont }
+            function keyWidth(...labels) {
+                return Math.ceil(Math.max(...labels.map(label=>lettering.advanceWidth(label))))+24
+            }
             TransferDisplay {
                 id: display
                 objectName: "transferDisplay"
@@ -350,9 +355,11 @@ Controls.Popup {
                 onClicked: { panel.close(); panel.host.command("remote") }
             }
             Key {
+                id: confirm
                 objectName: "confirmCommand"
+                Layout.preferredWidth: footer.keyWidth(panel.caption,"Review again")
                 kind: panel.failure ? Key.Utility : panel.forceSelected || panel.skipHook || (panel.tag && panel.all) ? Key.Danger : Key.Primary
-                visible: !panel.running && panel.remotes.length>0
+                visible: panel.remotes.length>0
                 enabled: !panel.problem && !panel.work.writing
                 text: panel.failure ? "Review again" : panel.caption
                 onClicked: {
@@ -362,6 +369,7 @@ Controls.Popup {
             }
             Key {
                 objectName: "syncCancel"
+                Layout.preferredWidth: footer.keyWidth("Cancel","Stop","Close")
                 enabled: !panel.running || panel.work.transfer!=="Stopping…"
                 text: panel.running ? "Stop" : panel.failure || !panel.remotes.length ? "Close" : "Cancel"
                 onClicked: { if (panel.running) panel.work.stopTransfer(); else panel.close() }

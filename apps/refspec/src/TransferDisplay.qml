@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 Readout {
     id: lens
@@ -77,11 +78,23 @@ Readout {
                 text: status.text; detail: endpoint.visible ? endpoint.text : ""
             }
         }
-        Key {
+        T.AbstractButton {
+            id: report
             objectName: "transferDetails"
             visible: !!lens.failure
             text: lens.expanded ? "Back" : "Details"
-            Layout.preferredHeight: 30
+            focusPolicy: Qt.StrongFocus; hoverEnabled: true
+            Layout.preferredWidth: 64; Layout.preferredHeight: 32
+            background: Rectangle {
+                color: report.down ? "#254239" : report.hovered ? "#192f2d" : "transparent"
+                radius: 2; border.color: report.visualFocus ? lens.mint : "transparent"
+            }
+            contentItem: Label {
+                text: lens.expanded ? "‹ Back" : "Details ›"
+                color: lens.mint; mono: true; font.pixelSize: 11
+                horizontalAlignment: Text.AlignHCenter
+                font.underline: report.hovered
+            }
             onClicked: lens.expanded=!lens.expanded
         }
     }

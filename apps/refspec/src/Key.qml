@@ -6,6 +6,7 @@ import "Materials.js" as Materials
 Controls.AbstractButton {
     id: key
     property string symbol: ""
+    readonly property alias legendFont: caption.font
     property string hint: text
     property string hintDetail: ""
     property bool lit: false
