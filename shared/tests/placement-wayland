@@ -1,21 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-if [[ $# == 0 ]]; then
-    export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software XDG_CURRENT_DESKTOP=KDE
-    for phase in enter repeat leave maximize unmaximize reopen; do
-        PLACEMENT_TEST_PHASE="$phase" "$PLACEMENT_TEST" waylandRestart
-    done
-    if command -v busctl && command -v kwriteconfig6 && command -v kreadconfig6; then
-        cd "$(dirname "$0")/../.."
-        bash tools/kwin-linux auto "$HOME/.local/share"
-        scripting() {
-            busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting "$@"
-        }
-        [[ $(scripting isScriptLoaded s reliquary-placement) == 'b true' ]]
-        # Only KWin can observe actual Wayland coordinates. Put the first
-        # window off center and check the very first unmaximized geometry.
-        cat >"$HOME/check.js" <<'JS'
+export PLACEMENT_TEST="$TEST_BINARY" PLACEMENT_TEST_CONFIG="$HOME/config"
+export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software XDG_CURRENT_DESKTOP=KDE
+for phase in enter repeat leave maximize unmaximize reopen; do
+    PLACEMENT_TEST_PHASE="$phase" "$PLACEMENT_TEST" waylandRestart
+done
+if command -v busctl && command -v kwriteconfig6 && command -v kreadconfig6; then
+    cd "$(dirname "$0")/../.."
+    bash tools/kwin-linux auto "$HOME/.local/share"
+    scripting() {
+        busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting "$@"
+    }
+    [[ $(scripting isScriptLoaded s reliquary-placement) == 'b true' ]]
+    # Only KWin can observe actual Wayland coordinates. Put the first
+    # window off center and check the very first unmaximized geometry.
+    cat >"$HOME/check.js" <<'JS'
 let first = true;
 workspace.windowAdded.connect(function(w) {
     if (w.resourceClass !== "tracker") return;
@@ -33,33 +32,15 @@ workspace.windowAdded.connect(function(w) {
     });
 });
 JS
-        reply=$(scripting loadScript ss "$HOME/check.js" placement-test)
-        busctl --user call org.kde.KWin "/Scripting/Script${reply#i }" org.kde.kwin.Script run
-        for phase in maximize repeatMaximized unmaximize reopen; do
-            PLACEMENT_TEST_PHASE="$phase" "$PLACEMENT_TEST" waylandRestart
-        done
-        grep -q 'placement-restored 173 91 790 530' "$HOME/kwin.log"
-        bash tools/kwin-linux uninstall "$HOME/.local/share"
-        [[ $(scripting isScriptLoaded s reliquary-placement) == 'b false' ]]
-    fi
-    for phase in legacy recover; do
+    reply=$(scripting loadScript ss "$HOME/check.js" placement-test)
+    busctl --user call org.kde.KWin "/Scripting/Script${reply#i }" org.kde.kwin.Script run
+    for phase in maximize repeatMaximized unmaximize reopen; do
         PLACEMENT_TEST_PHASE="$phase" "$PLACEMENT_TEST" waylandRestart
     done
-    touch "$HOME/passed"
-    exit
+    grep -q 'placement-restored 173 91 790 530' "$HOME/kwin.log"
+    bash tools/kwin-linux uninstall "$HOME/.local/share"
+    [[ $(scripting isScriptLoaded s reliquary-placement) == 'b false' ]]
 fi
-
-# The test needs a compositor that lives across app restarts. Keep
-# its session bus, display socket, KWin state and app settings disposable.
-work=$(mktemp -d "$PWD/placement-XXXXXXXX")
-trap 'rm -rf -- "$work"' EXIT
-mkdir -m 700 "$work/runtime"
-status=0
-env -i PATH="$PATH" HOME="$work" LANG=C.UTF-8 XDG_RUNTIME_DIR="$work/runtime" XDG_SESSION_TYPE=wayland \
-    QT_NO_XDG_DESKTOP_PORTAL=1 QT_FORCE_STDERR_LOGGING=1 PLACEMENT_TEST="$3" PLACEMENT_TEST_CONFIG="$work/config" \
-    "$1" -- "$2" --virtual --width 1600 --height 900 --no-lockscreen --no-global-shortcuts \
-    --no-kactivities --socket placement --exit-with-session "$0" >"$work/kwin.log" 2>&1 || status=$?
-if [[ $status != 0 || ! -f $work/passed ]]; then
-    tail -80 "$work/kwin.log" >&2
-    exit 1
-fi
+for phase in legacy recover; do
+    PLACEMENT_TEST_PHASE="$phase" "$PLACEMENT_TEST" waylandRestart
+done

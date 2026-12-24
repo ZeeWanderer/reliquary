@@ -10,14 +10,11 @@
 #include <QStandardPaths>
 #include <QTimer>
 import reliquary.activation;
+import reliquary.application;
 
 int main(int argc, char **argv)
 {
-    const bool preferWayland =
-        !qEnvironmentVariableIsSet("QT_QPA_PLATFORM") && qEnvironmentVariableIsSet("WAYLAND_DISPLAY");
-    if (preferWayland) qputenv("QT_QPA_PLATFORM", "wayland");
-    QGuiApplication app(argc, argv);
-    if (preferWayland) qunsetenv("QT_QPA_PLATFORM");
+    auto app = reliquary::desktopApplication(argc, argv);
     Panel::configureUi();
     app.setWindowIcon(QIcon(":/multitap.svg"));
     QCommandLineParser args;

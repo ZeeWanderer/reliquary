@@ -10,6 +10,7 @@
 #include <QTimer>
 
 import reliquary.activation;
+import reliquary.application;
 
 class Instance : public QObject {
     Q_OBJECT
@@ -28,9 +29,7 @@ public slots:
 
 int main(int argc,char **argv)
 {
-    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM") && qEnvironmentVariableIsSet("WAYLAND_DISPLAY"))
-        qputenv("QT_QPA_PLATFORM","wayland");
-    QGuiApplication app(argc,argv);
+    auto app = reliquary::desktopApplication(argc, argv);
     app.setOrganizationName("refspec");
     app.setApplicationName("refspec");
     app.setApplicationDisplayName("Refspec");

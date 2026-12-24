@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# == 0 ]]; then
+    "$SCENARIO"
+    touch "$HOME/passed"
+    exit
+fi
+
+# Keep the compositor, session bus, desktop settings and processes private.
+work=$(mktemp -d "$PWD/wayland-XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir -m 700 "$work/runtime"
+status=0
+env -i PATH="$PATH" HOME="$work" TMPDIR="$work" LANG=C.UTF-8 XDG_RUNTIME_DIR="$work/runtime" XDG_SESSION_TYPE=wayland \
+    QT_NO_XDG_DESKTOP_PORTAL=1 QT_FORCE_STDERR_LOGGING=1 TEST_BINARY="$3" SCENARIO="${4:-$3}" \
+    "$1" -- "$2" --virtual --width 1600 --height 900 --no-lockscreen --no-global-shortcuts \
+    --no-kactivities --socket test --exit-with-session "$0" >"$work/kwin.log" 2>&1 || status=$?
+if [[ $status != 0 || ! -f $work/passed ]]; then
+    tail -80 "$work/kwin.log" >&2
+    exit 1
+fi

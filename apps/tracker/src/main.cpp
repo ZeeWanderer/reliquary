@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <stdexcept>
 
+import reliquary.application;
 import reliquary.mcp_entry;
 import tracker.commandline;
 import tracker.store;
@@ -57,9 +58,7 @@ int main(int argc, char **argv)
     }
     if (headless) return checkCatalogue(argc, argv);
 
-    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM") && qEnvironmentVariableIsSet("WAYLAND_DISPLAY"))
-        qputenv("QT_QPA_PLATFORM","wayland");
-    QGuiApplication app(argc,argv);
+    auto app = reliquary::desktopApplication(argc, argv);
     app.setOrganizationName("tracker");
     app.setApplicationName("tracker");
     try {

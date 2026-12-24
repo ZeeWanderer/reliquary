@@ -173,6 +173,6 @@ views {
     title 'Library desktop and catalog'
     include linuxApp.*
     include calibre.reader, calibre.annotations
-    include reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+    include reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
   }
 }

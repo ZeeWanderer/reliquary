@@ -91,6 +91,6 @@ views {
   view trackerDesktop of tracker {
     title 'Tracker cabinet, CLI and card store'
     include tracker.*
-    include reliquary.gitEnv, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+    include reliquary.gitEnv, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
   }
 }

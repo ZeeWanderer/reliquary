@@ -29,11 +29,11 @@ qt_add_qml_module(reliquary_desktop STATIC
     QML_FILES ${desktop_qml}
     SOURCES desktop/wheelmotion.cpp desktop/wheelmotion.h
             desktop/windowplacement.cpp desktop/windowplacement.h)
-target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/wheel.cppm
+target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/wheel.cppm desktop/application.cppm
     PRIVATE FILE_SET placement TYPE CXX_MODULES FILES desktop/placement.cppm
-    PRIVATE desktop/wheel.cpp desktop/placement.cpp)
+    PRIVATE desktop/wheel.cpp desktop/placement.cpp desktop/application.cpp)
 # Scan native module consumers and generated units that include wheelmotion.h.
-set_source_files_properties(desktop/wheel.cpp desktop/wheelmotion.cpp
+set_source_files_properties(desktop/application.cpp desktop/wheel.cpp desktop/wheelmotion.cpp
     desktop/placement.cpp desktop/windowplacement.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_qmltyperegistrations.cpp"
     PROPERTIES CXX_SCAN_FOR_MODULES ON)
@@ -53,8 +53,16 @@ if(BUILD_TESTING)
     set_tests_properties(placement PROPERTIES TIMEOUT 20 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     find_program(KWIN_WAYLAND kwin_wayland)
     if(KWIN_WAYLAND)
-        add_test(NAME placement_wayland COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/placement-wayland"
-            "${DBUS_RUN_SESSION}" "${KWIN_WAYLAND}" $<TARGET_FILE:test-placement>)
+        set(virtual_desktop "${CMAKE_CURRENT_SOURCE_DIR}/tests/wayland-session" "${DBUS_RUN_SESSION}" "${KWIN_WAYLAND}")
+        add_test(NAME placement_wayland COMMAND ${virtual_desktop} $<TARGET_FILE:test-placement>
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/placement-wayland")
         set_tests_properties(placement_wayland PROPERTIES TIMEOUT 30)
+        if(TARGET Qt6::QXdgDesktopPortalThemePlugin)
+            add_executable(test-pickers tests/pickers.cpp)
+            set_source_files_properties(tests/pickers.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
+            target_link_libraries(test-pickers PRIVATE reliquary_desktop Qt6::DBus Qt6::Test)
+            add_test(NAME pickers_wayland COMMAND ${virtual_desktop} $<TARGET_FILE:test-pickers>)
+            set_tests_properties(pickers_wayland PROPERTIES TIMEOUT 30)
+        endif()
     endif()
 endif()

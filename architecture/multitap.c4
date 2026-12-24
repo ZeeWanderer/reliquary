@@ -109,7 +109,7 @@ model {
 views {
   view multitapDesktop of multitap {
     title 'Multitap controller and Steam session'
-    include multitap.*, steamClient, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
+    include multitap.*, steamClient, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
   }
   dynamic view multitapUX {
     variant sequence

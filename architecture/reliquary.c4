@@ -38,6 +38,13 @@ model {
       }
       description 'Persist the normal viewport separately from fullscreen and the underlying maximized state. Release fullscreen only at Wayland unmap. Leave maximized windows maximized during close so KWin runs its usual fade. Reveal the frame and margins on the first correctly sized windowed buffer, fitting to the display even without the script. Preserve the last frame through minimization. Demo and capture windows bypass saved placement.'
     }
+    desktop = component 'Desktop application and system dialogs' {
+      metadata {
+        api 'shared/desktop/application.cppm' source 'shared/desktop/application.cpp'
+        tests 'shared/tests/pickers.cpp' session 'shared/tests/wayland-session'
+      }
+      description 'Select Wayland when available and use the desktop portal for Qt file and folder dialogs. Respect explicit platform and theme choices. Keep Qt Quick as the fallback. Restore the inherited environment before launching tools. The application owns selection policy, filters and destination validation.'
+    }
     popups = component 'On-demand dialogs' {
       metadata { source 'shared/desktop/PopupLoader.qml' }
       description 'Create a dialog synchronously on its first command. Retain the instance to preserve state and ongoing operations. The app supplies its contents, owner and focus policy.'
@@ -78,6 +85,10 @@ model {
   reliquary.build -> linuxApp.art 'Embed artwork and compile shaders'
   reliquary.build -> linuxApp.engine 'Link MuPDF into the worker'
   reliquary.install -> linuxApp.launcher 'Register Library and Library Reader'
+  linuxApp.app -> reliquary.desktop 'Use system pickers for the shelf and standalone reader'
+  tracker.ui -> reliquary.desktop 'Pick catalogue folders and comparison files'
+  refspecApp.main -> reliquary.desktop 'Pick repositories, tools, imports and export destinations'
+  multitap.ui -> reliquary.desktop 'Start the panel with session defaults'
   linuxApp.instances -> reliquary.activation 'Claim per display and canonical book path'
   linuxApp.window -> reliquary.popups 'Open online book search on demand'
   linuxApp.window -> reliquary.placement 'Remember shelf size and mode'
@@ -96,7 +107,7 @@ views {
   }
   view desktopIntegration {
     title 'Launchers and shared desktop behavior'
-    include reliquary.build, reliquary.install, reliquary.kwin, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
+    include reliquary.build, reliquary.install, reliquary.kwin, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
     include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.window, linuxApp.bookWindow, linuxApp.caseView
     include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
     include refspecApp.launcher, refspecApp.main, refspecApp.window, refspecApp.dashboard

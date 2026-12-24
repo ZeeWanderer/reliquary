@@ -156,6 +156,6 @@ views {
   view refspecDesktop of refspecApp {
     title 'Refspec · history, worktrees and Git commands'
     include refspecApp.*
-    include reliquary.activation, reliquary.placement, reliquary.motion, reliquary.gitEnv
+    include reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.motion, reliquary.gitEnv
   }
 }

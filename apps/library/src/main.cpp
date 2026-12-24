@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QSettings>
 
+import reliquary.application;
 import reliquary.mcp_entry;
 import library.shelfimages;
 
@@ -31,9 +32,7 @@ int main(int argc, char **argv)
         return reliquary::mcp::forward(argv, 1, LIBRARY_MCP);
     // Inspect argv[0] before Qt resolves the executable symlink.
     const bool readerLauncher = QFileInfo(QString::fromLocal8Bit(argv[0])).fileName() == "library-reader";
-    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
-        qputenv("QT_QPA_PLATFORM", "wayland");
-    QGuiApplication app(argc, argv);
+    auto app = reliquary::desktopApplication(argc, argv);
     app.setOrganizationName("library");
     app.setApplicationName("library");
     const auto args = app.arguments().mid(1);
