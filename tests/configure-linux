@@ -7,6 +7,8 @@ sandbox=$(mktemp -d "$2/configure-test.XXXXXXXX")
 trap 'rm -rf -- "$sandbox"' EXIT
 cd "$sandbox"
 unset MAKEFLAGS MFLAGS MAKEOVERRIDES FORCE_CONFIGURE PREFIX DESTDIR XDG_DATA_HOME
+unset KDE_FULL_SESSION XDG_CURRENT_DESKTOP
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$PWD/no-bus" XDG_CONFIG_HOME="$PWD/user/.config"
 export QT_ROOT_DIR="$PWD/kit" VCPKG_ROOT="$PWD/vcpkg"
 export HOME="$PWD/user" PRESET=linux
 export CMAKE_PREFIX_PATH="$PWD/local" PKG_CONFIG_PATH="$PWD/pc"
@@ -15,7 +17,8 @@ mkdir -p tools linux kit/lib/cmake/Qt6 local/lib/cmake pc vcpkg/scripts/buildsys
 mkdir -p "$HOME"
 touch kit/lib/cmake/Qt6/Qt6Config.cmake
 cp "$source_dir/Makefile" .
-cp "$source_dir"/tools/{configure,publish,qt}-linux tools/
+cp "$source_dir"/tools/{configure,publish,qt,kwin,installed}-linux tools/
+cp -R "$source_dir/linux/kwin" linux/
 cp "$source_dir"/linux/{qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in,refspec.desktop.in} linux/
 printf '#!/bin/bash\nexec clang++ "$@"\n' >compiler
 chmod +x compiler
@@ -117,8 +120,40 @@ if make install trackre >failure.log 2>&1; then exit 1; fi
 grep -Fq 'trackre' failure.log
 if make run library tracker >failure.log 2>&1; then exit 1; fi
 if make icons tracker >failure.log 2>&1; then exit 1; fi
+if make build kwin tracker >failure.log 2>&1; then exit 1; fi
+if make uninstall kwin tracker >failure.log 2>&1; then exit 1; fi
+if make kwin >failure.log 2>&1; then exit 1; fi
+if make update install >failure.log 2>&1; then exit 1; fi
+make update
 test ! -e count
 test ! -e "$HOME/.local"
+mkdir -p invalid/applications
+printf 'Exec="%s/bin/tracker"\n' "$PWD" >invalid/applications/tracker.desktop
+XDG_DATA_HOME="$PWD/invalid" make update
+test ! -e count
+PREFIX="$PWD/kwin" make install kwin
+script=reliquary-placement/contents/code/main.js
+echo stale >"kwin/share/kwin/scripts/$script"
+PREFIX="$PWD/kwin" make update
+cmp "linux/kwin/$script" "kwin/share/kwin/scripts/$script"
+test ! -e count
+PREFIX="$PWD/kwin" make uninstall kwin
+test ! -e kwin/share/kwin/scripts/reliquary-placement
+linked=kwin/share/kwin/scripts/reliquary-placement
+cp -R linux/kwin/reliquary-placement external
+echo custom >external/contents/code/main.js
+ln -s "$PWD/external" "$linked"
+PREFIX="$PWD/kwin" make update kwin
+grep -Fx custom external/contents/code/main.js
+PREFIX="$PWD/kwin" make uninstall kwin
+test ! -L "$linked"
+grep -Fx custom external/contents/code/main.js
+test -f external/metadata.json
+mkdir "$linked"
+ln -s "$PWD/external/contents" "$linked/contents"
+if PREFIX="$PWD/kwin" make uninstall kwin >failure.log 2>&1; then exit 1; fi
+grep -Fx custom external/contents/code/main.js
+test ! -e "$XDG_CONFIG_HOME/kwinrc"
 
 # Install is also a cold build. Update only the requested app and its helpers,
 # even when an unselected app has the same newer input.
@@ -167,14 +202,54 @@ test -f reader/opt/share/applications/library.desktop
 test -f reader/opt/share/applications/library-reader.desktop
 test "$(find reader -type f | wc -l)" = 2
 test bin/library-reader -ef bin/library
-XDG_DATA_HOME="$PWD/pair" check 1 install pair tracker multitap
+XDG_DATA_HOME="$PWD/pair" XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE check 1 install pair tracker multitap
 test -f pair/applications/tracker.desktop
 test -f pair/applications/multitap.desktop
 test "$(find pair -type f | wc -l)" = 2
 
+# Discover only launchers owned by this checkout, even when bin/ contains
+# more products or an installed binary has been removed.
+cp linux/library.desktop.in pair/applications/library.desktop
+printf '\n[Desktop Action Read]\nExec="%s/bin/library"\n' "$PWD" >>pair/applications/library.desktop
+echo stale >>pair/applications/tracker.desktop
+rm bin/tracker
+echo refreshed >sample
+XDG_DATA_HOME="$PWD/pair" XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE check 1 update pair
+cmp sample bin/tracker
+cmp sample bin/tracker-mcp
+cmp sample bin/multitap-steam
+cmp pair/applications/tracker.desktop build/linux/tracker.desktop
+grep -Fq '@desktop_exec@' pair/applications/library.desktop
+grep -Fx original build/linux/bin/library
+test ! -e build/linux/bin/refspec
+test ! -e pair/kwin
+test ! -e "$XDG_CONFIG_HOME/kwinrc"
+PREFIX="$PWD/mixed" check 1 install mixed tracker multitap kwin
+test -f mixed/share/applications/tracker.desktop
+test -f mixed/share/applications/multitap.desktop
+test "$(find mixed/share/applications -type f | wc -l)" = 2
+installed_script="mixed/share/kwin/scripts/$script"
+cmp "linux/kwin/$script" "$installed_script"
+echo stale >"$installed_script"
+PREFIX="$PWD/mixed" check 1 update apps-only tracker multitap
+grep -Fx stale "$installed_script"
+PREFIX="$PWD/mixed" check 1 update mixed kwin tracker
+cmp "linux/kwin/$script" "$installed_script"
+test ! -e "$XDG_CONFIG_HOME/kwinrc"
+rm reader/opt/share/applications/library.desktop
+PREFIX=/opt DESTDIR="$PWD/reader" check 1 update reader
+cmp sample bin/library-reader
+test ! -e reader/opt/share/applications/library.desktop
+echo original >sample
+XDG_DATA_HOME="$PWD/pair" check 1 update subset tracker refspec
+cmp sample bin/tracker
+grep -Fx refreshed bin/multitap
+test ! -e pair/applications/refspec.desktop
+test ! -e build/linux/bin/refspec
+
 # A failed build must never register a launcher for stale binaries.
 mv sample missing
-if PREFIX="$PWD/failed" make install tracker >failure.log 2>&1; then exit 1; fi
+if PREFIX="$PWD/failed" make install tracker kwin >failure.log 2>&1; then exit 1; fi
 test ! -e failed
 mv missing sample
 
@@ -195,6 +270,29 @@ test "$(printf '%s ' built-*)" = 'built-library-tests built-multitap-tests built
 rm ran-library ran-multitap ran-other ran-refspec ran-tracker built-library-tests built-multitap-tests built-refspec-tests built-tracker-tests
 check 1 install creation
 check_launchers "$HOME/.local/share"
+test ! -e "$HOME/.local/share/kwin"
+if command -v kwriteconfig6 && command -v kreadconfig6; then
+    XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE check 1 install plasma
+    test -f "$HOME/.local/share/kwin/scripts/reliquary-placement/metadata.json"
+    kreadconfig6 --file kwinrc --group Plugins --key reliquary-placementEnabled --type bool
+    installed="$HOME/.local/share/kwin/scripts/$script"
+    kwriteconfig6 --file kwinrc --group Plugins --key reliquary-placementEnabled --type bool false
+    echo stale >"$installed"
+    check 1 update disabled
+    cmp "linux/kwin/$script" "$installed"
+    if kreadconfig6 --file kwinrc --group Plugins --key reliquary-placementEnabled --type bool; then exit 1; fi
+    before_script=$(stat -c '%i %y' "$installed")
+    make update kwin
+    test "$(stat -c '%i %y' "$installed")" = "$before_script"
+    make uninstall kwin
+    check 1 update uninstalled
+    XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE check 1 install plasma
+    test ! -e "$installed"
+    if kreadconfig6 --file kwinrc --group Plugins --key reliquary-placementEnabled --type bool; then exit 1; fi
+    XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE check 1 install explicit tracker multitap kwin
+    cmp "linux/kwin/$script" "$installed"
+    kreadconfig6 --file kwinrc --group Plugins --key reliquary-placementEnabled --type bool
+fi
 test ! -e bin/libraryd
 test ! -e "$HOME/.local/bin"
 test ! -e "$HOME/.local/lib"

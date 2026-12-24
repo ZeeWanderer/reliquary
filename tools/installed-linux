@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Print only known entry names. Never evaluate a launcher's command or
+# require its binary to exist, since update can repair a missing binary.
+set -euo pipefail
+applications=$1
+shift
+root=$(pwd -P)
+root=${root//%/%%}  # Match the desktop field escaping in linux/install.cmake.
+for name in "$@"; do
+    file=$applications/$name.desktop
+    [[ -f $file && ! -L $file ]] || continue
+    expected="Exec=\"$root/bin/$name\""
+    in_entry=false
+    while IFS= read -r line || [[ -n $line ]]; do
+        case $line in
+            '[Desktop Entry]') in_entry=true ;;
+            '['*) break ;;  # Ignore commands belonging to desktop actions.
+            "$expected"|"$expected "*)
+                if $in_entry; then printf '%s\n' "$name"; fi
+                break ;;
+            Exec=*) break ;;
+        esac
+    done <"$file"
+done

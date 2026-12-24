@@ -36,14 +36,21 @@ On x86-64, the first build downloads the [pinned Qt kit](linux/qt.lock) to `.dep
 
 </details>
 
-`make install` builds or updates the Release binaries and installs only `.desktop` launchers in `$XDG_DATA_HOME/applications/` (normally `~/.local/share/applications/`). They point into this checkout. Run the command again if you move it.
+`make install` updates the Release binaries and registers launchers in `$XDG_DATA_HOME/applications/` (normally `~/.local/share/applications/`). They point into this checkout. Run the command again if you move it.
 
-| Action | All apps | One or more apps |
+After pulling changes, run `make update`. It rebuilds the apps whose launchers point into this checkout and refreshes the KWin script if installed. A disabled script stays disabled.
+
+On Plasma Wayland, bare `make install` includes **Reliquary Window Placement** in `$XDG_DATA_HOME/kwin/scripts/reliquary-placement/`. It restores the windowed position after a maximized restart. Disable it in **System Settings → KWin Scripts** or remove it with `make uninstall kwin`.
+
+With an explicit list, only the named items are selected. Use `make install tracker multitap` for just those apps or `make install tracker multitap kwin` to include the script.
+
+| Action | Default | Selected items |
 | --- | --- | --- |
 | Build Release and Debug | `make` | `make build library` |
 | Build Release | `make release` | `make release multitap` |
 | Test | `make test` | `make test tracker multitap` |
 | Install | `make install` | `make install tracker` |
+| Update installed apps | `make update` | `make update tracker multitap` |
 
 Use `make run tracker` to build and open one app. See `make help` for all targets.
 
