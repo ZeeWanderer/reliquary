@@ -26,13 +26,17 @@ model {
       metadata { source 'linux/install.cmake' tests 'tests/configure-linux' }
       description 'After the selected Release targets build and publish, install only their desktop files. Library includes Library Reader. Each launcher uses absolute checkout paths for its executable and artwork.'
     }
+    kwin = component 'KWin placement script' {
+      metadata { source 'linux/kwin/reliquary-placement/contents/code/main.js' package 'linux/kwin/reliquary-placement/metadata.json' }
+      description 'Capture output-relative logical coordinates before maximizing a Reliquary main window. On a maximized relaunch, supply the rectangle at the first restore before KWin configures the window. Leave interactive moves, tiling and incompatible outputs to the compositor.'
+    }
     placement = component 'Window placement' {
       metadata {
         opening 'shared/desktop/WindowFit.qml' source 'shared/desktop/windowplacement.cpp'
         resize 'shared/desktop/ResizeHandle.qml' properties 'shared/desktop/windowplacement.h' session 'shared/desktop/placement.cpp'
         tests 'shared/tests/placement.cpp' wayland 'shared/tests/placement-wayland'
       }
-      description 'Persist the normal viewport separately from fullscreen and the underlying maximized state. On hide, release the expanded Wayland state before KWin saves the session. Reopen in the app’s saved mode. On first return to windowed mode, reveal the rim with the restored geometry so KWin animates directly to the saved bounds. Refit the viewport and surface margins if the platform cannot restore them. Preserve the last frame through minimization. Apps choose resize hit areas and share edge cursors and system resize requests. Demo and capture windows bypass saved placement.'
+      description 'Persist the normal viewport separately from fullscreen and the underlying maximized state. Release fullscreen only at Wayland unmap. Leave maximized windows maximized during close so KWin runs its usual fade. Reveal the frame and margins on the first correctly sized windowed buffer, fitting to the display even without the script. Preserve the last frame through minimization. Demo and capture windows bypass saved placement.'
     }
     popups = component 'On-demand dialogs' {
       metadata { source 'shared/desktop/PopupLoader.qml' }
@@ -67,6 +71,7 @@ model {
       description 'Resolve a versioned factory beside the executable on first use. Keep the resolved implementation loaded for the process lifetime.'
     }
     build -> install 'Refresh selected Release products before installing launchers'
+    kwin -> placement 'Exchange the normal frame with the primary session owner over D-Bus'
   }
   reliquary.build -> linuxApp.server 'Publish the matching cover and HTTP modules beside library-mcp'
   reliquary.build -> linuxApp.art 'Embed artwork and compile shaders'
@@ -90,7 +95,7 @@ views {
   }
   view desktopIntegration {
     title 'Launchers and shared desktop behavior'
-    include reliquary.build, reliquary.install, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
+    include reliquary.build, reliquary.install, reliquary.kwin, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
     include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.window, linuxApp.bookWindow, linuxApp.caseView
     include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
     include refspecApp.launcher, refspecApp.main, refspecApp.window, refspecApp.dashboard

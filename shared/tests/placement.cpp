@@ -62,7 +62,8 @@ private slots:
         const auto phase = qEnvironmentVariable("PLACEMENT_TEST_PHASE");
         if (phase.isEmpty()) QSKIP("Run through placement_wayland");
         QCOMPARE(QGuiApplication::platformName(), "wayland");
-        QGuiApplication::setDesktopFileName("placement-test");
+        // Use a real role inside the disposable KWin instance.
+        QGuiApplication::setDesktopFileName("tracker");
         struct Window : QQuickWindow {
             QSize firstNormal;
             bool event(QEvent *event) override
@@ -91,11 +92,19 @@ private slots:
             state.toggleFullscreen();
             QTRY_VERIFY(state.fullscreen());
             QTRY_COMPARE(window.size(), window.screen()->size());
-        } else if (phase == "repeat") {
-            QTRY_VERIFY(state.fullscreen());
+        } else if (phase == "repeat" || phase == "repeatMaximized") {
+            QTRY_COMPARE(state.fullscreen(), phase == "repeat");
+            QTRY_COMPARE(state.maximized(), phase == "repeatMaximized");
             QTRY_COMPARE(window.size(), window.screen()->size());
-        } else if (phase == "leave") {
-            QTRY_VERIFY(state.fullscreen());
+        } else if (phase == "maximize") {
+            QTRY_COMPARE(window.size(), normal);
+            state.toggleMaximized();
+            QTRY_VERIFY(state.maximized());
+            QTRY_COMPARE(window.size(), window.screen()->availableGeometry().size());
+        } else if (phase == "leave" || phase == "unmaximize") {
+            const bool fullscreen = phase == "leave";
+            QTRY_COMPARE(state.fullscreen(), fullscreen);
+            QTRY_COMPARE(state.maximized(), !fullscreen);
             QTRY_COMPARE(window.size(), window.screen()->size());
             window.firstNormal = {};
             bool framedAtDisplaySize = false;
@@ -103,7 +112,8 @@ private slots:
                 if (state.framed() && window.size() == window.screen()->size())
                     framedAtDisplaySize = true;
             });
-            state.toggleFullscreen();
+            if (fullscreen) state.toggleFullscreen();
+            else state.toggleMaximized();
             QTRY_VERIFY(state.framed());
             QTRY_VERIFY_WITH_TIMEOUT(!window.firstNormal.isEmpty(), 1000);
             QCOMPARE(window.firstNormal, normal);
@@ -123,18 +133,38 @@ private slots:
         // A single successful size comparison can precede the compositor's
         // configure. Check the settled size and what the next launch reads.
         QTest::qWait(250);
-        const bool expanded = phase == "enter" || phase == "repeat";
+        const bool fullscreen = phase == "enter" || phase == "repeat";
+        const bool maximized = phase == "maximize" || phase == "repeatMaximized";
+        const bool expanded = fullscreen || maximized;
         if (!expanded) {
             QVERIFY(state.framed());
             QCOMPARE(window.size(), expected);
+        } else {
+            // Let KWin answer any premature request for windowed mode
+            // while Qt is still delivering hide notifications. A windowed
+            // configure here starts a second animation during the close.
+            window.firstNormal = {};
+            window.update();
+            connect(&window, &QWindow::visibleChanged, &window, [&](bool visible) {
+                if (visible) return;
+                QGuiApplication::sync();
+                QTest::qWait(50);
+                // A pending application quit can destroy the surface
+                // before Qt finishes hiding the last window.
+                if (phase == "repeat") window.destroy();
+            });
         }
-        window.close();
+        if (phase == "repeat") window.hide();
+        else window.close();
         // QtTest exits directly after this slot. Flush the unmap and session
         // requests that a running application sends through its event loop.
         QGuiApplication::sync();
+        if (expanded)
+            QVERIFY2(window.firstNormal.isEmpty(), "Close triggered a windowed transition");
         QSettings settings;
         QCOMPARE(settings.value("windows/test/normalSize").toSize(), expected);
-        QCOMPARE(settings.value("windows/test/fullscreen").toBool(), expanded);
+        QCOMPARE(settings.value("windows/test/fullscreen").toBool(), fullscreen);
+        QCOMPARE(settings.value("windows/test/maximized").toBool(), maximized);
         if (phase == "legacy") {
             settings.setValue("windows/test/size", expected);
             settings.remove("windows/test/normalSize");

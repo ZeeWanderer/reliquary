@@ -1,5 +1,8 @@
 #include "windowplacement.h"
 
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QDBusReply>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QScreen>
@@ -7,6 +10,47 @@
 #include <QTimer>
 
 import reliquary.placement;
+
+// KWin owns global coordinates on Wayland. Only its script can exchange
+// the normal rectangle, and only with the primary window in this process.
+class PlacementBridge final : public QObject {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.reliquary.Placement")
+public:
+    PlacementBridge(QObject *parent, QString &position, QSize size)
+        : QObject(parent), position(position), size(size)
+    {
+        auto bus = QDBusConnection::sessionBus();
+        if (bus.registerObject("/org/reliquary/Placement", this, QDBusConnection::ExportScriptableSlots))
+            bus.registerService("org.reliquary.Placement.p" + QString::number(QCoreApplication::applicationPid()));
+    }
+
+public slots:
+    Q_SCRIPTABLE void Remember(const QString &value, const QDBusMessage &call)
+    {
+        if (value.size() <= 512 && fromKWin(call)) position = value;
+    }
+
+    Q_SCRIPTABLE QString Restore(const QDBusMessage &call, int &width, int &height) const
+    {
+        // The app owns size, including auto-fit panels and reader margins.
+        // KWin only needs to remember the output and logical coordinates.
+        const bool allowed = fromKWin(call);
+        width = allowed ? size.width() : 0;
+        height = allowed ? size.height() : 0;
+        return allowed ? position : QString{};
+    }
+
+private:
+    static bool fromKWin(const QDBusMessage &call)
+    {
+        auto *bus = QDBusConnection::sessionBus().interface();
+        return bus && !call.service().isEmpty() && call.service() == bus->serviceOwner("org.kde.KWin").value();
+    }
+
+    QString &position;
+    const QSize size;
+};
 
 void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
 {
@@ -37,6 +81,7 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
             }
         }
         fromMaximized = settings.value("maximized", false).toBool();
+        if (fromMaximized) normalPosition = settings.value("normalPosition").toString();
         if (settings.value("fullscreen", false).toBool()) mode = QWindow::FullScreen;
         else if (fromMaximized) mode = QWindow::Maximized;
         awaitingNormal = mode != QWindow::Windowed;
@@ -47,7 +92,8 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
     if (!group.isEmpty()) {
         if (awaitingNormal && QGuiApplication::platformName().startsWith("wayland"))
             host->installEventFilter(this);
-        reliquary::restorePlacement(host, group, resumeSession);
+        if (reliquary::restorePlacement(host, group, resumeSession))
+            new PlacementBridge(this, normalPosition, window->size());
         connect(host, &QWindow::visibleChanged, this, [this](bool visible) {
             if (!visible) save();
         });
@@ -107,8 +153,17 @@ bool WindowPlacement::eventFilter(QObject *watched, QEvent *event)
         if (event->type() == QEvent::Resize && mode == QWindow::Windowed &&
             window->size() == normalSurfaceSize())
             acceptNormalSize();
-        else if (event->type() == QEvent::WindowStateChange)
-            restoreAfterStateChange();
+        else if (event->type() == QEvent::WindowStateChange) {
+            if (mode == QWindow::Windowed) {
+                // KWin may have retained the maximized extent. Correct it
+                // before Qt Quick can produce a display-sized normal frame.
+                const auto size = normalSurfaceSize();
+                if (window->size() != size) window->resize(size);
+                if (awaitingNormal && window->size() == size) acceptNormalSize();
+            } else {
+                restoreAfterStateChange();
+            }
+        }
     }
     return false;
 }
@@ -143,6 +198,8 @@ void WindowPlacement::save()
     if (!manual) settings.remove("normalSize");
     else settings.setValue("normalSize", normal);
     settings.setValue("maximized", maximized());
+    if (maximized() && !normalPosition.isEmpty()) settings.setValue("normalPosition", normalPosition);
+    else settings.remove("normalPosition");
     settings.setValue("fullscreen", fullscreen());
     if (framed() && !QGuiApplication::platformName().startsWith("wayland"))
         settings.setValue("position", window->position());
@@ -176,3 +233,5 @@ void WindowPlacement::toggleMaximized()
         window->showMaximized();
     }
 }
+
+#include "windowplacement.moc"

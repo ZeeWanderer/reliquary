@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "reliquary-placement",
+        "Name": "Reliquary Window Placement",
+        "Description": "Restore window positions after reopening a maximized Reliquary app",
+        "Version": "1.0",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API": "javascript"
+}

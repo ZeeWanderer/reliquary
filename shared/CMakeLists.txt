@@ -42,7 +42,7 @@ foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
         "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_autogen/mocs_compilation_${config}.cpp"
         PROPERTIES CXX_SCAN_FOR_MODULES ON)
 endforeach()
-target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate)
+target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate Qt6::DBus)
 target_include_directories(reliquary_desktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/desktop")
 
 if(BUILD_TESTING)

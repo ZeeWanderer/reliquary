@@ -9,6 +9,7 @@ module;
 #include <memory>
 #include <utility>
 #ifdef Q_OS_LINUX
+#include <QPlatformSurfaceEvent>
 #include <QtGui/private/qguiapplication_p.h>
 #include <QtGui/private/qsessionmanager_p.h>
 #include <QtGui/qpa/qplatformintegration.h>
@@ -19,7 +20,37 @@ module;
 
 module reliquary.placement;
 
-void reliquary::restorePlacement(QWindow *window, const QString &group, bool resumeSession)
+#ifdef Q_OS_LINUX
+// KWin snapshots the requested bounds when Qt destroys the xdg_toplevel.
+// Releasing fullscreen in visibleChanged(false) is too early. While those
+// handlers save state, KWin can start a second animation over the close.
+class WaylandUnmap final : public QObject {
+public:
+    using QObject::QObject;
+
+private:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        auto *window = static_cast<QWindow *>(watched);
+        // A pending frame callback can report lost exposure before Hidden.
+        // Wait for the final expose sent by Qt Wayland when removing the role.
+        const bool unmapping = event->type() == QEvent::Expose &&
+            window->visibility() == QWindow::Hidden && !window->isExposed();
+        // A nested quit during hide can destroy the surface directly.
+        const bool destroying = event->type() == QEvent::PlatformSurface &&
+            static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType() ==
+                QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed;
+        if (unmapping || destroying) {
+            window->removeEventFilter(this);
+            if (!window->isVisible() && window->handle())
+                window->handle()->setWindowState(window->windowStates() & Qt::WindowMaximized);
+        }
+        return false;
+    }
+};
+#endif
+
+bool reliquary::restorePlacement(QWindow *window, const QString &group, bool resumeSession)
 {
     QSettings settings;
     settings.beginGroup(group);
@@ -27,7 +58,7 @@ void reliquary::restorePlacement(QWindow *window, const QString &group, bool res
         const auto position = settings.value("position");
         if (position.isValid() && QGuiApplication::screenAt(position.toPoint()))
             window->setPosition(position.toPoint());
-        return;
+        return false;
     }
 #ifdef Q_OS_LINUX
     // Wayland owns coordinates. Give KWin a stable xdg_toplevel name before
@@ -35,13 +66,13 @@ void reliquary::restorePlacement(QWindow *window, const QString &group, bool res
     // reader's live compositor session.
     const auto role = QGuiApplication::desktopFileName();
     const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-    if (role.isEmpty() || runtime.isEmpty() || qGuiApp->sessionId().isEmpty()) return;
+    if (role.isEmpty() || runtime.isEmpty() || qGuiApp->sessionId().isEmpty()) return false;
     auto lock = std::make_shared<QLockFile>(runtime + "/" + role + "-placement.lock");
     lock->setStaleLockTime(0);
-    if (!lock->tryLock()) return;
+    if (!lock->tryLock()) return false;
     window->create();
     auto *native = window->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
-    if (!native) return;
+    if (!native) return false;
     QObject::connect(window, &QObject::destroyed, [lock] { lock->unlock(); });
 
     // The pinned Qt kit accepts -session only at application startup. Wait
@@ -55,10 +86,10 @@ void reliquary::restorePlacement(QWindow *window, const QString &group, bool res
     if (resumeSession && !id.isEmpty() && id.toUtf8().size() < 4096 && !qGuiApp->isSessionRestored()
         && id != qGuiApp->sessionId()) {
         auto *app = QGuiApplicationPrivate::instance();
-        if (!app->session_manager) return;
+        if (!app->session_manager) return false;
         auto *manager = static_cast<QSessionManagerPrivate *>(QObjectPrivate::get(app->session_manager));
         auto *backend = app->platformIntegration()->createPlatformSessionManager(id, qGuiApp->sessionKey());
-        if (!backend) return;
+        if (!backend) return false;
         delete std::exchange(manager->platformSessionManager, backend);
 
         // KWin can also restore minimization. An explicit launch should
@@ -78,14 +109,13 @@ void reliquary::restorePlacement(QWindow *window, const QString &group, bool res
     settings.remove("session");
     settings.setValue("normalSession", qGuiApp->sessionId());
 
-    // KWin snapshots the requested geometry when the xdg_toplevel is
-    // destroyed. Release the expanded state just before unmapping so the
-    // compositor retains the normal position and size. Leave Qt's public
-    // state and the last rendered frame untouched during the close.
-    QObject::connect(window, &QWindow::visibleChanged, window, [window](bool visible) {
-        if (!visible && window->handle() &&
-            (window->windowStates() & (Qt::WindowFullScreen | Qt::WindowMaximized)))
-            window->handle()->setWindowState(Qt::WindowNoState);
+    auto *unmap = new WaylandUnmap(window);
+    QObject::connect(window, &QWindow::visibleChanged, unmap, [window, unmap](bool visible) {
+        if (!visible && window->handle() && window->windowStates().testFlag(Qt::WindowFullScreen))
+            window->installEventFilter(unmap);
     });
+    return true;
+#else
+    return false;
 #endif
 }

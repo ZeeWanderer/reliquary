@@ -36,6 +36,7 @@ private:
 
     QPointer<QWindow> window;
     QString group;
+    QString normalPosition;
     QSize normal;
     QWindow::Visibility mode = QWindow::Windowed;
     bool awaitingNormal = false;

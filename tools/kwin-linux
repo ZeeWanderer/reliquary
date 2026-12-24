@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Install one per-user KWin package. A staging prefix must never touch the
+# running compositor or the user's KWin settings.
+set -euo pipefail
+action=$1
+id=reliquary-placement
+source_dir=linux/kwin/$id
+dest=$2/kwin/scripts/$id
+key=(--file kwinrc --group Plugins --key "${id}Enabled")
+if [[ $action == auto ]]; then
+    [[ ${3:-} != stage ]] || exit 0
+    [[ $OSTYPE == linux* && ${XDG_SESSION_TYPE:-} == wayland ]] || exit 0
+    [[ :${XDG_CURRENT_DESKTOP:-}: == *:KDE:* || ${KDE_FULL_SESSION:-} == true ]] || exit 0
+    # Keep a disabled package current, but leave an uninstalled one absent.
+    if ! kreadconfig6 "${key[@]}" --type bool --default true; then action=update; fi
+fi
+if [[ $action == update ]]; then
+    [[ -f $dest/metadata.json ]] || exit 0
+fi
+
+# A manually linked package may point straight into a source checkout.
+# Never write through its directories or remove the checkout's files.
+changed=false
+if [[ $action == uninstall && -L $dest ]]; then
+    rm -- "$dest"
+elif [[ -L $dest || -L $dest/contents || -L $dest/contents/code || $dest -ef $source_dir ]]; then
+    echo "Skipping linked KWin package at $dest" >&2
+    if [[ $action == update || $action == auto ]]; then exit 0; fi
+    exit 1
+elif [[ $action == uninstall ]]; then
+    rm -f -- "$dest/contents/code/main.js" "$dest/metadata.json"
+    rmdir -- "$dest/contents/code" "$dest/contents" "$dest" 2>/dev/null || :
+else
+    for file in contents/code/main.js metadata.json; do
+        if ! cmp -s "$source_dir/$file" "$dest/$file"; then
+            install -Dm644 "$source_dir/$file" "$dest/$file"
+            changed=true
+        fi
+    done
+fi
+[[ ${3:-} != stage ]] || exit 0
+
+if [[ $action == uninstall ]]; then
+    kwriteconfig6 "${key[@]}" --type bool false
+elif [[ $action == update ]]; then
+    # Updating files never opts the user into the script or rewrites kwinrc.
+    [[ $changed == true ]] || exit 0
+    kreadconfig6 "${key[@]}" --type bool --default true || exit 0
+else
+    kwriteconfig6 "${key[@]}" --type bool true
+fi
+
+scripting() {
+    busctl --user --timeout=5s call org.kde.KWin /Scripting org.kde.kwin.Scripting "$@"
+}
+if ! loaded=$(scripting isScriptLoaded s "$id" 2>/dev/null); then
+    echo 'KWin is unavailable. Placement changes will take effect at next login.'
+    exit 0
+fi
+if [[ $loaded == 'b true' ]]; then
+    if [[ $action != uninstall && $changed == false ]]; then exit 0; fi
+    scripting unloadScript s "$id" >/dev/null
+elif [[ $action == update ]]; then
+    exit 0
+fi
+if [[ $action != uninstall ]]; then
+    # Load just this script without reconfiguring other desktop effects.
+    reply=$(scripting loadScript ss "$dest/contents/code/main.js" "$id")
+    [[ $reply =~ ^i\ [0-9]+$ ]]
+    busctl --user --timeout=5s call org.kde.KWin "/Scripting/Script${reply#i }" org.kde.kwin.Script run
+    [[ $(scripting isScriptLoaded s "$id") == 'b true' ]]
+fi

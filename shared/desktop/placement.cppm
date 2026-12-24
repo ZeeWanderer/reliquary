@@ -4,5 +4,6 @@ module;
 export module reliquary.placement;
 
 export namespace reliquary {
-void restorePlacement(QWindow *window, const QString &group, bool resumeSession);
+// True only for the owner of the Wayland session for this role.
+bool restorePlacement(QWindow *window, const QString &group, bool resumeSession);
 }
