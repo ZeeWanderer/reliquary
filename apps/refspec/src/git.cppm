@@ -13,6 +13,7 @@ export module refspec.git;
 export namespace refspec {
 // Reachability flows from each frozen tip to its parents in date order.
 struct Reach {
+    bool operator==(const Reach &) const = default;
     QHash<QString,int> tips;
     bool tracked = false;
 };
@@ -26,6 +27,7 @@ struct OwnershipError : std::runtime_error {
 void trustDirectory(const QString &path,std::stop_token token);
 
 struct Repository {
+    bool operator==(const Repository &) const = default;
     QString path, gitDir, commonDir, head, branch, operation;
     QString ownerName;
     QVariantList refs;
@@ -73,10 +75,22 @@ struct Details {
 };
 
 struct DiffOptions {
+    bool operator==(const DiffOptions &) const = default;
     int context = 3;
     bool full = false, spaces = false, cr = false;
     bool filtered() const { return spaces || cr; }
     QStringList arguments() const;
+};
+
+struct Preferences;
+
+// The active patch owns only the bounded inputs already read for syntax.
+// No path lookup or long-lived cache of working files is needed.
+struct PatchSource {
+    QByteArray left, right;
+    QString before, after;
+    DiffOptions options;
+    bool context=false;
 };
 
 struct Patch {
@@ -85,6 +99,9 @@ struct Patch {
     int insertions = 0, deletions = 0;
     QVariantList split;
     QVariantMap media;
+    PatchSource source;
+    QVariantMap unifiedLayout, splitLayout;
+    bool restyle(const Preferences &prefs,std::stop_token stop);
 };
 
 QVariantMap navigation(const QString &path, bool bare, const QString &section, std::stop_token stop);
@@ -182,13 +199,15 @@ struct Command {
 struct Preferences {
     Preferences() = default;
     explicit Preferences(const QVariantMap &p) : syntax(p.value("syntax").toString()), theme(p.value("theme","Atom One Dark").toString()), colors(p.value("colors",true).toBool()),
-        marks(p.value("marks").toBool()), diff{p.value("contextLines",3).toInt(),p.value("fullText").toBool(),
+        marks(p.value("marks").toBool()), tabWidth(qBound(1,p.value("tabWidth",4).toInt(),32)), diff{p.value("contextLines",3).toInt(),p.value("fullText").toBool(),
             p.value("ignoreSpaces").toBool(),p.value("ignoreCR").toBool()} {}
     QString syntax;
     QString theme = "Atom One Dark";
     bool colors = true;
     bool marks = false;
+    int tabWidth = 4;
     DiffOptions diff;
+    bool operator==(const Preferences &) const = default;
 };
 
 QVariantMap sharedIssues(const QString &path);

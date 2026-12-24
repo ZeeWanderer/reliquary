@@ -12,6 +12,7 @@
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QProcess>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -124,6 +125,63 @@ int main(int argc,char **argv)
         check(label);
         return label->property("text").toString();
     };
+    if (app.arguments().value(2)=="stability") {
+        const auto ui=[&](const QString &name){return visibleChild(window->contentItem(),name);};
+        save("review.cpp","int oldValue;\n");
+        git({"add","."}); git({"commit","-qm","Base"});
+        git({"init","-q","--bare","-b","master","../remote"});
+        git({"remote","add","origin",home.filePath("remote")});
+        git({"push","-qu","origin","master"});
+        save("review.cpp","int newValue;\n");
+        browser.open(root); wait();
+        click("changesPage"); wait();
+        check(!work.lines().isEmpty());
+        QPointer<QQuickItem> syntax=ui("diff-syntax"),pull=ui("command-pull"),tab=ui("tab-0");
+        check(syntax && pull && tab);
+        QSignalSpy lists(&work,&Workspace::filesChanged);
+        QSignalSpy histories(&browser,&Browser::historyChanged);
+        QObject checks;
+        QObject::connect(&work,&Workspace::previewChanged,&checks,[&] {
+            check(!work.lines().isEmpty());
+        });
+        QObject::connect(pull,&QQuickItem::enabledChanged,&checks,[&] {
+            check(pull->property("lift").toInt()==-1);
+        });
+        for (const auto *mode:{"wrap","split","syntax","marks","contextMore","full","full","syntax"}) {
+            click(QString("diff-")+mode); wait();
+            check(syntax && syntax==ui("diff-syntax"));
+        }
+        QSignalSpy patches(&work,&Workspace::previewChanged);
+        QSignalSpy completed(&work,&Workspace::completed);
+        const auto sync=[&] {
+            click("command-pull"); wait();
+            click("confirmCommand"); wait();
+            check(completed.size()==1 && completed.last().at(0)=="pull" && completed.last().at(1).toBool());
+            completed.clear();
+            check(pull && syntax && tab && ui("command-pull")==pull && ui("diff-syntax")==syntax && ui("tab-0")==tab);
+            check(lists.isEmpty() && patches.isEmpty() && work.file()==0 && !work.lines().isEmpty());
+        };
+        sync();
+        check(histories.isEmpty());
+        git({"clone","-q","../remote","../peer"});
+        save("../peer/other","unrelated\n");
+        git({"-C","../peer","add","."});
+        git({"-C","../peer","-c","user.name=Peer","-c","user.email=peer@example.invalid","commit","-qm","Advance"});
+        git({"-C","../peer","push","-q"});
+        sync();
+        check(!histories.isEmpty() && browser.head()==git({"rev-parse","HEAD"}).trimmed());
+        check(QFile::exists("other") && work.files().at(0).toMap()["path"]=="review.cpp");
+        shot("stable-after-pull");
+        QObject::disconnect(&work,nullptr,&checks,nullptr);
+        // The next repository has identical preferences, but must not inherit
+        // transient comparison switches from this worktree.
+        check(work.diffOptions()["marks"].toBool());
+        QSignalSpy options(&work,&Workspace::diffOptionsChanged);
+        browser.open(home.filePath("peer")); wait();
+        check(options.size()==1 && !work.diffOptions()["marks"].toBool());
+        window->close();
+        return 0;
+    }
     if (app.arguments().value(2)=="recovery") {
         auto ui=[&](QString id){return visibleChild(window->contentItem(),id);};
         const auto linked=home.filePath("Other");
@@ -237,6 +295,7 @@ int main(int argc,char **argv)
             QTest::qWait(140);
             patch->setProperty("contentY",patch->property("originY"));
             QTest::qWait(40);
+            if (!wrapped) click("diffCell-1");
             for (int i=0;i<14;++i) {
                 // ListView revises originY. The change in contentY is the visible displacement.
                 const double before=y();
@@ -260,6 +319,16 @@ int main(int argc,char **argv)
                 shot(split?"split-unwrapped":"unified-unwrapped");
                 click("diff-wrap");
                 check(QTest::qWaitFor([&]{return patch->property("contentX").toDouble()==0;}));
+            } else {
+                // The selected line is off screen. Uniform rows in an added
+                // file make the expected offset identical in both layouts.
+                const auto offset=[&]{return y()-patch->property("originY").toDouble();};
+                const auto prior=offset();
+                for (const auto *mode:{"diff-wrap","diff-wrap","diff-split","diff-split"}) {
+                    click(mode);
+                    check(std::abs(offset()-prior)<=1);
+                    check(ui("workDiff")->property("markedRow").toInt()==1);
+                }
             }
             tick(-120); selectFile("short.txt");
             check(!rail->property("coasting").toBool());
@@ -496,6 +565,10 @@ int main(int argc,char **argv)
             auto *image=visibleChild(window->contentItem(),"previewImage-1");
             return image && image->property("sourceSize").toSize()==sample.size();
         }));
+        for (const auto *id:{"diff-syntax","diff-wrap","diff-split"}) {
+            auto *key=visibleChild(window->contentItem(),id);
+            check(key && !key->isEnabled() && !key->property("latched").toBool());
+        }
         shot("image-diff");
         selectMedia("opaque.bin");
         check(work.media()["type"]=="binary");
@@ -1977,6 +2050,11 @@ int main(int argc,char **argv)
     click("toggle-allRemotes");
     check(transferText("transferAddress").contains("backup") && transferText("transferAddress").contains("remote"));
     shot("fetch");
+    click("transferDetails");
+    check(transferText("transferReport").contains(home.filePath("backup")) &&
+          transferText("transferReport").contains(home.filePath("remote")));
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(!visibleChild(window->contentItem(),"transferReport"));
     click("confirmCommand"); wait();
     check(browser.history()->find(QString::fromLatin1(backupTip))>=0 && browser.history()->find(QString::fromLatin1(incoming))>=0);
     check(browser.commit()["id"]==oldHead && browser.divergence()=="↑0  ↓1");
@@ -2334,6 +2412,8 @@ int main(int argc,char **argv)
 
     // A real, sleeping pre-push hook makes the transfer interruptible on demand.
     const auto beforeStop=browser.head().toLatin1();
+    // Keep the idle address short even when the suite runs under a long TMPDIR.
+    git({"remote","set-url","--push","remote","../remote"});
     git({"commit","--allow-empty","-qm","Cancellable"});
     browser.refresh(); wait();
     const QString hook=".git/hooks/pre-push";
@@ -2344,9 +2424,16 @@ int main(int argc,char **argv)
     check(display && display->property("percent")==-1 && !visibleChild(display,"transferMeter"));
     auto *address=visibleChild(display,"transferAddress");
     check(address && address->property("color")==display->property("mint"));
+    auto *primaryLamp=visibleChild(window->contentItem(),"confirmCommandDisplay");
+    auto *dismissLamp=visibleChild(window->contentItem(),"syncCancelDisplay");
+    check(primaryLamp && dismissLamp);
+    const auto mintGlass=display->property("glass");
+    const auto whiteGlass=dismissLamp->property("glass");
+    const auto whiteInk=dismissLamp->property("ink");
+    check(primaryLamp->property("ink")==address->property("color") && whiteInk!=address->property("color"));
     const auto footerBounds=[&] {
         QList<QRectF> bounds;
-        for (const auto name : {"transferDisplay","confirmCommand","syncCancel"}) {
+        for (const auto name : {"transferDisplay","transferDetails","confirmCommand","syncCancel"}) {
             auto *item=visibleChild(window->contentItem(),name);
             check(item);
             bounds.append(item->mapRectToScene(item->boundingRect()));
@@ -2354,24 +2441,39 @@ int main(int argc,char **argv)
         return bounds;
     };
     const auto idleBounds=footerBounds();
+    check(idleBounds[0].bottom()<idleBounds[1].top() && idleBounds[0].left()==idleBounds[1].left());
+    check(idleBounds[1].top()==idleBounds[2].top() && idleBounds[1].right()<idleBounds[2].left() &&
+          idleBounds[2].top()==idleBounds[3].top() && idleBounds[0].right()==idleBounds[3].right());
+    check(!visibleChild(window->contentItem(),"transferDetails")->isEnabled());
+    QTest::qWait(500); // The toolbar hint must not appear over the opened form.
+    check(!visibleChild(window->contentItem(),"hintPlate"));
     shot("sync-idle");
     click("confirmCommand");
     check(QTest::qWaitFor([&]{return QFileInfo::exists(".git/in-hook");},5000));
     check(work.writing() && !work.transfer().isEmpty());
     check(QTest::qWaitFor([&]{return display->property("percent")==42;}));
     check(visibleChild(display,"transferMeter") && transferText("transferStatus").contains("42%"));
+    check(primaryLamp->property("dimmed").toBool());
+    check(dismissLamp->property("glass")!=whiteGlass && dismissLamp->property("ink")!=whiteInk);
     shot("sync-running");
     check(footerBounds()==idleBounds && !visibleChild(window->contentItem(),"confirmCommand")->isEnabled());
     click("syncCancel"); wait(true);
     check(work.error().contains("stopped") && work.transfer().isEmpty());
     check(!visibleChild(display,"transferMeter"));
     check(transferText("transferStatus")=="Transfer stopped.");
-    check(address->property("color")==display->property("mint"));
+    check(address->property("color")==display->property("ink") && display->property("ink")!=display->property("mint"));
+    check(display->property("glass")!=mintGlass && primaryLamp->property("ink")==display->property("ink"));
+    check(dismissLamp->property("glass")==whiteGlass && dismissLamp->property("ink")==whiteInk);
     check(git({"--git-dir=../remote","rev-parse","master"}).trimmed()==beforeStop);
     shot("sync-stopped");
     check(footerBounds()==idleBounds);
     click("transferDetails");
     check(transferText("transferReport")==work.error());
+    auto *detailsKey=visibleChild(window->contentItem(),"transferDetails");
+    check(detailsKey && detailsKey->property("latched").toBool() && !detailsKey->property("pilot").toBool());
+    auto *report=visibleChild(window->contentItem(),"transferReport");
+    check(visibleChild(window->contentItem(),"transferForm") &&
+          report->mapToScene({0,0}).y()>idleBounds.last().bottom());
     shot("sync-details");
     check(footerBounds()==idleBounds);
     click("transferDetails");

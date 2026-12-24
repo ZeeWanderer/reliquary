@@ -168,6 +168,7 @@ Rectangle {
                      symbol==="push" && /↑[1-9]/.test(bar.browser.divergence)
         hintDetail: illuminated ? (symbol==="pull" ? "Incoming commits" : "Outgoing commits")+" · "+bar.browser.divergence : ""
         kind: modelData[0]==="actions" ? Key.Utility : Key.Command
+        blocked: !!reason && !Commands.reason(modelData,bar.browser,false)
         enabled: !reason
         onClicked: bar.command(modelData[0])
     }
@@ -200,16 +201,16 @@ Rectangle {
                     onClicked: bar.command(modelData)
                     Readout {
                         visible: page.counted
-                        x: parent.width-38; y: 8+page.lift
+                        x: parent.width-38; y: 8+page.legendOffset
                         width: 32; height: 18
-                        illuminated: page.total>0
+                        illuminated: page.total>0; dimmed: !illuminated
                         Label {
                             objectName: page.modelData+"Tally"
                             anchors.centerIn: parent
                             width: parent.width-4; horizontalAlignment: Text.AlignHCenter
                             fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8
                             text: page.total<0 ? "" : page.limited ? "500+" : page.total>999 ? "999+" : String(page.total)
-                            color: parent.illuminated ? parent.mint : "#91baa9"
+                            color: parent.ink
                             mono: true; font.pixelSize: 11; font.weight: Font.Bold
                         }
                     }
@@ -276,14 +277,15 @@ Rectangle {
             Tip { shown: branch.hovered || branch.visualFocus; text: (bar.work.bare ? "" : "Switch branch · ")+bar.browser.branch; detail: bar.browser.upstream }
             Layout.preferredWidth: bar.branchWidth; Layout.preferredHeight: 33
             background: Readout {
-                illuminated: branch.hovered
+                id: branchScreen
+                backlight: Readout.Amber; illuminated: branch.hovered
                 border.color: branch.visualFocus ? "#ffca70" : "#090b0c"
             }
             Label {
                 anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 20
-                mono: true; font.pixelSize: 13; color: "#ffbd60"; text: bar.browser.branch; elide: Text.ElideMiddle
+                mono: true; font.pixelSize: 13; color: branchScreen.ink; text: bar.browser.branch; elide: Text.ElideMiddle
             }
-            Label { visible: !bar.work.bare; anchors.right: parent.right; anchors.rightMargin: 7; height: parent.height; text: "▾" }
+            Label { visible: !bar.work.bare; anchors.right: parent.right; anchors.rightMargin: 7; height: parent.height; color: branchScreen.ink; text: "▾" }
         }
     }
 }

@@ -24,7 +24,8 @@ Panel {
     property real ratio: work.prefs.splitRatio ?? 0.5
     readonly property var options: work.diffOptions
     readonly property int contextLines: options.contextLines || 3
-    readonly property bool filtered: !!options.ignoreSpaces || !!options.ignoreCR
+    readonly property bool mediaPreview: !!source.media?.type
+    readonly property bool filtered: !mediaPreview && (!!options.ignoreSpaces || !!options.ignoreCR)
     readonly property bool loading: source.busy
     readonly property bool localPatch: source===work && work.section==="changes" &&
                                        work.files[work.file]?.status!=="?"
@@ -69,24 +70,9 @@ Panel {
     property int markedRow: -1
     function part(row,old) { return paired ? (old ? row.before : row.after) : row }
     function first(row) { return paired ? row.before || row.after : row }
-    readonly property var positions: {
-        const hunks=[],blocks=[]
-        let changing=false, columns=0
-        for (let i=0;i<rows.length;++i) {
-            const r=first(rows[i])
-            if (r.sign==="@") hunks.push(i)
-            const delta=r.sign==="-" || r.sign==="+"
-            if (delta && !changing) blocks.push(i)
-            changing=delta
-            if (!wrap) {
-                const size=line=>(line?.line || "").replace(/\t/g," ".repeat(work.prefs.tabWidth || 4)).length
-                columns=Math.max(columns,size(r),paired ? size(rows[i].after) : 0)
-            }
-        }
-        return {hunks,blocks,columns}
-    }
-    readonly property var blocks: positions.blocks
-    readonly property var hunks: positions.hunks
+    readonly property var positions: paired ? source.splitLayout : source.unifiedLayout
+    readonly property var blocks: positions.blocks || []
+    readonly property var hunks: positions.hunks || []
     readonly property real offset: code.contentY-code.originY
     function restore(y) { code.forceLayout(); rail.seek(y) }
     function focusComparison() {
@@ -114,43 +100,61 @@ Panel {
     function jump(by) {
         if (hunks.length) selectRow(hunks[(hunk+by+hunks.length)%hunks.length],true)
     }
-    function anchor() {
-        const i=markedRow>=0 ? markedRow : code.indexAt(1,code.contentY+1)
+    // A selection may be many screens away. Anchor a display change to
+    // the first visible row and the displacement into its wrapped text.
+    function anchor(layout=false) {
+        const i=code.indexAt(code.contentX+1,code.contentY+0.1)
         const row=rows[i]
-        if (!row) return null
+        if (!row) return {path:title,offset,layout}
         const l=part(row,true)?.left, r=part(row,false)?.right
-        return {old:!r,line:Number(r || l),offset:offset,path:title}
+        const item=code.itemAtIndex(i)
+        return {path:title,offset,layout,old:!r,line:Number(r || l),skip:item ? code.contentY-item.y : 0,
+                top:first(row),mark:markedRow>=0 && rows[markedRow] ? first(rows[markedRow]) : null}
+    }
+    function lineIndex(n,old) {
+        return n>0 ? rows.findIndex(row=>Number(part(row,old)?.[old?"left":"right"])===n) : -1
     }
     function gotoNumber(n,old) {
-        if (!(n>0)) return false
-        const i=rows.findIndex(row=>Number(part(row,old)?.[old?"left":"right"])===n)
+        const i=lineIndex(n,old)
         if (i<0) return false
         selectRow(i,true)
         return true
     }
     function resume() {
-        if (!pending || !rows.length) return
         const a=pending
         pending=null
-        if (a.path!==title) return
-        if (!gotoNumber(a.line,a.old)) {
-            restore(a.offset)
-            if (a.explicit) locate("Line not found on this side.")
+        if (!a || a.path!==title || !rows.length) return
+        if (a.explicit) {
+            if (!gotoNumber(a.line,a.old)) {
+                restore(a.offset)
+                locate("Line not found on this side.")
+            }
+            return
         }
+        // Both layouts are indexed by the reader. A wrap or column switch
+        // needs no line search and must not take focus from the controls.
+        const index=row=>paired ? row.pair : row.ordinal
+        if (a.layout && a.mark) selectRow(index(a.mark),false)
+        const i=a.layout && a.top ? index(a.top) : lineIndex(a.line,a.old)
+        if (!(i>=0 && i<rows.length)) { restore(a.offset); return }
+        code.forceLayout()
+        code.positionViewAtIndex(i,ListView.Beginning)
+        const item=code.itemAtIndex(i)
+        if (item && a.skip>0) rail.advanceTo(item.y+Math.min(a.skip,item.height-1))
     }
-    function display(settings,where=anchor()) {
-        pending=where
+    function display(settings,where=null) {
+        const onlyStyle=Object.keys(settings).every(k=>k==="colors" || k==="marks")
+        pending=onlyStyle ? {appearance:true,path:title} : where || anchor()
         work.setDiffOptions(settings)
     }
     function setWrap(value) {
-        const a=anchor()
+        pending=anchor(true)
         wrap=value
         code.contentX=0
-        pending=a
         Qt.callLater(resume)
     }
     function setSplit(value) {
-        pending=anchor()
+        pending=anchor(true)
         sideBySide=value
         Qt.callLater(resume)
     }
@@ -382,7 +386,7 @@ Panel {
                 width: parent.width
                 text: cell.dataRow?.rich || cell.dataRow?.line || ""
                 textFormat: cell.dataRow?.rich ? Text.RichText : Text.PlainText
-                tabStopDistance: metrics.advanceWidth(" ")*(view.work.prefs.tabWidth || 4)
+                tabStopDistance: metrics.advanceWidth*(view.work.prefs.tabWidth || 4)
                 font.pixelSize: view.work.prefs.fontSize || 13; font.family: metrics.font.family
                 wrapMode: view.wrap ? TextEdit.WrapAnywhere : TextEdit.NoWrap
                 color: cell.mark==="@" ? "#92c2ea" : cell.mark==="+" ? "#c9efda" : cell.mark==="-" ? "#ffcdc6" : "#d2d8de"
@@ -427,12 +431,15 @@ Panel {
         objectName: "patch"
         anchors { top: banner.bottom; bottom: foot.top; left: parent.left; right: parent.right }
         clip: true; boundsBehavior: Flickable.StopAtBounds
-        model: view.rows
-        FontMetrics { id: metrics; font.family: view.work.prefs.codeFont || "DejaVu Sans Mono"; font.pixelSize: view.work.prefs.fontSize || 13 }
+        // Recoloring the same lines must not destroy their delegates.
+        readonly property var displayed: view.rows
+        model: displayed.length
+        TextMetrics { id: metrics; text: " "; font.family: view.work.prefs.codeFont || "DejaVu Sans Mono"; font.pixelSize: view.work.prefs.fontSize || 13 }
+        TextMetrics { id: columnMetric; text: "M"; font: metrics.font }
         readonly property real firstWidth: view.paired ? Math.round(width*view.ratio) : width
         readonly property real narrowest: view.paired ? Math.min(firstWidth,width-firstWidth) : width
         contentWidth: width+(view.wrap ? 0 : Math.max(0, (view.paired ? 108 : 153)+
-                      metrics.advanceWidth("M")*view.positions.columns-narrowest))
+                      columnMetric.advanceWidth*(view.positions.columns || 0)-narrowest))
         flickableDirection: Flickable.AutoFlickIfNeeded
         T.ScrollBar.horizontal: T.ScrollBar {
             id: sideScroll
@@ -447,20 +454,26 @@ Panel {
             background: ScrollWell { horizontal: true }
         }
         footer: Item { height: sideScroll.visible ? sideScroll.height : 0 }
-        onModelChanged: {
+        onDisplayedChanged: {
             rail?.stop()
             // A pending discard refers to this exact review, even if the
             // refreshed file occupies the same slot.
             if (prompt.visible && prompt.discard) prompt.close()
-            view.range=null; view.chosen=[]; view.startLine=-1; view.hunk=0; view.block=0; view.markedRow=-1
+            if (view.pending?.appearance && view.rows.length && view.pending.path===view.title) {
+                view.pending=null
+                return
+            }
+            view.range=null
+            if (!view.pending?.layout) { view.chosen=[]; view.startLine=-1 }
+            view.hunk=0; view.block=0; view.markedRow=-1
             contentX=0
-            positionViewAtBeginning()
             if (view.pending && view.rows.length) Qt.callLater(view.resume)
+            else { view.pending=null; positionViewAtBeginning() }
         }
         delegate: Item {
             id: row
             function cellAt(left) { return left ? before : after }
-            required property var modelData
+            readonly property var entry: code.displayed[index]
             required property int index
             // Slide the text in each column, preserving both gutters and the divider.
             x: code.contentX
@@ -470,13 +483,13 @@ Panel {
                 id: before; rowIndex: row.index
                 height: row.height
                 width: code.firstWidth
-                dataRow: view.paired ? row.modelData.before : row.modelData
+                dataRow: view.paired ? row.entry?.before : row.entry
                 leftSide: true
             }
             Cell {
                 id: after; rowIndex: row.index
                 visible: view.paired; x: before.width; height: row.height
-                width: row.width-x; dataRow: row.modelData.after; leftSide: false
+                width: row.width-x; dataRow: row.entry?.after; leftSide: false
             }
             Rectangle {
                 visible: row.index===view.markedRow
@@ -491,27 +504,20 @@ Panel {
         objectName: "diffRail"
         overview: Canvas {
             objectName: "diffMap"
-            readonly property var dataRows: view.rows
-            onDataRowsChanged: requestPaint()
+            readonly property var layout: view.positions
+            onLayoutChanged: requestPaint()
             onHeightChanged: requestPaint()
+            onWidthChanged: requestPaint()
             onPaint: {
                 const c=getContext("2d")
                 c.reset()
-                const n=dataRows.length, stride=height/Math.max(1,n)
-                // Draw contiguous ranges, so a long addition costs one fill.
+                const stride=height/Math.max(1,view.rows.length)
+                const w=view.paired ? width/2 : width
                 for (const left of [true,false]) {
-                    const sign=left ? "-" : "+"
+                    const runs=(left ? layout.removed : layout.added) || []
                     c.fillStyle=left ? "#de897c" : "#6ebda5"
-                    let start=-1
-                    for (let i=0;i<=n;++i) {
-                        if (i<n && view.part(dataRows[i],left)?.sign===sign) {
-                            if (start<0) start=i
-                        } else if (start>=0) {
-                            const w=view.paired ? width/2 : width
-                            c.fillRect(left ? 0 : width-w,Math.floor(start*stride),w,Math.max(2,(i-start)*stride))
-                            start=-1
-                        }
-                    }
+                    for (let i=0;i<runs.length;i+=2)
+                        c.fillRect(left ? 0 : width-w,Math.floor(runs[i]*stride),w,Math.max(2,(runs[i+1]-runs[i])*stride))
                 }
             }
         }
@@ -525,7 +531,7 @@ Panel {
     Loader {
         id: media
         anchors.fill: code
-        active: !!view.source.media?.type
+        active: view.mediaPreview
         visible: active
         sourceComponent: MediaReview { pane: view }
     }
@@ -545,7 +551,7 @@ Panel {
             Key {
                 objectName: "operation-"+view.fileAction
                 Layout.leftMargin: 9
-                visible: !!view.fileAction; enabled: !view.loading && !view.work.writing
+                visible: !!view.fileAction; blocked: view.loading || view.work.writing
                 kind: view.fileAction==="discard" ? Key.Danger : Key.Utility
                 text: view.fileAction==="ignore" ? "Ignore file…" : view.width<510 ? "Discard edits…" : "Discard file edits…"
                 hint: view.fileAction==="discard" ? "Discard all unstaged edits to this file" : "Add file to .gitignore"
@@ -562,6 +568,7 @@ Panel {
             Key {
                 visible: view.filtered; text: "Clear filters"
                 objectName: "clearDiffFilters"
+                blocked: view.loading || view.work.writing
                 onClicked: view.display({ignoreSpaces:false,ignoreCR:false})
             }
             Key { symbol: "prev"; visible: view.hunks.length>1; hint: "Previous hunk   Shift+F7"; onClicked: view.jump(-1) }
@@ -573,7 +580,7 @@ Panel {
             Key {
                 objectName: "applyHunk"
                 visible: view.stageable && !view.filtered && view.hunks.length>0; kind: Key.Primary
-                enabled: !view.work.busy && !view.work.writing
+                blocked: view.work.busy || view.work.writing
                 text: (view.staged ? "Unstage " : "Stage ")+(view.chosen.length ? view.chosen.length+" lines" : "hunk")
                 onClicked: view.work.run(view.staged ? "unstage" : "stage",{hunk:view.hunk,lines:view.chosen})
             }

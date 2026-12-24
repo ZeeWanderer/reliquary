@@ -196,9 +196,9 @@ Controls.Popup {
                         Keys.onEscapePressed: {findBar.visible=false;reader.editor.forceActiveFocus()}
                     }
                     Label { text: findBar.result; color: "#e9be89"; visible: !!text }
-                    Key { id: exact; text: "Aa"; hint: "Match case"; onClicked: lit=!lit }
-                    Key { id: word; text: "Word"; hint: "Whole words"; onClicked: lit=!lit }
-                    Key { id: regex; text: ".*"; hint: "Regular expression"; onClicked: lit=!lit }
+                    Key { id: exact; lit: false; text: "Aa"; hint: "Match case"; onClicked: lit=!lit }
+                    Key { id: word; lit: false; text: "Word"; hint: "Whole words"; onClicked: lit=!lit }
+                    Key { id: regex; lit: false; text: ".*"; hint: "Regular expression"; onClicked: lit=!lit }
                     Key { symbol: "up"; hint: "Previous occurrence"; onClicked: viewer.search(true) }
                     Key { symbol: "down"; hint: "Next occurrence"; onClicked: viewer.search(false) }
                     Key { symbol: "close"; hint: "Close search"; onClicked: findBar.visible=false }

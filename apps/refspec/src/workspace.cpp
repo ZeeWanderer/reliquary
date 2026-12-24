@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileSystemWatcher>
@@ -46,6 +47,7 @@ struct Position {
     QByteArray path;
     bool staged = false;
     QString stash;
+    QByteArray stashPath;
     // Retain the last count while rechecking a previously open worktree.
     QString countedHead;
     int changes = -1;
@@ -144,6 +146,9 @@ struct Workspace::State {
     QSettings settings;
     bool remember = false, bare = false, busy = false, writing = false, stale = false, recovered = false;
     QString root, branch, head, owner, error, notice, draft;
+    bool scanning=false;
+    QString afterScan;
+    QVariantMap afterTarget;
     bool inspectCheckout=false, modulesDue=false;
     QHash<QString,Position> positions;
     QString gitDir, commonDir;
@@ -186,18 +191,22 @@ struct Workspace::State {
         else if (values.isEmpty()) settings.remove(key);
         else settings.setValue(key,QJsonDocument::fromVariant(values).toJson(QJsonDocument::Compact));
     }
-    void applyPreferences()
+    void applyPreferences(bool resetDiff=false)
     {
         auto effective = readPreferences("preferences");
         const auto overrides=root.isEmpty() ? QVariantMap{} : readPreferences(projectKey(root));
         effective.insert(overrides);
         effective["localActions"]=overrides.contains("actions");
-        if (effective==prefs) return;
-        for (const auto &key : {"colors","marks","contextLines","fullText","ignoreCR","ignoreSpaces"})
-            if (effective.value(key)!=prefs.value(key)) diff.remove(key);
-        prefs = effective;
-        emit ui.preferencesChanged();
-        emit ui.diffOptionsChanged();
+        if (effective==prefs && (!resetDiff || diff.isEmpty())) return;
+        const auto previous=refspec::Preferences(ui.diffOptions());
+        if (resetDiff) diff.clear();
+        if (effective!=prefs) {
+            for (const auto &key : {"colors","marks","contextLines","fullText","ignoreCR","ignoreSpaces"})
+                if (effective.value(key)!=prefs.value(key)) diff.remove(key);
+            prefs = effective;
+            emit ui.preferencesChanged();
+        }
+        if (previous!=refspec::Preferences(ui.diffOptions())) emit ui.diffOptionsChanged();
     }
     refspec::Snapshot snapshot, prepared;
     refspec::Details saved;
@@ -215,6 +224,7 @@ struct Workspace::State {
     struct TallyResult {
         std::shared_ptr<refspec::WorktreeEvents> events;
         refspec::Tallies totals;
+        int statusMs=0;
     };
     std::shared_ptr<refspec::WorktreeEvents> events;
     std::unique_ptr<QSocketNotifier> notifier;
@@ -267,10 +277,11 @@ struct Workspace::State {
     void publish(refspec::Tallies totals)
     {
         lastCount=QDateTime::currentMSecsSinceEpoch();
+        const bool changed=ui.changeCount()!=totals.changes || ui.stashCount()!=totals.stashes;
         position().changes=totals.changes;
         position().countedHead=head;
         stashCounts[commonDir]=totals.stashes;
-        emit ui.talliesChanged();
+        if (changed) emit ui.talliesChanged();
     }
 
     void listen(const std::shared_ptr<refspec::WorktreeEvents> &watch)
@@ -291,14 +302,13 @@ struct Workspace::State {
         counting=true;
         tallyStop=std::stop_source{};
         const auto token=tallyStop.get_token();
-        const auto start=QDateTime::currentMSecsSinceEpoch();
         auto *task=new QFutureWatcher<TallyResult>(&ui);
-        QObject::connect(task,&QFutureWatcher<TallyResult>::finished,&ui,[this,task,token,start] {
+        QObject::connect(task,&QFutureWatcher<TallyResult>::finished,&ui,[this,task,token] {
             task->deleteLater();
             if (token.stop_requested()) return;
             counting=false;
             const auto result=task->result();
-            countMs=int(QDateTime::currentMSecsSinceEpoch()-start);
+            countMs=result.statusMs;
             listen(result.events);
             publish(result.totals);
             if (std::exchange(pendingCount,false)) scheduleCount();
@@ -308,7 +318,12 @@ struct Workspace::State {
             if (token.stop_requested()) return result;
             try {
                 result.events=watch ? watch : std::make_shared<refspec::WorktreeEvents>(path,git,common,token);
+                // Back off based on actual status cost. Time queued behind
+                // another read and one-time watch setup should not slow future updates.
+                QElapsedTimer timer;
+                timer.start();
                 result.totals=refspec::readStatus(path,token,nullptr,result.events.get());
+                result.statusMs=int(timer.elapsed());
             } catch (const std::exception &) {
                 // Leave unavailable counters dark. The page owns visible errors.
             }
@@ -345,7 +360,9 @@ struct Workspace::State {
     {
         unwatch();
         stop.request_stop();
-        busy = stale = false;
+        scanning = busy = stale = false;
+        afterScan.clear();
+        afterTarget.clear();
         snapshot = {};
         prepared = {};
         preview = {};
@@ -355,7 +372,7 @@ struct Workspace::State {
         context.clear();
     }
 
-    void read(Read read)
+    void read(Read read,Delivery failed={},bool scan=false)
     {
         // An explicit preview or operation takes priority over a slow count.
         if (counting) {
@@ -365,23 +382,24 @@ struct Workspace::State {
         stop.request_stop();
         stop = std::stop_source{};
         const auto token = stop.get_token();
+        scanning=scan;
         busy = true;
         emit ui.activityChanged();
         auto *task = new QFutureWatcher<Delivery>(&ui);
         QObject::connect(task,&QFutureWatcher<Delivery>::finished,&ui,[this,task,token] {
             task->deleteLater();
             if (token.stop_requested()) return;
-            busy = false;
+            scanning=busy=false;
             auto deliver = task->result();
             if (deliver) deliver();
             emit ui.activityChanged();
         });
-        task->setFuture(QtConcurrent::run(&pool,[this,read=std::move(read),token]() -> Delivery {
+        task->setFuture(QtConcurrent::run(&pool,[this,read=std::move(read),failed=std::move(failed),token]() -> Delivery {
             if (token.stop_requested()) return {};
             try {
                 return read(token);
             } catch (const std::exception &e) {
-                return [this,reason=QString::fromUtf8(e.what())] { error = reason; };
+                return [this,reason=QString::fromUtf8(e.what()),failed] { error=reason; if (failed) failed(); };
             }
         }));
     }
@@ -433,7 +451,7 @@ struct Workspace::State {
         if (action!="gitSetting" && action!="shareIssue") {
             if (!creation) unwatch();
             stop.request_stop();
-            busy = false;
+            scanning=busy=false;
         }
         error.clear();
         notice.clear();
@@ -529,6 +547,49 @@ struct Workspace::State {
         }));
     }
 
+    struct Page {
+        QVariantList rows;
+        refspec::Details details;
+        refspec::Preview view;
+        QString problem;
+        int file=-1, stash=-1;
+    };
+
+    static bool sameReview(const refspec::Preview &a,const refspec::Preview &b)
+    {
+        // Conflict drafts can change independently of Git. Syntax inputs are
+        // private to the worker and never determine what the user sees.
+        if (a.editable || b.editable || a.wholeFile || b.wholeFile) return false;
+        const auto &x=a.patch, &y=b.patch;
+        return a.raw==b.raw && x.notice==y.notice && x.insertions==y.insertions && x.deletions==y.deletions &&
+            x.media==y.media && x.rows==y.rows && x.split==y.split &&
+            x.unifiedLayout==y.unifiedLayout && x.splitLayout==y.splitLayout;
+    }
+
+    static int selectedEntry(const QList<refspec::Entry> &rows,const Position &where)
+    {
+        int fallback=-1;
+        for (int i=0;i<rows.size();++i) {
+            const auto &f=rows.at(i);
+            if (f.path==where.path) {
+                if (f.staged==where.staged) return i;
+                fallback=i;
+            } else if (fallback<0 && f.conflict) fallback=i;
+        }
+        return qMax(0,fallback);
+    }
+
+    void rememberFile()
+    {
+        if (selected<0) return;
+        if (stash>=0) position().stashPath=saved.paths.at(selected).after;
+        else {
+            const auto &entry=snapshot.entries.at(selected);
+            position().path=entry.path;
+            position().staged=entry.staged;
+        }
+    }
+
     void reload()
     {
         const auto page = ui.section();
@@ -538,60 +599,89 @@ struct Workspace::State {
         stale = false;
         const auto start = QDateTime::currentMSecsSinceEpoch();
         const bool monitor=page=="changes" && tallyVisible && !gitDir.isEmpty();
-        read([this,path=root,page,start,monitor,current=events,git=gitDir,common=commonDir](std::stop_token token) {
+        const auto prefs=refspec::Preferences(ui.diffOptions());
+        read([this,path=root,prefs,where=position(),page,start,monitor,current=events,git=gitDir,common=commonDir,
+              priorRows=files,shown=preview](std::stop_token token) {
             auto observed=current;
             if (monitor && !observed) observed=std::make_shared<refspec::WorktreeEvents>(path,git,common,token);
             auto data = refspec::scan(path,page,token);
             if (monitor) for (const auto &entry : std::as_const(data.entries))
                 if (entry.status=="?" || entry.status=="A") observed->trackParents(entry.path);
-            auto rows = entries(data);
-            return [this,data=std::move(data),rows=std::move(rows),page,start,observed=std::move(observed)] {
-                lastScan = QDateTime::currentMSecsSinceEpoch();
-                scanMs = int(lastScan-start);
+            // Resolve the selected path against the new index on the worker.
+            // Publish the list, selection and matching patch in one GUI delivery.
+            Page next;
+            next.rows=entries(data);
+            try {
+                if (page=="stashes" && !data.stashes.isEmpty()) {
+                    next.stash=0;
+                    for (int i=0;i<data.stashes.size();++i)
+                        if (data.stashes.at(i).toMap()["id"]==where.stash) next.stash=i;
+                    next.details=refspec::stashDetails(path,data.stashes.at(next.stash).toMap(),token);
+                    next.rows=fileRows(next.details);
+                    if (!next.rows.isEmpty()) {
+                        next.file=0;
+                        for (int i=0;i<next.details.paths.size();++i)
+                            if (next.details.paths.at(i).after==where.stashPath) next.file=i;
+                        next.view.patch=refspec::coloredCompare(path,next.details.paths.at(next.file),prefs,token);
+                    }
+                } else if (!data.entries.isEmpty()) {
+                    next.file=selectedEntry(data.entries,where);
+                    next.view=refspec::preview(data,next.file,prefs,token);
+                }
+            } catch (const std::exception &e) {
+                // A failed preview must not hide the other files or leave the old patch actionable.
+                next.problem=QString::fromUtf8(e.what());
+            }
+            const bool rowsChanged=priorRows!=next.rows;
+            const bool reviewChanged=!sameReview(shown,next.view);
+            return [this,data=std::move(data),next=std::move(next),page,start,rowsChanged,reviewChanged,
+                    observed=std::move(observed)]() mutable {
+                lastScan=QDateTime::currentMSecsSinceEpoch();
+                scanMs=int(lastScan-start);
                 if (data.location.head!=head || data.location.branch!=(branch.isEmpty()?QString{}:"refs/heads/"+branch)) {
                     emit ui.changedHead(root);
                     return;
                 }
-                snapshot = data;
+                const bool listChanged=rowsChanged || stash!=next.stash || snapshot.stashes!=data.stashes ||
+                    snapshot.info.value("progress")!=data.info.value("progress") || ui.operation()!=data.location.operation;
+                const bool viewChanged=selected!=next.file || stash!=next.stash || files.value(selected)!=next.rows.value(next.file) ||
+                    reviewChanged;
+                snapshot=std::move(data);
+                files=std::move(next.rows);
+                saved=std::move(next.details);
+                selected=next.file;
+                stash=next.stash;
+                preview=std::move(next.view);
+                if (!next.problem.isEmpty()) error=next.problem;
+                if (stash>=0) position().stash=snapshot.stashes.at(stash).toMap()["id"].toString();
+                rememberFile();
+                watch();
                 if (page=="changes") {
                     listen(observed);
-                    publish(data.tallies);
-                } else if (page=="stashes") {
-                    stashCounts[commonDir] = int(data.stashes.size());
+                    publish(snapshot.tallies);
+                } else if (ui.stashCount()!=snapshot.stashes.size()) {
+                    stashCounts[commonDir]=int(snapshot.stashes.size());
                     emit ui.talliesChanged();
                 }
-                if (data.location.operation.isEmpty()) recoveries.remove(root);
-                else recoveries[root]=data.location.operation;
+                if (snapshot.location.operation.isEmpty()) recoveries.remove(root);
+                else recoveries[root]=snapshot.location.operation;
                 if (remember && page=="changes") {
-                    const auto check = "resolve/"+key(root,{});
-                    if (std::ranges::any_of(data.entries, &refspec::Entry::conflict)) settings.setValue(check,true);
+                    const auto check="resolve/"+key(root,{});
+                    if (std::ranges::any_of(snapshot.entries,&refspec::Entry::conflict)) settings.setValue(check,true);
                     else settings.remove(check);
                 }
-                files = rows;
-                selected = stash = -1;
-                preview = {};
-                saved = {};
-                emit ui.filesChanged();
-                emit ui.previewChanged();
-                if (page=="stashes") {
-                    int index = 0;
-                    for (int i=0;i<data.stashes.size();++i)
-                        if (data.stashes.at(i).toMap().value("id")==position().stash) index = i;
-                    if (!data.stashes.isEmpty()) ui.chooseStash(index);
-                } else {
-                    int index = -1;
-                    for (int i=0;i<data.entries.size();++i) {
-                        const auto &f = data.entries.at(i);
-                        if (f.path==position().path) {
-                            index = i;
-                            if (f.staged==position().staged) break;
-                        } else if (index<0 && f.conflict) index=i;
-                    }
-                    if (!files.isEmpty()) ui.choose(qMax(0,index));
-                    else watch();
+                if (listChanged) emit ui.filesChanged();
+                if (viewChanged) emit ui.previewChanged();
+                if (!afterScan.isEmpty()) {
+                    auto action=std::exchange(afterScan,{});
+                    ui.prepare(action,std::exchange(afterTarget,{}));
                 }
             };
-        });
+        },[this] {
+            reset();
+            emit ui.filesChanged();
+            emit ui.previewChanged();
+        },true);
     }
 };
 
@@ -619,6 +709,7 @@ void Workspace::setTallyVisible(bool visible)
 }
 bool Workspace::bare() const { return d->bare; }
 bool Workspace::busy() const { return d->busy; }
+bool Workspace::scanning() const { return d->scanning; }
 bool Workspace::writing() const { return d->writing; }
 QString Workspace::transfer() const { return d->transfer; }
 void Workspace::stopTransfer()
@@ -640,6 +731,8 @@ QString Workspace::sequenceProgress() const { return d->snapshot.info.value("pro
 QString Workspace::operation() const { return d->recoveries.value(root()).toString(); }
 int Workspace::file() const { return d->selected; }
 QVariantList Workspace::lines() const { return d->preview.patch.rows; }
+QVariantMap Workspace::unifiedLayout() const { return d->preview.patch.unifiedLayout; }
+QVariantMap Workspace::splitLayout() const { return d->preview.patch.splitLayout; }
 QVariantList Workspace::split() const { return d->preview.patch.split; }
 QVariantMap Workspace::media() const { return d->preview.patch.media; }
 QString Workspace::summary() const
@@ -748,8 +841,12 @@ bool Workspace::saveSettings(const QString &path,const QVariantMap &expected,
     d->storePreferences("preferences",defaults);
     if (!path.isEmpty()) d->storePreferences(projectKey(path),overrides);
     if (d->remember) d->settings.sync();
+    const auto previous=refspec::Preferences(diffOptions());
     d->applyPreferences();
-    if (file()>=0 && !writing()) choose(file());
+    if (previous!=refspec::Preferences(diffOptions()) && !writing()) {
+        if (d->scanning) d->reload();
+        else if (file()>=0) loadPreview(file(),true);
+    }
     return !d->remember || d->settings.status()==QSettings::NoError;
 }
 
@@ -762,7 +859,7 @@ QVariantMap Workspace::diffOptions() const
 
 void Workspace::setDiffOptions(const QVariantMap &values)
 {
-    if (writing()) return;
+    if (writing() || d->scanning) return;
     const auto previous=d->diff;
     for (const auto &key : {"fullText","ignoreSpaces","ignoreCR","marks","colors","contextLines"})
         if (values.contains(key)) d->diff[key]=values.value(key);
@@ -770,7 +867,7 @@ void Workspace::setDiffOptions(const QVariantMap &values)
     d->error.clear();
     d->notice.clear();
     emit diffOptionsChanged();
-    if (section()!="dashboard" && file()>=0) choose(file());
+    if (section()!="dashboard" && file()>=0) loadPreview(file(),true);
 }
 
 QVariantMap Workspace::patchTarget() const
@@ -894,8 +991,12 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
 {
     const bool different = path!=root();
     d->stopCounting(different || gitDir!=d->gitDir || commonDir!=d->commonDir);
+    const auto oldSection=section();
+    const auto oldOperation=this->operation();
+    const auto oldDraft=d->draft;
+    const auto oldRecovered=d->recovered;
+    const bool wasBare=d->bare;
     d->saveDraft();
-    d->reset();
     if (different) {
         d->inspectCheckout=d->modulesDue=false;
         d->error.clear();
@@ -909,8 +1010,7 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
     d->root = path;
     d->gitDir = loaded ? gitDir : QString{};
     d->commonDir = commonDir;
-    if (different) d->diff.clear();
-    d->applyPreferences();
+    d->applyPreferences(different);
     d->branch = branch;
     d->head = head;
     d->bare = bare;
@@ -919,16 +1019,24 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
     if (bare || path.isEmpty()) d->position().section = "dashboard";
     else if (loaded && (interrupted || (d->remember && d->settings.value("resolve/"+key(path,{})).toBool())))
         d->position().section = "changes";
-    auto &position = d->position();
-    if (loaded && position.countedHead!=head) position.changes = -1;
-    emit talliesChanged();
+    const bool newPage=different || !loaded || oldSection!=section() || wasBare!=bare;
+    if (newPage) d->reset();
+    else {
+        // A refresh retains the current presentation until its replacement is ready.
+        d->stop.request_stop();
+        d->scanning=d->busy=false;
+        d->prepared={};
+        d->context.clear();
+    }
+    if (different && loaded && d->position().countedHead!=head) d->position().changes=-1;
+    if (newPage) emit talliesChanged();
     const auto name = key(path,branch);
     d->draft = d->remember ? d->settings.value(name+"/message").toString() : QString{};
     d->recovered = !d->draft.isEmpty() && head!=d->settings.value(name+"/head").toString();
-    emit sectionChanged();
-    emit draftChanged();
-    emit filesChanged();
-    emit previewChanged();
+    if (newPage) emit sectionChanged();
+    if (newPage || oldDraft!=d->draft || oldRecovered!=d->recovered) emit draftChanged();
+    if (newPage || oldOperation!=operation) emit filesChanged();
+    if (newPage) emit previewChanged();
     emit activityChanged();
     if (loaded) {
         d->scheduleCount();
@@ -997,7 +1105,9 @@ void Workspace::checkUpdates()
 void Workspace::cancel()
 {
     d->stop.request_stop();
-    d->busy = false;
+    d->scanning=d->busy=false;
+    d->afterScan.clear();
+    d->afterTarget.clear();
     emit activityChanged();
 }
 
@@ -1018,33 +1128,42 @@ void Workspace::clearNotice()
 
 void Workspace::choose(int index)
 {
-    if (locked(root()) || index<0 || index>=d->files.size()) return;
-    d->selected = index;
-    d->preview = {};
-    emit previewChanged();
-    const auto prefs = refspec::Preferences(diffOptions());
-    const auto selectedStash = section()=="stashes";
-    if (!selectedStash) {
-        const auto &entry = d->snapshot.entries.at(index);
-        d->position().path = entry.path;
-        d->position().staged = entry.staged;
+    loadPreview(index,false);
+}
+
+void Workspace::loadPreview(int index,bool restyle)
+{
+    if (d->scanning || locked(root()) || index<0 || index>=d->files.size()) return;
+    const bool switching=d->selected!=index;
+    d->selected=index;
+    if (switching) {
+        d->preview={};
+        emit previewChanged();
+        d->rememberFile();
         d->watch();
     }
-    d->read([this,index,selectedStash,prefs,state=d->snapshot,saved=d->saved](std::stop_token token) {
-        refspec::Preview result;
-        if (selectedStash)
-            result.patch = refspec::coloredCompare(state.location.path,saved.paths.at(index),prefs,token);
-        else result = refspec::preview(state,index,prefs,token);
+    const auto prefs=refspec::Preferences(diffOptions());
+    const auto selectedStash=section()=="stashes";
+    d->read([this,index,selectedStash,prefs,state=d->snapshot,saved=d->saved,
+             result=restyle ? d->preview : refspec::Preview{}](std::stop_token token) mutable {
+        if (!result.patch.restyle(prefs,token)) {
+            if (selectedStash)
+                result.patch=refspec::coloredCompare(state.location.path,saved.paths.at(index),prefs,token);
+            else result=refspec::preview(state,index,prefs,token);
+        }
         return [this,result=std::move(result)] {
-            d->preview = result;
+            d->preview=result;
             emit previewChanged();
         };
+    },[this] {
+        d->preview={};
+        emit previewChanged();
     });
 }
 
 void Workspace::chooseStash(int index)
 {
-    if (locked(root()) || index<0 || index>=stashes().size()) return;
+    if (d->scanning || locked(root()) || index<0 || index>=stashes().size()) return;
     const auto stash = stashes().at(index).toMap();
     d->position().stash = stash["id"].toString();
     d->selected = -1;
@@ -1068,6 +1187,13 @@ void Workspace::chooseStash(int index)
 void Workspace::prepare(const QString &action,const QVariantMap &target)
 {
     if (writing() || root().isEmpty() || action=="settings") return;
+    // Commit and push can request the push form as the new HEAD arrives.
+    // Let the current scan finish instead of cancelling its snapshot.
+    if (d->scanning) {
+        d->afterScan=action;
+        d->afterTarget=target;
+        return;
+    }
     d->error.clear();
     d->notice.clear();
     d->read([this,path=root(),action,target](std::stop_token token) {
@@ -1112,7 +1238,7 @@ void Workspace::prepare(const QString &action,const QVariantMap &target)
 
 void Workspace::run(const QString &verb, const QVariantMap &params)
 {
-    if (root().isEmpty() || writing()) return;
+    if (root().isEmpty() || writing() || d->scanning) return;
     const bool local = QStringList{"stage","unstage","stageAll","unstageAll","commit","amend","resolve",
                                     "discard","trash","apply","pop","drop","fromStash","clearStash","stashPaths",
                                     "mergetool","chooseSide",
@@ -1183,7 +1309,7 @@ void Workspace::run(const QString &verb, const QVariantMap &params)
     cmd.arguments = params.value("arguments").toStringList();
     if (verb=="resolve" && !d->preview.editable) return;
     if (verb=="resolve" && d->preview.crlf) cmd.message.replace("\n","\r\n");
-    if ((cmd.hunk>=0 || !cmd.selection.isEmpty()) && cmd.file!=file()) return;
+    if ((cmd.hunk>=0 || !cmd.selection.isEmpty()) && (busy() || cmd.file!=file())) return;
     d->write(verb,root(),[state,cmd](std::stop_token stop,refspec::Progress progress){
         return refspec::perform(state,cmd,stop,std::move(progress));
     },false,verb=="commit" || verb=="amend" ? cmd.message : QString{},verb=="remote" || verb=="fetch" ? cmd.value : QString{});

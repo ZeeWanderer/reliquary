@@ -99,12 +99,12 @@ Item {
             }
             Key {
                 objectName: "revisionFiles"; text: list.compact ? "" : "Files"; symbol: list.compact ? "open" : ""; hint: "Browse all files at this commit   Ctrl+B"
-                enabled: !!desk.selected.id && !desk.browser.busy
+                available: !!desk.selected.id; blocked: desk.browser.busy
                 onClicked: desk.Window.window.command("tree")
             }
             Key {
                 text: list.compact ? "" : "Details"; symbol: list.compact ? "log" : ""
-                hint: "Show commit details"; lit: !desk.preview; enabled: desk.preview
+                hint: "Show commit details"; lit: !!desk.selected.id && !desk.preview; enabled: desk.preview
                 onClicked: desk.back()
             }
         }

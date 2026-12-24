@@ -236,9 +236,12 @@ RefspecWindow {
     Connections {
         target: win.work
         function onCompleted(action,ok) {
+            // Completion can also come through a shortcut on the same page.
+            if (sheet.showing && sheet.item.action===action) sheet.item.close()
             if (!ok || action!=="commit") win.publishing=""
         }
         function onFilesChanged() { win.dismissMenuExcept(menuKey) }
+        function onPreviewChanged() { win.dismissMenuExcept(menuKey) }
         function onPrepared(action) {
             if (Commands.direct[action] || ["fetchInto","pushTag","pushRevision"].includes(action)) syncBox.get().present(action,win.work.context)
             else sheet.get().form(action,win.work.context.target)
@@ -570,6 +573,7 @@ RefspecWindow {
         Key { symbol: "plus"; hint: "Open repository  Ctrl+O"; onClicked: chooser.open() }
         Item { Layout.fillWidth: true }
         Readout {
+            backlight: win.pending ? Readout.Amber : Readout.Mint
             Layout.preferredWidth: 170; Layout.preferredHeight: 29
             MouseArea {
                 anchors.fill: parent; enabled: !!win.browser.head
@@ -577,9 +581,9 @@ RefspecWindow {
                 onClicked: win.command("head")
                 Tip { shown: parent.containsMouse; text: "Go to HEAD   Ctrl+H"; detail: win.browser.head }
             }
-            Rectangle { x: 12; y: 11; width: 7; height: 7; radius: 4; color: win.pending ? "#ffb452" : win.opened ? "#68d3b7" : "#596262" }
+            Rectangle { x: 12; y: 11; width: 7; height: 7; radius: 4; color: win.opened ? parent.ink : "#596262" }
             Label {
-                x: 30; height: parent.height; mono: true; font.pixelSize: 12; color: "#b3cba7"
+                x: 30; height: parent.height; mono: true; font.pixelSize: 12; color: parent.ink
                 text: win.opened ? "HEAD   "+(win.browser.head.slice(0,9) || "UNBORN") : "NO PROJECT"
             }
         }
@@ -658,7 +662,7 @@ RefspecWindow {
             objectName: "recovery"
             visible: !!win.work.operation
             enabled: !win.work.writing && !win.browser.busy
-            text: "Resume "+win.work.operation; Layout.preferredHeight: 27; lit: true
+            text: "Resume "+win.work.operation; Layout.preferredHeight: 27; kind: Key.Primary
             onClicked: win.command("changes")
         }
         Key {
@@ -668,6 +672,7 @@ RefspecWindow {
         }
         Readout {
             visible: !win.failure
+            backlight: win.pending || win.work.stale ? Readout.Amber : Readout.Mint
             Layout.preferredHeight: 23
             Layout.preferredWidth: Math.max(76,signalText.implicitWidth+22)
             Layout.maximumWidth: win.width*0.32
@@ -676,15 +681,16 @@ RefspecWindow {
                 anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 9
                 horizontalAlignment: Text.AlignHCenter; mono: true
                 text: (!syncBox.showing && win.work.transfer) || (win.work.writing ? "Working…" : win.pending ? "Reading…" : win.work.stale ? "Refresh • F5" : "READY")
-                color: win.pending || win.work.stale ? "#ffc473" : "#a8dbc1"; font.pixelSize: 11
+                color: parent.ink; font.pixelSize: 11
             }
         }
         Readout {
             visible: !win.failure && win.history && win.opened && !!win.commit.id
+            backlight: Readout.Amber
             Layout.preferredWidth: 162; Layout.preferredHeight: 23
             Label {
                 anchors.centerIn: parent; text: "SELECTED   "+(win.commit.id || "").slice(0,10)
-                mono: true; font.pixelSize: 11; color: "#ffc475"
+                mono: true; font.pixelSize: 11; color: parent.ink
             }
         }
         Key {

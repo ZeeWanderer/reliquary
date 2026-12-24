@@ -43,6 +43,36 @@ Controls.Popup {
         const branch=tag ? target.tag : destination
         return direction+remote+(!fetch && branch ? "/"+branch : "")
     }
+    // Use only the endpoints already sanitized for this action by readNetwork.
+    readonly property var endpoints: {
+        const result=new Map()
+        for (const entry of dataSet.addresses || []) {
+            const split=entry.indexOf("\t")
+            if (split<1) continue
+            const name=entry.slice(0,split)
+            if (!result.has(name)) result.set(name,[])
+            result.get(name).push(entry.slice(split+1))
+        }
+        return result
+    }
+    readonly property var addresses: endpoints.get(remote) || []
+    function report() {
+        if (failure) return failure
+        const lines=[route]
+        if (all) {
+            for (const name of remotes) {
+                if (!destinations.includes(name)) {
+                    lines.push(name+"    (excluded)")
+                    continue
+                }
+                const urls=endpoints.get(name)
+                if (urls) for (const url of urls) lines.push(name+"    "+url)
+                else lines.push(name)
+            }
+        } else lines.push(...addresses)
+        if (display.warning) lines.push(display.warning)
+        return lines.join("\n")
+    }
     readonly property string caution: {
         if (forceSelected && fetch) return "May replace local refs and tags"
         if (forceSelected) return (skipHook ? "Skip hook · replace at " : "Replace only at ")+(tip?.id || "").slice(0,12)
@@ -73,11 +103,23 @@ Controls.Popup {
     parent: Controls.Overlay.overlay
     x: Math.round((parent.width-width)/2)
     width: Math.min(540,host.width-48)
-    height: Math.min(host.height-y-39,form.implicitHeight+footer.height+heading.height+2*padding+10+footer.gap)
+    // Reserve room below the controls even before an error arrives. Only the
+    // form scrolls on short windows. Opening the report never moves a key.
+    readonly property int available: host.height-y-39
+    readonly property int mainHeight: Math.min(available-96,form.implicitHeight+footer.height+heading.height+2*padding+10+footer.gap)
+    readonly property int dockHeight: details.checked ? Math.min(156,available-mainHeight) : 0
+    height: mainHeight+dockHeight
     modal: true; dim: false; padding: 17; focus: true
+    onAboutToShow: host.hints.owner=null
     closePolicy: running ? Controls.Popup.NoAutoClose : Controls.Popup.CloseOnPressOutside |
-                 (display.expanded ? 0 : Controls.Popup.CloseOnEscape)
-    background: PopupFrame { lifted: true }
+                 (details.checked ? 0 : Controls.Popup.CloseOnEscape)
+    background: Item {
+        PopupFrame {
+            visible: details.checked; lifted: true
+            width: parent.width; y: panel.mainHeight-7; height: panel.dockHeight+7
+        }
+        PopupFrame { lifted: true; width: parent.width; height: panel.mainHeight }
+    }
     function selectRemote(name) {
         remote=name
         const preferred=push && local?.pushRemote===remote ? local.publish :
@@ -106,7 +148,7 @@ Controls.Popup {
         action=verb
         dataSet=Object.assign({},context)
         failure=""
-        display.expanded=false
+        details.checked=false
         scroll.contentY=0
         const prefs=dataSet.defaults || {}
         const head=browser.headBranch
@@ -130,6 +172,7 @@ Controls.Popup {
     }
     function submit(remember) {
         if (problem || failure || work.writing || work.root!==origin) return
+        details.checked=false
         submitted=true
         work.run(action,{
             value:remote, extra:destination, source:source, rememberChoices:remember && (fetch || push || pull),
@@ -154,13 +197,17 @@ Controls.Popup {
     }
     Shortcut {
         sequence: "Escape"; autoRepeat: false
-        enabled: panel.visible && display.expanded
-        onActivated: display.expanded=false
+        enabled: panel.visible && details.checked && !panel.choosing
+        onActivated: { details.checked=false; details.forceActiveFocus(Qt.TabFocusReason) }
     }
     Shortcut {
         sequences: ["Return","Enter"]; autoRepeat: false
-        enabled: panel.visible && !panel.choosing && !panel.running && !panel.failure
-        onActivated: panel.submit(true)
+        enabled: panel.visible && !panel.choosing && !panel.running && !panel.failure && !details.checked
+        onActivated: {
+            if (details.activeFocus) details.click()
+            else if (dismiss.activeFocus) dismiss.click()
+            else panel.submit(true)
+        }
     }
 
     component Caption: Label {
@@ -191,16 +238,31 @@ Controls.Popup {
                     elide: Text.ElideMiddle
                     text: (panel.pull || panel.push) && panel.upstream && panel.source===panel.browser.headBranch ?
                           panel.browser.divergence : (panel.target.id || panel.local?.id || panel.browser.head || "").slice(0,10)
-                    color: reference.mint; mono: true; font.pixelSize: 12
+                    color: reference.ink; mono: true; font.pixelSize: 12
                 }
             }
         }
         Rectangle { width: parent.width; y: heading.height; height: 1; color: "#40464d" }
         Flickable {
             id: scroll
-            visible: !display.expanded
+            objectName: "transferForm"
             anchors { top: heading.bottom; topMargin: 10; bottom: footer.top; bottomMargin: footer.gap; left: parent.left; right: parent.right }
             clip: true; boundsBehavior: Flickable.StopAtBounds; contentHeight: form.implicitHeight
+            Connections {
+                target: panel.host
+                enabled: panel.visible && scroll.contentHeight>scroll.height
+                function onActiveFocusItemChanged() {
+                    const item=panel.host.activeFocusItem
+                    for (let p=item; p; p=p.parent) {
+                        if (p!==form) continue
+                        const top=item.mapToItem(form,0,0).y
+                        if (top<scroll.contentY) scroll.contentY=top
+                        else if (top+item.height>scroll.contentY+scroll.height)
+                            scroll.contentY=top+item.height-scroll.height
+                        break
+                    }
+                }
+            }
             ColumnLayout {
                 id: form
                 width: syncRail.rowWidth-(syncRail.travel>0 ? 4 : 0); spacing: 6
@@ -319,60 +381,75 @@ Controls.Popup {
                 }
             }
         }
-        Rail { id: syncRail; view: scroll; visible: scroll.visible }
-        Loader {
-            anchors.fill: scroll
-            active: display.expanded
-            sourceComponent: Editor {
-                objectName: "transferReport"
-                readOnly: true; mono: true; text: panel.failure
-            }
-        }
+        Rail { id: syncRail; view: scroll }
         Rectangle { visible: footer.gap>0; y: footer.y-12; width: parent.width; height: 1; color: "#44494f" }
-        RowLayout {
+        ColumnLayout {
             id: footer
             readonly property int gap: panel.remotes.length ? 22 : 0
-            anchors.bottom: parent.bottom; width: parent.width; height: display.implicitHeight; spacing: 8
-            // Size both key sockets before the transfer so the lens never moves.
+            y: panel.mainHeight-2*panel.padding-height
+            width: parent.width; spacing: 9
+            // Reserve both changing legends before the form appears.
             FontMetrics { id: lettering; font: confirm.legendFont }
             function keyWidth(...labels) {
-                return Math.ceil(Math.max(...labels.map(label=>lettering.advanceWidth(label))))+24
+                return Math.ceil(Math.max(...labels.map(label=>lettering.advanceWidth(label))))+32
             }
             TransferDisplay {
                 id: display
                 objectName: "transferDisplay"
                 Layout.fillWidth: true
                 route: panel.route
-                address: panel.all ? panel.destinations.join("  ·  ") :
-                         (panel.dataSet.addresses || []).filter(s=>s.startsWith(panel.remote+"\t"))
-                         .map(s=>s.slice(panel.remote.length+1)).join("  ·  ")
+                address: panel.all ? panel.destinations.join("  ·  ") : panel.addresses.join("  ·  ")
                 progress: panel.running ? panel.work.transfer : ""
                 warning: panel.problem || panel.caution
                 failure: panel.failure
             }
-            Key {
-                visible: !panel.remotes.length; text: "Add remote"
-                onClicked: { panel.close(); panel.host.command("remote") }
-            }
-            Key {
-                id: confirm
-                objectName: "confirmCommand"
-                Layout.preferredWidth: footer.keyWidth(panel.caption,"Review again")
-                kind: panel.failure ? Key.Utility : panel.forceSelected || panel.skipHook || (panel.tag && panel.all) ? Key.Danger : Key.Primary
-                visible: panel.remotes.length>0
-                enabled: !panel.problem && !panel.work.writing
-                text: panel.failure ? "Review again" : panel.caption
-                onClicked: {
-                    if (!panel.failure) panel.submit(true)
-                    else { panel.close(); panel.work.prepare(panel.action,Object.assign({},panel.target,{direct:false})) }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 8
+                Key {
+                    id: details
+                    objectName: "transferDetails"
+                    Layout.preferredWidth: 88; Layout.preferredHeight: 40
+                    text: "Details"; checkable: true
+                    enabled: !panel.running && (!!panel.failure || panel.all || panel.addresses.length>1 ||
+                             !!panel.caution || display.clipped)
+                    onEnabledChanged: if (!enabled) checked=false
+                }
+                Item { Layout.fillWidth: true }
+                Key {
+                    id: confirm
+                    objectName: "confirmCommand"
+                    Layout.preferredHeight: 40
+                    legendLight: panel.failure ? Readout.Amber : kind===Key.Danger ? Readout.Red : Readout.Mint
+                    Layout.preferredWidth: footer.keyWidth(panel.caption,"Review again","Add remote")
+                    kind: panel.failure || !panel.remotes.length ? Key.Utility :
+                          panel.forceSelected || panel.skipHook || (panel.tag && panel.all) ? Key.Danger : Key.Primary
+                    enabled: !panel.work.writing && (!panel.remotes.length || !panel.problem)
+                    text: !panel.remotes.length ? "Add remote" : panel.failure ? "Review again" : panel.caption
+                    onClicked: {
+                        if (!panel.remotes.length) { panel.close(); panel.host.command("remote") }
+                        else if (!panel.failure) panel.submit(true)
+                        else { panel.close(); panel.work.prepare(panel.action,Object.assign({},panel.target,{direct:false})) }
+                    }
+                }
+                Key {
+                    id: dismiss
+                    objectName: "syncCancel"
+                    Layout.preferredHeight: 40
+                    legendLight: panel.running ? Readout.Red : Readout.White
+                    Layout.preferredWidth: footer.keyWidth("Cancel","Stop","Close")
+                    enabled: !panel.running || panel.work.transfer!=="Stopping…"
+                    text: panel.running ? "Stop" : panel.failure || !panel.remotes.length ? "Close" : "Cancel"
+                    onClicked: { if (panel.running) panel.work.stopTransfer(); else panel.close() }
                 }
             }
-            Key {
-                objectName: "syncCancel"
-                Layout.preferredWidth: footer.keyWidth("Cancel","Stop","Close")
-                enabled: !panel.running || panel.work.transfer!=="Stopping…"
-                text: panel.running ? "Stop" : panel.failure || !panel.remotes.length ? "Close" : "Cancel"
-                onClicked: { if (panel.running) panel.work.stopTransfer(); else panel.close() }
+        }
+        Loader {
+            y: panel.mainHeight-4; width: parent.width
+            height: Math.max(0,panel.dockHeight-2*panel.padding+4)
+            active: details.checked
+            sourceComponent: Editor {
+                objectName: "transferReport"
+                readOnly: true; mono: true; text: panel.report()
             }
         }
     }

@@ -16,7 +16,7 @@ ColumnLayout {
         Key { text: "Image"; lit: !review.bytes; onClicked: review.bytes=false }
         Key { text: "Bytes"; lit: review.bytes; onClicked: review.bytes=true }
         Item { Layout.fillWidth: true }
-        Key { text: "Fit"; enabled: !review.bytes; lit: review.zoom===0; onClicked: review.zoom=0 }
+        Key { text: "Fit"; enabled: !review.bytes; lit: !review.bytes && review.zoom===0; onClicked: review.zoom=0 }
         Key { text: "−"; enabled: !review.bytes && review.zoom>0.25; onClicked: review.zoom/=2 }
         Key {
             text: review.zoom ? review.zoom*100+"%" : "100%"

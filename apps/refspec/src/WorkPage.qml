@@ -9,6 +9,7 @@ Item {
     id: page
     required property var work
     required property var browser
+    readonly property bool locked: work.writing || work.scanning
     readonly property bool saved: work.section==="stashes"
     readonly property bool conflicts: !saved && work.files.some(f=>f.conflict)
     readonly property int fileCount: new Set(work.files.map(f=>f.path)).size
@@ -33,27 +34,28 @@ Item {
             Legend { x: 9; y: 8; text: page.saved ? "Stashes" : page.conflicts ? "Resolve" : "Changes" },
             Readout {
                 anchors.right: parent.right; anchors.rightMargin: page.saved ? 93 : 49; anchors.verticalCenter: parent.verticalCenter
+                backlight: page.work.stale ? Readout.Amber : Readout.Mint
                 width: number.implicitWidth+18; height: 24
                 Label {
                     id: number
                     anchors.centerIn: parent; mono: true
                     text: page.saved ? page.work.stashes.length+" saved" : page.work.stale ? "Refresh • F5" :
                           page.fileCount+(page.fileCount===1 ? " file" : " files")
-                    color: page.work.stale ? "#ffbc63" : "#aedac6"; font.pixelSize: 11
+                    color: parent.ink; font.pixelSize: 11
                 }
             },
             Key {
                 objectName: "assumedPaths"; visible: !page.saved
                 anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter
                 hint: "Assumed unchanged · review index flags"; symbol: "more"
-                enabled: !page.work.writing
+                blocked: page.locked
                 onClicked: page.work.prepare("hiddenPaths",{})
             },
             Key {
                 objectName: "clearStashes"
                 anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
                 visible: page.saved; text: "Clear…"
-                enabled: !!page.work.stashes.length && !page.work.writing
+                available: !!page.work.stashes.length; blocked: page.locked
                 onClicked: page.command("clearStash")
             }
         ]
@@ -165,7 +167,7 @@ Item {
                 Key {
                     id: templates
                     objectName: "messageTools"; symbol: "more"; hint: "Templates and commit types"
-                    Layout.preferredHeight: 27; enabled: !page.work.recovered && !page.work.writing
+                    Layout.preferredHeight: 27; available: !page.work.recovered; blocked: page.locked
                     onClicked: {
                         const work=page.work
                         const insert=text=>{work.draft=text+work.draft;draft.editor.forceActiveFocus();draft.editor.cursorPosition=text.length}
@@ -206,22 +208,23 @@ Item {
                     objectName: "commit"
                     Layout.fillWidth: true; kind: Key.Primary
                     text: page.work.recovered ? "Use recovered draft" : "Commit staged"
-                    enabled: !page.work.writing && (page.work.recovered || (staged.count && !page.conflicts && !page.work.operation && page.work.draft.trim().length>0))
+                    blocked: page.locked
+                    available: page.work.recovered || (!!staged.count && !page.conflicts && !page.work.operation && page.work.draft.trim().length>0)
                     onClicked: page.work.recovered ? page.work.acceptDraft() : page.work.run("commit")
                 }
                 Key {
                     objectName: "commitPush"; symbol: "up"; hint: "Commit staged and review push"
                     visible: !!page.browser.remotes.length && !!page.browser.headBranch
-                    enabled: commitButton.enabled && !page.work.recovered
+                    available: commitButton.available && !page.work.recovered; blocked: page.locked
                     onClicked: page.Window.window.commitAndPush()
                 }
                 Key {
                     objectName: "commitOptions"; symbol: "more"; hint: "Signing and empty commit…"
-                    enabled: !page.work.recovered && !page.work.writing && !page.work.operation && !page.conflicts
+                    available: !page.work.recovered && !page.work.operation && !page.conflicts; blocked: page.locked
                     onClicked: page.command("commitOptions")
                 }
                 Key {
-                    objectName: "amend"; text: "Amend"; enabled: !!page.browser.head && !page.work.recovered && !page.work.writing && !page.work.operation
+                    objectName: "amend"; text: "Amend"; available: !!page.browser.head && !page.work.recovered && !page.work.operation; blocked: page.locked
                     onClicked: page.command("amend")
                 }
             }
@@ -253,7 +256,8 @@ Item {
                     text: ({"apply":"Apply and keep","pop":"Pop","drop":"Drop","continue":"Continue","skip":"Skip",
                             "abort":"Abort"})[modelData]
                     kind: modelData==="apply" || modelData==="continue" ? Key.Primary : Key.Danger
-                    enabled: !page.work.writing && (!page.saved || page.work.stash>=0) &&
+                    blocked: page.locked
+                    available: (!page.saved || page.work.stash>=0) &&
                            !(modelData==="continue" && page.conflicts)
                     onClicked: page.command(modelData)
                 }

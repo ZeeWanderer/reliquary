@@ -434,14 +434,16 @@ Patch workingPatch(const QString &root,const QString &id,const Change &change,co
     const auto raw=git.run(args+prefs.diff.arguments()+QStringList{id,"--",path});
     auto patch=parsePatch(raw,false,false,stop);
     if (raw.isEmpty()) patch.notice="No differences. The working file or display filters may have changed.";
+    ComparisonFiles sides;
     if (prefs.colors && !patch.rows.isEmpty()) {
         try {
-            auto before=change.status=="A" ? QByteArray{} : git.run({"cat-file","blob",id+":"+path},{},false,false,1024*1024);
-            decorate(patch,before,readLocal(root,path),path,path,prefs,stop);
+            if (change.status!="A") sides.left=git.run({"cat-file","blob",id+":"+path},{},false,false,1024*1024);
+            sides.right=readLocal(root,path);
         } catch (const std::exception &) {
             if (stop.stop_requested()) throw;
         }
     }
+    decorate(patch,sides.left,sides.right,path,path,prefs,stop);
     return patch;
 }
 

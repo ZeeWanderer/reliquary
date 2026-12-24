@@ -235,6 +235,7 @@ Panel {
         Item { Layout.fillWidth: true }
 
         Readout {
+            id: totalsScreen
             visible: !!delta.text || total.available
             Layout.preferredWidth: indicators.implicitWidth+20
             Layout.preferredHeight: 26
@@ -245,7 +246,7 @@ Panel {
                 Label {
                     id: delta
                     visible: !!text; text: history.browser.divergence
-                    color: "#8edbc1"; font.pixelSize: 12; mono: true
+                    color: totalsScreen.ink; font.pixelSize: 12; mono: true
                     HoverHandler { id: deltaHover }
                     TapHandler { onTapped: history.jumpTo(history.browser.tracking) }
                     Tip {
@@ -259,7 +260,7 @@ Panel {
                     visible: available
                     readonly property int count: history.timeline?.total ?? 0
                     text: count.toLocaleString(Qt.locale(),"f",0)+(count===1 ? " commit" : " commits")
-                    font.pixelSize: 12; mono: true; color: "#c6d2d4"
+                    font.pixelSize: 12; mono: true; color: totalsScreen.ink
                 }
             }
         }

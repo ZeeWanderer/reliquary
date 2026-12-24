@@ -13,15 +13,16 @@ Key {
     property bool fullWidth: false
     property string placeholder: "Choose…"
     text: fullWidth ? "" : "▾"
-    lit: choosing
+    down: pressed || choosing
     Label {
         visible: key.fullWidth
         anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 27
+        anchors.topMargin: key.lift; anchors.bottomMargin: -key.lift
         text: key.value || key.placeholder; elide: Text.ElideMiddle
         color: key.finish.ink
     }
     Label {
-        visible: key.fullWidth; height: parent.height
+        visible: key.fullWidth; height: parent.height; y: key.lift
         anchors.right: parent.right; anchors.rightMargin: 10; text: "▾"; color: key.finish.ink
     }
     onClicked: menu.open()

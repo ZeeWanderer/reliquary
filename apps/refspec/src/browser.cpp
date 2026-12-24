@@ -50,6 +50,7 @@ struct Tab {
     QString mode, query;
     bool firstParent=false,topology=false;
     QVariantMap disclosures, sections, review;
+    QSet<QString> staleSections;
     QByteArray before, after;
     std::shared_ptr<HistoryModel> history;
     int selected = -1;
@@ -109,6 +110,7 @@ struct Browser::State {
     bool remember = false;
     QList<Tab> tabs;
     QVariantMap owners;
+    QStringList publishedTabs;
     int active = -1;
     Tab empty;
     QPointer<HistoryModel> visible;
@@ -166,6 +168,11 @@ struct Browser::State {
             if (refreshDiff && workspace.section()=="dashboard") ui.compare(ui.file());
         });
         QObject::connect(&ui,&Browser::projectChanged,&ui,[this] {
+            const auto paths=ui.tabs();
+            if (paths!=publishedTabs) {
+                publishedTabs=paths;
+                emit ui.tabsChanged();
+            }
             // Keep presentation metadata only while its canonical path is open.
             if (!owners.isEmpty()) {
                 QVariantMap open;
@@ -236,7 +243,7 @@ struct Browser::State {
         }));
     }
 
-    void attach()
+    void attach(bool keepReview=false)
     {
         stopSections();
         attaching = true;
@@ -245,20 +252,28 @@ struct Browser::State {
         attaching = false;
         emit ui.sectionsChanged();
         emit ui.projectChanged();
-        showPage();
+        if (keepReview) {
+            activateHistory();
+            emit ui.selectionChanged();
+        } else showPage();
     }
 
-    void showPage()
+    void activateHistory()
     {
         QObject::disconnect(opening);
-        auto &t = tab();
-        details = {};
-        files.clear();
-        patch = {};
         if (visible && visible!=ui.history()) visible->setActive(false);
         visible = ui.history();
         if (visible) visible->setActive(workspace.section()=="dashboard");
         emit ui.historyChanged();
+    }
+
+    void showPage()
+    {
+        auto &t=tab();
+        details={};
+        files.clear();
+        patch={};
+        activateHistory();
         // Keep the first page scrollable when many newer tips precede HEAD.
         // The background index locates it without another walk or blocking open.
         const bool locate=t.history && t.selected<0 && followsHead(t.scope) && !t.repo.head.isEmpty();
@@ -431,6 +446,8 @@ void Browser::remember(bool enabled,bool activateLast)
     if (activateLast && !state->tabs.isEmpty())
         activate(qBound(0,settings.value("session/active").toInt(),int(state->tabs.size())-1));
 }
+QVariantMap Browser::unifiedLayout() const { return state->patch.unifiedLayout; }
+QVariantMap Browser::splitLayout() const { return state->patch.splitLayout; }
 QVariantList Browser::split() const { return state->patch.split; }
 bool Browser::firstParent() const { return state->tab().firstParent; }
 bool Browser::topology() const { return state->tab().topology; }
@@ -701,7 +718,8 @@ QVariantMap Browser::disclosures() const { return state->tab().disclosures; }
 QVariantMap Browser::sections() const
 {
     auto result = state->tab().sections;
-    for (const auto &name : state->sectionJobs.keys()) result[name]=QVariantMap{{"loading",true}};
+    for (const auto &name : state->sectionJobs.keys())
+        if (!result.contains(name)) result[name]=QVariantMap{{"loading",true}};
     return result;
 }
 
@@ -725,21 +743,26 @@ void Browser::requestSection(const QString &group,bool wanted)
         }
         return;
     }
-    if (!t.loaded || t.sections.contains(group) || state->sectionJobs.contains(group)) return;
+    if (!t.loaded || state->sectionJobs.contains(group) ||
+        (t.sections.contains(group) && !t.staleSections.contains(group))) return;
     const auto token = state->sectionJobs[group].get_token();
     auto *job = new QFutureWatcher<QVariantMap>(this);
     connect(job,&QFutureWatcher<QVariantMap>::finished,this,[this,token,job,group] {
         job->deleteLater();
         if (token.stop_requested()) return;
         state->sectionJobs.remove(group);
-        state->tab().sections[group] = job->result();
-        emit sectionsChanged();
+        auto &t=state->tab();
+        t.staleSections.remove(group);
+        if (t.sections.value(group)!=job->result()) {
+            t.sections[group]=job->result();
+            emit sectionsChanged();
+        }
     });
     job->setFuture(QtConcurrent::run([path=t.repo.path,bare=t.repo.bare,group,token] {
         try { return refspec::navigation(path,bare,group,token); }
         catch (const std::exception &e) { return QVariantMap{{"error",QString::fromUtf8(e.what())}}; }
     }));
-    emit sectionsChanged();
+    if (!t.sections.contains(group)) emit sectionsChanged();
 }
 
 void Browser::saveReview(const QVariantMap &position)
@@ -853,6 +876,10 @@ void Browser::load(const QString &path,bool preserve)
         pending.before = old.before;
         pending.after = old.after;
     }
+    // Explicit refresh remains authoritative even when the tips are unchanged.
+    const bool settled=preserve && old.history && !busy() && error().isEmpty() && state->visible==history();
+    const bool automatic=settled && !old.loaded && old.history->problem().isEmpty() &&
+        !state->refreshDiff && !state->details.boundary && state->patch.media.value("type")!="gitlink";
     const auto oid = preserve ? commit()["id"].toString() : QString{};
     const auto offset = history() ? history()->offset() : 0;
     const bool restoreFocus = state->remember && (!preserve || !old.history);
@@ -861,9 +888,21 @@ void Browser::load(const QString &path,bool preserve)
     const bool moduleHint=state->owners.contains(path) || std::ranges::any_of(
         old.sections.value("submodules").toMap().value("rows").toList(),
         [&path](const QVariant &row){ return row.toMap().value("path")==path; });
-    state->schedule([this,path,t=std::move(pending),oid,offset,restoreFocus,moduleHint,previous=selected()](std::stop_token token) mutable {
+    state->schedule([this,path,t=std::move(pending),oid,offset,restoreFocus,moduleHint,settled,automatic,
+                     previousRepo=old.repo,previous=selected()](std::stop_token token) mutable -> Delivery {
         t.repo = refspec::discover(path,token,moduleHint);
         t.loaded = true;
+        if (automatic && t.repo==previousRepo) {
+            return [this] {
+                auto &t=state->tab();
+                t.loaded=true;
+                state->stopSections();
+                for (const auto &name:t.sections.keys()) t.staleSections.insert(name);
+                emit refreshSections();
+                const auto &r=t.repo;
+                state->workspace.attach(r.path,r.branch,r.head,r.bare,true,r.operation,r.gitDir,r.commonDir);
+            };
+        }
         if (restoreFocus && QSettings().value(focusKey(t.repo.path)).toBool()) t.reference=currentBranch;
         auto tips = t.mode=="follow" ? QStringList{t.reference} : starts(t.repo,t.reference,t.filters);
         if (tips.isEmpty() && t.reference!="HEAD") {
@@ -875,7 +914,7 @@ void Browser::load(const QString &path,bool preserve)
         t.scope = t.mode.isEmpty() ? t.reference : t.mode+" · "+t.query;
         const auto reach=followsHead(t.scope) ? t.repo.reach : refspec::Reach{};
         auto seed = HistoryModel::read(t.repo.path,tips,t.mode,t.query,token,{oid,t.base},reach.tips,reach.tracked,t.firstParent,t.topology);
-        return [this,t=std::move(t),seed=std::move(seed),oid,offset,previous]() mutable {
+        return [this,t=std::move(t),seed=std::move(seed),oid,offset,previous,settled]() mutable {
             t.history = std::make_shared<HistoryModel>(seed);
             t.selected = t.history->find(oid);
             if (t.selected<0 || (!t.base.isEmpty() && t.history->find(t.base)<0)) {
@@ -892,8 +931,24 @@ void Browser::load(const QString &path,bool preserve)
             }
             if (state->remember) t.disclosures = QSettings().value(disclosureKey(t.repo.path)).toMap();
             auto index = tabs().indexOf(t.repo.path);
-            emit leavingReview();
-            if (index==current() && restored) t.review=state->tab().review;
+            const bool same=index>=0 && index==current();
+            const auto &prior=state->tab();
+            const bool keep=same && settled && restored && t.base==prior.base && t.parent==prior.parent &&
+                t.history->row(t.selected).value("parents")==commit().value("parents") && !state->details.boundary &&
+                !state->refreshDiff && state->patch.media.value("type")!="gitlink";
+            if (keep) {
+                t.file=prior.file;
+                t.range=prior.range;
+            } else {
+                emit leavingReview();
+                if (same && restored) t.review=prior.review;
+            }
+            if (same) {
+                t.sections=prior.sections;
+                for (const auto &name:t.sections.keys()) t.staleSections.insert(name);
+            }
+            // Keep the old list model alive through the QML model handoff.
+            const auto previousHistory=prior.history;
             if (t.repo.ownerName.isEmpty()) state->owners.remove(t.repo.path);
             else state->owners.insert(t.repo.path,t.repo.ownerName);
             state->repositories.opened(t.repo.path,index<0);
@@ -905,7 +960,7 @@ void Browser::load(const QString &path,bool preserve)
                 state->tabs[index] = t;
             }
             state->active = index;
-            state->attach();
+            state->attach(keep);
         };
     });
 }
@@ -1023,16 +1078,29 @@ Browser *Browser::inspector(const QVariantMap &record,bool working)
 void Browser::compare(int index)
 {
     if (index<0 || index>=state->details.paths.size()) return;
+    const bool same=file()==index;
     state->tab().file = index;
     state->tab().before = state->details.paths.at(index).before;
     state->tab().after = state->details.paths.at(index).after;
-    state->patch = {};
-    emit comparisonChanged();
-    state->refreshDiff=false;
+    if (!same) {
+        state->patch={};
+        emit comparisonChanged();
+    }
+    const bool restyle=std::exchange(state->refreshDiff,false) && same;
     const auto prefs = refspec::Preferences(state->workspace.diffOptions());
     state->schedule([this,path=state->tab().repo.path,change=state->details.paths.at(index),prefs,
-                     working=state->working,id=state->fixed.value("id").toString()](std::stop_token token) {
-        auto result = working ? refspec::workingPatch(path,id,change,prefs,token) : refspec::coloredCompare(path,change,prefs,token);
+                     result=restyle ? state->patch : refspec::Patch{},
+                     working=state->working,id=state->fixed.value("id").toString()](std::stop_token token) mutable -> Delivery {
+        try {
+            if (!result.restyle(prefs,token))
+                result=working ? refspec::workingPatch(path,id,change,prefs,token) : refspec::coloredCompare(path,change,prefs,token);
+        } catch (const std::exception &e) {
+            return [this,message=QString::fromUtf8(e.what())] {
+                state->patch={};
+                state->error=message;
+                emit comparisonChanged();
+            };
+        }
         return [this,result=std::move(result)] {
             state->patch = result;
             emit comparisonChanged();

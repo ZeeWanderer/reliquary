@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
+import "Materials.js" as Materials
 
 Rectangle {
     id: row
@@ -17,7 +18,9 @@ Rectangle {
     readonly property var refs: history.badges[oid] || []
     readonly property string stateName: entry.status || ""
     readonly property string marker: ({"incoming":"↓","outgoing":"↑"})[stateName] || ""
-    readonly property color ink: stateName==="incoming" ? "#89d1ff" : stateName==="outgoing" ? "#e4b3ff" : "#aac1d5"
+    readonly property var direction: stateName==="incoming" ? Materials.incoming :
+                                     stateName==="outgoing" ? Materials.outgoing : null
+    readonly property color ink: direction ? direction.ink : "#aac1d5"
     readonly property string description: [
         head ? "HEAD · "+browser.branch : "", merge ? "Merge · "+entry.parents.length+" parents" : "",
         stateName==="incoming" ? "On "+browser.upstream+", missing from HEAD" :
@@ -32,8 +35,8 @@ Rectangle {
     Accessible.selected: chosen || base || inRange
     height: 32
     color: chosen || inRange ? "#473a29" : base ? "#303c4f" : hover.hovered ? "#293236" :
-           head ? "#1b302a" : stateName==="incoming" ? (index%2 ? "#182935" : "#14232e") :
-           stateName==="outgoing" ? (index%2 ? "#2b2235" : "#231c2e") : index%2 ? "#171d1d" : "#101515"
+           head ? "#1b302a" : direction ? (index%2 ? direction.odd : direction.even) :
+           index%2 ? "#171d1d" : "#101515"
     Rectangle {
         visible: row.head || !!row.stateName || row.base
         width: 3; height: row.height

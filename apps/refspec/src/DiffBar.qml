@@ -7,24 +7,26 @@ RowLayout {
     id: bar
     required property var pane
     readonly property var opts: pane.work.diffOptions
-    readonly property bool textDiff: pane.rows.length>0
+    readonly property bool textDiff: !pane.mediaPreview && pane.rows.length>0
     readonly property bool navigation: pane.blocks.length>0
     readonly property bool unlocked: !pane.loading && !pane.work.writing
     spacing: 3
     function toggle(key) { pane.display({[key]:!opts[key]}) }
-    function control(id,label,run,minWidth,enabled=true,lit=false,key="",group=false,detail="") {
-        return { id,label,run,minWidth,enabled,lit,key,group,detail }
+    function control(id,label,run,minWidth,enabled=true,lit=null,key="",group=false,detail="") {
+        // Stored text preferences don't describe a binary or image comparison.
+        const applicable=enabled && (!pane.mediaPreview || id==="external")
+        return {id,label,run,minWidth,enabled:applicable,lit:lit===null ? null : applicable && lit,key,group,detail}
     }
     readonly property var tools: [
-        control("firstChange","First change",()=>pane.move(0),618,navigation,false,"Ctrl+Alt+Home"),
-        control("prevChange","Previous change",()=>pane.move(pane.block-1),326,navigation,false,"Ctrl+Alt+Up"),
-        control("nextChange","Next change",()=>pane.move(pane.block+1),326,navigation,false,"Ctrl+Alt+Down"),
-        control("lastChange","Last change",()=>pane.move(pane.blocks.length-1),618,navigation,false,"Ctrl+Alt+End"),
-        control("line","Go to line…",()=>pane.locate(),424,textDiff,false,"Ctrl+G"),
+        control("firstChange","First change",()=>pane.move(0),618,navigation,null,"Ctrl+Alt+Home"),
+        control("prevChange","Previous change",()=>pane.move(pane.block-1),326,navigation,null,"Ctrl+Alt+Up"),
+        control("nextChange","Next change",()=>pane.move(pane.block+1),326,navigation,null,"Ctrl+Alt+Down"),
+        control("lastChange","Last change",()=>pane.move(pane.blocks.length-1),618,navigation,null,"Ctrl+Alt+End"),
+        control("line","Go to line…",()=>pane.locate(),424,textDiff,null,"Ctrl+G"),
         control("contextLess","Less context",()=>pane.display({contextLines:pane.contextLines-1}),695,
-                textDiff && !opts.fullText && pane.contextLines>1,false,"",true,pane.contextLines+" lines of context"),
+                textDiff && !opts.fullText && pane.contextLines>1,null,"",true,pane.contextLines+" lines of context"),
         control("contextMore","More context",()=>pane.display({contextLines:pane.contextLines+1}),695,
-                textDiff && !opts.fullText && pane.contextLines<100,false,"",false,pane.contextLines+" lines of context"),
+                textDiff && !opts.fullText && pane.contextLines<100,null,"",false,pane.contextLines+" lines of context"),
         control("full","Show entire file",()=>toggle("fullText"),552,textDiff || !!opts.fullText,!!opts.fullText),
         control("syntax","Syntax highlighting",()=>pane.display({colors:opts.colors===false}),782,
                 textDiff,opts.colors!==false,"",true),
@@ -34,7 +36,7 @@ RowLayout {
                 textDiff || !!opts.ignoreSpaces,!!opts.ignoreSpaces,"",false,"Also hides blank-line changes"),
         control("split","Side-by-side view",()=>pane.setSplit(!pane.sideBySide),490,
                 pane.width>=640 && textDiff,pane.paired,"",true,"Requires a pane at least 640 px wide"),
-        control("external","Open external diff",()=>pane.source.openDiff(),868,!!pane.title && unlocked,false,"Ctrl+Shift+D",true,"Compare two read-only snapshots")
+        control("external","Open external diff",()=>pane.source.openDiff(),868,!!pane.title,null,"Ctrl+Shift+D",true,"Compare two read-only snapshots")
     ]
     // Follow the actual toolbar operation even when it moves into overflow.
     Instantiator {
@@ -45,7 +47,7 @@ RowLayout {
             host: bar.Window.window; scope: "Diff"
             sequence: tool.key; label: tool.label
             autoRepeat: modelData.endsWith("Change")
-            available: bar.pane.keys && tool.enabled
+            available: bar.pane.keys && bar.unlocked && tool.enabled
             onActivated: tool.run()
         }
     }
@@ -58,7 +60,7 @@ RowLayout {
             if (exposed(t) || !t.enabled) continue
             entries.push(Actions.item(t.label,t.run,t.key || (t.lit ? "✓" : ""),t.group))
         }
-        entries.push(Actions.item("Ignore CR at line ends",()=>toggle("ignoreCR"),opts.ignoreCR ? "✓" : "",true))
+        if (!pane.mediaPreview) entries.push(Actions.item("Ignore CR at line ends",()=>toggle("ignoreCR"),opts.ignoreCR ? "✓" : "",true))
         if (pane.historical || (pane.localPatch && !pane.filtered && pane.rows.length)) entries.push(Actions.item("Save file patch…",()=>pane.savePatch(),"",true))
         if (pane.rows.length) {
             entries.push(Actions.item("Copy displayed text",()=>pane.copyDiff(),"",true))
@@ -87,12 +89,17 @@ RowLayout {
     Tool { visible: bar.pane.compactReview; symbol: "prev"; hint: "Previous file"; onClicked: bar.pane.stepFile(-1) }
     Tool { visible: bar.pane.compactReview; symbol: "next"; hint: "Next file"; onClicked: bar.pane.stepFile(1) }
     Repeater {
-        model: bar.tools
+        // The hardware order is fixed. Changing an option updates the
+        // binding on the existing key and preserves pointer and keyboard focus.
+        model: bar.tools.length
         delegate: Tool {
-            required property var modelData
+            required property int index
+            readonly property var modelData: bar.tools[index]
             visible: bar.exposed(modelData)
             objectName: "diff-"+modelData.id
-            symbol: modelData.id; lit: modelData.lit; enabled: bar.unlocked && modelData.enabled
+            symbol: modelData.id; lit: modelData.lit
+            available: modelData.enabled
+            blocked: !bar.unlocked
             Layout.leftMargin: modelData.group ? 12 : 0
             KeySeparator { x: -8; visible: parent.modelData.group }
             hint: modelData.label; hintDetail: modelData.key || modelData.detail
@@ -102,8 +109,8 @@ RowLayout {
     Tool {
         id: more
         objectName: "diffMore"; symbol: "more"; hint: "Comparison options"
-        lit: !!bar.opts.ignoreCR || (bar.pane.filtered && bar.width<510)
-        enabled: bar.unlocked && !!bar.pane.title
+        blocked: !bar.unlocked
+        available: !!bar.pane.title && (!bar.pane.mediaPreview || bar.pane.historical || bar.tools.some(t=>t.enabled && !bar.exposed(t)))
         onClicked: bar.menu()
     }
     Tool {

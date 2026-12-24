@@ -10,13 +10,15 @@ class Browser final : public QObject {
     Q_PROPERTY(QObject *workspace READ workspace CONSTANT)
     Q_PROPERTY(QObject *repositories READ repositories CONSTANT)
     Q_PROPERTY(QVariantList split READ split NOTIFY comparisonChanged)
+    Q_PROPERTY(QVariantMap unifiedLayout READ unifiedLayout NOTIFY comparisonChanged)
+    Q_PROPERTY(QVariantMap splitLayout READ splitLayout NOTIFY comparisonChanged)
     Q_PROPERTY(bool firstParent READ firstParent NOTIFY historyChanged)
     Q_PROPERTY(bool topology READ topology NOTIFY historyChanged)
     Q_PROPERTY(QVariantMap endpoints READ endpoints NOTIFY selectionChanged)
     Q_PROPERTY(QVariantMap range READ range NOTIFY rangeChanged)
     Q_PROPERTY(QString comparisonBase READ comparisonBase NOTIFY selectionChanged)
     Q_PROPERTY(QVariantMap revision READ revision NOTIFY revisionChanged)
-    Q_PROPERTY(QStringList tabs READ tabs NOTIFY projectChanged)
+    Q_PROPERTY(QStringList tabs READ tabs NOTIFY tabsChanged)
     Q_PROPERTY(QVariantMap tabOwners READ tabOwners NOTIFY projectChanged)
     Q_PROPERTY(int current READ current NOTIFY projectChanged)
     Q_PROPERTY(QString branch READ branch NOTIFY projectChanged)
@@ -54,6 +56,8 @@ public:
     QObject *repositories() const;
     void remember(bool enabled,bool activateLast=true);
     QVariantList split() const;
+    QVariantMap unifiedLayout() const;
+    QVariantMap splitLayout() const;
     QString comparisonBase() const;
     QVariantMap endpoints() const;
     QVariantMap range() const;
@@ -147,7 +151,9 @@ signals:
     void restoreReview(const QVariantMap &position);
     void sectionsChanged();
     void revisionChanged();
+    void tabsChanged();
     void projectChanged();
+    void refreshSections();
     void historyChanged();
     void selectionChanged();
     void rangeChanged();

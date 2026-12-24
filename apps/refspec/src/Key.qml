@@ -8,54 +8,148 @@ Controls.AbstractButton {
     property string symbol: ""
     property int legendReserve: 0
     property bool illuminated: false
+    // Lock the input during a read or write without changing the cap's
+    // material or making a whole bank of keys appear to move together.
+    property bool available: true
+    property bool blocked: false
+    enabled: available && !blocked
+    readonly property bool unavailable: !enabled && (!blocked || !available)
     readonly property alias legendFont: caption.font
     property string hint: text
     property string hintDetail: ""
-    property bool lit: false
+    // null means a plain key. Both positions of a selector have a lens.
+    property var lit: null
+    readonly property bool pilot: lit!==null && lit!==undefined
+    readonly property bool latched: checked || !!lit
+    property int legendLight: -1
+    readonly property bool programmable: legendLight>=0
+    readonly property var lamp: symbol==="pull" ? Materials.incoming : symbol==="push" ? Materials.outgoing : null
     enum Kind { Utility, Command, Primary, Danger }
     property int kind: Key.Utility
-    readonly property var finish: lit ? Materials.latched : !enabled ? Materials.idle :
+    readonly property var finish: programmable ? Materials.utility :
+        unavailable && !latched ? Materials.idle : pilot ? Materials.command :
         kind===Key.Danger ? Materials.danger : kind===Key.Primary ? Materials.primary :
         kind===Key.Command ? Materials.command : Materials.utility
-    readonly property bool sunken: down || lit || !enabled
-    readonly property bool bright: enabled && !lit && (kind===Key.Command || kind===Key.Primary)
-    readonly property int lift: down ? 1 : sunken ? 0 : -1
+    // The pressed stop is level with the panel. A latch travels one step
+    // further, behind the lower lip. Keep the cap and its markings together.
+    readonly property int lift: latched ? 1 : down || unavailable ? 0 : -1
+    readonly property int legendOffset: lift+(pilot ? 2 : 0)
     implicitHeight: 34
     implicitWidth: !text && symbol ? 34 : Math.max(32,caption.implicitWidth+(symbol ? 44 : 24)+legendReserve)
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     Accessible.name: hint
+    Accessible.checkable: pilot || checkable
+    Accessible.checked: latched
     Accessible.description: hintDetail
     Tip { shown: (key.hovered || key.visualFocus) && key.hint!==key.text; text: key.hint; detail: key.hintDetail }
-    background: Rectangle {
-        radius: 5; color: "#0d0e12"
-        border.color: key.visualFocus ? "#fff4c9" : "#13161a"
+
+    // The strip is hottest at the center. Keep the reflected light
+    // inside the shadow between the lens and the upper socket wall.
+    component PilotLight: Rectangle {
+        id: lens
+        readonly property real shoulder: Math.min(0.2,16/Math.max(1,width))
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: "#b5360e" }
+            GradientStop { position: lens.shoulder; color: "#ff6b20" }
+            GradientStop { position: 0.5; color: "#ffab45" }
+            GradientStop { position: 1-lens.shoulder; color: "#ff6b20" }
+            GradientStop { position: 1; color: "#b5360e" }
+        }
         Rectangle {
-            anchors.fill: parent; anchors.margins: 2
-            anchors.bottomMargin: 3-key.lift
-            anchors.topMargin: 3+key.lift
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#f7fff5a5" }
+                GradientStop { position: 0.58; color: "#00ff7014" }
+                GradientStop { position: 1; color: "#84940c01" }
+            }
+        }
+        Rectangle {
+            x: -2; y: -5; width: parent.width+4; height: 4; radius: 2
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#00ff3908" }
+                GradientStop { position: 0.5; color: "#19ff3908" }
+                GradientStop { position: 1; color: "#51ff4508" }
+            }
+        }
+    }
+
+    background: KeySeat {
+        id: seat
+        latched: key.latched
+        focused: key.visualFocus
+        Rectangle {
+            visible: key.lift<0
+            x: 1; y: parent.height-4; width: parent.width-2; height: 5; radius: 2
+            color: "#55000000"
+        }
+        Rectangle {
+            visible: key.lift<0
+            anchors.fill: parent; anchors.margins: 2; anchors.bottomMargin: 1
+            radius: 3; color: Qt.darker(key.finish.bottom,1.85)
+        }
+        Rectangle {
+            x: 2; y: 2+key.lift; width: parent.width-4
+            height: key.latched ? seat.openingBottom-y : key.height-4
             radius: 3
-            border.color: key.finish.edge
+            border.color: key.latched ? Qt.darker(key.finish.edge,1.18) : key.finish.edge
             gradient: Gradient {
                 GradientStop { position: 0; color: key.finish.top }
                 GradientStop { position: 1; color: key.finish.bottom }
             }
             Rectangle {
-                visible: key.enabled || key.lit
                 x: 2; y: 1; width: parent.width-4; height: 1
-                color: key.sunken ? "#000" : "#fff"; opacity: key.bright ? 0.46 : 0.18
+                color: "#fff"; opacity: key.lift<0 ? (key.finish===Materials.command ? 0.46 : 0.18) : 0.08
             }
             Rectangle {
-                anchors.fill: parent; radius: 3; color: "white"; opacity: key.hovered && key.enabled && !key.down ? 0.07 : 0
+                anchors.fill: parent; radius: 3; color: "white"
+                opacity: key.hovered && key.enabled && !key.down ? 0.07 : 0
+            }
+            Rectangle {
+                visible: key.latched
+                anchors.fill: parent; radius: 3
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#b0080b0f" }
+                    GradientStop { position: 0.21; color: "#25080b0f" }
+                    GradientStop { position: 0.89; color: "#00080b0f" }
+                    GradientStop { position: 1; color: "#75080b0f" }
+                }
+            }
+            Rectangle {
+                visible: key.pilot
+                // Leave room for the symbol on short, tightly spaced diff keys.
+                readonly property bool compact: !!key.symbol && !key.text && key.height<=32
+                x: compact ? 6 : 5; y: compact ? 1 : 2
+                width: parent.width-2*x; height: 4; radius: 1
+                color: compact && !key.lit ? "#655f52" : "#46423b"
+                border.color: compact && !key.lit ? "#393831" : "#111417"
+                Loader {
+                    anchors.fill: parent; anchors.margins: 1
+                    active: !!key.lit
+                    sourceComponent: PilotLight {}
+                }
+            }
+            Loader {
+                id: screen
+                active: key.programmable
+                anchors.fill: parent; anchors.margins: 3
+                sourceComponent: Readout {
+                    objectName: key.objectName+"Display"
+                    backlight: key.legendLight
+                    dimmed: !key.enabled
+                    illuminated: !dimmed
+                }
             }
         }
     }
     contentItem: Item {
         Label {
             id: caption
-            anchors.centerIn: parent; anchors.verticalCenterOffset: key.lift
+            anchors.centerIn: parent; anchors.verticalCenterOffset: key.legendOffset
             anchors.horizontalCenterOffset: key.symbol ? 11 : -key.legendReserve/2
-            text: key.text; color: key.finish.ink
+            text: key.text; mono: key.programmable
+            color: screen.item ? screen.item.ink : key.finish.ink
             font.weight: Font.Black; font.pixelSize: 13
         }
         Canvas {
@@ -63,19 +157,20 @@ Controls.AbstractButton {
             anchors.horizontalCenterOffset: key.text ? 18-key.width/2 : 0
             readonly property color ink: caption.color
             readonly property string glyph: key.symbol
-            readonly property bool transfer: glyph==="pull" || glyph==="push"
-            readonly property bool shining: key.illuminated
+            readonly property bool transfer: !!key.lamp
+            readonly property var light: key.illuminated ? key.lamp : null
+            onLightChanged: requestPaint()
             onInkChanged: requestPaint()
             onGlyphChanged: requestPaint()
-            onShiningChanged: requestPaint()
-            anchors.centerIn: parent; anchors.verticalCenterOffset: key.lift
+            anchors.centerIn: parent; anchors.verticalCenterOffset: key.legendOffset
             width: transfer ? 72 : 18; height: width
             scale: transfer ? 0.25 : 1
             onPaint: {
                 let c = getContext("2d")
                 c.reset()
+                if (transfer) c.scale(4,4)
                 c.strokeStyle = ink
-                c.lineWidth = 1.7
+                c.lineWidth = transfer ? 1.8 : 1.7
                 c.lineCap = "round"
                 c.lineJoin = "round"
                 c.beginPath()
@@ -110,19 +205,10 @@ Controls.AbstractButton {
                     }
                     break
                 case "pull": case "push": {
-                    // The lit core fits inside the same cutout as the unlit glyph.
-                    c.scale(4,4)
                     const up=glyph==="push"
                     if (!up) { c.translate(0,18); c.scale(1,-1) }
                     stroke(3,15,15,15)
                     stroke(9,2,9,11); stroke(4.4,6.6,9,2); stroke(9,2,13.6,6.6)
-                    c.lineWidth=1.8
-                    if (shining) {
-                        c.strokeStyle=up ? "#4e0996" : "#003872"
-                        c.stroke()
-                        c.lineWidth=1
-                        c.strokeStyle=up ? "#e488ff" : "#16deff"
-                    }
                     break
                 }
                 case "up": case "down":
@@ -197,6 +283,14 @@ Controls.AbstractButton {
                 case "prev": case "next":
                     if (key.symbol === "next") { c.translate(18,0); c.scale(-1,1) }
                     stroke(12,4,6,9); stroke(6,9,12,14); break
+                }
+                // The wall of the cutout stays dark against the ivory cap.
+                // Both passes follow the same mask, with no spill onto the face.
+                if (light) {
+                    c.strokeStyle=light.edge
+                    c.stroke()
+                    c.lineWidth=1
+                    c.strokeStyle=light.ink
                 }
                 c.stroke()
             }

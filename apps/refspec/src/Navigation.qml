@@ -31,6 +31,7 @@ Panel {
     Connections {
         target: nav.browser
         function onProjectChanged() { nav.restore() }
+        function onRefreshSections() { nav.request() }
     }
     function locateHead() {
         const name=browser.headBranch
@@ -45,7 +46,7 @@ Panel {
                 if (groups[prefix]===false) browser.disclose(prefix,true)
             }
         }
-        const index=list.model.findIndex(r=>r.id===id)
+        const index=list.entries.findIndex(r=>r.id===id)
         if (index<0) return
         cursor=id
         list.positionViewAtIndex(index,ListView.Contain)
@@ -238,30 +239,33 @@ Panel {
         x: 10; y: 10; width: parent.width-20; placeholderText: "Filter repository"
         Keys.onEscapePressed: clear()
         Keys.onDownPressed: list.forceActiveFocus()
-        onAccepted: nav.choose(list.model.find(r=>!r.group && !r.note && (r.ref!==undefined || r.path)))
+        onAccepted: nav.choose(list.entries.find(r=>!r.group && !r.note && (r.ref!==undefined || r.path)))
     }
     ListView {
         id: list
         objectName: "navigation"
         anchors.fill: parent; anchors.topMargin: 51
         clip: true; boundsBehavior: Flickable.StopAtBounds; keyNavigationEnabled: false
-        model: nav.rows()
-        currentIndex: Math.max(0,model.findIndex(r=>r.id===nav.cursor))
+        // A changed tip or a fresh scan of the same worktrees updates
+        // the existing rows without displacing keyboard focus or the rail.
+        readonly property var entries: nav.rows()
+        model: entries.length
+        currentIndex: Math.max(0,entries.findIndex(r=>r.id===nav.cursor))
         activeFocusOnTab: true
         function localKeys() {
             return [["References","Previous or next entry","↑ / ↓"],["References","Collapse or expand group","← / →"],
                     ["References","Open selection","Return / Space"],["References","Entry menu","Menu"]]
         }
-        Keys.onUpPressed: if (currentIndex>0) nav.cursor=model[currentIndex-1].id
-        Keys.onDownPressed: if (currentIndex+1<count) nav.cursor=model[currentIndex+1].id
-        Keys.onRightPressed: if (model[currentIndex]?.group) nav.choose(model[currentIndex],true)
-        Keys.onLeftPressed: if (model[currentIndex]?.group) nav.choose(model[currentIndex],false)
-        Keys.onReturnPressed: nav.choose(model[currentIndex])
-        Keys.onMenuPressed: if (currentItem) nav.menu(currentItem,Qt.point(20,24),model[currentIndex])
-        Keys.onSpacePressed: nav.choose(model[currentIndex])
+        Keys.onUpPressed: if (currentIndex>0) nav.cursor=entries[currentIndex-1].id
+        Keys.onDownPressed: if (currentIndex+1<count) nav.cursor=entries[currentIndex+1].id
+        Keys.onRightPressed: if (entries[currentIndex]?.group) nav.choose(entries[currentIndex],true)
+        Keys.onLeftPressed: if (entries[currentIndex]?.group) nav.choose(entries[currentIndex],false)
+        Keys.onReturnPressed: nav.choose(entries[currentIndex])
+        Keys.onMenuPressed: if (currentItem) nav.menu(currentItem,Qt.point(20,24),entries[currentIndex])
+        Keys.onSpacePressed: nav.choose(entries[currentIndex])
         delegate: Controls.AbstractButton {
             id: row
-            required property var modelData
+            readonly property var modelData: list.entries[index] || {id:"",name:"",indent:0}
             required property int index
             objectName: "nav-"+modelData.id
             readonly property bool selected: modelData.id===nav.browser.reference
@@ -363,13 +367,13 @@ Panel {
                     anchors.verticalCenter: parent.verticalCenter
                     width: row.heading && !row.folder ? Math.max(30,digits.implicitWidth+12) : 0
                     height: 21
-                    Readout { visible: row.section; anchors.fill: parent }
+                    Readout { id: countLens; visible: row.section; anchors.fill: parent; dimmed: !row.modelData.count || digits.text==="0" }
                     Label {
                         id: digits
                         objectName: "count-"+row.modelData.id
                         anchors.centerIn: parent; mono: true; font.pixelSize: 11
                         text: row.heading && !row.folder ? row.modelData.count || "–" : ""
-                        color: !row.modelData.count || text==="0" ? "#95a1a7" : row.section ? "#a5dec6" : "#a8cfe8"
+                        color: row.section ? countLens.ink : countLens.dimmed ? "#95a1a7" : "#a8cfe8"
                     }
                 }
             }

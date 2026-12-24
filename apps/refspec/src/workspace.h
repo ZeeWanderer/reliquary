@@ -10,6 +10,7 @@ class Workspace final : public QObject {
     Q_PROPERTY(QString section READ section NOTIFY sectionChanged)
     Q_PROPERTY(bool bare READ bare NOTIFY sectionChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY activityChanged)
+    Q_PROPERTY(bool scanning READ scanning NOTIFY activityChanged)
     Q_PROPERTY(QString transfer READ transfer NOTIFY activityChanged)
     Q_PROPERTY(bool writing READ writing NOTIFY activityChanged)
     Q_PROPERTY(bool stale READ stale NOTIFY activityChanged)
@@ -29,6 +30,8 @@ class Workspace final : public QObject {
     Q_PROPERTY(int file READ file NOTIFY previewChanged)
     Q_PROPERTY(QVariantList lines READ lines NOTIFY previewChanged)
     Q_PROPERTY(QVariantList split READ split NOTIFY previewChanged)
+    Q_PROPERTY(QVariantMap unifiedLayout READ unifiedLayout NOTIFY previewChanged)
+    Q_PROPERTY(QVariantMap splitLayout READ splitLayout NOTIFY previewChanged)
     Q_PROPERTY(QVariantMap media READ media NOTIFY previewChanged)
     Q_PROPERTY(QString summary READ summary NOTIFY previewChanged)
     Q_PROPERTY(QVariantMap conflict READ conflict NOTIFY previewChanged)
@@ -48,6 +51,7 @@ public:
     QString section() const;
     bool bare() const;
     bool busy() const;
+    bool scanning() const;
     bool writing() const;
     QString transfer() const;
     Q_INVOKABLE void stopTransfer();
@@ -69,6 +73,8 @@ public:
     int file() const;
     QVariantList lines() const;
     QVariantList split() const;
+    QVariantMap unifiedLayout() const;
+    QVariantMap splitLayout() const;
     QVariantMap media() const;
     QString summary() const;
     QVariantMap conflict() const;
@@ -140,6 +146,7 @@ signals:
     void changedHead(const QString &path);
     void completed(const QString &action,bool success);
 private:
+    void loadPreview(int index,bool restyle);
     struct State;
     std::unique_ptr<State> d;
 };

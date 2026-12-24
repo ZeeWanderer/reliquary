@@ -219,10 +219,56 @@ QVariantMap syntaxOptions()
     return {{"themes",themes},{"languages",languages}};
 }
 
+// Build the navigation indexes and change-map runs on the reader thread.
+// The view can switch columns and wrapping without walking every line.
+namespace {
+struct Layout {
+    QVariantList hunks, blocks, removed, added;
+    bool changing=false;
+    int start[2]={-1,-1};
+
+    void append(int i,const QString &left,const QString &right) {
+        if (left=="@") hunks.append(i);
+        const bool delta=left=="-" || right=="+";
+        if (delta && !changing) blocks.append(i);
+        changing=delta;
+        for (int side=0;side<2;++side) {
+            if (side ? right=="+" : left=="-") {
+                if (start[side]<0) start[side]=i;
+            } else if (start[side]>=0) {
+                auto &runs=side ? added : removed;
+                runs<<start[side]<<i;
+                start[side]=-1;
+            }
+        }
+    }
+
+    QVariantMap finish(int size,int columns) {
+        append(size,{},{});
+        return {{"hunks",hunks},{"blocks",blocks},{"columns",columns},{"removed",removed},{"added",added}};
+    }
+};
+}
+
+bool Patch::restyle(const Preferences &prefs,std::stop_token stop)
+{
+    if (rows.isEmpty() || source.before.isEmpty() || source.options!=prefs.diff ||
+        (prefs.colors && !source.context)) return false;
+    const auto cached=source;
+    decorate(*this,cached.left,cached.right,cached.before,cached.after,prefs,stop);
+    source.context=cached.context;
+    return true;
+}
+
 void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
               const QString &before, const QString &after, const Preferences &prefs, std::stop_token stop)
 {
     if (patch.rows.isEmpty()) return;
+    patch.source={left,right,before,after,prefs.diff,prefs.colors};
+    patch.split.clear();
+    patch.split.reserve(patch.rows.size());
+    Layout unified,split;
+    int columns=0;
     Lines old, now;
     K::Theme theme;
     if (prefs.colors && (!left.isEmpty() || !right.isEmpty())) {
@@ -240,7 +286,9 @@ void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
     }
     auto &rows = patch.rows;
     int hunk = -1;
+    auto sign = [&](int i){ return rows.value(i).toMap().value("sign").toString(); };
     auto pair = [&](int a,int b) {
+        split.append(int(patch.split.size()),sign(a),sign(b));
         const auto previous = rows.value(a).toMap().value("line").toString();
         const auto current = rows.value(b).toMap().value("line").toString();
         int prefix=0, suffix=0;
@@ -259,16 +307,22 @@ void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
             const auto &lines = leftSide ? old : now;
             const int number = row.value(leftSide ? "left" : "right").toInt();
             const auto text = row.value("line").toString();
+            if (a!=b || leftSide)
+                columns=qMax(columns,int(text.size()+text.count('\t')*(prefs.tabWidth-1)));
             const auto rich = render(text,lines.value(number-1),theme,prefix,(prefix || suffix) ? text.size()-suffix : 0,leftSide,prefs.marks);
             row.insert("rich",rich);
             row.insert("ordinal",index);
+            row.insert("pair",int(patch.split.size()));
             row.insert("hunk",qMax(0,hunk));
             rows[index] = row;
             halves.insert(leftSide ? "before" : "after",row);
         }
         patch.split << halves;
     };
-    auto sign = [&](int i){ return rows.value(i).toMap().value("sign").toString(); };
+    for (int i=0;i<rows.size();++i) {
+        const auto mark=sign(i);
+        unified.append(i,mark,mark);
+    }
     for (int i=0;i<rows.size();) {
         if (stop.stop_requested()) throw std::runtime_error("Read cancelled.");
         if (sign(i)=="-" || sign(i)=="+") {
@@ -284,5 +338,7 @@ void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
             ++i;
         }
     }
+    patch.unifiedLayout=unified.finish(int(rows.size()),columns);
+    patch.splitLayout=split.finish(int(patch.split.size()),columns);
 }
 }

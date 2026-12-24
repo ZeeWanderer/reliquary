@@ -58,7 +58,7 @@ int main(int argc,char **argv)
     auto *navigation=window->findChild<QQuickItem *>("navigation");
     auto *filter=window->findChild<QQuickItem *>("filterRefs");
     check(navigation && filter && browser.sections().isEmpty());
-    const auto navRows=[&]{return navigation->property("model").toList();};
+    const auto navRows=[&]{return navigation->property("entries").toList();};
     const auto hasRow=[&](const QString &id) {
         for (const auto &v : navRows()) if (v.toMap()["id"]==id) return true;
         return false;

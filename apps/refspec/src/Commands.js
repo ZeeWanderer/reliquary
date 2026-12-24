@@ -105,13 +105,14 @@ function label(id) {
         "containing":"Containing branches and tags","restoreFile":"Restore working file",
         "runAction":"Run custom action","deleteAction":"Remove custom action"})[id] || id
 }
-function reason(item, browser) {
+function reason(item, browser, includeWait=true) {
     const work=browser.workspace
     if (item[3]!=="always" && browser.current<0) return "Open a project"
     if (["head","branch","stats","focusBranch"].includes(item[0]) && !browser.head) return "No checked-out revision"
     if (work.bare && (item[3]==="working" || ["merge","rebase","cherry-pick","revert","reset","detach"].includes(item[0])))
         return "Requires a working tree"
     if (item[3]==="commit" && browser.selected<0) return "Select a commit"
+    if (!includeWait) return ""
     if (item[0]==="tree" && browser.busy) return "Wait for the selected revision"
     if (item[0]==="quit" && work.writing) return "Wait for the current operation"
     if (work.writing && !application.some(group=>group.includes(item[0])) && !["log","palette","copy"].includes(item[0])) return "Wait for the current operation"

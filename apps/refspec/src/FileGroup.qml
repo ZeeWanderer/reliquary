@@ -11,12 +11,13 @@ Rectangle {
     readonly property bool conflict: group==="conflicts"
     readonly property string caption: saved ? "Saved paths" : conflict ? "Unresolved" : staged ? "Staged" : "Unstaged"
     readonly property int count: items.count
+    readonly property bool locked: work.writing || work.scanning
     readonly property bool selectable: !saved && !conflict
     readonly property string operation: staged ? "unstage" : "stage"
     property int anchorRow: -1
     property var marked: []
     function apply() {
-        if (work.writing || !marked.length || !selectable) return
+        if (locked || !marked.length || !selectable) return
         work.run(operation,{paths:marked.map(i=>items.model[i].index)})
     }
     function clear() { marked=[]; anchorRow=-1 }
@@ -30,7 +31,7 @@ Rectangle {
     Key {
         anchors.right: parent.right; anchors.rightMargin: 6; height: 28; y: 3
         visible: !list.saved && !list.conflict && items.count>0
-        enabled: !list.work.writing
+        blocked: list.locked
         objectName: list.operation+"Group"
         text: (list.staged ? "Unstage " : "Stage ")+(list.marked.length>1 ? list.marked.length : "all")
         onClicked: if (list.marked.length>1) list.apply(); else list.work.run(list.operation+"All")
@@ -46,7 +47,7 @@ Rectangle {
         onModelChanged: list.clear()
         onCurrentIndexChanged: if (currentIndex<0) list.clear()
         function choose(index,modifiers=Qt.NoModifier) {
-            if (index<0 || index>=count) return
+            if (list.locked || index<0 || index>=count) return
             forceActiveFocus()
             if (list.selectable) {
                 if (modifiers & Qt.ShiftModifier) {
@@ -71,12 +72,12 @@ Rectangle {
         Keys.onUpPressed: event=>choose(currentIndex-1,event.modifiers)
         Keys.onDownPressed: event=>choose(currentIndex+1,event.modifiers)
         function transfer(event) {
-            if (!list.selectable || currentIndex<0 || list.work.writing) {event.accepted=false;return}
+            if (!list.selectable || currentIndex<0 || list.locked) {event.accepted=false;return}
             if (list.marked.length>1) list.apply()
             else list.work.run(list.operation,{file:model[currentIndex].index})
         }
         Keys.onPressed: event=>{
-            if (list.selectable && event.matches(StandardKey.SelectAll) && count) {
+            if (!list.locked && list.selectable && event.matches(StandardKey.SelectAll) && count) {
                 if (currentIndex<0) choose(0)
                 list.marked=model.map((_,i)=>i)
                 event.accepted=true

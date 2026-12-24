@@ -324,10 +324,25 @@ int main(int argc,char **argv)
         click("syncCancel");
         window->resize(860,540); QTest::qWait(200);
         click("command-push"); wait(); shot("small-push");
-        check(item("syncCancel")->mapToScene({0,0}).y()<window->height());
+        const auto dismiss=item("syncCancel")->mapRectToScene(item("syncCancel")->boundingRect());
+        check(dismiss.bottom()<window->height());
+        click("toggle-noVerify");
+        check(item("toggle-noVerify")->property("checked").toBool());
+        const auto scrollY=item("transferForm")->property("contentY");
+        item("transferDetails")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window,Qt::Key_Return);
+        auto *report=item("transferReport");
+        const auto bounds=report->mapRectToScene(report->boundingRect());
+        check(bounds.top()>dismiss.bottom() && bounds.bottom()<window->height());
+        check(item("syncCancel")->mapRectToScene(item("syncCancel")->boundingRect())==dismiss);
+        shot("small-details");
+        QTest::keyClick(window,Qt::Key_Escape);
+        check(item("toggle-noVerify")->property("checked").toBool());
+        check(item("transferForm")->property("contentY")==scrollY);
         click("syncCancel"); shot("small-cabinet");
         const auto totals=[&](int changes,int stashes) {
-            check(QTest::qWaitFor([&]{return work.changeCount()==changes && work.stashCount()==stashes;}));
+            if (!QTest::qWaitFor([&]{return work.changeCount()==changes && work.stashCount()==stashes;}))
+                qFatal("Expected %d changes and %d stashes, saw %d and %d",changes,stashes,work.changeCount(),work.stashCount());
             check(work.section()=="dashboard" && work.files().isEmpty() && work.stashes().isEmpty());
         };
         totals(0,0);
@@ -362,10 +377,38 @@ int main(int argc,char **argv)
         totals(2,1);
         check(item("changesTally")->property("text")=="2" && item("stashesTally")->property("text")=="1");
         check(item("command-pull")->property("illuminated").toBool() && item("command-push")->property("illuminated").toBool());
+        auto *fetchKey=item("command-fetch");
+        check(!fetchKey->property("illuminated").toBool());
+        for (const auto name : {"command-pull","command-push"}) {
+            auto *key=item(name);
+            check(key->property("kind")==fetchKey->property("kind") && !key->property("pilot").toBool());
+        }
+        auto *history=item("history");
+        history->setProperty("contentY",history->property("originY"));
+        const auto checkArrow=[&](const QString &tip,const QString &symbol,const QString &direction) {
+            const auto id=QString::fromLatin1(git({"rev-parse",tip}).trimmed());
+            const int index=browser.history()->find(id);
+            check(index>=0);
+            auto *row=item("revision-"+QString::number(index));
+            check(row->property("marker")==symbol && row->property("stateName")==direction);
+            return row->property("ink");
+        };
+        check(checkArrow("HEAD","↑","outgoing")!=checkArrow("origin/master","↓","incoming"));
         shot("diverged");
         git({"stash","drop","-q"});
         totals(2,0);
-        click("changesPage"); wait();
+        auto *page=item("changesPage");
+        const auto socket=page->mapRectToScene(page->boundingRect());
+        const auto counter=item("changesTally")->mapRectToScene(item("changesTally")->boundingRect());
+        check(page->property("pilot").toBool() && page->property("lift")==-1);
+        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,socket.center().toPoint());
+        check(page->property("lift")==0 && page->mapRectToScene(page->boundingRect())==socket);
+        shot("page-held");
+        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,socket.center().toPoint());
+        wait();
+        check(page->property("lift")==1 && page->mapRectToScene(page->boundingRect())==socket);
+        check(item("changesTally")->mapRectToScene(item("changesTally")->boundingRect())==counter.translated(0,2));
+        shot("page-latched");
         check(work.files().size()==3 && work.changeCount()==2);
         window->close();
         return 0;

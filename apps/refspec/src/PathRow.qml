@@ -115,7 +115,7 @@ Controls.AbstractButton {
         Key {
             id: stage
             objectName: row.fileAction+"Path-"+row.index
-            visible: !!row.fileAction; enabled: !row.work.writing
+            visible: !!row.fileAction; blocked: row.work.writing || row.work.scanning
             width: 26; height: 27; x: parent.width-32; anchors.verticalCenter: parent.verticalCenter
             text: row.fileAction==="stage" ? "+" : "−"; hint: row.fileAction==="stage" ? "Stage file" : "Unstage file"
 

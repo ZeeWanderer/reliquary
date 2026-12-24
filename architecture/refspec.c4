@@ -519,24 +519,24 @@ diff refspec 'Refspec — proposed Git desktop' {
     dynamic view refspecTransferPanel {
       variant sequence
       title 'Proposed transfer panel · one lens and three fixed keys'
-      refspec.plan -> refspec.frame 'Bind the verb, source and worktree. Reserve the display, Details, action and dismissal sockets before showing the form'
+      refspec.plan -> refspec.frame 'Bind the verb, source and worktree. Reserve a full-width display above an unlit engraved Details key at left and two fixed display keys at right'
       alt {
         when 'No target or invalid choice' {
           refspec.frame -> refspec.commands 'Show Add remote if none exist. Otherwise name the blocking field and disable submission until valid'
         }
         when 'Review required' {
-          refspec.plan -> refspec.frame 'Both lines turn amber. Show the specific risk and target. Keep invalid choices distinct from allowed force, hook bypass and multi-remote actions'
+          refspec.plan -> refspec.frame 'The backlight and both lines turn amber. Show the specific risk and target. Keep invalid choices distinct from allowed force, hook bypass and multi-remote actions'
         }
         else 'Ready' {
-          refspec.plan -> refspec.frame 'Use mint for both destination and address. Illuminate Details for clipped addresses, multiple targets, exclusions or a report'
+          refspec.plan -> refspec.frame 'Use mint for both destination and address. Enable Details for clipped addresses, multiple targets, exclusions or a report'
         }
       }
-      refspec.frame -> refspec.reports 'Latch Details to replace the form with selectable, sanitized text. Details or Escape restores the same fields, focus and scroll position'
-      refspec.frame -> refspec.actions 'Confirm only from the visible form. Lock its inputs and dim the action key. Change the dismissal legend from Cancel to Stop'
+      refspec.frame -> refspec.reports 'Dock selectable, sanitized text below the visible form. Details or Escape retracts it. Preserve settings and scroll position throughout'
+      refspec.frame -> refspec.actions 'Confirm only from the visible form. Lock its inputs and dim the action key. Switch the white Cancel display to red Stop'
       refspec.jobs -> refspec.frame 'Show the phase and target. Substitute a meter only for measured progress. Disable Stop after the first request and wait for Git to finish'
       alt {
         when 'Rejected, stopped, partial or changes retained' {
-          refspec.jobs -> refspec.reports 'Turn both lines amber. Identify effects, uncertain refs or saved changes. Light Details for the full result. Offer Review and Close'
+          refspec.jobs -> refspec.reports 'Turn the backlight and both lines amber. Identify effects, uncertain refs or saved changes. Enable Details for the full result. Offer Review again and Close'
           refspec.reports -> refspec.plan 'Review reloads the target and clears one-shot options without repeating the command'
         }
         else 'Clean completion' {
