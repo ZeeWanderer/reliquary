@@ -17,10 +17,11 @@ Rectangle {
     readonly property bool base: !!oid && oid===browser.comparisonBase
     readonly property var refs: history.badges[oid] || []
     readonly property string stateName: entry.status || ""
-    readonly property string marker: ({"incoming":"↓","outgoing":"↑"})[stateName] || ""
-    readonly property var direction: stateName==="incoming" ? Materials.incoming :
-                                     stateName==="outgoing" ? Materials.outgoing : null
-    readonly property color ink: direction ? direction.ink : "#aac1d5"
+    readonly property var skin: Window.window?.skin
+    readonly property var direction: stateName==="incoming" ? skin?.incoming :
+                                     stateName==="outgoing" ? skin?.outgoing : null
+    readonly property string marker: direction ? direction.marker : ""
+    readonly property color ink: direction ? direction.ink : Materials.remote.ink
     readonly property string description: [
         head ? "HEAD · "+browser.branch : "", merge ? "Merge · "+entry.parents.length+" parents" : "",
         stateName==="incoming" ? "On "+browser.upstream+", missing from HEAD" :
@@ -40,7 +41,7 @@ Rectangle {
     Rectangle {
         visible: row.head || !!row.stateName || row.base
         width: 3; height: row.height
-        color: row.head ? "#79e2b6" : row.base ? "#a7baf1" : row.ink
+        color: row.head ? Materials.checkout.ring : row.base ? "#a7baf1" : row.ink
     }
     HoverHandler { id: hover }
     Tip { shown: hover.hovered && !!row.oid; text: row.entry.subject || "(no subject)"; detail: row.description }
@@ -53,7 +54,7 @@ Rectangle {
         width: row.history.graph; height: row.height
         property var dataRow: row.entry
         property bool current: row.head
-        readonly property var skin: row.Window.window?.skin
+        readonly property var skin: row.skin
         onSkinChanged: requestPaint()
         onDataRowChanged: requestPaint()
         onCurrentChanged: requestPaint()
@@ -62,7 +63,7 @@ Rectangle {
             const c=getContext("2d")
             c.reset()
             if (!dataRow.id) return
-            const colors=skin?.graph || ["#ffb650"]
+            const colors=skin?.graph || Materials.graphite.graph
             function pos(n) { return 19+n*row.history.laneSpacing }
             c.lineWidth=skin?.pen || 1.7
             for (const edge of dataRow.edges || []) {
@@ -75,7 +76,7 @@ Rectangle {
             const column=dataRow.column || 0
             if (column>=12) { c.fillStyle="#dedede"; c.fillText("…",width-12,18); return }
             const x=pos(column)
-            c.strokeStyle=current ? "#80f1c4" : colors[column%colors.length]
+            c.strokeStyle=current ? Materials.checkout.ring : colors[column%colors.length]
             c.fillStyle="#101515"
             c.beginPath()
             c.arc(x,16,current ? 6.5 : row.merge ? 5.5 : 3.5,0,Math.PI*2)
@@ -83,7 +84,7 @@ Rectangle {
             if (dataRow.parents.length>1) {
                 c.beginPath(); c.moveTo(x-3,16); c.lineTo(x+3,16); c.moveTo(x,13); c.lineTo(x,19); c.stroke()
             } else if (current) {
-                c.fillStyle="#80f1c4"; c.beginPath(); c.arc(x,16,3,0,Math.PI*2); c.fill()
+                c.fillStyle=Materials.checkout.ring; c.beginPath(); c.arc(x,16,3,0,Math.PI*2); c.fill()
             }
         }
     }
@@ -101,11 +102,12 @@ Rectangle {
     }
     RowLayout {
         x: row.history.graph; width: row.width-x-row.history.columnInset; height: row.height; spacing: 0
-        Badge { visible: row.head && row.history.width<=510; text: "HEAD"; ink: "#94f4ce"; color: "#1c5143" }
+        Badge { visible: row.head && row.history.width<=510; text: "HEAD"; ink: Materials.checkout.ink; color: Materials.checkout.face }
         Badge { visible: row.base; text: "BASE"; ink: "#c5d5ff"; color: "#374d6e" }
         Label {
             visible: !!row.marker; text: row.marker; color: row.ink; font.pixelSize: 16
-            font.weight: Font.Black; Layout.rightMargin: 6
+            font.weight: Font.Black; horizontalAlignment: Text.AlignHCenter
+            Layout.preferredWidth: 16; Layout.rightMargin: 5
         }
         Row {
             id: labels

@@ -235,7 +235,10 @@ RefspecWindow {
     }
     function reset() {
         if (section==="Appearance" || section==="General") { profileRequest=-1; imported="" }
-        if (section==="Appearance") change("themeOverrides",undefined)
+        if (section==="Appearance") {
+            change("themeOverrides",undefined)
+            for (const key of Object.keys(Materials.lightDefaults)) change(key,undefined)
+        }
         if (section==="Toolbar") { change("pinned",undefined); change("hidden",undefined) }
         if (collections[section]) change(collections[section],undefined)
         if (section==="Tools") change("webBases",undefined)
@@ -248,6 +251,11 @@ RefspecWindow {
             invalid="Select a custom merge program or use Git."; return
         }
         for (const data of [defaults,overrides]) {
+            for (const key of Object.keys(Materials.lightDefaults)) {
+                if (data[key]!==undefined && !Materials.validLight(data[key])) {
+                    invalid="Use #RRGGBB for indicator lights in Appearance.";return
+                }
+            }
             if (data.mergeMode!=="Git" && data.mergeProgram && !work.executable(data.mergeProgram)) {
                 invalid="Choose an executable merge program by absolute path."; return
             }
@@ -570,6 +578,11 @@ RefspecWindow {
                             text: "Import cabinet, text, diff and graph colors. Save to apply the draft."
                             color: "#acb9c0"; font.pixelSize: 12
                         }
+                    }
+                    Loader {
+                        width: form.width; visible: active
+                        active: panel.visible && panel.section==="Appearance"
+                        sourceComponent: IndicatorSettings { panel: controller }
                     }
                     ToolbarEditor {
                         visible: panel.section==="Toolbar"

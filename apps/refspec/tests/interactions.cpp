@@ -379,9 +379,18 @@ int main(int argc,char **argv)
         check(item("command-pull")->property("illuminated").toBool() && item("command-push")->property("illuminated").toBool());
         auto *fetchKey=item("command-fetch");
         check(!fetchKey->property("illuminated").toBool());
+        check(!visibleChild(fetchKey,"command-fetchLens"));
         for (const auto name : {"command-pull","command-push"}) {
             auto *key=item(name);
             check(key->property("kind")==fetchKey->property("kind") && !key->property("pilot").toBool());
+            auto *lens=item(key->objectName()+"Lens");
+            const auto corner=[&]{return lens->mapToItem(key,QPointF(lens->width()-10,10));};
+            const QPointF raised(key->width()-2,1);
+            check(corner()==raised);
+            key->setProperty("down",true);
+            check(corner()==raised+QPointF(0,1));
+            key->setProperty("down",false);
+            check(corner()==raised);
         }
         auto *history=item("history");
         history->setProperty("contentY",history->property("originY"));
@@ -409,6 +418,13 @@ int main(int argc,char **argv)
         check(page->property("lift")==1 && page->mapRectToScene(page->boundingRect())==socket);
         check(item("changesTally")->mapRectToScene(item("changesTally")->boundingRect())==counter.translated(0,2));
         shot("page-latched");
+        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,socket.center().toPoint());
+        check(page->property("lift")==2 && page->mapRectToScene(page->boundingRect())==socket);
+        check(item("changesTally")->mapRectToScene(item("changesTally")->boundingRect())==counter.translated(0,3));
+        shot("page-latched-held");
+        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,socket.center().toPoint());
+        wait();
+        check(page->property("lift")==1 && page->mapRectToScene(page->boundingRect())==socket);
         check(work.files().size()==3 && work.changeCount()==2);
         window->close();
         return 0;
@@ -1020,6 +1036,23 @@ int main(int argc,char **argv)
         settings(); click("settings-General"); choose("choose-timeStyle","Regional"); type("preference-region","en_US"); closeSettings();
         check(!date().isEmpty() && !date().contains("ago"));
         settings(); click("settings-General"); choose("choose-timeStyle","Date"); closeSettings(); check(date()==original);
+        const auto pullTint=[&]{return item("command-pullLens")->property("tint").value<QColor>();};
+        const auto originalLight=pullTint();
+        settings(); click("settings-Appearance");
+        type("color-pullLight","#xyz"); click("saveSettings");
+        check(active->isVisible() && active->property("invalid").toString().contains("RRGGBB"));
+        type("color-pullLight","#00cc88");
+        check(item("sample-pullLightLens")->property("tint").value<QColor>()==QColor("#00cc88"));
+        closeSettings(false); check(pullTint()==originalLight);
+        settings(); click("settings-Appearance");
+        type("color-pullLight","#00cc88"); closeSettings();
+        check(pullTint()==QColor("#00cc88"));
+        settings(); click("repositorySettings"); click("settings-Appearance");
+        type("color-pullLight","#ff8c11"); closeSettings(); check(pullTint()==QColor("#ff8c11"));
+        settings(); click("repositorySettings"); click("settings-Appearance");
+        click("reset-pullLight"); closeSettings(); check(pullTint()==QColor("#00cc88"));
+        settings(); click("settings-Appearance"); click("reset-pullLight"); closeSettings();
+        check(pullTint()==originalLight);
         const auto theme=home.filePath("colors.json");
         const auto importTheme=[&](const QByteArray &json){
             save(theme,json); browse("importProfile",theme);

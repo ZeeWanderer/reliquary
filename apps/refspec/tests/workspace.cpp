@@ -2025,7 +2025,11 @@ int main(int argc,char **argv)
     const auto illuminated=[&](const QString &verb) {
         auto *key=visibleChild(window->contentItem(),"command-"+verb);
         check(key);
-        return key->property("illuminated").toBool();
+        const bool on=key->property("illuminated").toBool();
+        auto *lens=visibleChild(key,key->objectName()+"Lens");
+        check(lens && lens->property("power").toReal()==(on ? 1. : 0.));
+        check(lens->property("tint").value<QColor>()==QColor(verb=="pull" ? "#00c0ff" : "#ff1d6d"));
+        return on;
     };
     check(illuminated("pull") && !illuminated("push"));
     work.prepare("fetch"); wait();
@@ -2476,7 +2480,11 @@ int main(int argc,char **argv)
           report->mapToScene({0,0}).y()>idleBounds.last().bottom());
     shot("sync-details");
     check(footerBounds()==idleBounds);
-    click("transferDetails");
+    const auto detailsCenter=detailsKey->mapToScene(detailsKey->boundingRect().center()).toPoint();
+    QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,detailsCenter);
+    check(detailsKey->property("lift")==2 && report->isVisible() && footerBounds()==idleBounds);
+    QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,detailsCenter);
+    check(detailsKey->property("lift")==-1 && footerBounds()==idleBounds);
     check(!visibleChild(window->contentItem(),"transferReport"));
     click("syncCancel");
     work.clearNotice();

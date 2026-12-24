@@ -23,16 +23,18 @@ Controls.AbstractButton {
     readonly property bool latched: checked || !!lit
     property int legendLight: -1
     readonly property bool programmable: legendLight>=0
-    readonly property var lamp: symbol==="pull" ? Materials.incoming : symbol==="push" ? Materials.outgoing : null
+    // The toolbar editor uses these same symbols on ordinary selector keys.
+    property var lamp: null
+    property color pilotColor: Window.window?.skin?.pilotLight || Materials.lightDefaults.pilotLight
     enum Kind { Utility, Command, Primary, Danger }
     property int kind: Key.Utility
     readonly property var finish: programmable ? Materials.utility :
         unavailable && !latched ? Materials.idle : pilot ? Materials.command :
         kind===Key.Danger ? Materials.danger : kind===Key.Primary ? Materials.primary :
         kind===Key.Command ? Materials.command : Materials.utility
-    // The pressed stop is level with the panel. A latch travels one step
-    // further, behind the lower lip. Keep the cap and its markings together.
-    readonly property int lift: latched ? 1 : down || unavailable ? 0 : -1
+    // Both stops allow one pixel of travel. The fixed lower lip hides
+    // more of the recessed cap until release trips the latch.
+    readonly property int lift: latched ? (down ? 2 : 1) : (down || unavailable ? 0 : -1)
     readonly property int legendOffset: lift+(pilot ? 2 : 0)
     implicitHeight: 34
     implicitWidth: !text && symbol ? 34 : Math.max(32,caption.implicitWidth+(symbol ? 44 : 24)+legendReserve)
@@ -43,37 +45,6 @@ Controls.AbstractButton {
     Accessible.checked: latched
     Accessible.description: hintDetail
     Tip { shown: (key.hovered || key.visualFocus) && key.hint!==key.text; text: key.hint; detail: key.hintDetail }
-
-    // The strip is hottest at the center. Keep the reflected light
-    // inside the shadow between the lens and the upper socket wall.
-    component PilotLight: Rectangle {
-        id: lens
-        readonly property real shoulder: Math.min(0.2,16/Math.max(1,width))
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: "#b5360e" }
-            GradientStop { position: lens.shoulder; color: "#ff6b20" }
-            GradientStop { position: 0.5; color: "#ffab45" }
-            GradientStop { position: 1-lens.shoulder; color: "#ff6b20" }
-            GradientStop { position: 1; color: "#b5360e" }
-        }
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                GradientStop { position: 0; color: "#f7fff5a5" }
-                GradientStop { position: 0.58; color: "#00ff7014" }
-                GradientStop { position: 1; color: "#84940c01" }
-            }
-        }
-        Rectangle {
-            x: -2; y: -5; width: parent.width+4; height: 4; radius: 2
-            gradient: Gradient {
-                GradientStop { position: 0; color: "#00ff3908" }
-                GradientStop { position: 0.5; color: "#19ff3908" }
-                GradientStop { position: 1; color: "#51ff4508" }
-            }
-        }
-    }
 
     background: KeySeat {
         id: seat
@@ -116,18 +87,33 @@ Controls.AbstractButton {
                     GradientStop { position: 1; color: "#75080b0f" }
                 }
             }
-            Rectangle {
-                visible: key.pilot
-                // Leave room for the symbol on short, tightly spaced diff keys.
+            Loader {
+                id: pilotSlot
+                active: key.pilot
                 readonly property bool compact: !!key.symbol && !key.text && key.height<=32
                 x: compact ? 6 : 5; y: compact ? 1 : 2
-                width: parent.width-2*x; height: 4; radius: 1
-                color: compact && !key.lit ? "#655f52" : "#46423b"
-                border.color: compact && !key.lit ? "#393831" : "#111417"
-                Loader {
-                    anchors.fill: parent; anchors.margins: 1
-                    active: !!key.lit
-                    sourceComponent: PilotLight {}
+                width: parent.width-2*x; height: 4
+                sourceComponent: Rectangle {
+                    radius: 1
+                    color: key.lit || !pilotSlot.compact ? "#46423b" : "#655f52"
+                    border.color: key.lit || !pilotSlot.compact ? "#111417" : "#393831"
+                    Loader {
+                        active: !!key.lit
+                        x: -5; y: -6; width: parent.width+10; height: 16
+                        sourceComponent: Indicator { strip: true; tint: key.pilotColor }
+                    }
+                }
+            }
+            Loader {
+                // The 12 px lens follows the cap's 3 px corner radius. The
+                // quad has 10 px of clearance for light beyond each edge.
+                active: !!key.lamp
+                anchors.right: parent.right; anchors.rightMargin: -10; y: -10
+                width: 32; height: 32
+                sourceComponent: Indicator {
+                    objectName: key.objectName+"Lens"
+                    tint: key.lamp.light
+                    power: key.illuminated ? 1 : 0
                 }
             }
             Loader {
@@ -154,23 +140,18 @@ Controls.AbstractButton {
         }
         Canvas {
             visible: !!key.symbol
-            anchors.horizontalCenterOffset: key.text ? 18-key.width/2 : 0
+            anchors.horizontalCenterOffset: key.text ? 18-key.width/2 : key.lamp ? -1 : 0
             readonly property color ink: caption.color
             readonly property string glyph: key.symbol
-            readonly property bool transfer: !!key.lamp
-            readonly property var light: key.illuminated ? key.lamp : null
-            onLightChanged: requestPaint()
             onInkChanged: requestPaint()
             onGlyphChanged: requestPaint()
-            anchors.centerIn: parent; anchors.verticalCenterOffset: key.legendOffset
-            width: transfer ? 72 : 18; height: width
-            scale: transfer ? 0.25 : 1
+            anchors.centerIn: parent; anchors.verticalCenterOffset: key.legendOffset+(key.lamp ? 1 : 0)
+            width: 18; height: 18
             onPaint: {
                 let c = getContext("2d")
                 c.reset()
-                if (transfer) c.scale(4,4)
                 c.strokeStyle = ink
-                c.lineWidth = transfer ? 1.8 : 1.7
+                c.lineWidth = 1.7
                 c.lineCap = "round"
                 c.lineJoin = "round"
                 c.beginPath()
@@ -204,15 +185,8 @@ Controls.AbstractButton {
                         c.moveTo(point[0]+1.8,point[1]); c.arc(point[0],point[1],1.8,0,Math.PI*2)
                     }
                     break
-                case "pull": case "push": {
-                    const up=glyph==="push"
-                    if (!up) { c.translate(0,18); c.scale(1,-1) }
-                    stroke(3,15,15,15)
-                    stroke(9,2,9,11); stroke(4.4,6.6,9,2); stroke(9,2,13.6,6.6)
-                    break
-                }
-                case "up": case "down":
-                    if (key.symbol==="down") { c.translate(0,18); c.scale(1,-1) }
+                case "pull": case "push": case "up": case "down":
+                    if (glyph==="pull" || glyph==="down") { c.translate(0,18); c.scale(1,-1) }
                     stroke(9,2,9,12); stroke(4,7,9,2); stroke(9,2,14,7); stroke(3,15,15,15); break
                 case "patch":
                     c.rect(4,2,10,14); stroke(6,6,12,6); stroke(9,3.5,9,8.5); stroke(6,12,12,12); break
@@ -283,14 +257,6 @@ Controls.AbstractButton {
                 case "prev": case "next":
                     if (key.symbol === "next") { c.translate(18,0); c.scale(-1,1) }
                     stroke(12,4,6,9); stroke(6,9,12,14); break
-                }
-                // The wall of the cutout stays dark against the ivory cap.
-                // Both passes follow the same mask, with no spill onto the face.
-                if (light) {
-                    c.strokeStyle=light.edge
-                    c.stroke()
-                    c.lineWidth=1
-                    c.strokeStyle=light.ink
                 }
                 c.stroke()
             }

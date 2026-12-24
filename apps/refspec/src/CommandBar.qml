@@ -164,6 +164,7 @@ Rectangle {
             onPressed: event=>event.accepted=event.modifiers===Qt.ControlModifier
             onClicked: bar.Window.window.directSync(cap.modelData[0])
         }
+        lamp: symbol==="pull" ? bar.Window.window?.skin.incoming : symbol==="push" ? bar.Window.window?.skin.outgoing : null
         illuminated: symbol==="pull" ? /↓[1-9]/.test(bar.browser.divergence) :
                      symbol==="push" && /↑[1-9]/.test(bar.browser.divergence)
         hintDetail: illuminated ? (symbol==="pull" ? "Incoming commits" : "Outgoing commits")+" · "+bar.browser.divergence : ""
