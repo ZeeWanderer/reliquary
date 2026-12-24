@@ -49,6 +49,10 @@ model {
       metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
       description 'Attempt an atomic service claim, forward the activation token and directory to an existing owner and retry once if it exits. Restore a minimized window before requesting activation and clear the forwarded token after use.'
     }
+    gitEnv = component 'Git environment' {
+      metadata { source 'shared/git/environment.cpp' api 'shared/git/environment.cppm' }
+      description 'Clear inherited worktree overrides, disable implicit network access and terminal prompts, and suppress optional index writes. Explicit network operations can use a configured SSH prompt or the KDE helper.'
+    }
     stdio = component 'MCP stdio session' {
       metadata { entry 'shared/mcp/entry.cpp' options 'shared/mcp/entry.cppm' source 'shared/mcp/stdio.cpp' api 'shared/mcp/stdio.cppm' protocol 'shared/mcp/protocol_p.cppm' tests 'tests/stdio.py' }
       description 'Both app-mcp executables accept an existing catalogue and optional --read-only. One handshake per pipe. Bound input, drain oversized messages, negotiate structured output, release free heap pages after bursts on glibc and exit on EOF.'

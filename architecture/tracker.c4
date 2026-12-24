@@ -77,6 +77,7 @@ model {
   reliquary.build -> tracker.ui 'Bake oak, paper and steel tiles into the desktop resources'
   reliquary.build -> tracker.cli 'Publish bin/tracker for desktop launches and validation'
   reliquary.build -> tracker.server 'Publish tracker-mcp with its matching HTTP module'
+  tracker.git -> reliquary.gitEnv 'Permit network access only for explicit remote actions'
   tracker.instances -> reliquary.activation 'Forward a second launch to the cabinet'
   tracker.ui -> reliquary.popups 'Open Git, settings and comparison on demand'
   tracker.ui -> reliquary.placement 'Restore the cabinet and keep its rim stable through minimization'
@@ -90,6 +91,6 @@ views {
   view trackerDesktop of tracker {
     title 'Tracker cabinet, CLI and card store'
     include tracker.*
-    include reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+    include reliquary.gitEnv, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
   }
 }

@@ -1,7 +1,7 @@
 add_library(tracker_desktop OBJECT catalogue.cpp gitpanel.cpp gitpanel.h git.cpp desktopinstance.cpp desktopinstance.h account.cpp account.h drawer.cpp drawer.h)
 target_sources(tracker_desktop PUBLIC FILE_SET CXX_MODULES FILES git.cppm catalogue.cppm)
 target_include_directories(tracker_desktop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(tracker_desktop PUBLIC tracker_core reliquary_desktopplugin reliquary_activation Qt6::Quick Qt6::QuickControls2
+target_link_libraries(tracker_desktop PUBLIC tracker_core reliquary_git reliquary_desktopplugin reliquary_activation Qt6::Quick Qt6::QuickControls2
     Qt6::Network Qt6::Concurrent Qt6::DBus Qt6::Svg)
 qt_add_resources(tracker_desktop artwork PREFIX "/" BASE "../resources" FILES ../resources/tracker.svg)
 

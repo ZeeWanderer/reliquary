@@ -6,6 +6,11 @@ target_sources(reliquary_mcp
 target_link_libraries(reliquary_mcp PUBLIC Qt6::Core)
 set_target_properties(reliquary_mcp PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 
+add_library(reliquary_git STATIC git/environment.cpp)
+target_sources(reliquary_git PUBLIC FILE_SET CXX_MODULES FILES git/environment.cppm)
+target_link_libraries(reliquary_git PUBLIC Qt6::Core)
+set_target_properties(reliquary_git PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+
 add_library(reliquary_activation STATIC desktop/activation.cpp)
 target_sources(reliquary_activation PUBLIC FILE_SET CXX_MODULES FILES desktop/activation.cppm)
 target_link_libraries(reliquary_activation PUBLIC Qt6::DBus Qt6::Gui)
