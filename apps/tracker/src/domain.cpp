@@ -432,10 +432,19 @@ Card editCard(Card old, const Card &patch)
     return card;
 }
 
-bool advance(Card &card, bool repeat)
+static int seasonLength(const Card &card, int season)
+{
+    if (!card["trackParts"].toBool()) return card["seasons"].toObject().value(QString::number(season)).toInt();
+    int total = 0;
+    for (const auto &s : layout(card["parts"].toArray()))
+        if (s.season == season && s.season) total = s.offset >= 0 && s.total ? s.offset+s.total : 0;
+    return total;
+}
+
+static bool moveProgress(Card &card, bool repeat, bool back)
 {
     if (card["kind"] == "movie") {
-        if (card["status"] == "completed") return false;
+        if (back || repeat || card["status"] == "completed") return false;
         card["status"] = "completed";
         return true;
     }
@@ -444,47 +453,63 @@ bool advance(Card &card, bool repeat)
     if (card.value("trackParts").toBool() && !repeat) {
         auto parts = card["parts"].toArray();
         const auto entries = layout(parts);
-        int start = 0;
+        int start = -1;
         for (const auto &s : entries) if (s.season && s.watched) start = s.index;
         for (const auto &s : entries) {
-            if (!s.season || s.index < start || (s.total && s.watched >= s.total)) continue;
-            if (s.watched == 9999) return false;
+            if (!s.season) continue;
+            if (back ? s.index!=start : (s.index < start || (s.total && s.watched >= s.total))) continue;
+            if (!back && s.watched == 9999) return false;
             auto p = parts[s.index].toObject();
-            p["watched"] = s.watched + 1;
+            p["watched"] = s.watched + (back ? -1 : 1);
             parts[s.index] = p;
             card["parts"] = parts;
             reconcileRepeat(card);
-            if (card["status"] == "planned") card["status"] = "active";
+            if (!back && card["status"] == "planned") card["status"] = "active";
             return true;
         }
         return false;
     }
+    if (back && value.isEmpty()) return false;
     if (episodic(card)) {
         auto mark = value.isEmpty() ? Episode{1,0} : parseEpisode(value);
         if (!mark) return false;
-        auto counts = card.value("seasons").toObject();
-        if (card.value("trackParts").toBool()) {
-            counts = {};
-            for (const auto &s : layout(card["parts"].toArray()))
-                if (s.season) counts[QString::number(s.season)] = s.offset >= 0 && s.total ? s.offset+s.total : 0;
+        if (back) {
+            if (!mark.episode) return false;
+            if (--mark.episode==0 && mark.season>1) {
+                const int previous = seasonLength(card,mark.season-1);
+                if (previous<=0) return false;
+                mark = {mark.season-1,previous};
+            }
+        } else {
+            const int total = seasonLength(card,mark.season);
+            if (mark.season==0 && total<=0) return false;
+            if (total && mark.episode >= total && seasonLength(card,mark.season+1)>0)
+                mark = {mark.season+1, 1};
+            else ++mark.episode;
         }
-        const int total = counts[QString::number(mark.season)].toInt();
-        if (mark.season==0 && total<=0) return false;
-        if (total && mark.episode >= total && counts[QString::number(mark.season+1)].toInt() > 0)
-            mark = {mark.season+1, 1};
-        else ++mark.episode;
         if (mark.episode > 9999999 || mark.season > 999999) return false;
-        value = mark.text(value);
+        value = back && !repeat && !mark.episode ? QString{} : mark.text(value);
     } else {
         static const QRegularExpression pattern(R"(^(\d{1,10})(?:\.(\d{1,9}))?$)");
         const auto m = pattern.match(value.isEmpty() ? "0" : value);
         if (!m.hasMatch()) return false;
-        if (!m.hasCaptured(2) || (card["kind"] == "manga" && m.captured(2) == "5"))
-            value = QString::number(m.captured(1).toLongLong() + 1);
-        else value = m.captured(1) + "." + QString::number(m.captured(2).toInt()+1);
+        const bool half = card["kind"] == "manga" && m.captured(2) == "5";
+        if (back && half) value = m.captured(1);
+        else if (!m.hasCaptured(2) || half) {
+            const auto n = m.captured(1).toLongLong() + (back ? -1 : 1);
+            if (n<0 || n>9999999999LL) return false;
+            value = !repeat && !n ? QString{} : QString::number(n);
+        } else {
+            const int n = m.captured(2).toInt() + (back ? -1 : 1);
+            if (n<0 || n>999999999) return false;
+            value = m.captured(1) + "." + QString::number(n);
+        }
     }
     setProgress(card, value, repeat);
-    if (!repeat && card["status"] == "planned") card["status"] = "active";
+    if (!back && !repeat && card["status"] == "planned") card["status"] = "active";
     return true;
 }
+
+bool advance(Card &card, bool repeat) { return moveProgress(card,repeat,false); }
+bool retreat(Card &card, bool repeat) { return moveProgress(card,repeat,true); }
 }

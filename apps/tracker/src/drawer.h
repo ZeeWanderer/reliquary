@@ -12,6 +12,7 @@ class Drawer final : public QAbstractListModel {
     Q_PROPERTY(int count READ rowCount NOTIFY resultsChanged)
     Q_PROPERTY(int total READ total NOTIFY resultsChanged)
     Q_PROPERTY(QVariantMap kindCounts READ kindCounts NOTIFY resultsChanged)
+    Q_PROPERTY(QVariantMap archivedCounts READ archivedCounts NOTIFY resultsChanged)
     Q_PROPERTY(int reviews READ reviews NOTIFY resultsChanged)
     Q_PROPERTY(QObject *git READ gitPanel CONSTANT)
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
@@ -29,6 +30,7 @@ public:
     int selected() const;
     int total() const;
     QVariantMap kindCounts() const;
+    QVariantMap archivedCounts() const;
     int reviews() const;
     bool busy() const;
     bool loading() const;
@@ -41,9 +43,10 @@ public:
     void watch();
     bool suspended() const;
     void setSuspended(bool value);
-    Q_INVOKABLE void filter(const QString &text, const QString &status, const QString &kind, const QString &order);
+    Q_INVOKABLE void filter(const QString &text, const QString &status, const QString &kind, const QString &order, bool reapply = false);
+    Q_INVOKABLE void selectCard(const QString &id);
     Q_INVOKABLE void selectRow(int row);
-    Q_INVOKABLE void step(int row, bool repeat);
+    Q_INVOKABLE void step(int row, bool repeat, bool back = false);
     Q_INVOKABLE bool progress(QString value, bool repeat);
     Q_INVOKABLE bool edit(const QVariantMap &changes, bool create = false);
     Q_INVOKABLE QVariantMap draftIssue(const QVariantMap &draft, bool create) const;
@@ -78,6 +81,7 @@ private:
     void rebuild(Scan *scan = nullptr);
     void projectRows(bool replaced = false);
     void updateRow(int row);
+    void removeVisible(int row);
     void checkExternalChanges();
     void readCatalogue(const QString &directory, Read reason);
     void beginRefresh(bool all, bool skipSeries = false);

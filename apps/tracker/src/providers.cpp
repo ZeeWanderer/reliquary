@@ -161,14 +161,16 @@ Card applyMetadata(Card card, const QJsonObject &reply)
         if (media.isEmpty() || media["type"] != (anime ? "ANIME" : "MANGA"))
             fail("AniList did not return all matching entries. No changes made.");
         const auto title = media["title"].toObject();
-        part["name"] = title["english"].toString(title["romaji"].toString());
-        part["format"] = media["format"];
+        // Missing provider fields are not an instruction to blank the last known values.
+        const auto name = title["english"].toString(title["romaji"].toString());
+        if (!name.isEmpty()) part["name"] = name;
+        if (!media["format"].toString().isEmpty()) part["format"] = media["format"];
         const int next = media["nextAiringEpisode"].toObject()["episode"].toInt();
         const int length = media["episodes"].toInt();
         const int released = next ? next-1 : media["status"] == "FINISHED" ? length : 0;
-        part["released"] = released;
-        part["providerTotal"] = length;
-        if (anime && !part["total"].toInt() && length >= part["watched"].toInt()) part["total"] = length;
+        if (released>0) part["released"] = released;
+        if (length>0) part["providerTotal"] = length;
+        if (anime && length>0 && !part["total"].toInt() && length >= part["watched"].toInt()) part["total"] = length;
         if (parts.size() == 1) {
             if (anime && released) card["latest"] = Episode{1,released}.text();
             if (!anime && media["chapters"].toInt()) card["latest"] = QString::number(media["chapters"].toInt());

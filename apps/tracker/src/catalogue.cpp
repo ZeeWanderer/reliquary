@@ -13,7 +13,13 @@ CatalogueIndex::CatalogueIndex(const QList<Record> &rows)
 {
     QHash<QString,int> occurrences;
     for (const auto &row : rows) {
-        if (row.card["archived"].toBool()) continue;
+        if (row.card["archived"].toBool()) {
+            auto &all = archivedCounts[QString{}];
+            all = all.toInt()+1;
+            auto &count = archivedCounts[row.card["kind"].toString()];
+            count = count.toInt()+1;
+            continue;
+        }
         ++total;
         auto &count = counts[row.card["kind"].toString()];
         count = count.toInt()+1;

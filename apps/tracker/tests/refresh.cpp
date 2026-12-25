@@ -140,6 +140,17 @@ void checkRefresh(QQuickWindow *window, Drawer &drawer)
     check(resets.isEmpty() && !changes.isEmpty());
     check(drawer.current()["available"]=="50");
     check(pane->property("offset").toDouble()>1);
+    // Rechecking an identical batch must not publish new revisions, bump a
+    // release above a personal edit or disturb the viewport.
+    QTest::qWait(300);
+    const auto offset = pane->property("offset");
+    const auto current = drawer.current();
+    check(!current.contains("updated"));
+    changes.clear();
+    drawer.refreshVisible();
+    check(QTest::qWaitFor([&]{return !drawer.busy();}));
+    check(changes.isEmpty() && resets.isEmpty() && drawer.current()==current);
+    check(pane->property("offset")==offset);
 
     check(drawer.edit({{"title","Show"},{"kind","series"},{"links",QStringList{"https://imdb.com/title/tt1234567/"}},{"status","active"}},true));
     check(drawer.current()["canRefresh"].toBool());

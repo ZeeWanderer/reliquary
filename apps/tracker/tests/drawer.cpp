@@ -12,6 +12,33 @@
 int main(int argc,char **argv)
 {
     QCoreApplication app(argc,argv);
+    {
+        QTemporaryDir root;
+        Drawer recent(root.path());
+        QAbstractItemModelTester model(&recent,QAbstractItemModelTester::FailureReportingMode::Fatal);
+        for (const auto *title : {"One","Two","Three"}) {
+            check(recent.edit({{"title",title},{"status","active"},{"kind","novel"}},true));
+            QTest::qWait(3);
+        }
+        QPersistentModelIndex first(recent.index(2));
+        QSignalSpy resets(&recent,&Drawer::modelReset);
+        QSignalSpy moves(&recent,&Drawer::rowsMoved);
+        recent.step(2,false);
+        recent.step(2,false);
+        recent.step(2,false,true);
+        check(recent.selected()==2 && first.row()==2 && recent.current()["title"]=="One");
+        check(recent.current()["progress"]=="1" && resets.isEmpty() && moves.isEmpty());
+        const auto saved = recent.current()["updated"];
+        QTest::qWait(3);
+        check(recent.edit({{"title","One"}},false) && recent.current()["updated"]==saved);
+        recent.filter("","","","Recent",true);
+        check(recent.selected()==0 && recent.current()["title"]=="One");
+        recent.selectRow(1);
+        resets.clear();
+        check(recent.edit({{"archived",true}},false) && resets.isEmpty());
+        check(recent.archivedCounts()["novel"]==1 && recent.archivedCounts()[""]==1);
+        check(recent.selected()==1 && recent.current()["title"]=="Two");
+    }
     QTemporaryDir temp;
     Drawer drawer(temp.path());
     QAbstractItemModelTester tester(&drawer,QAbstractItemModelTester::FailureReportingMode::Fatal);

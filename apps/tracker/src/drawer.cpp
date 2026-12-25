@@ -36,7 +36,7 @@ struct Drawer::State {
     Store store;
     GitPanel history;
     QList<Record> rows;
-    QList<int> visible;
+    QList<int> visible, beforeArchive;
     CatalogueIndex catalogue;
     QList<int> visiblePosition;
     QList<QVariantMap> summaries;
@@ -76,6 +76,7 @@ struct Drawer::State {
     }
     void save(int index, Card card)
     {
+        if (index >= 0 && rows.at(index).card == card) return;
         card["updated"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
         // Never sleep on another writer's lock on the GUI thread.
         auto record = store.save(card,index < 0 ? QByteArray{} : rows.at(index).revision,0);
@@ -131,6 +132,7 @@ int Drawer::selected() const { return d->selected; }
 int Drawer::reviews() const { return d->catalogue.reviews(d->kind); }
 int Drawer::total() const { return d->catalogue.total; }
 QVariantMap Drawer::kindCounts() const { return d->catalogue.counts; }
+QVariantMap Drawer::archivedCounts() const { return d->catalogue.archivedCounts; }
 bool Drawer::busy() const { return d->busy || d->loading; }
 bool Drawer::loading() const { return d->loading; }
 int Drawer::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : d->visible.size(); }
@@ -140,10 +142,18 @@ static QVariantMap describe(const Card &card, bool duplicate)
 {
     // Do not marshal full notes, URLs or release graphs for scrolling rows.
     QVariantMap map;
-    for (const auto *key : {"title","kind","archived","author","year","status","repeat"})
+    for (const auto *key : {"id","title","kind","archived","author","year","status","repeat"})
         map.insert(key,card[key].toVariant());
     auto trial = card;
     map["canStep"] = advance(trial);
+    trial = card;
+    map["canRetreat"] = retreat(trial);
+    if (card.contains("repeat")) {
+        trial = card;
+        map["canRepeatStep"] = advance(trial,true);
+        trial = card;
+        map["canRepeatRetreat"] = retreat(trial,true);
+    }
     map["canRefresh"] = canRefresh(card);
     map["label"] = progressLabel(card);
     map["position"] = position(card);
@@ -276,7 +286,7 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
             if (scan.index) {
                 ++d->generation;
                 rebuild(&scan);
-            }
+            } else if (reason==Read::Reload && d->order=="Recent") projectRows();
             if (switching) emit pathChanged();
             if (reason == Read::Choose) {
                 QSettings settings("tracker","tracker");
@@ -302,10 +312,11 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
     task->setFuture(QtConcurrent::run(std::move(read)));
 }
 
-void Drawer::filter(const QString &text, const QString &status, const QString &kind, const QString &order)
+void Drawer::filter(const QString &text, const QString &status, const QString &kind, const QString &order, bool reapply)
 {
     const auto term = text.trimmed().toCaseFolded();
-    if (d->text == term && d->status == status && d->kind == kind && d->order == order) return;
+    if (!reapply && d->text == term && d->status == status && d->kind == kind && d->order == order) return;
+    if (status=="archive" && d->status!="archive" && d->order=="Recent") d->beforeArchive = d->visible;
     d->text = term;
     d->query = CardQuery(term);
     d->status = status;
@@ -318,6 +329,7 @@ void Drawer::rebuild(Scan *scan)
 {
     // Qt consumers may still inspect the old rows during modelAboutToBeReset.
     beginResetModel();
+    d->beforeArchive.clear(); // Source indices belong to this catalogue snapshot.
     if (scan) {
         d->rows = std::move(scan->rows);
         d->catalogue = std::move(*scan->index);
@@ -334,6 +346,18 @@ void Drawer::projectRows(bool replaced)
     visible.reserve(d->rows.size());
     for (int source : d->catalogue.sorted(d->order))
         if (d->accepts(source)) visible << source;
+    if (!d->beforeArchive.isEmpty() && d->status!="archive") {
+        // Back resumes the same Recent list, including personal edits that
+        // have not been re-sorted. Append newly restored matches below it.
+        if (d->order=="Recent") {
+            QSet<int> remaining(visible.cbegin(),visible.cend());
+            d->beforeArchive.removeIf([&](int source){return !remaining.remove(source);});
+            for (int source : std::as_const(visible))
+                if (remaining.contains(source)) d->beforeArchive << source;
+            visible.swap(d->beforeArchive);
+        }
+        d->beforeArchive.clear();
+    }
     if (!replaced && visible == d->visible) {
         emit resultsChanged();
         return;
@@ -350,21 +374,30 @@ void Drawer::projectRows(bool replaced)
     emit selectionChanged();
 }
 
-// Only one visible record changed. Keep the delegates and the reader's
-// place in the list, including when a status change removes the row.
+void Drawer::removeVisible(int row)
+{
+    beginRemoveRows({},row,row);
+    d->visible.removeAt(row);
+    d->positions();
+    d->selected = d->visiblePosition.value(d->catalogue.byId.value(d->selectedId,-1),-1);
+    if (d->selected<0) d->selected = std::min(row,rowCount()-1);
+    if (d->selected>=0) d->selectedId = d->current().card["id"].toString();
+    endRemoveRows();
+    emit resultsChanged();
+}
+
 void Drawer::updateRow(int row)
 {
     const int source = d->visible.at(row);
     d->summaries[source].clear();
     d->catalogue.update(source,d->rows.at(source).card);
     if (!d->accepts(source)) {
-        beginRemoveRows({},row,row);
-        d->visible.removeAt(row);
-        d->positions();
-        d->selected = std::min(row,rowCount()-1);
-        if (d->selected >= 0) d->selectedId = d->current().card["id"].toString();
-        endRemoveRows();
-        emit resultsChanged();
+        removeVisible(row);
+    } else if (d->order=="Recent") {
+        // Save recency now, but keep a repeat click on the same card. The next
+        // filter, explicit sort or reload takes a fresh ordering snapshot.
+        d->selected = row;
+        emit dataChanged(index(row),index(row),{Qt::UserRole});
     } else {
         // The remaining rows are sorted. Find the insertion point on
         // either side without searching through the changed key itself.
@@ -387,6 +420,11 @@ void Drawer::updateRow(int row)
     emit selectionChanged();
 }
 
+void Drawer::selectCard(const QString &id)
+{
+    selectRow(d->visiblePosition.value(d->catalogue.byId.value(id,-1),-1));
+}
+
 void Drawer::selectRow(int row)
 {
     if (row < 0 || row >= rowCount() || row == selected()) return;
@@ -395,12 +433,12 @@ void Drawer::selectRow(int row)
     emit selectionChanged();
 }
 
-void Drawer::step(int row, bool repeat)
+void Drawer::step(int row, bool repeat, bool back)
 {
     if (busy() || row < 0 || row >= rowCount() || d->at(row).card["archived"].toBool()) return;
     try {
         auto card = d->at(row).card;
-        if (!advance(card,repeat)) fail("Edit the position manually for this card.");
+        if (!(back ? retreat(card,repeat) : advance(card,repeat))) fail("Edit the position manually for this card.");
         d->save(d->visible[row],card);
         updateRow(row);
     } catch (const std::exception &e) { emit notice(e.what()); }
@@ -408,7 +446,7 @@ void Drawer::step(int row, bool repeat)
 
 bool Drawer::progress(QString text, bool repeat)
 {
-    if (busy()) return false;
+    if (busy() || selected()<0 || d->current().card["archived"].toBool()) return false;
     try {
         auto card = d->current().card;
         setProgress(card,text,repeat);
@@ -471,7 +509,9 @@ bool Drawer::edit(const QVariantMap &changes, bool create)
     if (busy()) return false;
     try {
         const auto card = editCard(create ? Card{} : d->current().card,QJsonObject::fromVariantMap(changes));
-        const bool structural = create || card["archived"] != d->current().card["archived"] ||
+        if (!create && card==d->current().card) return true;
+        const bool archive = !create && card["archived"].toBool()!=d->current().card["archived"].toBool();
+        const bool structural = create ||
             card["kind"] != d->current().card["kind"] || card["parts"] != d->current().card["parts"] ||
             card["trackParts"] != d->current().card["trackParts"];
         d->save(create ? -1 : d->visible[selected()],card);
@@ -479,7 +519,15 @@ bool Drawer::edit(const QVariantMap &changes, bool create)
             d->clearFilters();
             emit locate(d->selectedId);
         }
-        if (structural) rebuild();
+        if (archive) {
+            // Counts and duplicate flags change, but every other row stays put.
+            d->catalogue = CatalogueIndex(d->rows);
+            if (d->order!="Recent") d->catalogue.sorted(d->order);
+            d->summaries.fill({},d->rows.size());
+            removeVisible(selected());
+            if (rowCount()) emit dataChanged(index(0),index(rowCount()-1),{Qt::UserRole});
+            emit selectionChanged();
+        } else if (structural) rebuild();
         else updateRow(selected());
         return true;
     } catch (const std::exception &e) { emit notice(e.what()); return false; }
@@ -592,8 +640,14 @@ void Drawer::nextBatch()
         d->cancel.reset();
         emit busyChanged();
         emit activityChanged();
-        // Only release status and provider names can change filter membership.
-        if (d->updated && (d->status=="new" || !d->text.isEmpty())) projectRows();
+        // Only visible cards were checked. Drop any that stopped matching
+        // without re-sorting Recent or resetting the viewport.
+        if (d->updated && (d->status=="new" || !d->text.isEmpty())) {
+            const int countBefore = rowCount();
+            for (int i=countBefore-1; i>=0; --i)
+                if (!d->accepts(d->visible.at(i))) removeVisible(i);
+            if (rowCount()!=countBefore) emit selectionChanged();
+        }
         const auto message = QString("%1 of %2 checked, %3 updated.").arg(d->processed).arg(count).arg(d->updated);
         if (d->failures.isEmpty()) emit notice(message);
         else emit report(message+"\n"+d->failures.join('\n'));

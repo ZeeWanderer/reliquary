@@ -24,9 +24,14 @@ int main(int argc, char **argv)
     Card book{{"version",1},{"title","Title"},{"kind","novel"},{"status","active"},{"progress","7.19"},{"repeat","7.18"}};
     check(advance(book,true) && !book.contains("repeat"));
     check(advance(book) && position(book)=="7.20");
+    check(retreat(book) && position(book)=="7.19");
+    setProgress(book,"1");
+    check(retreat(book) && position(book).isEmpty() && !retreat(book));
     setProgress(book,"ch 2.E");
-    check(!advance(book));
+    check(!advance(book) && !retreat(book));
     book["kind"]="manga";
+    setProgress(book,"42.5");
+    check(retreat(book) && position(book)=="42");
     setProgress(book,"42.5");
     check(advance(book) && position(book)=="43");
     check(!safeUrl("file:///etc/passwd") && safeUrl("https://example.com"));
@@ -73,6 +78,9 @@ int main(int argc, char **argv)
     check(badges[4].toObject()["detail"]=="Extra 1" && badges[5].toObject()["detail"]=="S1 · Cour 2");
     check(position(card)=="S1E14" && card["parts"].toArray()[1].toObject()["watched"]==1);
     check(advance(card) && position(card)=="S1E15");
+    auto rewind = card;
+    for (int i=0; i<3; ++i) check(retreat(rewind));
+    check(position(rewind)=="S1E12" && rewind["parts"].toArray()[1].toObject()["watched"]==1);
     rejects([&]{ distribute(parts,{1,25}); });
     rejects([&]{ applyMetadata(card,{}); });
     store.save(card,first.revision);
@@ -103,6 +111,10 @@ int main(int argc, char **argv)
     ]}}})").object();
     const auto refreshed = applyMetadata(card,media);
     check(position(refreshed)=="S1E15" && latest(refreshed)=="S1E18" && hasNew(refreshed));
+    const auto partial = QJsonDocument::fromJson(R"({"data":{"Page":{"media":[
+        {"id":20,"type":"ANIME"},{"id":30,"type":"ANIME"},{"id":40,"type":"ANIME","episodes":null}
+    ]}}})").object();
+    check(applyMetadata(refreshed,partial)==refreshed);
     check(metadataRequest(refreshed,{}).url.host()=="graphql.anilist.co");
     const auto bytes = QJsonDocument(media).toJson();
     auto cancel = std::make_shared<std::atomic_bool>(true);
@@ -137,8 +149,14 @@ int main(int argc, char **argv)
     check(advance(show) && position(show)=="S01E01");
     setProgress(show,"S01E08");
     check(advance(show) && position(show)=="S02E01");
+    auto unknown = show;
+    unknown.remove("seasons");
+    check(!retreat(unknown) && position(unknown)=="S02E01");
+    check(retreat(show) && position(show)=="S01E08");
+    check(advance(show));
     setProgress(show,"s01e02",true);
     check(advance(show,true) && show["repeat"]=="S01E03");
+    check(retreat(show,true) && show["repeat"]=="S01E02" && position(show)=="S02E01");
     for (auto invalid : {"https://imdb.com.invalid/title/tt1234567","https://badimdb.com/title/tt1234567",
                          "https://user@imdb.com/title/tt1234567","https://imdb.com/name/tt1234567",
                          "https://imdb.com/title/tt1234567extra","file://imdb.com/title/tt1234567"})

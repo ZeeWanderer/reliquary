@@ -29,6 +29,7 @@ class CatalogueIndex {
 public:
     QHash<QString,int> byId;
     QVariantMap counts;
+    QVariantMap archivedCounts;
     int total = 0;
 
     explicit CatalogueIndex(const QList<Record> &rows = {});

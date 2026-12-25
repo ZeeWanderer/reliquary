@@ -44,6 +44,7 @@ Card editCard(Card card, const Card &patch);
 bool needsReview(const Card &card);
 void setProgress(Card &card, QString text, bool repeat = false);
 bool advance(Card &card, bool repeat = false);
+bool retreat(Card &card, bool repeat = false);
 
 // Order and role are presentation choices. Counts and watch marks belong
 // to a particular release, including extras outside the numbered seasons.
