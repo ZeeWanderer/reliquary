@@ -6,7 +6,7 @@
 
 Track web novels, manga, anime, series and films. Keep alternate titles, links, notes and rereads together on one card.
 
-![Tracker running on Wayland with sample cards](docs/catalogue.png)
+![Tracker’s card catalogue and selected card](docs/catalogue.png)
 
 ## Install
 
@@ -18,9 +18,13 @@ Check the [build requirements](../../README.md#build-and-run), then run `make in
 | --- | --- |
 | Add a card | **Ctrl+N** starts with the selected media type. Paste a link, then **Ctrl+S** to save. |
 | Find a title, author, alias or link | **Ctrl+F**. Try `anilist:123` for an exact match. |
-| Advance a chapter | Click **+**. Novels advance from `7.19` to `7.20` and manga from `42.5` to `43`. |
+| Open or copy a link | Right-click a card or one of its stamps. Solid stamps identify IMDb, TMDB and AniList. Other sites use outlines. |
+| Adjust progress | Click **+** to advance or right-click it to step back. With the list focused, use **+** or **−**. |
 | Correct an episode | Click progress and enter `S02E04`, `S2E4` or `2x4`. Use `S00E01` for a special. |
 | Reread or rewatch | Choose **Repeat** on the card to track a second position. |
+| Restore a card | Open **☰ → Archived cards**, select the card and choose **Restore**. |
+
+**Recent** keeps the list steady while you update several cards. Choose **Recent** again to see the latest edits first. Checking releases leaves your personal edit times alone.
 
 ## Check releases
 

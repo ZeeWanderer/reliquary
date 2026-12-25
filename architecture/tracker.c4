@@ -16,26 +16,27 @@ model {
       description 'One cabinet per display. The demo uses its own name. Use a runtime lock if the session bus is unavailable.'
     }
     tray = component 'Card tray and filters' {
-      metadata { source 'apps/tracker/src/Tray.qml' scroll 'apps/tracker/src/ScrollPane.qml' tests 'apps/tracker/tests/scroll.cpp' }
-      description 'Filter by media type, status and text. Keep row progress, release marks and actions consistent with the selected sheet. Right-click targets the row under the pointer.'
+      metadata { source 'apps/tracker/src/Tray.qml' scroll 'apps/tracker/src/ScrollPane.qml' menu 'apps/tracker/src/PaperMenu.qml' item 'apps/tracker/src/PaperItem.qml' symbols 'apps/tracker/src/InkMark.qml' tests 'apps/tracker/tests/scroll.cpp' }
+      description 'Filter by media type, status and text. Right-click on a plus reverses one step. Elsewhere on a row it selects the card and groups progress and editing, copy and link actions, then archive or restore. Archive has its own counts and filters.'
     }
     clipboard = component 'Selected card and draft actions' {
       metadata { source 'apps/tracker/src/IndexCard.qml' parts 'apps/tracker/src/PartsEditor.qml' tests 'apps/tracker/tests/clipboard.cpp' }
       description 'Show the media type in the paper header. On a new card it opens a compact dropdown. Keep Save and Cancel outside the scrolling paper. Preserve selection and filters until a successful creation. Suspend external reloads while writing.'
     }
     editor = component 'Type, progress and links' {
-      metadata { source 'apps/tracker/src/CardEditor.qml' links 'apps/tracker/src/SiteLinks.qml' tests 'apps/tracker/tests/clipboard.cpp' }
-      description 'Start with the selected tray type. Show a title, status, type-specific fields and provider links before optional notes. Retain common fields across type changes and submit only applicable details.'
+      metadata { source 'apps/tracker/src/CardEditor.qml' links 'apps/tracker/src/SiteLinks.qml' stamp 'apps/tracker/src/ProviderStamp.qml' step 'apps/tracker/src/StepKey.qml' tests 'apps/tracker/tests/clipboard.cpp' }
+      description 'Use the same fields and baselines when reading and writing a saved card. Reveal link fields only on request or validation failure. New cards show type-specific progress and links up front. Preserve common values across type changes.'
     }
     settings = component 'Local provider key' {
       metadata { source 'apps/tracker/src/Preferences.qml' tests 'apps/tracker/tests/refresh.cpp' }
     }
     drawer = component 'Card model, filtering and refresh' {
-      description 'Read, index and order changed snapshots on the catalogue worker. Check the generation before installing a snapshot and project the current filters on the GUI thread. Create network managers on first use.'
+      description 'Read and sort snapshots on the catalogue worker. Check the generation before applying the current filters on the GUI thread. Recent takes its order from personal saves. Retain matching rows in place until the next query, explicit sort or reload. Release checks update data in place.'
       metadata { source 'apps/tracker/src/drawer.cpp' index 'apps/tracker/src/catalogue.cpp' api 'apps/tracker/src/catalogue.cppm' tests 'apps/tracker/tests/drawer.cpp' }
     }
     account = component 'Account comparison' {
       metadata { source 'apps/tracker/src/account.cpp' panel 'apps/tracker/src/Compare.qml' }
+      description 'Present AniList differences for individual review. Apply one local change, keep the review scroll offset and guard the next suggestion against a second click in the same spot.'
     }
     git = component 'Catalogue and Git' {
       metadata { source 'apps/tracker/src/git.cpp' panel 'apps/tracker/src/gitpanel.cpp' tests 'apps/tracker/tests/git.cpp' }
@@ -58,6 +59,7 @@ model {
     }
     domain = component 'Card validation, progress and release groups' {
       metadata { source 'apps/tracker/src/domain.cpp' tests 'apps/tracker/tests/core.cpp' }
+      description 'Resolve each address locally. Identify built-in providers by their media URLs. Match AniList releases by ID and number confirmed seasons in part order. Retain full release names for tooltips and accessibility.'
     }
     store = component 'Revision checked card store' {
       metadata { source 'apps/tracker/src/store.cpp' format 'apps/tracker/docs/format.md' }
@@ -70,7 +72,7 @@ model {
     ui -> instances 'Claim or forward before opening a catalogue'
     ui -> drawer 'Start the watcher and read the catalogue while constructing the interactive window'
     ui -> tray 'Display rows and select a media type'
-    tray -> drawer 'Read filtered rows, advance or refresh the selected card'
+    tray -> drawer 'Read filtered rows, open or copy an address and update the selected card'
     drawer -> clipboard 'Project selection and release data when no draft is open'
     ui -> clipboard 'New card or Ctrl+N uses the active tab'
     clipboard -> editor 'Open a blank draft or edit the selection'
@@ -83,7 +85,7 @@ model {
     ui -> account 'Compare an account or export'
     account -> providers 'Match AniList releases to rows'
     drawer -> providers 'Schedule refresh batches'
-    drawer -> domain 'Project progress and search cards'
+    drawer -> domain 'Project progress, resolve links for the sheet and menus, and search cards'
     drawer -> store 'Watch, reload and save by revision'
     server -> store 'Read current rows and commit explicit effects'
     server -> providers 'Prepare remote requests and interpret replies'
@@ -95,7 +97,7 @@ model {
     store -> files 'Check marker and revisions and atomically save under the writer lock'
   }
   reliquary.install -> tracker.launcher 'Register Tracker'
-  reliquary.build -> tracker.ui 'Bake oak, paper and steel tiles into the desktop resources'
+  reliquary.build -> tracker.ui 'Bake oak, paper, ink and steel textures into the desktop resources'
   reliquary.build -> tracker.cli 'Publish bin/tracker for desktop launches and validation'
   reliquary.build -> tracker.server 'Publish tracker-mcp with its matching HTTP module'
   tracker.git -> reliquary.gitEnv 'Permit network access only for explicit remote actions'

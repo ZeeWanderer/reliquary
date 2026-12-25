@@ -1,4 +1,7 @@
 #include "drawer.h"
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -12,6 +15,16 @@
 
 #define check(condition) do { if (!(condition)) qFatal("Clipboard check failed at %d: %s",__LINE__,#condition); } while (false)
 
+QQuickItem *visibleButton(QQuickItem *root, const QString &label);
+
+class LinkTarget final : public QObject {
+    Q_OBJECT
+public:
+    QUrl last;
+public slots:
+    void opened(const QUrl &url) { last=url; }
+};
+
 void checkClipboard(QQuickWindow *window, Drawer &drawer)
 {
     auto item = [window](const char *name) {
@@ -19,22 +32,26 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
         if (!result) qFatal("No item %s",name);
         return result;
     };
-    auto click = [window](QQuickItem *key) {
+    const auto capture = QCoreApplication::arguments().value(3);
+    auto snapshot = [&](const QString &name) {
+        if (capture.isEmpty()) return;
+        QTest::qWait(80);
+        check(window->grabWindow().save(capture+name+".png"));
+    };
+    auto click = [window](QQuickItem *key,Qt::MouseButton button = Qt::LeftButton) {
+        check(key);
         // Saving a draft or opening a menu changes the next target's geometry.
         QSignalSpy rendered(window,&QQuickWindow::frameSwapped);
         window->update();
         check(QTest::qWaitFor([&]{return !rendered.isEmpty();}));
         if (!key->isVisible() || !key->isEnabled())
             qFatal("Unavailable control %s %s",qPrintable(key->objectName()),qPrintable(key->property("text").toString()));
-        QTest::mouseClick(window,Qt::LeftButton,{},key->mapToScene(key->boundingRect().center()).toPoint());
+        QTest::mouseClick(window,button,{},key->mapToScene(key->boundingRect().center()).toPoint());
     };
     auto clickText = [window,click](QString text) {
-        for (auto *key : window->findChildren<QQuickItem *>())
-            if (key->isVisible() && key->property("down").isValid() && key->property("text").toString()==text) {
-                click(key);
-                return;
-            }
-        qFatal("No visible button %s",qPrintable(text));
+        auto *key = visibleButton(window->contentItem(),text);
+        if (!key) qFatal("No visible button %s",qPrintable(text));
+        click(key);
     };
     auto writing = [window] {return window->property("writing").toBool();};
     auto *title = item("cardTitle");
@@ -62,9 +79,34 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     QTest::keyClick(window,Qt::Key_Return);
     check(!writing() && drawer.current()["progress"]=="12.4");
 
+    auto *row = list->property("currentItem").value<QQuickItem *>();
+    check(row);
+    auto *plus = row->findChild<QQuickItem *>("rowStep");
+    check(plus);
+    click(plus);
+    check(drawer.current()["progress"]=="12.5");
+    click(plus,Qt::RightButton);
+    auto *context = window->findChild<QObject *>("rowMenu");
+    check(drawer.current()["progress"]=="12.4" && context && !context->property("visible").toBool());
+    click(item("cardStep"),Qt::RightButton);
+    check(drawer.current()["progress"]=="12.3");
+    click(item("cardStep"));
+    check(drawer.current()["progress"]=="12.4");
+    QTest::qWait(50);
+    snapshot("-read");
     const auto originalHeight = notes->height();
+    const auto notesAt = notes->mapToScene({0,0});
+    const auto markAt = mark->mapToScene({0,0});
     click(notes);
     check(writing() && notes->hasActiveFocus());
+    QTest::qWait(50);
+    snapshot("-edit");
+    check(notes->mapToScene({0,0})==notesAt && mark->mapToScene({0,0})==markAt);
+    check(!item("cardAniList")->isVisible());
+    const auto before = drawer.current()["updated"];
+    clickText("Save card");
+    check(!writing() && drawer.current()["updated"]==before);
+    click(notes);
     const auto body = QString("A line written on the paper.\n").repeated(60);
     notes->setProperty("text",body);
     notes->setProperty("cursorPosition",body.size());
@@ -73,8 +115,11 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(QMetaObject::invokeMethod(window,"activatedFromDesktop",Q_ARG(QVariant,QString{})));
     check(notes->property("text").toString()==body && writing());
     clickText("Save card");
+    check(scroll->property("offset").toDouble()>0);
     drawer.reload();
     check(drawer.current()["notes"]==body);
+    check(QMetaObject::invokeMethod(scroll,"home"));
+    QTest::qWait(50);
     click(title);
     title->setProperty("text","Discard");
     QTest::keyClick(window,Qt::Key_Escape);
@@ -115,6 +160,14 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     click(create);
     QTest::qWait(50);
     auto *imdb = item("cardImdb");
+    auto *types = window->findChild<QObject *>("cardTypes");
+    click(item("cardType"));
+    check(types && types->property("visible").toBool());
+    click(item("cardType"));
+    check(!types->property("visible").toBool() && writing());
+    click(item("cardType"));
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(!types->property("visible").toBool() && writing());
     check(item("cardAuthor")->isVisible() && !imdb->isVisible());
     clickText("Save card");
     check(writing() && title->hasActiveFocus() && item("draftError")->isVisible());
@@ -149,7 +202,6 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     title->forceActiveFocus();
     QTest::qWait(60);
     check(!item("draftError")->isVisible());
-    const auto capture = QCoreApplication::arguments().value(3);
     if (!capture.isEmpty()) check(window->grabWindow().save(capture));
     clickText("Save card");
     check(!writing() && drawer.current()["imdb"]=="tt1234567" && drawer.current()["progress"]=="S01E02");
@@ -166,9 +218,10 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(!writing() && drawer.current()["title"]=="Night Ferry" && drawer.total()==2);
     QTest::qWait(80);
     QTest::mouseClick(window,Qt::RightButton,{},list->mapToScene({120,95}).toPoint());
-    auto *context = window->findChild<QObject *>("rowMenu");
     check(context && QTest::qWaitFor([&]{return context->property("visible").toBool();}));
+    snapshot("-context");
     check(drawer.current()["title"]=="By Lantern Light");
+    check(visibleButton(window->contentItem(),"Open Royal Road") && !visibleButton(window->contentItem(),"Open link"));
     QTest::qWait(40);
     click(item("editRow"));
     check(writing() && title->property("text")=="By Lantern Light");
@@ -176,6 +229,9 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     click(menu);
     auto *commands = window->findChild<QObject *>("catalogueMenu");
     check(commands && commands->property("visible").toBool());
+    click(menu);
+    check(!commands->property("visible").toBool());
+    click(menu);
     QTest::qWait(40);
     auto *content = commands->property("contentItem").value<QQuickItem *>();
     check(content && content->mapToScene({0,0}).y()>=menu->mapToScene({0,menu->height()}).y());
@@ -201,14 +257,123 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     clickText("Save and refresh");
     check(QTest::qWaitFor([&]{return !drawer.busy() && drawer.current()["available"]=="S02E04";}));
     check(drawer.current()["tmdb"]=="32");
-    clickText("Edit card");
+    clickText("Edit links");
     check(imdb->isVisible() && !item("cardTmdb")->isVisible());
     imdb->setProperty("text","https://m.imdb.com/title/tt7654321/?ref_=example");
     clickText("Save card");
     check(drawer.current()["imdb"]=="tt7654321" && !drawer.current().contains("tmdb"));
     check(drawer.current()["available"].toString().isEmpty() && drawer.current()["progress"]=="S01E02");
     check(drawer.saveTmdbKey(""));
+
+    clickText("Archive");
+    check(drawer.total()==1 && drawer.archivedCounts()["series"]==1);
+    clickText("Archive");
+    check(drawer.total()==1 && drawer.current()["title"]=="By Lantern Light");
+    clickText("Novels");
+    const auto selected = drawer.current()["id"];
+    item("searchBox")->setProperty("text","Lantern");
+    QTest::qWait(150);
+    click(menu);
+    clickText("Archived cards");
+    check(drawer.current()["title"]=="Night Ferry" && !item("cardStep")->isVisible());
+    clickText("Novels");
+    check(!drawer.rowCount());
+    clickText("Clear filters");
+    check(drawer.current()["archived"].toBool());
+    snapshot("-archive");
+    click(list->property("currentItem").value<QQuickItem *>(),Qt::RightButton);
+    check(QTest::qWaitFor([&]{return context->property("opened").toBool();}));
+    check(!visibleButton(window->contentItem(),"Set status") && visibleButton(window->contentItem(),"Open IMDb"));
+    QTest::keyClick(window,Qt::Key_Escape);
+    clickText("Restore");
+    check(drawer.total()==2 && !drawer.rowCount());
+    clickText("Back to catalogue");
+    check(drawer.rowCount()==1 && drawer.current()["id"]==selected);
+    check(item("searchBox")->property("text")=="Lantern");
+
+    // If the first click removes a planned card, the next plus at the
+    // very same screen position now belongs to a different card.
+    for (const auto *name : {"One","Two"})
+        check(drawer.edit({{"title",name},{"kind","novel"},{"status","planned"}},true));
+    clickText("Planned");
+    check(drawer.rowCount()==2);
+    QTest::qWait(80);
+    drawer.selectRow(0);
+    row = list->property("currentItem").value<QQuickItem *>();
+    check(row);
+    plus = row->findChild<QQuickItem *>("rowStep");
+    check(plus);
+    const auto point = plus->mapToScene(plus->boundingRect().center()).toPoint();
+    click(plus);
+    check(drawer.rowCount()==1);
+    QTest::qWait(55);
+    QTest::mouseClick(window,Qt::LeftButton,{},point);
+    check(drawer.rowCount()==1 && drawer.current()["status"]=="planned");
+
+    // A named second season keeps its title for accessibility and its
+    // own URL in both menus, regardless of the order of the other links.
+    LinkTarget target;
+    QDesktopServices::setUrlHandler("https",&target,"opened");
+    const QVariantList seasons{
+        QVariantMap{{"id","10001"},{"role","season"},{"total",12},{"watched",12}},
+        QVariantMap{{"id","10002"},{"role","season"},{"total",12},{"watched",4},{"name","Return to Port"}}};
+    const QStringList addresses{"https://youtube.com/","https://patreon.com/","https://glassairship.example/"};
+    check(drawer.edit({{"title","The Glass Airship"},{"status","active"},{"kind","anime"},{"year","2025"},
+                       {"links",addresses},{"imdb","tt0000001"},{"tmdb","24680"},{"author","Studio Aster"},
+                       {"trackParts",true},{"parts",seasons},{"notes","Watch the winter special after episode six."}},true));
+    auto *sheet = item("linkPreview");
+    auto stamp = [&](QString label) {
+        auto *button = visibleButton(sheet,label);
+        if (!button) qFatal("Missing stamp %s",qPrintable(label));
+        return button;
+    };
+    check(QTest::qWaitFor([&]{return visibleButton(sheet,"AniList · Return to Port")!=nullptr;}));
+    check(!stamp("YouTube")->property("builtIn").toBool() && stamp("IMDb")->property("builtIn").toBool());
+    snapshot("-stamps");
+    click(stamp("AniList · Return to Port"));
+    check(target.last==QUrl("https://anilist.co/anime/10002"));
+    auto openRow = [&] {
+        check(QTest::qWaitFor([&]{return list->property("currentItem").value<QQuickItem *>()!=nullptr;}));
+        click(list->property("currentItem").value<QQuickItem *>(),Qt::RightButton);
+        check(QTest::qWaitFor([&]{return context->property("opened").toBool();}));
+    };
+    auto branch = [&](const QString &title) {
+        clickText(title);
+        check(QTest::qWaitFor([&]{return visibleButton(window->contentItem(),"AniList · S2")!=nullptr;}));
+    };
+    openRow();
+    branch("Open link");
+    snapshot("-open");
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(context->property("visible").toBool() && drawer.suspended());
+    branch("Open link");
+    clickText("AniList · S1");
+    check(target.last==QUrl("https://anilist.co/anime/10001"));
+    check(QTest::qWaitFor([&]{return !drawer.suspended();}));
+    if (QGuiApplication::platformName()=="offscreen") {
+        openRow();
+        branch("Copy");
+        snapshot("-copy");
+        clickText("AniList · S2");
+        check(QGuiApplication::clipboard()->text()=="https://anilist.co/anime/10002");
+        click(stamp("YouTube"),Qt::RightButton);
+        clickText("Copy address");
+        check(QGuiApplication::clipboard()->text()==addresses.first());
+    }
+    QDesktopServices::unsetUrlHandler("https");
+    openRow();
+    clickText("Set status");
+    auto *states = window->findChild<QObject *>("rowStatus");
+    check(states && QTest::qWaitFor([&]{return states->property("opened").toBool();}));
+    click(visibleButton(states->property("contentItem").value<QQuickItem *>(),"On hold"));
+    check(drawer.current()["status"]=="on-hold");
+    check(drawer.edit({{"title","No links"},{"kind","novel"},{"status","active"}},true));
+    openRow();
+    check(!visibleButton(window->contentItem(),"Open link"));
+    QTest::keyClick(window,Qt::Key_Escape);
 }
+
+#include "clipboard.moc"
 
 // Run the published interface in a separate process while the QML
 // clipboard has a draft. A stale save must leave that draft editable.

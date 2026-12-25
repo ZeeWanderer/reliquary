@@ -37,8 +37,24 @@ ApplicationWindow {
     }
     function compareLists() { comparison.get().open() }
     function clearSearch() { search.clear() }
+    function restoreSearch(value) { search.text = value; debounce.stop() }
+    property QtObject activeMenu: null
+    // A completed action can put a different card under the same button.
+    // Allow deliberate repeated steps, but keep a double click on one target.
+    property string lastTarget
+    property point lastPoint
+    Timer { id: clickInterval; interval: Qt.styleHints.mouseDoubleClickInterval }
+    function acceptAction(key, target) {
+        const point = key.mapToItem(contentItem,key.width/2,key.height/2)
+        if (clickInterval.running && lastTarget !== target &&
+            Math.abs(point.x-lastPoint.x)<5 && Math.abs(point.y-lastPoint.y)<5) return false
+        lastTarget = target
+        lastPoint = point
+        clickInterval.restart()
+        return true
+    }
     readonly property bool writing: board.editing
-    readonly property bool available: !writing && !gitSheet.showing && !comparison.showing && !prefs.showing && !report.visible && !updateDialog.visible
+    readonly property bool available: !writing && !activeMenu && !gitSheet.showing && !comparison.showing && !prefs.showing && !report.visible && !updateDialog.visible
     Binding { target: win.drawer; property: "suspended"; value: !win.available }
     function edit(isNew) {
         if (drawer.busy || writing) return
@@ -68,9 +84,9 @@ ApplicationWindow {
     }
     function info(message) {
         toastText.text = message
-        toast.open()
         toastTimer.restart()
     }
+    readonly property var statuses: ["active","planned","on-hold","completed","dropped"]
     function stateName(code) {
         return ({"planned":"Planned","active":"Active","on-hold":"On hold","completed":"Completed","dropped":"Dropped"})[code] || ""
     }
@@ -88,6 +104,7 @@ ApplicationWindow {
             tray.clearFilters()
         }
         function onNotice(message) { win.info(message) }
+        function onResultsChanged() { toastTimer.stop() }
         function onReport(message) { win.showReport("Catalogue report",message) }
         function onLocate(id) { search.clear(); debounce.stop(); tray.clearFilters() }
     }
@@ -95,8 +112,8 @@ ApplicationWindow {
     Shortcut { enabled: win.available; sequences: [StandardKey.New]; onActivated: win.edit(true) }
     Shortcut { enabled: win.available && !win.drawer.busy; sequences: [StandardKey.Refresh]; onActivated: win.drawer.reload() }
     Shortcut { enabled: win.available && !win.drawer.busy; sequence: "Ctrl+,"; onActivated: prefs.get().start(false,false) }
-    Shortcut { enabled: win.writing; sequences: [StandardKey.Save]; onActivated: board.save() }
-    Shortcut { enabled: win.writing; sequence: "Esc"; onActivated: board.cancel() }
+    Shortcut { enabled: win.writing && !win.activeMenu; sequences: [StandardKey.Save]; onActivated: board.save() }
+    Shortcut { enabled: win.writing && !win.activeMenu; sequence: "Esc"; onActivated: board.cancel() }
 
     Item {
         id: header
@@ -195,19 +212,21 @@ ApplicationWindow {
                         }
                     }
                 }
-                onClicked: commands.open()
+                onClicked: commands.toggle()
                 PaperMenu {
                     id: commands; objectName: "catalogueMenu"
                     x: menuKey.width-width; y: menuKey.height+6
-                    PaperItem { text: "Refresh results…"; enabled: !win.drawer.busy && !win.demo && win.drawer.count > 0; onTriggered: updateDialog.open() }
+                    PaperItem { text: "Refresh results…"; visible: !tray.archived; enabled: !win.drawer.busy && !win.demo && win.drawer.count > 0; onTriggered: updateDialog.open() }
                     PaperItem { text: "Reload from disk"; shortcutText: "F5"; enabled: !win.drawer.busy; onTriggered: win.drawer.reload() }
+                    PaperDivider {}
                     PaperItem {
                         objectName: "catalogueGit"
                         text: win.demo ? "Catalogue location…" : "Catalogue & Git…"
                         enabled: !win.drawer.busy
                         onTriggered: win.demo ? win.showReport("Catalogue location",win.drawer.path) : gitSheet.get().start()
                     }
-                    PaperItem { text: "Archived cards"; onTriggered: tray.openArchive() }
+                    PaperItem { text: tray.archived ? "Back to catalogue" : "Archived cards"; onTriggered: tray.archived ? tray.leaveArchive() : tray.openArchive() }
+                    PaperDivider {}
                     PaperItem { text: "Settings…"; shortcutText: "Ctrl+,"; enabled: !win.drawer.busy; onTriggered: prefs.get().start(false,false) }
                 }
             }
@@ -259,13 +278,20 @@ ApplicationWindow {
             }
         }
     }
-    Popup {
-        id: toast; parent: Overlay.overlay; x: (win.width-width)/2; y: win.height-height-42
-        closePolicy: Popup.NoAutoClose; focus: false
-        padding: 15; z: 100
-        background: Rectangle { color: "#172f2c"; border.color: "#f5d7a1"; radius: 6 }
-        contentItem: Ink { id: toastText; color: "#ffefc7"; font.bold: true }
-        Timer { id: toastTimer; interval: 3600; onTriggered: toast.close() }
+    // A notice must never intercept the next click or cover the footer actions.
+    Rectangle {
+        parent: Overlay.overlay; z: 100
+        x: tray.mapToItem(parent,tray.width/2,0).x-width/2
+        y: tray.mapToItem(parent,0,tray.height).y-height-68
+        width: Math.min(tray.width-100,toastText.implicitWidth+30); height: toastText.implicitHeight+18
+        visible: toastTimer.running; opacity: toastHover.hovered ? 0 : 1
+        color: "#172f2c"; border.color: "#f5d7a1"; radius: 6
+        Ink {
+            id: toastText; anchors.centerIn: parent; width: parent.width-30
+            color: "#ffefc7"; font.bold: true; wrapMode: Text.Wrap
+        }
+        HoverHandler { id: toastHover }
+        Timer { id: toastTimer; interval: 3600 }
     }
     PaperDialog {
         id: updateDialog

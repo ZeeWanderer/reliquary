@@ -11,23 +11,39 @@ Item {
     property string kind: ""
     property string status: ""
     property string order: "Recent"
-    readonly property bool linkedKind: ["anime","manga","novel"].includes(kind)
-    function apply() {
+    readonly property bool archived: status === "archive"
+    property var returnTo: null
+    readonly property bool linkedKind: !archived && ["anime","manga","novel"].includes(kind)
+    function apply(reapply = false) {
         catalogueScroll.stop()
-        drawer.filter(query,status,kind,order)
+        drawer.filter(query,status,kind,order,reapply)
         list.positionViewAtBeginning()
     }
-    function clearFilters() { kind = ""; status = ""; order = "Recent"; apply() }
+    function clearFilters() { returnTo = null; kind = ""; status = ""; order = "Recent"; apply() }
     function openTab(value) {
         kind = value
-        status = ""
+        if (!archived) status = ""
         apply()
     }
     function openArchive() {
-        ui.clearSearch()
+        returnTo = {query:query,kind:kind,status:status,order:order,id:drawer.current.id || "",offset:catalogueScroll.offset}
+        ui.restoreSearch("")
         kind = ""
         status = "archive"
         apply()
+    }
+    function leaveArchive() {
+        const saved = returnTo
+        if (!saved) { clearFilters(); return }
+        returnTo = null
+        ui.restoreSearch(saved.query)
+        kind = saved.kind
+        status = saved.status
+        order = saved.order
+        apply()
+        drawer.selectCard(saved.id)
+        list.forceLayout()
+        catalogueScroll.seek(saved.offset)
     }
     function toggleFilter(value) { status = status === value ? "" : value; apply() }
     Component.onCompleted: apply()
@@ -62,7 +78,8 @@ Item {
                 id: tab
                 readonly property bool picked: tray.kind === modelData
                 readonly property real lift: 1 - y / tabs.travel
-                readonly property int count: index ? tray.drawer.kindCounts[modelData] || 0 : tray.drawer.total
+                readonly property int count: tray.archived ? tray.drawer.archivedCounts[modelData] || 0 :
+                    index ? tray.drawer.kindCounts[modelData] || 0 : tray.drawer.total
                 Accessible.name: text + ", " + count + " cards"
                 Accessible.role: Accessible.PageTab
                 Accessible.selected: picked
@@ -121,8 +138,12 @@ Item {
         Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
         RowLayout {
             anchors.fill: parent; anchors.margins: 8; spacing: 2
+            Ink {
+                visible: tray.archived; text: "Archived cards"; caps: true
+                color: "#8c432e"; font.pixelSize: 13; leftPadding: 8
+            }
             Repeater {
-                model: ["","active","planned","on-hold","completed","dropped"]
+                model: tray.archived ? [] : [""].concat(tray.ui.statuses)
                 delegate: AbstractButton {
                     id: stateKey
                     required property string modelData
@@ -140,7 +161,8 @@ Item {
             Item { Layout.fillWidth: true }
             ActionKey {
                 flatInk: true; text: tray.order + "  ▾"; hint: "Sort cards"; size: 13
-                onClicked: sortMenu.open()
+                objectName: "sortKey"
+                onClicked: sortMenu.toggle()
                 PaperMenu {
                     id: sortMenu; y: parent.height
                     width: 158
@@ -150,7 +172,7 @@ Item {
                             required property string modelData
                             text: modelData
                             marked: tray.order === modelData
-                            onTriggered: { tray.order = modelData; tray.apply() }
+                            onTriggered: { tray.order = modelData; tray.apply(true) }
                         }
                     }
                 }
@@ -192,13 +214,15 @@ Item {
                     catalogueScroll.stop()
                     tray.drawer.selectRow(row)
                     list.forceActiveFocus()
+                    // Build link actions only on demand, for the row that was selected.
+                    rowMenu.card = tray.drawer.current
                     rowMenu.popup(pos)
                 }
                 Keys.onDownPressed: { catalogueScroll.stop(); tray.drawer.selectRow(currentIndex+1) }
                 Keys.onUpPressed: { catalogueScroll.stop(); tray.drawer.selectRow(currentIndex-1) }
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Plus && !tray.drawer.busy && !tray.drawer.current.archived) {
-                        tray.drawer.step(currentIndex,false)
+                    if ((event.key === Qt.Key_Plus || event.key === Qt.Key_Minus) && !tray.drawer.busy && !tray.archived) {
+                        if (!event.isAutoRepeat) tray.drawer.step(currentIndex,false,event.key === Qt.Key_Minus)
                         event.accepted = true
                     } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier)) {
                         if (currentItem) context(currentIndex,currentItem.mapToItem(list,110,32))
@@ -206,29 +230,87 @@ Item {
                     }
                 }
                 PaperMenu {
-                    id: rowMenu; objectName: "rowMenu"; parent: list
-                    readonly property var card: tray.drawer.current
-                    readonly property var first: (card.sites || [])[0]
+                    id: rowMenu; objectName: "rowMenu"; parent: list; contextMenu: true
+                    property var card: ({})
+                    readonly property var targets: card.sites || []
                     readonly property bool writable: !card.archived && !tray.drawer.busy
+                    component LinkAction: PaperItem {
+                        required property var modelData
+                        readonly property string detail: modelData.season ? "S"+modelData.season : modelData.detail
+                        symbol: "chain"; provider: modelData.provider || ""
+                        text: modelData.name + (detail ? " · " + detail : "")
+                        Accessible.name: modelData.name + (modelData.detail ? " · " + modelData.detail : "")
+                    }
                     PaperItem {
                         text: rowMenu.card.kind === "movie" ? "Mark watched" : "Advance progress"
+                        symbol: rowMenu.card.kind === "movie" ? "check" : "advance"
+                        visible: !tray.archived
                         shortcutText: "+"; enabled: rowMenu.writable && !!rowMenu.card.canStep
                         onTriggered: tray.drawer.step(tray.drawer.selected,false)
                     }
-                    PaperItem { objectName: "editRow"; text: "Edit card"; enabled: rowMenu.writable; onTriggered: tray.ui.edit(false) }
-                    PaperItem { text: "Copy title"; onTriggered: tray.drawer.copy(rowMenu.card.title) }
                     PaperItem {
-                        text: rowMenu.first ? "Open " + rowMenu.first.name : "Open link"
-                        visible: !!rowMenu.first
-                        onTriggered: tray.drawer.openLink(rowMenu.first.url)
+                        text: "Step back"; shortcutText: "−"; symbol: "back"
+                        visible: !tray.archived && rowMenu.card.kind !== "movie"
+                        enabled: rowMenu.writable && !!rowMenu.card.canRetreat
+                        onTriggered: tray.drawer.step(tray.drawer.selected,false,true)
+                    }
+                    PaperItem { objectName: "editRow"; text: "Edit card"; symbol: "pencil"; visible: !tray.archived; enabled: rowMenu.writable; onTriggered: tray.ui.edit(false) }
+                    PaperMenu {
+                        objectName: "rowStatus"; title: "Set status"; symbol: "status"; width: 177
+                        nested: true; listed: !tray.archived; enabled: rowMenu.writable
+                        Repeater {
+                            model: tray.ui.statuses
+                            PaperItem {
+                                required property string modelData
+                                text: tray.ui.stateName(modelData); marked: rowMenu.card.status===modelData
+                                enabled: rowMenu.writable
+                                onTriggered: tray.drawer.edit({status:modelData},false)
+                            }
+                        }
+                    }
+                    PaperDivider { visible: !tray.archived }
+                    PaperItem {
+                        text: rowMenu.targets.length===1 ? "Open " + rowMenu.targets[0].name : ""
+                        symbol: "open"; provider: rowMenu.targets.length===1 ? rowMenu.targets[0].provider || "" : ""
+                        visible: rowMenu.targets.length===1
+                        onTriggered: tray.drawer.openLink(rowMenu.targets[0].url)
+                    }
+                    PaperMenu {
+                        title: "Open link"; symbol: "open"
+                        nested: true; listed: rowMenu.targets.length>1; width: 233
+                        Repeater {
+                            model: rowMenu.targets.length>1 ? rowMenu.targets : []
+                            LinkAction { onTriggered: tray.drawer.openLink(modelData.url) }
+                        }
+                    }
+                    PaperMenu {
+                        id: copyMenu; title: "Copy"; symbol: "copy"; nested: true; width: 233
+                        PaperItem { text: "Title"; symbol: "title"; onTriggered: tray.drawer.copy(rowMenu.card.title) }
+                        PaperItem { text: "Progress"; symbol: "book"; onTriggered: tray.drawer.copy(rowMenu.card.label) }
+                        MenuSeparator {
+                            visible: rowMenu.targets.length>0
+                            implicitHeight: visible ? 29 : 0; padding: 0; leftPadding: 42
+                            contentItem: Ink {
+                                text: "Link addresses"; caps: true; font.pixelSize: 10; color: "#895636"
+                            }
+                            background: Rectangle { color: "#12724a1d" }
+                        }
+                        Instantiator {
+                            onObjectAdded: (index,object) => copyMenu.insertItem(index+3,object)
+                            onObjectRemoved: (index,object) => copyMenu.removeItem(object)
+                            model: rowMenu.targets
+                            delegate: LinkAction { onTriggered: tray.drawer.copy(modelData.url) }
+                        }
                     }
                     PaperItem {
                         text: "Refresh releases"; enabled: rowMenu.writable && !tray.ui.demo
-                        visible: !!rowMenu.card.canRefresh
                         onTriggered: tray.drawer.refresh()
+                        symbol: "refresh"; visible: !tray.archived && !!rowMenu.card.canRefresh
                     }
+                    PaperDivider {}
                     PaperItem {
                         text: rowMenu.card.archived ? "Restore card" : "Archive card"
+                        symbol: rowMenu.card.archived ? "restore" : "archive"
                         enabled: !tray.drawer.busy
                         onTriggered: tray.drawer.edit({archived:!rowMenu.card.archived},false)
                     }
@@ -258,12 +340,17 @@ Item {
                     }
                     MouseArea {
                         id: hit; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: { catalogueScroll.stop(); tray.drawer.selectRow(row.index); list.forceActiveFocus() }
-                        onDoubleClicked: { tray.drawer.selectRow(row.index); if (!row.summary.archived) tray.ui.edit(false) }
-                    }
-                    TapHandler {
-                        acceptedButtons: Qt.RightButton
-                        onTapped: point => list.context(row.index,row.mapToItem(list,point.position))
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) { list.context(row.index,row.mapToItem(list,mouse.x,mouse.y)); return }
+                            catalogueScroll.stop(); tray.drawer.selectRow(row.index); list.forceActiveFocus()
+                        }
+                        onDoubleClicked: mouse => {
+                            if (mouse.button === Qt.LeftButton && !row.summary.archived) {
+                                tray.drawer.selectRow(row.index)
+                                tray.ui.edit(false)
+                            }
+                        }
                     }
                     Rectangle {
                         x: 14; width: 58; height: 25; radius: 3
@@ -306,14 +393,12 @@ Item {
                             font.pixelSize: 12; font.bold: row.summary.fresh; color: row.summary.fresh ? "#ad4229" : "#726653"
                             text: (row.summary.fresh ? "New  " : "Latest  ") + (row.summary.available || "") }
                     }
-                    ActionKey {
-                        id: plus; width: 33; height: 32; size: 21
+                    StepKey {
+                        id: plus; objectName: "rowStep"; width: visible ? 33 : 0; height: 32; size: 21
+                        visible: !tray.archived
+                        ui: tray.ui; card: row.summary; rowIndex: row.index
                         anchors.right: parent.right; anchors.rightMargin: 13; anchors.verticalCenter: parent.verticalCenter
                         anchors.verticalCenterOffset: -2
-                        text: row.summary.kind === "movie" ? "✓" : "+"
-                        hint: row.summary.kind === "movie" ? "Mark watched" : "Advance progress"
-                        enabled: !!row.summary.canStep && !row.summary.archived && !tray.drawer.busy
-                        onClicked: tray.drawer.step(row.index,false)
                     }
                 }
             }
@@ -322,14 +407,15 @@ Item {
             anchors.centerIn: parent; spacing: 14; visible: !tray.drawer.count
             Ink { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 25; serif: true; color: "#ffebbc"
                 text: tray.drawer.loading ? "Reading catalogue…" :
-                      tray.status === "archive" ? "No archived cards" :
+                      tray.archived ? (tray.query || tray.kind ? "No matching archived cards" : "No archived cards") :
+                      tray.kind || tray.query || tray.status ? "No matching cards" :
                       tray.drawer.total ? "No matching cards" : "Your first card" }
             ActionKey {
                 anchors.horizontalCenter: parent.horizontalCenter; text: "Clear filters"; dark: true
-                visible: !!tray.query || (!!tray.status && tray.status !== "archive")
-                onClicked: { tray.ui.clearSearch(); tray.openTab(tray.kind) }
+                visible: !!tray.query || !!tray.kind || (!!tray.status && !tray.archived)
+                onClicked: { tray.ui.restoreSearch(""); tray.openTab("") }
             }
-            ActionKey { anchors.horizontalCenter: parent.horizontalCenter; visible: !tray.drawer.busy; text: "＋  New card"; onClicked: tray.ui.edit(true) }
+            ActionKey { anchors.horizontalCenter: parent.horizontalCenter; visible: !tray.archived && !tray.drawer.busy; text: "＋  New card"; onClicked: tray.ui.edit(true) }
         }
     }
 
@@ -365,7 +451,7 @@ Item {
                 visible: !tray.drawer.busy
                 text: tray.status === "archive" ? "Back to catalogue" : "New releases"
                 size: 13; dark: true; flatInk: tray.status !== "new" && tray.status !== "archive"
-                onClicked: tray.status === "archive" ? tray.openTab("") : tray.toggleFilter("new")
+                onClicked: tray.archived ? tray.leaveArchive() : tray.toggleFilter("new")
             }
         }
     }

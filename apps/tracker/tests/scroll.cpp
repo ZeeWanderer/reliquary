@@ -46,6 +46,8 @@ void settle(QQuickItem *pane, double expected)
 }
 }
 
+QQuickItem *visibleButton(QQuickItem *root, const QString &label);
+
 void checkScrolling(QQuickWindow *window, Drawer &drawer)
 {
     // Populate the temporary drawer at realistic scale without issuing 1,311 model resets.
@@ -127,9 +129,44 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     settle(pane,end-step/8);
     QTest::mouseClick(window,Qt::LeftButton,{},center(rail));
     check(std::abs(offset(pane)/end-0.5)<0.002);
+    // A second click halfway down Recent must hit the same card.
+    waitForSheet(window);
+    const auto middle = offset(pane);
+    auto *rows = list->property("contentItem").value<QQuickItem *>();
+    check(rows);
+    QQuickItem *counter = nullptr;
+    for (auto *row : rows->childItems()) {
+        const auto y = row->mapToItem(list,row->boundingRect().center()).y();
+        if (y<=list->height()/3 || y>=2*list->height()/3) continue;
+        counter = row->findChild<QQuickItem *>("rowStep");
+        if (counter) break;
+    }
+    check(counter);
+    const QPoint target = center(counter);
+    QTest::mouseClick(window,Qt::LeftButton,{},target);
+    const auto id = drawer.current()["id"];
+    const int selected = drawer.selected();
+    check(drawer.selected()>500 && drawer.current()["progress"]=="3");
+    waitForSheet(window);
+    QTest::mouseClick(window,Qt::LeftButton,{},target);
+    check(drawer.current()["id"]==id && drawer.current()["progress"]=="4");
+    waitForSheet(window);
+    // ListView rounds a fractional rail drag to logical pixels on selection.
+    check(std::abs(offset(pane)-middle)<1 && center(counter)==target);
+    QTest::mouseClick(window,Qt::LeftButton,{},center(item(window,"menuKey")));
+    for (const auto &label : {"Archived cards","Back to catalogue"}) {
+        waitForSheet(window);
+        auto *key = visibleButton(window->contentItem(),label);
+        check(key);
+        QTest::mouseClick(window,Qt::LeftButton,{},center(key));
+    }
+    QTest::qWait(180);
+    check(drawer.current()["id"]==id && drawer.selected()==selected && std::abs(offset(pane)-middle)<1);
     QTest::mouseClick(window,Qt::LeftButton,{},rail->mapToScene({9,1}).toPoint());
     settle(pane,0);
-    check(drawer.selected()==0);
+    drawer.selectRow(0);
+    check(drawer.selected()==0 && drawer.current()["title"]=="Book 0");
+    waitForSheet(window);
 
     // The folded tab shares the writing margin. Its exposed lip beyond
     // the sheet must handle both wheel input and dragging.
@@ -141,6 +178,7 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     check(std::abs(paperRight - notes->mapToScene({writingWidth,0}).x() - 24) < 1);
     auto *edge = item(detail,"scrollRail");
     auto *tab = item(edge,"scrollGrip");
+    check(QTest::qWaitFor([&]{return tab->isVisible();}));
     auto lip = [paperRight](QQuickItem *grip) {
         check(grip->isVisible());
         check(grip->mapToScene({0,0}).x() < paperRight);
@@ -188,8 +226,8 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     auto *partsTab = item(releases,"scrollGrip");
     check(QTest::qWaitFor([&]{return partsTab->isVisible();}));
     waitForSheet(window);
-    auto *rows = releases->property("view").value<QQuickItem *>();
-    check(rows && std::abs(rows->width()-writingWidth)<1);
+    auto *partRows = releases->property("view").value<QQuickItem *>();
+    check(partRows && std::abs(partRows->width()-writingWidth)<1);
     wheel(lip(partsTab),-120);
     settle(releases,step);
 }

@@ -85,9 +85,9 @@ ColumnLayout {
                         Ink { caps: true; text: "Role" }
                         ActionKey {
                             flatInk: true; size: 14; height: 26; width: parent.width
-                            text: row.model.role+" ▾"; onClicked: roles.open()
+                            text: row.model.role+" ▾"; onClicked: roles.toggle()
                             PaperMenu {
-                                id: roles; width: 145
+                                id: roles; width: 145; y: parent.height
                                 Repeater {
                                     model: ["season","cour","extra"]
                                     PaperItem {

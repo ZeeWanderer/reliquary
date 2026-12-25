@@ -13,6 +13,8 @@ Column {
     property bool editing: false
     property bool creating: false
     property bool editingLinks: false
+    property bool linksTouched: false
+    readonly property bool showingLinks: creating || editingLinks
     property string errorMessage
     property bool showTmdb: false
     property var drafts: ({})
@@ -25,10 +27,11 @@ Column {
     readonly property bool reading: !movie && !episode
     readonly property bool hasImdb: movie || episode || !!card.imdb
     readonly property bool hasAniList: !grouped && (reading || kind === "anime")
-    spacing: creating ? 11 : 14
+    spacing: paper.height < 650 ? 9 : creating ? 11 : 14
 
     function load() {
         errorMessage = ""
+        linksTouched = false
         showTmdb = !!card.tmdb && !card.tmdbFromImdb
         drafts = {}
         kind = card.kind || "novel"
@@ -54,9 +57,10 @@ Column {
         if (isNew) {
             kind = initialKind || "novel"
             status = "active"
+            paper.home()
         }
-        paper.home()
-        name.forceActiveFocus()
+        if (isNew || paper.atTop) name.forceActiveFocus()
+        else paper.forceActiveFocus()
     }
     function chooseType(next) {
         if (!movie) drafts[episode ? "episode" : "chapter"] = mark.text
@@ -76,13 +80,12 @@ Column {
         editingLinks = false
         creating = false
         paper.showCard()
-        paper.home()
     }
     function lines(text) { return text.split("\n").map(s=>s.trim()).filter(Boolean) }
     function sources() {
         const patch = {kind:kind,links:lines(links.text)}
         if (hasImdb && (imdb.text.trim() || card.imdb)) patch.imdb = imdb.text.trim()
-        if (tmdb.visible && (tmdb.text.trim() || (card.tmdb && !card.tmdbFromImdb))) patch.tmdb = tmdb.text.trim()
+        if (showTmdb && (tmdb.text.trim() || (card.tmdb && !card.tmdbFromImdb))) patch.tmdb = tmdb.text.trim()
         if (hasAniList) {
             const id = drawer.aniListId(ani.text,kind) || ani.text.trim()
             if (id !== (((card.parts || [])[0] || {}).id || ""))
@@ -92,6 +95,9 @@ Column {
     }
     function preview() {
         const draft = sources()
+        if (card.tmdbFromImdb && !showTmdb && imdb.text.trim() === (card.imdb || "") &&
+                links.text === (card.links || []).join("\n"))
+            draft.tmdb = card.tmdb
         if (!draft.parts) draft.parts = card.parts || []
         draft.trackParts = !!card.trackParts
         return drawer.previewSites(draft)
@@ -105,9 +111,11 @@ Column {
         if (!episode && !movie) patch.unit = unit.text.trim()
         if (!card.trackParts && !movie && mark.text !== (card.progress || "")) patch.progress = mark.text
         if (card.repeat && again.text !== card.repeat) patch.repeat = again.text
+        for (const key of ["author","year","unit","notes","aliases","links"])
+            if (card[key] === undefined && !patch[key]?.length) delete patch[key]
         const issue = drawer.draftIssue(patch,creating)
         if (issue.message) {
-            if (issue.field === "links" && !creating) editingLinks = true
+            if (!creating && ["links","imdb","tmdb","anilist"].includes(issue.field)) editingLinks = true
             const fields = {title:name,progress:mark,repeat:again,anilist:ani,imdb:imdb,tmdb:tmdb,links:links}
             errorMessage = issue.message
             write(fields[issue.field])
@@ -135,13 +143,13 @@ Column {
         background: Rectangle {
             border.width: 2; radius: 3; border.color: stamp.ink; color: stamp.hovered ? "#0e422617" : "transparent"
         }
-        contentItem: Ink { id: stampText; caps: true; font.pixelSize: 14; text: form.ui.stateName(form.status) + " ▾"; color: stamp.ink; horizontalAlignment: Text.AlignHCenter }
+        contentItem: Ink { id: stampText; caps: true; font.pixelSize: 14; text: form.ui.stateName(form.status) + (form.card.archived ? "" : " ▾"); color: stamp.ink; horizontalAlignment: Text.AlignHCenter }
         Accessible.name: "Status, " + form.ui.stateName(form.status)
-        onClicked: stateMenu.open()
+        onClicked: stateMenu.toggle()
         PaperMenu {
             id: stateMenu; width: 180; y: parent.height
             Repeater {
-                model: ["active","planned","on-hold","completed","dropped"]
+                model: form.ui.statuses
                 PaperItem {
                     required property string modelData
                     text: form.ui.stateName(modelData); marked: modelData===form.status
@@ -156,7 +164,12 @@ Column {
     component Caption: Ink { caps: true; color: "#74664a" }
     component Rule: Rectangle { width: form.width; height: 1; color: "#8199a6" }
     component Line: PaperField {
-        onActiveFocusChanged: if (activeFocus) form.reveal(this)
+        readOnly: !form.writable
+        ruled: form.editing
+        onActiveFocusChanged: if (activeFocus && !readOnly) {
+            form.editing = true
+            form.reveal(this)
+        }
         onTextChanged: if (activeFocus) form.errorMessage = ""
         onAccepted: {
             if (!form.creating) { form.save(); return }
@@ -179,7 +192,7 @@ Column {
     }
 
     Column {
-        width: parent.width; spacing: 6
+        width: parent.width; spacing: form.creating ? 6 : 10
         RowLayout {
             width: parent.width; spacing: 10
             Writing {
@@ -195,36 +208,20 @@ Column {
             }
             StatusStamp { visible: form.creating; Layout.alignment: Qt.AlignTop; Layout.topMargin: 4; Layout.rightMargin: 2 }
         }
-        Ink {
-            visible: !form.editing && text.length > 0
-            width: parent.width; font.pixelSize: 16; color: "#716448"
-            text: [form.card.author,form.card.year].filter(Boolean).join("   ·   ")
-            MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onClicked: form.write(author) }
-        }
         RowLayout {
-            width: parent.width; visible: form.editing && (!form.creating || form.reading || form.movie); spacing: 12
+            width: parent.width; visible: !form.creating || form.reading || form.movie; spacing: 12
+            StatusStamp { visible: !form.creating; Layout.preferredHeight: 33; Layout.rightMargin: 4 }
             Line {
                 id: author; objectName: "cardAuthor"; visible: form.reading || !form.creating
-                placeholderText: form.reading ? "Author" : "Studio"; Layout.fillWidth: true
+                Accessible.name: form.reading ? "Author" : "Studio"
+                placeholderText: form.editing ? Accessible.name : ""; color: "#716448"
+                Layout.fillWidth: true; Layout.minimumWidth: 0
             }
             Line {
                 id: year; objectName: "cardYear"; visible: form.movie || !form.creating
-                placeholderText: "Year"; Layout.preferredWidth: 68; Layout.fillWidth: form.creating
+                Accessible.name: "Year"; color: "#716448"
+                placeholderText: form.editing ? "Year" : ""; Layout.preferredWidth: 68; Layout.fillWidth: form.creating
             }
-        }
-    }
-    RowLayout {
-        width: parent.width
-        visible: !form.creating
-        StatusStamp {}
-        Item { Layout.fillWidth: true }
-        ActionKey {
-            flatInk: true; size: 13
-            property int partCount: (form.card.parts || []).length
-            text: form.card.review || form.card.duplicate ? "Review parts" :
-                  partCount ? partCount + (partCount === 1 ? " part  ›" : " parts  ›") : "+  Add parts"
-            visible: form.kind === "anime" && !form.editing
-            enabled: form.writable; onClicked: form.paper.parts()
         }
     }
     Rule { visible: !form.creating }
@@ -234,48 +231,63 @@ Column {
             Layout.fillWidth: true; spacing: 5
             Caption { text: form.movie ? "Viewing" : "Progress" }
             Ink {
-                objectName: "progressLabel"
                 width: parent.width; mono: true; font.bold: true; font.pixelSize: 23; color: form.paper.pen
-                visible: form.movie || form.card.trackParts || !form.editing
+                visible: form.movie || !!form.card.trackParts
                 text: form.movie ? (form.status==="completed" ? "Watched" : "Unwatched") : form.card.label || ""
                 MouseArea {
-                    anchors.fill: parent; enabled: !form.movie && form.writable && !form.editing
-                    cursorShape: form.card.trackParts ? Qt.PointingHandCursor : Qt.IBeamCursor
-                    onClicked: form.card.trackParts ? form.paper.parts() : form.write(mark)
+                    anchors.fill: parent; enabled: !!form.card.trackParts && form.writable && !form.editing
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: form.paper.parts()
                 }
             }
             RowLayout {
-                width: parent.width; visible: !form.movie && !form.card.trackParts && form.editing
-                Line { id: unit; visible: !form.episode; placeholderText: "Ch"; Layout.preferredWidth: 72 }
+                objectName: "progressLabel"
+                width: parent.width; spacing: 10; visible: !form.movie && !form.card.trackParts
+                Line {
+                    id: unit
+                    visible: !form.episode && (form.creating || /^\d/.test(form.card.progress || ""))
+                    font.family: "Liberation Mono"; font.pixelSize: 23; font.bold: true
+                    placeholderText: "Ch"; Accessible.name: "Progress unit"
+                    placeholderTextColor: form.paper.pen
+                    Layout.preferredWidth: Math.max(2, Math.min(text.length, 8))*14 + 2
+                }
                 Line {
                     id: mark; objectName: "cardProgress"; font.family: "Liberation Mono"
-                    font.pixelSize: 22; font.bold: true; Layout.fillWidth: true
-                    placeholderText: form.episode ? "S01E02" : "Chapter or label"
+                    font.pixelSize: 23; font.bold: true; Layout.fillWidth: true; Layout.minimumWidth: 0
+                    placeholderText: !form.editing ? "Not started" : form.episode ? "S01E02" : "Chapter or label"
                     Accessible.name: form.episode ? "Season and episode" : "Progress"
                 }
             }
         }
         ActionKey {
-            text: form.movie ? "✓ Watched" : "+ 1"; dark: true; size: 16; Layout.preferredHeight: 38
-            visible: !form.editing
-            enabled: !!form.card.canStep && form.writable
-            onClicked: form.drawer.step(form.drawer.selected,false)
+            flatInk: true; size: 13
+            property int partCount: (form.card.parts || []).length
+            text: form.card.review || form.card.duplicate ? "Review parts" :
+                  partCount ? partCount + (partCount === 1 ? " part  ›" : " parts  ›") : "+  Add parts"
+            visible: form.kind === "anime" && !form.editing && !form.card.archived
+            enabled: form.writable; onClicked: form.paper.parts()
+        }
+        StepKey {
+            objectName: "cardStep"; ui: form.ui; card: form.card; rowIndex: form.drawer.selected
+            dark: true; size: 16; Layout.preferredHeight: 38
+            visible: !form.editing && !form.card.archived
         }
     }
     RowLayout {
         width: parent.width; visible: !form.movie && !form.creating
         Ink {
-            Layout.fillWidth: true; text: form.card.available ? "Latest   "+form.card.available : "No release data"
+            Layout.fillWidth: true; Layout.preferredHeight: 34
+            text: form.card.available ? "Latest   "+form.card.available : "No release data"
             color: form.card.fresh ? "#a9442c" : "#76694e"; font.bold: !!form.card.fresh; font.pixelSize: 14
         }
         ActionKey {
             text: "Refresh"; size: 13; flatInk: true
-            visible: !form.editing && !!form.card.canRefresh
+            visible: !form.editing && !form.card.archived && !!form.card.canRefresh
             enabled: form.writable && !form.ui.demo; onClicked: form.drawer.refresh()
         }
         ActionKey {
             text: form.card.repeat ? "Stop repeat" : "Repeat"; size: 13; flatInk: true
-            visible: !form.editing && !!form.card.position && form.card.position !== "0"
+            visible: !form.editing && !form.card.archived && !!form.card.position && form.card.position !== "0"
             enabled: form.writable
             onClicked: form.drawer.progress(form.card.repeat ? "" : form.episode ? "S1E0" : "0",true)
         }
@@ -283,13 +295,14 @@ Column {
     RowLayout {
         width: parent.width; visible: !!form.card.repeat; enabled: form.writable
         Caption { text: "Repeat" }
-        Line { id: again; visible: form.editing; Layout.fillWidth: true; placeholderText: "Repeat position" }
-        Ink {
-            visible: !form.editing; Layout.fillWidth: true; text: form.card.repeat || ""; mono: true
-            color: form.paper.pen; font.bold: true
-            MouseArea { anchors.fill: parent; onClicked: form.write(again); cursorShape: Qt.IBeamCursor }
+        Line {
+            id: again; Layout.fillWidth: true; Layout.preferredHeight: 34; placeholderText: "Repeat position"
+            font.family: "Liberation Mono"; font.bold: true
         }
-        ActionKey { visible: !form.editing; text: "+ 1"; onClicked: form.drawer.step(form.drawer.selected,true) }
+        StepKey {
+            ui: form.ui; card: form.card; rowIndex: form.drawer.selected; repeat: true; dark: true
+            visible: !form.editing && !form.card.archived
+        }
     }
     Rule { visible: !form.creating }
     Column {
@@ -299,42 +312,48 @@ Column {
             Caption { text: form.editingLinks ? "Links · one per line" : "Links" }
             Item { Layout.fillWidth: true }
             ActionKey {
-                visible: form.editing && form.hasImdb && !form.showTmdb
+                visible: form.showingLinks && form.hasImdb && !form.showTmdb
                 text: "+ TMDB"; size: 13; flatInk: true; Layout.preferredHeight: 26
                 onClicked: { form.showTmdb = true; tmdb.forceActiveFocus() }
             }
             ActionKey {
-                visible: !form.creating
-                text: form.editingLinks ? "Done" : links.text.trim() ? "Edit links" : "+  Add link"
+                visible: !form.creating && !form.card.archived
+                text: form.editingLinks ? "Done" : sitePreview.sites.length ? "Edit links" : "+  Add link"
                 flatInk: true; size: 13; enabled: form.writable
                 onClicked: {
                     if (form.editingLinks && !form.drawer.checkLinks(form.lines(links.text))) return
                     form.editingLinks = !form.editingLinks
-                    if (form.editingLinks) { form.editing = true; links.forceActiveFocus(); links.cursorPosition=links.length }
+                    if (form.editingLinks) {
+                        form.editing = true
+                        form.linksTouched = true
+                        const provider = [ani,imdb,tmdb].find(field => field.visible && field.text)
+                        if (provider) form.write(provider)
+                        else { links.forceActiveFocus(); links.cursorPosition=links.length }
+                    }
                 }
             }
         }
         Line {
             id: ani; objectName: "cardAniList"; width: parent.width
-            visible: form.editing && form.hasAniList
+            visible: form.showingLinks && form.hasAniList
             placeholderText: "AniList link or ID"; Accessible.name: placeholderText
         }
-        Ink { visible: form.editing && form.grouped; text: "Change AniList links in Parts."; font.italic: true }
+        Ink { visible: form.showingLinks && form.grouped; text: "Change AniList links in Parts."; font.italic: true }
         Line {
             id: imdb; objectName: "cardImdb"; width: parent.width
-            visible: form.editing && form.hasImdb
+            visible: form.showingLinks && form.hasImdb
             placeholderText: "IMDb title link or ID"; Accessible.name: placeholderText
         }
         Line {
             id: tmdb; objectName: "cardTmdb"; width: parent.width
-            visible: form.editing && form.showTmdb && (form.hasImdb || !!form.card.tmdb)
+            visible: form.showingLinks && form.showTmdb && (form.hasImdb || !!form.card.tmdb)
             placeholderText: form.movie ? "TMDB movie link or ID" : "TMDB TV link or ID"
             Accessible.name: placeholderText
         }
         SiteLinks {
-            objectName: "linkPreview"; width: parent.width; visible: !form.editingLinks && sites.length > 0
+            id: sitePreview; objectName: "linkPreview"; width: parent.width; visible: !form.editingLinks && sites.length > 0
             drawer: form.drawer
-            sites: form.editingLinks ? [] : form.editing ? form.preview() : form.card.sites || []
+            sites: form.editingLinks ? [] : form.creating || form.linksTouched ? form.preview() : form.card.sites || []
         }
         Writing {
             id: links; objectName: "cardLinks"; visible: form.creating || form.editingLinks; font.family: "Lato"; font.pixelSize: 15
@@ -349,17 +368,12 @@ Column {
         Writing {
             id: notes; objectName: "cardNotes"
             font.italic: true; font.pixelSize: 18; ruledLines: form.creating ? 2 : 4
-            placeholderText: "Write a note…"; Accessible.name: "Notes"
+            placeholderText: form.card.archived ? "No notes" : "Write a note…"; Accessible.name: "Notes"
         }
     }
-    Ink {
-        width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 14; color: "#776649"
-        text: (form.card.aliases || []).join("  ·  "); visible: !form.editing && text !== ""
-        MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onClicked: form.write(aliases) }
-    }
     Column {
-        width: parent.width; visible: form.editing; spacing: 10
-        Caption { text: "Alternate titles · one per line" }
-        Writing { id: aliases; ruledLines: 2; font.pixelSize: 16 }
+        width: parent.width; visible: form.editing || aliases.length > 0; spacing: 8
+        Caption { text: form.editing ? "Alternate titles · one per line" : "Alternate titles" }
+        Writing { id: aliases; ruledLines: form.editing ? 2 : 0; font.pixelSize: 16 }
     }
 }

@@ -227,40 +227,56 @@ QJsonArray sites(const Card &card)
         {"fanfox.net","FanFox"},{"mangadex.org","MangaDex"},{"youtube.com","YouTube"},
         {"youtu.be","YouTube"},{"scribblehub.com","Scribble Hub"},{"webnovel.com","Webnovel"}
     };
+    // The address list can be in a different order from the release list.
+    // Number only confirmed seasons, independently of any provider titles.
     const auto parts = card["parts"].toArray();
+    QHash<QString,Card> releases;
+    if (parts.size()>1) {
+        const bool tracked = card["trackParts"].toBool();
+        int season=0, extra=0, cour=1;
+        for (const auto &value : parts) {
+            const auto part = value.toObject();
+            const auto id = part["id"].toString(), role = part["role"].toString();
+            if (role=="season") { ++season; cour=1; }
+            else if (role=="cour") ++cour;
+            else ++extra;
+            auto detail = part["name"].toString();
+            if (detail.isEmpty()) {
+                if (!tracked) detail = "№ "+id;
+                else if (role=="extra") detail = "Extra "+QString::number(extra);
+                else if (role=="cour") detail = QString("S%1 · Cour %2").arg(season).arg(cour);
+                else detail = "Season "+QString::number(season);
+            }
+            auto &release = releases[id];
+            release["detail"] = detail;
+            if (tracked && role=="season") release["season"] = season;
+        }
+    }
+    const auto kind = card["kind"].toString();
     QJsonArray result;
     QHash<QString,int> counts;
     for (const auto &url : addresses(card)) {
-        const QUrl parsed(url);
-        auto host = parsed.host();
+        auto host = QUrl(url).host();
         if (host.startsWith("www.")) host.remove(0,4);
         auto name = names.value(host,host);
-        if (name==host && !providerId("imdb",url).isEmpty()) name = "IMDb";
-        if (name==host && !providerId("tmdb",url).isEmpty()) name = "TMDB";
-        QString detail;
-        if (host=="anilist.co" && parts.size()>1) {
-            const auto id = parsed.path().section('/',2,2);
-            int season=0, extra=0, cour=1;
-            for (const auto &value : parts) {
-                const auto part = value.toObject();
-                const auto role = part["role"].toString();
-                if (role=="season") { ++season; cour=1; }
-                else if (role=="cour") ++cour;
-                else ++extra;
-                if (part["id"]!=id) continue;
-                detail = part["name"].toString();
-                if (detail.isEmpty()) {
-                    if (!card["trackParts"].toBool()) detail = "№ "+id;
-                    else if (role=="extra") detail = "Extra "+QString::number(extra);
-                    else if (role=="cour") detail = QString("S%1 · Cour %2").arg(season).arg(cour);
-                    else detail = "Season "+QString::number(season);
-                }
-                break;
-            }
+        Card site;
+        if (const auto id = providerId("anilist",url,kind); !id.isEmpty()) {
+            site = releases.value(id);
+            site["provider"] = "anilist";
+            name = "AniList";
+        } else if (!providerId("imdb",url).isEmpty()) {
+            site["provider"] = "imdb";
+            name = "IMDb";
+        } else if (!providerId("tmdb",url,kind).isEmpty()) {
+            site["provider"] = "tmdb";
+            name = "TMDB";
         }
         const int number = ++counts[name];
-        if (detail.isEmpty() && number>1) detail = QString::number(number);
-        result << Card{{"url",url},{"name",name},{"detail",detail},{"host",host}};
+        if (!site.contains("detail")) site["detail"] = number>1 ? QString::number(number) : QString{};
+        site["url"] = url;
+        site["name"] = name;
+        site["host"] = host;
+        result << site;
     }
     return result;
 }

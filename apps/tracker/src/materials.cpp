@@ -1,5 +1,6 @@
 #include <QDir>
 #include <QImage>
+#include <QPainter>
 #include <QRandomGenerator>
 #include <cmath>
 
@@ -7,6 +8,21 @@
 // growth rings. Paper and painted steel use the same light at finer scales.
 static QImage texture(const QString &name)
 {
+    // A few flecks of bare paper where the rubber stamp missed a fibre.
+    if (name == "ink") {
+        QImage ink(225,90,QImage::Format_ARGB32_Premultiplied);
+        ink.fill(Qt::transparent);
+        QPainter painter(&ink);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QRandomGenerator rng(119);
+        for (int i=0; i<190; ++i) {
+            const double x = rng.bounded(225), y = rng.bounded(90);
+            const double w = 0.7 + rng.generateDouble()*2.8, h = 0.8 + rng.generateDouble()*1.6;
+            painter.fillRect(QRectF(x,y,w,h), QColor(252,242,214,rng.bounded(92,190)));
+        }
+        painter.end();
+        return ink;
+    }
     const bool wood = name == "oak";
     const int w = wood ? 1536 : 320, h = wood ? 768 : 320;
     QImage image(w,h,QImage::Format_ARGB32_Premultiplied);
@@ -43,7 +59,7 @@ int main(int argc, char **argv)
     if (argc != 2) return 1;
     const QDir output(QString::fromLocal8Bit(argv[1]));
     if (!output.mkpath(".")) return 1;
-    for (const QString name : {"oak", "steel", "paper"}) {
+    for (const QString name : {"oak", "steel", "paper", "ink"}) {
         const auto file = output.filePath(name + ".png");
         if (!texture(name).save(file, "PNG")) {
             qCritical("Failed to write %s", qPrintable(file));

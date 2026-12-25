@@ -15,7 +15,7 @@ PaperDialog {
     readonly property int actionWidth: 150
     readonly property int preferredRowHeight: 85
     title: "Compare AniList"
-    emblem: AniListMark { implicitWidth: 43; implicitHeight: 32 }
+    emblem: ProviderStamp { provider: "anilist" }
     tabSpace: review.overhang
     width: (reviewing ? 904 : 730) + tabSpace
     height: Math.min(implicitHeight,ui.height-58)
@@ -187,6 +187,7 @@ PaperDialog {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         implicitWidth: 132; enabled: !!entry.offer.action || adopt.checked
                                         onClicked: {
+                                            if (!dialog.ui.acceptAction(this,entry.offer.id)) return
                                             const service = dialog.service
                                             if (dialog.ui.drawer.applyEntry(service.entries,entry.offer.id,adopt.checked))
                                                 dialog.update(true)

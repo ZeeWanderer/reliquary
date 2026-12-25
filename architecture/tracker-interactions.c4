@@ -33,7 +33,7 @@ views {
           else 'Valid draft' {
             tracker.drawer -> tracker.store 'Save one new card. A write failure leaves the draft open'
             tracker.drawer -> tracker.ui 'Only after success, clear filters and locate the new card'
-            tracker.ui -> tracker.clipboard 'Show saved progress, link badges and available actions'
+            tracker.ui -> tracker.clipboard 'Show saved progress, link stamps and available actions'
           }
         }
       }
@@ -46,20 +46,20 @@ views {
     description 'The clipboard follows the selected tray row. Quick actions apply immediately. Editing text or rearranging parts opens a draft on the same paper. Archived cards must be restored before editing.'
     tracker.ui -> tracker.tray 'Choose a tab, filter or search. Ctrl+F selects the query'
     tracker.tray -> tracker.drawer 'Resolve a title, alias, site or pasted provider URL. Select by click, arrow keys or right-click'
-    tracker.drawer -> tracker.clipboard 'Show progress, repeat, available releases, provider badges and notes'
+    tracker.drawer -> tracker.clipboard 'Show progress, repeat, available releases, stamped links and notes'
     alt {
-      when 'Advance progress' {
-        tracker.tray -> tracker.drawer 'Use + on a row or the keyboard. Movies use Mark watched'
-        tracker.drawer -> tracker.domain 'Advance the saved position using known season and part boundaries. Keep zero padding'
+      when 'Adjust progress' {
+        tracker.tray -> tracker.drawer 'Click plus to advance or right-click it to step back. The row menu and + and − keys offer the same actions. Movies use Mark watched'
+        tracker.drawer -> tracker.domain 'Step the main or repeat position. Preserve episode padding, skip extras and require a known previous season length to cross a boundary'
         tracker.drawer -> tracker.store 'Write the changed card with its original revision'
       }
-      when 'Click the status stamp' {
+      when 'Click the status stamp or choose Set status on a row' {
         tracker.editor -> tracker.drawer 'Choose a status and apply it immediately'
         tracker.drawer -> tracker.store 'Write the changed card with its original revision'
       }
       else 'Edit card, click progress or write on the paper' {
-        tracker.clipboard -> tracker.editor 'Keep the saved type. Select progress for correction, or open the Parts sheet for counted anime'
-        tracker.editor -> tracker.drawer 'On Save, validate the changed fields. Leave the previous position intact on Cancel'
+        tracker.clipboard -> tracker.editor 'Keep the type, text geometry and scroll position. Reveal the caret only as needed. Open Parts for counted anime and Edit links for provider inputs'
+        tracker.editor -> tracker.drawer 'On Save, validate the changes and skip identical writes. Escape dismisses a menu before cancelling the draft'
         tracker.drawer -> tracker.store 'Check the original revision and save one card'
       }
     }
@@ -68,7 +68,49 @@ views {
         tracker.drawer -> tracker.ui 'Explain the conflict. Keep any open draft available to copy or cancel before reloading'
       }
       else 'Saved' {
-        tracker.drawer -> tracker.clipboard 'Reconcile the selection and show the updated values in the tray and on paper'
+        tracker.drawer -> tracker.clipboard 'Show the saved values on paper. Keep the row in Recent until a new query, explicit sort or reload'
+        tracker.tray -> tracker.drawer 'If the row leaves the filter, select its neighbour. Reject a rapid follow-up click in the same spot on a different card'
+      }
+    }
+  }
+
+  dynamic view trackerArchive {
+    variant sequence
+    title 'Tracker • Archive, browse and restore'
+    description 'Archiving is reversible. Keep the active catalogue available on return, even after changing tabs or searching in the archive.'
+    tracker.clipboard -> tracker.drawer 'Archive the selected card from the sheet or row menu'
+    tracker.drawer -> tracker.store 'Keep the card, progress, notes and links with the archive flag set'
+    tracker.drawer -> tracker.clipboard 'Remove only this row and show its nearest neighbour, or the empty state. Guard the next card against a second click on Archive or Restore'
+    tracker.ui -> tracker.tray 'Open Archived cards. Remember the search, filters, order, selected ID and scroll offset'
+    tracker.tray -> tracker.drawer 'Browse only archived cards with their own type counts. Clear filters stays in the archive'
+    tracker.drawer -> tracker.clipboard 'Show a read-only card and its links with Restore as the primary action'
+    alt {
+      when 'Restore' {
+        tracker.clipboard -> tracker.drawer 'Restore the selected card'
+        tracker.drawer -> tracker.store 'Clear the archive flag and return the card to the catalogue'
+        tracker.drawer -> tracker.clipboard 'Stay in the archive for the next card'
+      }
+      else 'Back to catalogue' {
+        tracker.tray -> tracker.drawer 'Resume the previous search, filters, selection and viewport. Keep the visible Recent order, appending restored matches until the next sort'
+      }
+    }
+  }
+
+  dynamic view trackerLinks {
+    variant sequence
+    title 'Tracker • Open and copy card links'
+    description 'Use solid ink for built-in IMDb, TMDB and AniList links and outlined stamps for ordinary sites. The treatment identifies the provider, independent of how the address was entered.'
+    tracker.editor -> tracker.drawer 'Preview draft links locally or read the saved selection, including archived cards'
+    tracker.drawer -> tracker.domain 'Match provider identities and return original addresses with their labels'
+    tracker.drawer -> tracker.editor 'A single AniList entry shows AL alone. Put S1, S2 and later season numbers in the seal. Keep extras, cours and unconfirmed parts distinct'
+    alt {
+      when 'Clipboard' {
+        tracker.editor -> tracker.drawer 'Click to open. Right-click for Open link and Copy address'
+      }
+      else 'Tray' {
+        tracker.ui -> tracker.tray 'Right-click a row or use the menu key. Select the row before building its menu'
+        tracker.tray -> tracker.drawer 'Open one link directly. For multiple links use Open link with the same season codes. Copy offers title, progress and individual addresses'
+        tracker.tray -> tracker.ui 'Escape dismisses a submenu first. Keep catalogue reloads suspended until the parent closes'
       }
     }
   }
@@ -100,9 +142,12 @@ views {
       when 'Cancelled, missing match or invalid details' {
         tracker.ui <- tracker.drawer 'Leave this card unchanged. Show failures by title and continue past individual mismatches'
       }
-      else 'Matching details' {
+      when 'Unchanged details' {
+        tracker.drawer -> tracker.ui 'Count a check without writing a revision or disturbing the selection, scroll position or order'
+      }
+      else 'Changed details' {
         tracker.providers -> tracker.store 'Save the resolved ID, IMDb source and release data together after checking the revision'
-        tracker.drawer -> tracker.ui 'Count one checked card and update the tray and clipboard together'
+        tracker.drawer -> tracker.ui 'Update the tray and clipboard together. Preserve personal edit times. Remove rows that left the filter without reordering the others'
       }
     }
   }

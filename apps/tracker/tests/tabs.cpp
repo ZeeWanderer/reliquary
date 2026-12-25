@@ -6,15 +6,15 @@
 
 #define check(condition) do { if (!(condition)) qFatal("Tab check failed at %d: %s",__LINE__,#condition); } while (false)
 
-namespace {
-QQuickItem *button(QQuickItem *root, const QString &label)
+QQuickItem *visibleButton(QQuickItem *root, const QString &label)
 {
     if (!root->isVisible()) return nullptr;
     if (root->property("text").toString()==label && root->property("down").isValid()) return root;
     for (auto *child : root->childItems())
-        if (auto *found = button(child,label)) return found;
+        if (auto *found = visibleButton(child,label)) return found;
     return nullptr;
 }
+namespace {
 void addSamples(Drawer &drawer)
 {
     for (const auto &kind : {"series","novel","manga","movie","anime"}) {
@@ -34,7 +34,7 @@ void checkTabs(QQuickWindow *window, Drawer &drawer)
 {
     drawer.reload();
     if (!drawer.total()) addSamples(drawer);
-    auto find = [&](QString label) {return button(window->contentItem(),label);};
+    auto find = [&](QString label) {return visibleButton(window->contentItem(),label);};
     auto click = [&](QString label) {
         auto *key = find(label);
         if (!key) qFatal("Missing button: %s",qPrintable(label));
@@ -119,7 +119,7 @@ void checkTabs(QQuickWindow *window, Drawer &drawer)
 void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, const QString &capture)
 {
     auto click = [&](const QString &label) {
-        auto *target = button(window->contentItem(),label);
+        auto *target = visibleButton(window->contentItem(),label);
         if (!target || !target->isEnabled()) qFatal("Unavailable button %s",qPrintable(label));
         QTest::mouseClick(window,Qt::LeftButton,{},target->mapToScene(target->boundingRect().center()).toPoint());
     };
@@ -142,7 +142,7 @@ void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, con
     auto *username = window->findChild<QQuickItem *>("aniUsername");
     check(dialog && list && username && QTest::qWaitFor([&]{return username->hasActiveFocus();}));
     shot("entry");
-    check(!button(window->contentItem(),"Read lists")->isEnabled());
+    check(!visibleButton(window->contentItem(),"Read lists")->isEnabled());
     account.compareFile(QUrl::fromLocalFile(drawer.path()+"/absent.json"));
     check(account.failed() && window->findChild<QQuickItem *>("comparisonStatus")->isVisible());
     shot("error");
@@ -172,6 +172,9 @@ void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, con
     click("Keep furthest");
     check(QTest::qWaitFor([&]{return list->property("count").toInt()==7;}));
     check(drawer.current()["status"]=="active" && drawer.current()["progress"]=="S1E4");
+    QTest::qWait(80);
+    click("Add card");
+    check(drawer.total()==3 && list->property("count").toInt()==6);
     QTest::qWait(80);
     click("Add card");
     check(drawer.total()==3 && list->property("count").toInt()==6);

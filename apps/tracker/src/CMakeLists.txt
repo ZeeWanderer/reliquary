@@ -3,7 +3,10 @@ target_sources(tracker_desktop PUBLIC FILE_SET CXX_MODULES FILES git.cppm catalo
 target_include_directories(tracker_desktop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(tracker_desktop PUBLIC tracker_core reliquary_git reliquary_desktopplugin reliquary_activation Qt6::Quick Qt6::QuickControls2
     Qt6::Network Qt6::Concurrent Qt6::DBus Qt6::Svg)
-qt_add_resources(tracker_desktop artwork PREFIX "/" BASE "../resources" FILES ../resources/tracker.svg)
+qt_add_resources(tracker_desktop artwork PREFIX "/" BASE "../resources" FILES
+    ../resources/tracker.svg
+    ../resources/stamps/imdb.svg ../resources/stamps/tmdb.svg
+    ../resources/stamps/anilist.svg ../resources/stamps/season.svg)
 
 # The MCP server never needs cabinet textures. Share one generated
 # resource object between the desktop and its window tests.
@@ -11,13 +14,13 @@ add_executable(tracker_tiles materials.cpp)
 set_target_properties(tracker_tiles PROPERTIES AUTOMOC OFF AUTOUIC OFF DEBUG_POSTFIX d)
 target_link_libraries(tracker_tiles PRIVATE Qt6::Gui)
 set(tiles "${CMAKE_CURRENT_BINARY_DIR}/tiles/$<CONFIG>")
-add_custom_command(OUTPUT "${tiles}/oak.png" "${tiles}/paper.png" "${tiles}/steel.png" "${tiles}/materials.qrc"
+add_custom_command(OUTPUT "${tiles}/oak.png" "${tiles}/paper.png" "${tiles}/steel.png" "${tiles}/ink.png" "${tiles}/materials.qrc"
     COMMAND tracker_tiles "${tiles}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/materials.qrc" "${tiles}/materials.qrc"
     DEPENDS tracker_tiles materials.qrc VERBATIM)
 reliquary_artwork(tracker_desktop tracker_cabinet "${tiles}/materials.qrc"
-    "${tiles}/oak.png" "${tiles}/paper.png" "${tiles}/steel.png")
+    "${tiles}/oak.png" "${tiles}/paper.png" "${tiles}/steel.png" "${tiles}/ink.png")
 
 add_library(tracker_http MODULE mcp/http.cpp mcp/http.h)
 target_link_libraries(tracker_http PRIVATE Qt6::Network)
@@ -45,7 +48,7 @@ set_source_files_properties(commandline.cpp main.cpp mcp/main.cpp account.cpp dr
 reliquary_add_desktop(tracker main.cpp commandline.cpp)
 target_sources(tracker PRIVATE FILE_SET CXX_MODULES FILES commandline.cppm)
 qt_add_qml_module(tracker URI Tracker.App QML_FILES
-    PaperDialog.qml PaperCheck.qml AniListMark.qml
+    PaperDialog.qml PaperCheck.qml PaperDivider.qml StepKey.qml InkMark.qml ProviderStamp.qml
     GitSheet.qml Preferences.qml PaperMenu.qml PaperItem.qml PaperField.qml PaperText.qml SiteLinks.qml
     Main.qml Cabinet.qml WindowKeys.qml CrossMark.qml ScrollPane.qml ActionKey.qml CardHint.qml Ink.qml Tray.qml IndexCard.qml CardEditor.qml PartsEditor.qml Compare.qml)
 target_link_libraries(tracker PRIVATE tracker_desktop reliquary_mcp)

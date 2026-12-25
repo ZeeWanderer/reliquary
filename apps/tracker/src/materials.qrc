@@ -3,5 +3,6 @@
         <file>oak.png</file>
         <file>steel.png</file>
         <file>paper.png</file>
+        <file>ink.png</file>
     </qresource>
 </RCC>

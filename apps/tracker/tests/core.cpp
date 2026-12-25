@@ -76,6 +76,24 @@ int main(int argc, char **argv)
     check(badges[1].toObject()["name"]=="reader.example.org" && badges[2].toObject()["name"]=="IMDb");
     check(badges[3].toObject()["name"]=="AniList" && badges[3].toObject()["detail"]=="Season 1");
     check(badges[4].toObject()["detail"]=="Extra 1" && badges[5].toObject()["detail"]=="S1 · Cour 2");
+    check(!badges[0].toObject().contains("provider") && badges[2].toObject()["provider"]=="imdb");
+    check(badges[3].toObject()["season"]==1 && !badges[4].toObject().contains("season") &&
+          !badges[5].toObject().contains("season"));
+    auto editions = linked;
+    auto mapped = editions["parts"].toArray();
+    mapped << Card{{"id","50"},{"role","season"},{"name","Return to Port"},{"total",12},{"watched",0}};
+    editions["parts"] = mapped;
+    editions["links"] = QJsonArray{"https://anilist.co/anime/50/Return-to-Port", "https://tmdb.org/tv/123-show",
+                                   "https://imdb.com/name/nm1234567", "https://imdb.com.example/title/tt1234567"};
+    const auto editionSites = sites(editions);
+    check(editionSites[0].toObject()["provider"]=="anilist" && editionSites[0].toObject()["season"]==2);
+    check(editionSites[0].toObject()["detail"]=="Return to Port" && editionSites[1].toObject()["provider"]=="tmdb");
+    check(!editionSites[2].toObject().contains("provider") && !editionSites[3].toObject().contains("provider"));
+    editions["trackParts"] = false;
+    check(!sites(editions)[0].toObject().contains("season"));
+    editions["parts"] = QJsonArray{mapped.last()};
+    editions["trackParts"] = true;
+    check(!sites(editions)[0].toObject().contains("season"));
     check(position(card)=="S1E14" && card["parts"].toArray()[1].toObject()["watched"]==1);
     check(advance(card) && position(card)=="S1E15");
     auto rewind = card;

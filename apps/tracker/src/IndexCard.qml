@@ -20,6 +20,7 @@ Item {
     function edit(isNew,kind) { if (!editing) form.begin(isNew,kind) }
     function parts() { if (!editing) partsEditor.start() }
     function home() { detailScroll.home() }
+    readonly property bool atTop: detailScroll.offset <= 0
     function cancel() {
         if (partsEditor.opened) partsEditor.close()
         else form.finish()
@@ -76,9 +77,9 @@ Item {
                     text: (board.hasCard || form.creating ? form.kind : "Index") + (form.creating ? " ▾" : "")
                     caps: true; font.pixelSize: 13; color: board.ui.tint(form.kind)
                 }
-                onClicked: types.open()
+                onClicked: types.toggle()
                 PaperMenu {
-                    id: types; objectName: "cardTypes"; width: 158
+                    id: types; objectName: "cardTypes"; width: 158; y: parent.height
                     Repeater {
                         model: ["novel","manga","anime","series","movie"]
                         PaperItem {
@@ -92,7 +93,7 @@ Item {
             }
             Item { Layout.fillWidth: true }
             Ink { mono: true; font.pixelSize: 13; color: "#8a6245"
-                text: partsEditor.opened ? "PARTS" : form.creating ? "NEW" : form.editing ? "DRAFT" :
+                text: partsEditor.opened ? "PARTS" : form.creating ? "NEW" : form.editing ? "DRAFT" : board.card.archived ? "ARCHIVED" :
                       board.ui.demo ? "SAMPLE" : board.hasCard ? "№ "+board.card.id.substring(0,6).toUpperCase() : "" }
         }
 
@@ -135,15 +136,23 @@ Item {
             anchors { bottom: parent.bottom; bottomMargin: 19; left: parent.left; leftMargin: board.inset; right: parent.right; rightMargin: 25+board.overhang }
             Item { Layout.fillWidth: true }
             ActionKey {
-                text: board.editing ? "Cancel" : board.card.archived ? "Restore" : "Archive"
+                text: board.editing ? "Cancel" : "Archive"
+                visible: board.editing || !board.card.archived
                 enabled: !board.drawer.busy; flatInk: true; size: 13
-                onClicked: board.editing ? board.cancel() : board.drawer.edit({archived:!board.card.archived},false)
+                onClicked: {
+                    if (board.editing) board.cancel()
+                    else if (board.ui.acceptAction(this,board.card.id)) board.drawer.edit({archived:true},false)
+                }
             }
             ActionKey {
-                text: board.editing ? (partsEditor.opened ? "Save parts" : "Save card") : "Edit card"
-                enabled: !board.drawer.busy; visible: !board.card.archived || form.creating
+                text: board.editing ? (partsEditor.opened ? "Save parts" : "Save card") : board.card.archived ? "Restore" : "Edit card"
+                enabled: !board.drawer.busy
                 dark: true; implicitWidth: 110; implicitHeight: 37
-                onClicked: board.editing ? board.save() : board.edit(false,"")
+                onClicked: {
+                    if (board.editing) board.save()
+                    else if (!board.card.archived) board.edit(false,"")
+                    else if (board.ui.acceptAction(this,board.card.id)) board.drawer.edit({archived:false},false)
+                }
             }
         }
         Ink {
