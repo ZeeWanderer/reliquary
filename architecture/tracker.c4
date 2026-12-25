@@ -15,8 +15,20 @@ model {
       metadata { source 'apps/tracker/src/desktopinstance.cpp' }
       description 'One cabinet per display. The demo uses its own name. Use a runtime lock if the session bus is unavailable.'
     }
-    tray = component 'Card tray and editor' {
-      metadata { source 'apps/tracker/src/Tray.qml' clipboard 'apps/tracker/src/IndexCard.qml' editor 'apps/tracker/src/CardEditor.qml' scroll 'apps/tracker/src/ScrollPane.qml' tests 'apps/tracker/tests/scroll.cpp' }
+    tray = component 'Card tray and filters' {
+      metadata { source 'apps/tracker/src/Tray.qml' scroll 'apps/tracker/src/ScrollPane.qml' tests 'apps/tracker/tests/scroll.cpp' }
+      description 'Filter by media type, status and text. Keep row progress, release marks and actions consistent with the selected sheet. Right-click targets the row under the pointer.'
+    }
+    clipboard = component 'Selected card and draft actions' {
+      metadata { source 'apps/tracker/src/IndexCard.qml' parts 'apps/tracker/src/PartsEditor.qml' tests 'apps/tracker/tests/clipboard.cpp' }
+      description 'Show the media type in the paper header. On a new card it opens a compact dropdown. Keep Save and Cancel outside the scrolling paper. Preserve selection and filters until a successful creation. Suspend external reloads while writing.'
+    }
+    editor = component 'Type, progress and links' {
+      metadata { source 'apps/tracker/src/CardEditor.qml' links 'apps/tracker/src/SiteLinks.qml' tests 'apps/tracker/tests/clipboard.cpp' }
+      description 'Start with the selected tray type. Show a title, status, type-specific fields and provider links before optional notes. Retain common fields across type changes and submit only applicable details.'
+    }
+    settings = component 'Local provider key' {
+      metadata { source 'apps/tracker/src/Preferences.qml' tests 'apps/tracker/tests/refresh.cpp' }
     }
     drawer = component 'Card model, filtering and refresh' {
       description 'Read, index and order changed snapshots on the catalogue worker. Check the generation before installing a snapshot and project the current filters on the GUI thread. Create network managers on first use.'
@@ -41,7 +53,8 @@ model {
       metadata { source 'apps/tracker/src/mcp/http.cpp' factory 'apps/tracker/src/mcp/http.h' }
     }
     providers = component 'Release requests and comparisons' {
-      metadata { source 'apps/tracker/src/providers.cpp' api 'apps/tracker/src/providers.cppm' comparisons 'apps/tracker/src/comparison.cpp' }
+      metadata { source 'apps/tracker/src/providers.cpp' api 'apps/tracker/src/providers.cppm' comparisons 'apps/tracker/src/comparison.cpp' tests 'apps/tracker/tests/refresh.cpp' }
+      description 'Resolve an IMDb title only on a requested refresh. Reuse the linked TMDB TV identity until the source changes. Keep the lookup and details together as one revision-checked card change.'
     }
     domain = component 'Card validation, progress and release groups' {
       metadata { source 'apps/tracker/src/domain.cpp' tests 'apps/tracker/tests/core.cpp' }
@@ -56,8 +69,15 @@ model {
     cli -> store 'Read and validate with --check'
     ui -> instances 'Claim or forward before opening a catalogue'
     ui -> drawer 'Start the watcher and read the catalogue while constructing the interactive window'
-    ui -> tray 'Display the cabinet and current draft'
-    tray -> drawer 'Read filtered rows and submit edits'
+    ui -> tray 'Display rows and select a media type'
+    tray -> drawer 'Read filtered rows, advance or refresh the selected card'
+    drawer -> clipboard 'Project selection and release data when no draft is open'
+    ui -> clipboard 'New card or Ctrl+N uses the active tab'
+    clipboard -> editor 'Open a blank draft or edit the selection'
+    editor -> drawer 'Preview links locally, submit a draft or refresh one saved card'
+    drawer -> ui 'Request settings for an explicit refresh without a key'
+    ui -> settings 'Open the key prompt'
+    settings -> drawer 'Save a key and resume the requested check'
     ui -> git 'Open, clone or publish a catalogue on request'
     git -> files 'Review and commit local changes'
     ui -> account 'Compare an account or export'
@@ -70,6 +90,7 @@ model {
     server -> domain 'Validate and apply card progress'
     server -> http 'Request AniList comparison or release updates'
     providers -> domain 'Update release metadata'
+    providers -> store 'Commit completed desktop refreshes at the original revision'
     store -> domain 'Validate records on load and save'
     store -> files 'Check marker and revisions and atomically save under the writer lock'
   }
@@ -82,6 +103,7 @@ model {
   tracker.ui -> reliquary.popups 'Open Git, settings and comparison on demand'
   tracker.ui -> reliquary.placement 'Restore the cabinet and keep its rim stable through minimization'
   tracker.tray -> reliquary.motion 'Scroll the tray and paper with wheel, touchpad or grip'
+  tracker.clipboard -> reliquary.motion 'Reveal the focused field on the scrolling sheet'
   tracker.server -> reliquary.stdio 'Serve one catalogue with a 1 MiB limit'
   tracker.server -> reliquary.schema 'Validate tool arguments and batch effects'
   tracker.server -> reliquary.loader 'Resolve the HTTP factory on demand'

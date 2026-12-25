@@ -227,7 +227,16 @@ with tempfile.TemporaryDirectory() as base:
         assert fixture.one(show["id"],"latest")["latest"] == ""
         fixture.call("refresh_releases", **ref(show), apply=True)
         assert fixture.one(show["id"],"latest")["latest"] == "S2E4"
-        anime = fixture.call("create_card", card={"kind":"anime","title":"Sample","parts":[{"id":"1"}]}, apply=True)
+        address = "https://m.imdb.com/title/tt1234567/?ref_=example"
+        pilot = fixture.call("create_card", card={"kind":"series","title":"Pilot","imdb":address,"progress":"S01E02"}, apply=True)
+        assert fixture.one(pilot["id"],"imdb")["imdb"] == "tt1234567"
+        assert fixture.call("query_cards", query=address)["matched"] == 1
+        assert fixture.call("refresh_releases", **ref(pilot))["latest"] == "S02E04"
+        assert not fixture.one(pilot["id"],"tmdb").get("tmdb")
+        fixture.call("refresh_releases", **ref(pilot), apply=True)
+        assert fixture.one(pilot["id"],"tmdb")["tmdb"] == "32"
+        anime = fixture.call("create_card", card={"kind":"anime","title":"Sample",
+                             "parts":[{"id":"https://anilist.co/anime/1/Sample"}]}, apply=True)
         account = fixture.call("compare_anilist", username="reader", media="anime")
         offer = account["differences"][0]
         assert offer["anilistId"] == "1" and offer["cardId"] == anime["id"]

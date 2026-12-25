@@ -1,0 +1,109 @@
+views {
+  dynamic view trackerNewCard {
+    variant sequence
+    title 'Tracker • Create a card on the clipboard'
+    description 'Keep the tray in place during entry. The header shows the current type and opens a dropdown on request. Save card and Cancel stay pinned while the fields scroll. Creating a card works offline.'
+    tracker.ui -> tracker.clipboard 'New card or Ctrl+N. Suspend reloads and lock the current tray selection'
+    tracker.clipboard -> tracker.editor 'Start on the selected type, or Novel from All media. Focus Title beside the Active status stamp'
+    alt {
+      when 'Series or anime' {
+        tracker.clipboard -> tracker.editor 'Enter a season and episode together, such as S01E02. Offer IMDb, plus AniList for anime'
+      }
+      when 'Novel or manga' {
+        tracker.clipboard -> tracker.editor 'Offer author, chapter or custom label and an optional AniList link'
+      }
+      else 'Movie' {
+        tracker.clipboard -> tracker.editor 'Offer year and IMDb. Completed records a viewing without an episode mark'
+      }
+    }
+    tracker.editor -> tracker.drawer 'Preview pasted links locally. Keep manual TMDB input behind + TMDB. Put other links, notes and aliases below the primary fields'
+    tracker.editor -> tracker.clipboard 'Changing type retains title, status and notes. Keep chapter and episode drafts separate. Enter advances through single-line fields'
+    alt {
+      when 'Cancel or Escape' {
+        tracker.ui <- tracker.clipboard 'Discard the draft and restore the previous selection and filters'
+      }
+      else 'Save card or Ctrl+S' {
+        tracker.clipboard -> tracker.editor 'Submit the fields for the chosen media type'
+        tracker.editor -> tracker.drawer 'Require a title. Check any progress and provider links, including duplicate identities'
+        tracker.drawer -> tracker.domain 'Normalize title links to IDs and compare episode positions numerically'
+        alt {
+          when 'Invalid input or duplicate identity' {
+            tracker.editor <- tracker.drawer 'Keep the draft. Explain the issue above the actions and reveal the field for correction'
+          }
+          else 'Valid draft' {
+            tracker.drawer -> tracker.store 'Save one new card. A write failure leaves the draft open'
+            tracker.drawer -> tracker.ui 'Only after success, clear filters and locate the new card'
+            tracker.ui -> tracker.clipboard 'Show saved progress, link badges and available actions'
+          }
+        }
+      }
+    }
+  }
+
+  dynamic view trackerCardWorkflow {
+    variant sequence
+    title 'Tracker • Browse, advance and correct a saved card'
+    description 'The clipboard follows the selected tray row. Quick actions apply immediately. Editing text or rearranging parts opens a draft on the same paper. Archived cards must be restored before editing.'
+    tracker.ui -> tracker.tray 'Choose a tab, filter or search. Ctrl+F selects the query'
+    tracker.tray -> tracker.drawer 'Resolve a title, alias, site or pasted provider URL. Select by click, arrow keys or right-click'
+    tracker.drawer -> tracker.clipboard 'Show progress, repeat, available releases, provider badges and notes'
+    alt {
+      when 'Advance progress' {
+        tracker.tray -> tracker.drawer 'Use + on a row or the keyboard. Movies use Mark watched'
+        tracker.drawer -> tracker.domain 'Advance the saved position using known season and part boundaries. Keep zero padding'
+        tracker.drawer -> tracker.store 'Write the changed card with its original revision'
+      }
+      when 'Click the status stamp' {
+        tracker.editor -> tracker.drawer 'Choose a status and apply it immediately'
+        tracker.drawer -> tracker.store 'Write the changed card with its original revision'
+      }
+      else 'Edit card, click progress or write on the paper' {
+        tracker.clipboard -> tracker.editor 'Keep the saved type. Select progress for correction, or open the Parts sheet for counted anime'
+        tracker.editor -> tracker.drawer 'On Save, validate the changed fields. Leave the previous position intact on Cancel'
+        tracker.drawer -> tracker.store 'Check the original revision and save one card'
+      }
+    }
+    alt {
+      when 'A concurrent writer changed the file' {
+        tracker.drawer -> tracker.ui 'Explain the conflict. Keep any open draft available to copy or cancel before reloading'
+      }
+      else 'Saved' {
+        tracker.drawer -> tracker.clipboard 'Reconcile the selection and show the updated values in the tray and on paper'
+      }
+    }
+  }
+
+  dynamic view trackerSeriesRefresh {
+    variant sequence
+    title 'Tracker • Refresh a linked series'
+    description 'Offer Refresh on a linked card and in its tray menu. An IMDb title in ordinary links also works. Anime with AniList parts follows its existing AniList path. Both desktop and MCP use the same provider rules.'
+    tracker.editor -> tracker.drawer 'Refresh one saved card, or use Refresh results from the cabinet'
+    alt {
+      when 'Missing local API key' {
+        tracker.drawer -> tracker.ui 'Pause before sending any request'
+        tracker.ui -> tracker.settings 'Offer Save and refresh, Cancel or skipping series in a bulk check'
+        tracker.settings -> tracker.drawer 'Resume the selected scope only on request'
+      }
+      else 'Configured' {
+        tracker.drawer -> tracker.providers 'Build a request from the stored ID or a recognized provider URL'
+      }
+    }
+    alt {
+      when 'IMDb only' {
+        tracker.drawer -> tracker.providers 'Find the IMDb ID on TMDB. Require a single TV match and queue its details using the original revision'
+      }
+      else 'TMDB already known' {
+        tracker.drawer -> tracker.providers 'Use the linked TV ID directly'
+      }
+    }
+    alt {
+      when 'Cancelled, missing match or invalid details' {
+        tracker.ui <- tracker.drawer 'Leave this card unchanged. Show failures by title and continue past individual mismatches'
+      }
+      else 'Matching details' {
+        tracker.providers -> tracker.store 'Save the resolved ID, IMDb source and release data together after checking the revision'
+        tracker.drawer -> tracker.ui 'Count one checked card and update the tray and clipboard together'
+      }
+    }
+  }
+}

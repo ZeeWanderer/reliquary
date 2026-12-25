@@ -46,6 +46,8 @@ public:
     Q_INVOKABLE void step(int row, bool repeat);
     Q_INVOKABLE bool progress(QString value, bool repeat);
     Q_INVOKABLE bool edit(const QVariantMap &changes, bool create = false);
+    Q_INVOKABLE QVariantMap draftIssue(const QVariantMap &draft, bool create) const;
+    Q_INVOKABLE QString aniListId(const QString &input, const QString &kind) const;
     Q_INVOKABLE QVariantList project(const QVariantList &parts);
     Q_INVOKABLE QVariantList previewSites(const QVariantMap &draft) const;
     Q_INVOKABLE bool checkLinks(const QStringList &links);

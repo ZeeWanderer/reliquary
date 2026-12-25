@@ -16,13 +16,15 @@ inline const QStringList kinds{"novel", "manga", "series", "anime", "movie"};
 inline const QStringList states{"active", "planned", "on-hold", "completed", "dropped"};
 
 struct Episode {
-    int season = 0, episode = 0;
-    explicit operator bool() const { return season > 0; }
-    QString text() const;
+    int season = -1, episode = 0;
+    explicit operator bool() const { return season >= 0; }
+    QString text(const QString &style = {}) const;
     auto operator<=>(const Episode &) const = default;
 };
 Episode parseEpisode(const QString &text);
 bool safeUrl(const QString &address);
+QString providerId(const QString &provider, const QString &input, const QString &kind = {});
+QString linkedId(const Card &card, const QString &provider);
 bool episodic(const Card &card);
 void validate(const Card &card);
 QString position(const Card &card);

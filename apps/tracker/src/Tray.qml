@@ -224,7 +224,7 @@ Item {
                     }
                     PaperItem {
                         text: "Refresh releases"; enabled: rowMenu.writable && !tray.ui.demo
-                        visible: rowMenu.card.kind==="series" ? !!rowMenu.card.tmdb : (rowMenu.card.parts || []).length > 0
+                        visible: !!rowMenu.card.canRefresh
                         onTriggered: tray.drawer.refresh()
                     }
                     PaperItem {

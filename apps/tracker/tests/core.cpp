@@ -123,4 +123,47 @@ int main(int argc, char **argv)
     const auto tmdb = QJsonDocument::fromJson(R"({"id":32,"seasons":[{"season_number":1,"episode_count":8}],
         "last_episode_to_air":{"season_number":1,"episode_number":7}})").object();
     check(latest(applyMetadata(series,tmdb))=="S1E7");
+    check(parseEpisode("s 01 e 02")==parseEpisode("1x2"));
+    check(parseEpisode("S00E01") && !parseEpisode("S01") && !parseEpisode("S-1E2"));
+    auto show = editCard({},{{"kind","series"},{"title","Pilot"},{"status","active"},{"progress","01x02"},
+                            {"imdb","  https://m.imdb.com/title/TT1234567/?ref_=test#cast  "}});
+    validate(show);
+    check(show["imdb"]=="tt1234567" && position(show)=="S01E02" && canRefresh(show));
+    check(CardQuery("https://www.imdb.com/title/tt1234567/plotsummary").matches(show));
+    check(advance(show) && position(show)=="S01E03");
+    setProgress(show,"S00E01");
+    check(position(show)=="S00E01" && !advance(show));
+    show["seasons"]=Card{{"0",1},{"1",8},{"2",10}};
+    check(advance(show) && position(show)=="S01E01");
+    setProgress(show,"S01E08");
+    check(advance(show) && position(show)=="S02E01");
+    setProgress(show,"s01e02",true);
+    check(advance(show,true) && show["repeat"]=="S01E03");
+    for (auto invalid : {"https://imdb.com.invalid/title/tt1234567","https://badimdb.com/title/tt1234567",
+                         "https://user@imdb.com/title/tt1234567","https://imdb.com/name/tt1234567",
+                         "https://imdb.com/title/tt1234567extra","file://imdb.com/title/tt1234567"})
+        rejects([&]{editCard(show,{{"imdb",invalid}});});
+    check(providerId("anilist","anilist.co/anime/123/Example","anime")=="123");
+    const auto animeLink = editCard({},{{"kind","anime"},{"links",QJsonArray{"https://anilist.co/anime/123/Example"}}});
+    check(canRefresh(animeLink) && addresses(animeLink).size()==1 && CardQuery("anilist:123").matches(animeLink));
+    check(providerId("tmdb","https://themoviedb.org/tv/32-title?lang=en","series")=="32");
+    check(providerId("tmdb","https://themoviedb.org/movie/32-title","series").isEmpty());
+    auto linkedShow = editCard(show,{{"imdb",""},{"links",QJsonArray{"https://imdb.com/title/tt1234567/"}}});
+    check(!linkedShow.contains("imdb") && CardQuery("imdb:tt1234567").matches(linkedShow));
+    const auto find = metadataRequest(linkedShow,"sample-key");
+    check(find.lookup && find.url.path()=="/3/find/tt1234567" && find.url.query().contains("external_source=imdb_id"));
+    const Card match{{"id",32}};
+    rejects([&]{resolveSeries(show,{{"movie_results",QJsonArray{match}}});});
+    rejects([&]{resolveSeries(show,{{"tv_results",QJsonArray{match,match}}});});
+    auto resolved = resolveSeries(show,{{"tv_results",QJsonArray{match}}});
+    check(metadataRequest(resolved,"sample-key").url.path()=="/3/tv/32");
+    check(!show.contains("tmdb"));
+    resolved = applyMetadata(resolved,tmdb);
+    check(latest(resolved)=="S01E07" && resolved["tmdb"]=="32");
+    resolved["id"]="saved";
+    const auto changed = editCard(resolved,{{"imdb","tt7654321"}});
+    check(!changed.contains("tmdb") && !changed.contains("seasons") && latest(changed).isEmpty());
+    const auto manual = editCard(resolved,{{"tmdb","tmdb.org/tv/84"},{"imdb","tt7654321"}});
+    check(manual["tmdb"]=="84" && !manual.contains("tmdbFromImdb"));
+    check(latest(applyMetadata(series,{{"id",32},{"seasons",QJsonArray{}},{"last_episode_to_air",QJsonValue::Null}})).isEmpty());
 }

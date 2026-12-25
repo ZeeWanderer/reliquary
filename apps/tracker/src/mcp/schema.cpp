@@ -96,15 +96,15 @@ Array tools(bool readOnly)
 
     const auto links = list(text(4096, 1), 40), aliases = list(text(512, 1), 40);
     const auto partId = Object{{"type", "string"}, {"pattern", "^[1-9][0-9]{0,9}$"}};
-    const auto part = object({{"id", partId},
+    const auto part = object({{"id", text(4096, 1)},
                               {"role", values({"season", "cour", "extra"})},
                               {"total", integer(0, 9999)},
                               {"watched", integer(0, 9999)}},
                              {"id"});
     Object scalars{{"title", text(512, 1)}, {"status", values(states)}, {"author", text()},
                    {"year", text(32)},      {"unit", text(40)},         {"progress", text(128)},
-                   {"repeat", text(128)},   {"notes", text(65536)},     {"imdb", text(32)},
-                   {"tmdb", text(12)}};
+                   {"repeat", text(128)},   {"notes", text(65536)},     {"imdb", text(4096)},
+                   {"tmdb", text(4096)}};
     Object create = scalars;
     create["kind"] = values(kinds);
     create["links"] = links;
@@ -112,7 +112,8 @@ Array tools(bool readOnly)
     create["parts"] = list(part, 500);
     create["trackParts"] = flag;
     add("create_card",
-        "Add one planned card or specify status. Each part uses an AniList id. Duplicate titles, links or "
+        "Add one planned card or specify status. Use S01E02 for episodes. IMDb and TMDB accept IDs or links. "
+        "An IMDb title suffices for TV refresh. Each part accepts an AniList link or ID. Duplicate titles, links or "
         "provider IDs "
         "return candidates unless allowDuplicate is explicit. Preview by default.",
         object({{"card", object(create, {"title", "kind"})}, {"allowDuplicate", flag}, {"apply", apply}},
@@ -131,7 +132,7 @@ Array tools(bool readOnly)
                                {"id", "revision"});
     add("change_cards",
         "Preview or apply independent edits by id and revision. Use advance for one step, set for exact fields "
-        "(archived false restores), appendNote for a new line. Use S2E4 for episodes. Omitted fields stay "
+        "(archived false restores), appendNote for a new line. Use S02E04 or 2x4 for episodes. Omitted fields stay "
         "intact. "
         "Check each receipt. Query stale or uncertain targets again before retrying.",
         object({{"changes", list(change, 20)}, {"apply", apply}}, {"changes"}), true);
@@ -151,7 +152,7 @@ Array tools(bool readOnly)
                {"id", "revision", "parts"}),
         true);
     add("refresh_releases",
-        "Check a single card's linked AniList or TMDB IDs online. Preview or save release metadata locally. "
+        "Check a card online via AniList or TMDB. Resolve IMDb titles to TV series when needed. Preview or save locally. "
         "Configure TMDB in Tracker Settings. Never sends notes or personal progress.",
         object({{"id", id}, {"revision", revision}, {"apply", apply}}, {"id", "revision"}), true, true);
     return result;

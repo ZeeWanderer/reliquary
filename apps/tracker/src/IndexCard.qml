@@ -67,6 +67,7 @@ Item {
         RowLayout {
             x: board.inset; width: board.paperWidth-x-board.rightInset; y: 34
             AbstractButton {
+                objectName: "cardType"
                 enabled: form.creating
                 implicitWidth: kindLabel.implicitWidth+6; implicitHeight: 28
                 text: board.hasCard || form.creating ? form.kind : "Index"
@@ -77,14 +78,14 @@ Item {
                 }
                 onClicked: types.open()
                 PaperMenu {
-                    id: types; width: 158
+                    id: types; objectName: "cardTypes"; width: 158
                     Repeater {
                         model: ["novel","manga","anime","series","movie"]
                         PaperItem {
                             required property string modelData
                             text: modelData.charAt(0).toUpperCase()+modelData.slice(1)
                             marked: form.kind === modelData
-                            onTriggered: form.kind = modelData
+                            onTriggered: form.chooseType(modelData)
                         }
                     }
                 }
@@ -97,7 +98,7 @@ Item {
 
         Item {
             id: page
-            anchors { top: parent.top; topMargin: 79; left: parent.left; right: parent.right; bottom: actions.top; bottomMargin: 8 }
+            anchors { top: parent.top; topMargin: 79; left: parent.left; right: parent.right; bottom: feedback.visible ? feedback.top : actions.top; bottomMargin: 8 }
             visible: board.hasCard || form.creating
             ScrollPane {
                 id: detailScroll
@@ -121,6 +122,13 @@ Item {
                 onOpenedChanged: if (!opened) { board.showCard(); board.home() }
                 anchors.fill: parent; anchors.leftMargin: board.inset
             }
+        }
+        Ink {
+            id: feedback; objectName: "draftError"
+            anchors { bottom: actions.top; bottomMargin: 10; left: actions.left; right: actions.right }
+            visible: text.length > 0
+            text: form.errorMessage
+            color: "#963c29"; font.bold: true; font.pixelSize: 14; wrapMode: Text.Wrap
         }
         RowLayout {
             id: actions; visible: board.hasCard || form.creating

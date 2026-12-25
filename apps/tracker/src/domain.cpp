@@ -8,17 +8,21 @@ module;
 #include <algorithm>
 #include <compare>
 #include <stdexcept>
+#include <utility>
 module tracker.domain;
 
 namespace tracker {
-QString Episode::text() const
+QString Episode::text(const QString &style) const
 {
-    return *this ? QString("S%1E%2").arg(season).arg(episode) : QString{};
+    if (!*this) return {};
+    static const QRegularExpression padded(R"((?:^|[sSeExX])\s*0\d)");
+    const int width = padded.match(style).hasMatch() ? 2 : 1;
+    return QString("S%1E%2").arg(season,width,10,QChar('0')).arg(episode,width,10,QChar('0'));
 }
 
 Episode parseEpisode(const QString &text)
 {
-    static const QRegularExpression pattern(R"(^(?:[sS]\s*([1-9]\d{0,5})\s*[eE]\s*(\d{1,7})|([1-9]\d{0,5})\s*[xX]\s*(\d{1,7}))$)");
+    static const QRegularExpression pattern(R"(^(?:[sS]\s*(\d{1,6})\s*[eE]\s*(\d{1,7})|(\d{1,6})\s*[xX]\s*(\d{1,7}))$)");
     const auto match = pattern.match(text.trimmed());
     if (!match.hasMatch()) return {};
     const int start = match.hasCaptured(1) ? 1 : 3;
@@ -35,6 +39,54 @@ bool safeUrl(const QString &address)
 bool episodic(const Card &card)
 {
     return card["kind"] == "anime" || card["kind"] == "series";
+}
+
+static bool validId(const QString &id)
+{
+    return id.toInt() > 0 && id == QString::number(id.toInt());
+}
+
+QString providerId(const QString &provider, const QString &input, const QString &kind)
+{
+    auto value = input.trimmed().toLower();
+    if (value.isEmpty()) return {};
+    if (value.startsWith(provider + ":")) value.remove(0,provider.size()+1);
+    static const QRegularExpression title(R"(^tt\d{7,}$)");
+    if (provider == "imdb" && title.match(value).hasMatch()) return value;
+    if (provider != "imdb" && validId(value)) return value;
+    if (!value.contains('/') || (provider=="imdb" && !value.contains("imdb.com"))
+        || (provider=="anilist" && !value.contains("anilist.co"))
+        || (provider=="tmdb" && !value.contains("tmdb.org") && !value.contains("themoviedb.org"))) return {};
+    const QUrl url(value.contains("://") ? value : "https://" + value,QUrl::StrictMode);
+    if (!url.isValid() || !url.userInfo().isEmpty() || (url.scheme() != "https" && url.scheme() != "http")) return {};
+    const auto at = [&](const QString &site) { return url.host()==site || url.host().endsWith("." + site); };
+    const auto path = url.path(QUrl::FullyEncoded);
+    const auto type = path.section('/',1,1);
+    auto id = path.section('/',2,2);
+    if (provider == "imdb" && at("imdb.com") && type=="title" && title.match(id).hasMatch()) return id;
+    if (provider == "tmdb" && (at("themoviedb.org") || at("tmdb.org"))) {
+        if (type!="tv" && type!="movie") return {};
+        if (!kind.isEmpty() && (type=="movie") != (kind=="movie")) return {};
+        id = id.section('-',0,0);
+        if (validId(id)) return id;
+    }
+    if (provider == "anilist" && at("anilist.co") && (type=="anime" || type=="manga") && validId(id)
+        && (kind.isEmpty() || (type=="anime") == (kind=="anime"))) return id;
+    return {};
+}
+
+QString linkedId(const Card &card, const QString &provider)
+{
+    const auto kind = card["kind"].toString();
+    const auto direct = providerId(provider,card[provider].toString(),kind);
+    const bool cached = provider=="tmdb" && card.contains("tmdbFromImdb");
+    if (!direct.isEmpty() && !cached) return direct;
+    for (const auto &link : card["links"].toArray()) {
+        const auto id = providerId(provider,link.toString(),kind);
+        if (!id.isEmpty()) return id;
+    }
+    if (cached && linkedId(card,"imdb")==card["tmdbFromImdb"].toString()) return direct;
+    return {};
 }
 
 QList<Slot> layout(const QJsonArray &parts)
@@ -94,7 +146,7 @@ QString position(const Card &card)
     for (auto i = entries.crbegin(); i != entries.crend(); ++i) {
         if (!i->season || !i->watched) continue;
         if (i->offset < 0) return QString("Part %1 · E%2").arg(i->index+1).arg(i->watched);
-        return Episode{i->season, i->offset + i->watched}.text();
+        return Episode{i->season, i->offset + i->watched}.text(card["progress"].toString());
     }
     return {};
 }
@@ -117,12 +169,15 @@ QString latest(const Card &card)
         for (auto it = entries.crbegin(); it != entries.crend(); ++it) {
             const int released = parts[it->index].toObject()["released"].toInt();
             if (it->season && released > 0 && it->offset >= 0)
-                return Episode{it->season, it->offset + released}.text();
+                return Episode{it->season, it->offset + released}.text(card["progress"].toString());
         }
         return {};
     }
     const auto value = card["latest"].toString();
-    if (episodic(card) && parseEpisode(value).episode == 0) return {};
+    if (episodic(card)) {
+        const auto mark = parseEpisode(value);
+        return mark.episode > 0 ? mark.text(card["progress"].toString()) : QString{};
+    }
     return value;
 }
 
@@ -139,13 +194,23 @@ bool hasNew(const Card &card)
 QStringList addresses(const Card &card)
 {
     auto result = card["links"].toVariant().toStringList();
-    const auto imdb = card["imdb"].toString(), tmdb = card["tmdb"].toString();
-    if (!imdb.isEmpty()) result << "https://www.imdb.com/title/" + imdb + "/";
-    if (!tmdb.isEmpty()) result << "https://www.themoviedb.org/" +
+    const auto kind = card["kind"].toString();
+    QSet<QString> present;
+    for (const auto &link : std::as_const(result))
+        for (auto key : {"imdb","tmdb","anilist"}) {
+            const auto id = providerId(key,link,kind);
+            if (!id.isEmpty()) { present.insert(key+id); break; }
+        }
+    const auto imdb = providerId("imdb",card["imdb"].toString());
+    const auto tmdb = providerId("tmdb",card["tmdb"].toString(),card["kind"].toString());
+    if (!imdb.isEmpty() && !present.contains("imdb"+imdb)) result << "https://www.imdb.com/title/" + imdb + "/";
+    if (!tmdb.isEmpty() && !present.contains("tmdb"+tmdb)) result << "https://www.themoviedb.org/" +
         QString(card["kind"] == "movie" ? "movie/" : "tv/") + tmdb;
     const QString base = card["kind"] == "anime" ? "https://anilist.co/anime/" : "https://anilist.co/manga/";
-    for (const auto &part : card["parts"].toArray())
-        result << base + part.toObject()["id"].toString();
+    for (const auto &part : card["parts"].toArray()) {
+        const auto id = providerId("anilist",part.toObject()["id"].toString(),card["kind"].toString());
+        if (!id.isEmpty() && !present.contains("anilist"+id)) result << base + id;
+    }
     result.removeDuplicates();
     return result;
 }
@@ -169,7 +234,9 @@ QJsonArray sites(const Card &card)
         const QUrl parsed(url);
         auto host = parsed.host();
         if (host.startsWith("www.")) host.remove(0,4);
-        const auto name = names.value(host,host);
+        auto name = names.value(host,host);
+        if (name==host && !providerId("imdb",url).isEmpty()) name = "IMDb";
+        if (name==host && !providerId("tmdb",url).isEmpty()) name = "TMDB";
         QString detail;
         if (host=="anilist.co" && parts.size()>1) {
             const auto id = parsed.path().section('/',2,2);
@@ -209,14 +276,10 @@ static QString searchable(const Card &card)
 CardQuery::CardQuery(QString foldedText) : text(foldedText)
 {
     if (text.isEmpty()) return;
-    static const QRegularExpression anilist(R"(^(?:anilist:|(?:https?://)?(?:www\.)?anilist\.co/(?:anime|manga)/)(\d+)(?:[/?#].*)?$)");
-    const auto result = anilist.match(text);
-    if (result.hasMatch()) {
-        provider = "anilist";
-        id = result.captured(1);
-    } else if (text.startsWith("tmdb:") || text.startsWith("imdb:")) {
-        provider = text.left(4);
-        id = text.mid(5);
+    if (!text.contains('/') && !text.contains(':') && !text.startsWith("tt")) return;
+    for (auto key : {"anilist","imdb","tmdb"}) {
+        id = providerId(key,text);
+        if (!id.isEmpty()) { provider = key; return; }
     }
 }
 
@@ -226,17 +289,13 @@ bool CardQuery::matches(const Card &card, QString *cachedText) const
     if (provider == "anilist") {
         for (const auto part : card["parts"].toArray())
             if (part.toObject()["id"] == id) return true;
-        return false;
+        return linkedId(card,"anilist")==id;
     }
-    if (!provider.isEmpty()) return !id.isEmpty() && card[provider] == id;
+    if (provider=="tmdb" && text.contains('/') && providerId(provider,text,card["kind"].toString()).isEmpty()) return false;
+    if (!provider.isEmpty()) return linkedId(card,provider) == id;
     if (!cachedText) return searchable(card).contains(text);
     if (cachedText->isNull()) *cachedText = searchable(card);
     return cachedText->contains(text);
-}
-
-static bool validId(const QString &id)
-{
-    return id.toInt() > 0 && id == QString::number(id.toInt());
 }
 
 void validate(const Card &card)
@@ -246,7 +305,7 @@ void validate(const Card &card)
         fail("Check the title, type, status and format version.");
     for (auto key : {"links", "parts", "aliases"})
         if (card.contains(key) && !card[key].isArray()) fail("Invalid list field.");
-    for (auto key : {"progress", "repeat","notes","unit","imdb","tmdb","author","year","latest"})
+    for (auto key : {"progress", "repeat","notes","unit","imdb","tmdb","tmdbFromImdb","author","year","latest"})
         if (card.contains(key) && !card[key].isString()) fail("Expected a text field for " + QString(key));
     if (card.contains("archived") && !card["archived"].isBool()) fail("Invalid archive flag.");
     if (card.contains("updated") && !card["updated"].isString()) fail("Invalid update time.");
@@ -256,7 +315,7 @@ void validate(const Card &card)
     for (auto key : {"progress", "repeat"}) {
         const QString value = card[key].toString();
         if (!value.isEmpty() && episodic(card) && !parseEpisode(value))
-            fail("Use a season and episode such as S2E5.");
+            fail("Use a season and episode such as S02E05.");
     }
     for (const auto link : card["links"].toArray())
         if (!safeUrl(link.toString())) fail("Each link must be a full http or https address.");
@@ -305,8 +364,8 @@ void setProgress(Card &card, QString text, bool repeat)
     text = text.trimmed();
     if (episodic(card) && !text.isEmpty()) {
         const auto mark = parseEpisode(text);
-        if (!mark) fail("Use S2E5 or 2x5 for a season and episode.");
-        text = mark.text();
+        if (!mark) fail("Use S02E05 or 2x5 for a season and episode.");
+        text = mark.text(text);
     }
     if (!repeat && card.value("trackParts").toBool()) fail("Edit watched counts in Parts.");
     const QString field = repeat ? "repeat" : "progress";
@@ -321,13 +380,47 @@ Card editCard(Card old, const Card &patch)
     for (auto key : {"title","kind","author","year","aliases","status","unit","notes","links",
                      "imdb","tmdb","parts","trackParts","archived"})
         if (patch.contains(key)) card[key] = patch[key];
-    if (old.contains("id")) {
+    const auto kind = card.value("kind").toString();
+    for (auto key : {"imdb","tmdb"}) {
+        if (!patch.contains(key) || !patch[key].isString()) continue;
+        const auto value = patch[key].toString().trimmed();
+        if (value.isEmpty()) card.remove(key);
+        else {
+            const auto id = providerId(key,value,kind);
+            if (id.isEmpty()) fail(QString(key)=="imdb" ? "Enter an IMDb title link or tt ID." : "Enter a matching TMDB link or numeric ID.");
+            card[key] = id;
+        }
+    }
+    if (old.isEmpty() && !patch.contains("parts") && (kind=="anime" || kind=="manga" || kind=="novel")) {
+        const auto id = linkedId(card,"anilist");
+        if (!id.isEmpty()) card["parts"] = QJsonArray{Card{{"id",id},{"role","season"},{"total",0},{"watched",0}}};
+    }
+    if (patch["parts"].isArray()) {
+        auto parts = patch["parts"].toArray();
+        for (int i=0; i<parts.size(); ++i) {
+            auto part = parts.at(i).toObject();
+            const auto id = providerId("anilist",part.value("id").toString(),kind);
+            if (id.isEmpty()) fail("Enter an AniList link for this media type or a numeric ID.");
+            part["id"] = id;
+            parts[i] = part;
+        }
+        card["parts"] = parts;
+    }
+    if (old.contains("tmdbFromImdb")) {
+        if (patch.contains("tmdb")) card.remove("tmdbFromImdb");
+        else if (linkedId(card,"imdb") != old.value("tmdbFromImdb").toString() ||
+                 linkedId(card,"tmdb") != old.value("tmdb").toString()) {
+            card.remove("tmdb");
+            card.remove("tmdbFromImdb");
+        }
+    }
+    if (!old.isEmpty()) {
         const auto ids = [](const Card &record) {
             QStringList result;
             for (auto p : record["parts"].toArray()) result << p.toObject()["id"].toString();
             return result;
         };
-        if ((old["tmdb"].toString()!=card.value("tmdb").toString() && card["kind"]=="series") ||
+        if ((linkedId(old,"tmdb")!=linkedId(card,"tmdb") && episodic(card)) ||
             ids(card)!=ids(old)) {
             card.remove("latest");
             card.remove("seasons");
@@ -376,11 +469,12 @@ bool advance(Card &card, bool repeat)
                 if (s.season) counts[QString::number(s.season)] = s.offset >= 0 && s.total ? s.offset+s.total : 0;
         }
         const int total = counts[QString::number(mark.season)].toInt();
+        if (mark.season==0 && total<=0) return false;
         if (total && mark.episode >= total && counts[QString::number(mark.season+1)].toInt() > 0)
             mark = {mark.season+1, 1};
         else ++mark.episode;
         if (mark.episode > 9999999 || mark.season > 999999) return false;
-        value = mark.text();
+        value = mark.text(value);
     } else {
         static const QRegularExpression pattern(R"(^(\d{1,10})(?:\.(\d{1,9}))?$)");
         const auto m = pattern.match(value.isEmpty() ? "0" : value);

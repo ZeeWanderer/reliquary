@@ -44,7 +44,9 @@ For example, ask `query_cards` for anime awaiting review.
 {"kind":"anime","review":true,"fields":["title","position","progress","parts","duplicate"],"limit":5}
 ```
 
-Use `query` for title, author, year, alias, release name or URL text. Exact forms include `anilist:123`, `tmdb:123`, `imdb:tt1234567` and an AniList URL. Set `fresh` to find cards with new releases according to saved metadata. Search excludes archived cards by default. An explicit `ids` list includes archived matches, subject to any other filters. Check `unmatched` for requested IDs that did not match.
+Use `query` for title, author, year, alias, release name or URL text. Exact forms include `anilist:123`, `tmdb:123`, `imdb:tt1234567` and provider title URLs. Set `fresh` to find cards with new releases according to saved metadata. Search excludes archived cards by default. An explicit `ids` list includes archived matches, subject to any other filters. Check `unmatched` for requested IDs that did not match.
+
+For series, pass a title URL or ID in `imdb` or `tmdb` and a mark like `S01E02` in `progress`. With IMDb alone, applying `refresh_releases` saves the matching TMDB ID alongside the episode data.
 
 Repeat the same arguments with the returned `cursor` for more cards. Restart the search if a catalogue revision changed. A field with more data supplies its own offset in the card’s `next` object. Give `read_card_section` that card’s `id`, `revision`, `section` name and the returned `offset`. Continue until that section has no next offset.
 

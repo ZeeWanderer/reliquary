@@ -54,6 +54,13 @@ class Provider final : public QNetworkAccessManager {
     QNetworkReply *createRequest(Operation,const QNetworkRequest &request,QIODevice *payload) override {
         if (request.url().host()=="api.themoviedb.org") {
             check(QUrlQuery(request.url()).queryItemValue("api_key")=="sample-key");
+            if (request.url().path()=="/3/find/tt1234567") {
+                check(QUrlQuery(request.url()).queryItemValue("external_source")=="imdb_id");
+                return new Reply(request,R"({"movie_results":[{"id":42}],"tv_results":[{"id":32}]})",this);
+            }
+            if (request.url().path()=="/3/find/tt7654321")
+                return new Reply(request,R"({"movie_results":[{"id":32}],"tv_results":[]})",this);
+            check(request.url().path()=="/3/tv/32" || request.url().path()=="/3/tv/404");
             return new Reply(request,R"({"id":32,"seasons":[],"last_episode_to_air":{"season_number":2,"episode_number":4}})",this);
         }
         check(payload && request.url().host()=="graphql.anilist.co");
@@ -134,14 +141,19 @@ void checkRefresh(QQuickWindow *window, Drawer &drawer)
     check(drawer.current()["available"]=="50");
     check(pane->property("offset").toDouble()>1);
 
-    check(drawer.edit({{"title","Show"},{"kind","series"},{"tmdb","32"},{"status","active"}},true));
+    check(drawer.edit({{"title","Show"},{"kind","series"},{"links",QStringList{"https://imdb.com/title/tt1234567/"}},{"status","active"}},true));
+    check(drawer.current()["canRefresh"].toBool());
     QSignalSpy required(&drawer,&Drawer::tmdbRequired);
     drawer.refresh();
     check(!drawer.busy() && required.size()==1);
     check(drawer.saveTmdbKey("sample-key"));
     drawer.refresh();
+    QTest::qWait(90);
+    drawer.stopRefresh();
+    check(!drawer.busy() && !drawer.current().contains("tmdb"));
+    drawer.refresh();
     check(QTest::qWaitFor([&]{return !drawer.busy();}));
-    check(drawer.current()["available"]=="S2E4");
+    check(drawer.current()["available"]=="S2E4" && drawer.current()["tmdb"]=="32");
     drawer.refresh();
     drawer.stopRefresh();
     check(!drawer.busy());
@@ -152,12 +164,14 @@ void checkRefresh(QQuickWindow *window, Drawer &drawer)
         parts << QVariantMap{{"id",QString::number(i)},{"role","season"},{"total",0},{"watched",0}};
     check(drawer.edit({{"title","Long group"},{"kind","anime"},{"status","planned"},{"parts",parts}},true));
     check(drawer.edit({{"title","Missing"},{"kind","series"},{"tmdb","404"},{"status","active"}},true));
+    check(drawer.edit({{"title","Film"},{"kind","series"},{"imdb","tt7654321"},{"status","active"}},true));
     drawer.filter("","","","Title");
     QSignalSpy reports(&drawer,&Drawer::report);
     drawer.refreshVisible();
     check(QTest::qWaitFor([&]{return !drawer.busy();},8000));
     check(reports.size()==1);
     const auto report = reports.first().first().toString();
-    check(report.contains("52 of 52 checked") && report.contains("Missing") && report.contains("Long group"));
+    check(report.contains("53 of 53 checked") && report.contains("Missing") && report.contains("Long group"));
+    check(report.contains("Film") && report.contains("No unique TV series"));
     check(drawer.saveTmdbKey("") && !drawer.tmdbConfigured());
 }

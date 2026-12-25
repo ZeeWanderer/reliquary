@@ -10,8 +10,9 @@ A temporary lock serializes app writes, and the app checks the last loaded file 
 | --- | --- |
 | `version`, `id`, `kind`, `title`, `status` | Required identity, category and tracking state |
 | `aliases`, `author`, `year`, `notes`, `links` | Editable personal metadata. Aliases and HTTP(S) links are ordered lists |
-| `progress`, `unit`, `repeat` | Text marks preserving chapter notation, or season and episode strings. Movie completion uses status |
+| `progress`, `unit`, `repeat` | Chapter notation or a season and episode such as `S01E02`. Season zero is valid. Movie completion uses status |
 | `imdb`, `tmdb`, `parts` | Provider identifiers as strings. Each part refers to an individual AniList ID |
+| `tmdbFromImdb` | IMDb ID used to resolve a TV series. Changing that source removes the automatic match and its release data. Manually linked TMDB IDs take precedence |
 | `seasons`, `latest` | Group-level episode counts and release position when available |
 | `trackParts` | Use the ordered part projection for main progress and release position |
 | `archived`, `updated` | Visibility and UTC time of the last personal edit |

@@ -7,6 +7,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTest>
 
 #define check(condition) do { if (!(condition)) qFatal("Clipboard check failed at %d: %s",__LINE__,#condition); } while (false)
@@ -19,7 +20,12 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
         return result;
     };
     auto click = [window](QQuickItem *key) {
-        check(key->isVisible() && key->isEnabled());
+        // Saving a draft or opening a menu changes the next target's geometry.
+        QSignalSpy rendered(window,&QQuickWindow::frameSwapped);
+        window->update();
+        check(QTest::qWaitFor([&]{return !rendered.isEmpty();}));
+        if (!key->isVisible() || !key->isEnabled())
+            qFatal("Unavailable control %s %s",qPrintable(key->objectName()),qPrintable(key->property("text").toString()));
         QTest::mouseClick(window,Qt::LeftButton,{},key->mapToScene(key->boundingRect().center()).toPoint());
     };
     auto clickText = [window,click](QString text) {
@@ -46,8 +52,9 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(writing() && title->hasActiveFocus());
     QTest::keyClick(window,Qt::Key_B);
     check(title->property("text")=="b");
+    title->setProperty("text","By Lantern Light");
     QTest::keyClick(window,Qt::Key_S,Qt::ControlModifier);
-    check(!writing() && drawer.current()["title"]=="b");
+    check(!writing() && drawer.current()["title"]=="By Lantern Light");
     click(item("progressLabel"));
     auto *mark = item("cardProgress");
     check(writing() && mark->hasActiveFocus());
@@ -71,7 +78,7 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     click(title);
     title->setProperty("text","Discard");
     QTest::keyClick(window,Qt::Key_Escape);
-    check(!writing() && title->property("text")=="b");
+    check(!writing() && title->property("text")=="By Lantern Light");
     QTest::qWait(50);
     clickText("+  Add link");
     auto *links = item("cardLinks");
@@ -86,15 +93,85 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     clickText("Save card");
     check(drawer.current()["sites"].toList()==preview);
 
-    check(drawer.edit({{"title","Series"},{"kind","series"},{"tmdb","32"},{"status","active"}},true));
+    auto choose = [&](const QString &kind) {
+        auto *selector = item("cardType");
+        auto *types = window->findChild<QObject *>("cardTypes");
+        check(types && !types->property("visible").toBool());
+        click(selector);
+        check(QTest::qWaitFor([&]{return types->property("opened").toBool();}));
+        auto *menuList = types->property("contentItem").value<QQuickItem *>();
+        check(menuList);
+        auto *entries = menuList->property("contentItem").value<QQuickItem *>();
+        check(entries);
+        for (auto *entry : entries->childItems()) {
+            if (entry->property("modelData").toString()!=kind) continue;
+            click(entry);
+            if (!QTest::qWaitFor([&]{return !types->property("visible").toBool();}) || selector->property("text")!=kind)
+                qFatal("Could not select %s from the media type menu",qPrintable(kind));
+            return;
+        }
+        qFatal("Missing media type");
+    };
+    click(create);
+    QTest::qWait(50);
+    auto *imdb = item("cardImdb");
+    check(item("cardAuthor")->isVisible() && !imdb->isVisible());
+    clickText("Save card");
+    check(writing() && title->hasActiveFocus() && item("draftError")->isVisible());
+    title->setProperty("text","Night Ferry");
+    mark->setProperty("text","21.5");
+    choose("movie");
+    check(!mark->isVisible() && item("cardYear")->isVisible() && imdb->isVisible());
+    choose("series");
+    check(!item("cardAuthor")->isVisible() && !item("cardTmdb")->isVisible() && !item("cardYear")->isVisible());
+    check(mark->property("text")=="" && title->property("text")=="Night Ferry");
+    QTest::keyClick(window,Qt::Key_Return);
+    check(mark->hasActiveFocus());
+    mark->setProperty("text","S01");
+    clickText("Save card");
+    check(writing() && mark->hasActiveFocus() && item("draftError")->isVisible());
+    mark->setProperty("text","S01E02");
+    QTest::keyClick(window,Qt::Key_Return);
+    check(writing() && imdb->hasActiveFocus());
+    choose("anime");
+    check(item("cardAniList")->isVisible() && imdb->isVisible());
+    item("cardAniList")->setProperty("text","https://anilist.co/anime/12/Example");
+    choose("manga");
+    check(item("cardAniList")->property("text")=="" && !imdb->isVisible());
+    choose("novel");
+    check(mark->property("text")=="21.5");
+    choose("series");
+    check(mark->property("text")=="S01E02");
+    imdb->setProperty("text","https://example.org/title/tt1234567");
+    clickText("Save card");
+    check(writing() && imdb->hasActiveFocus() && !item("draftError")->property("text").toString().isEmpty());
+    imdb->setProperty("text","https://www.imdb.com/title/tt1234567/");
+    title->forceActiveFocus();
+    QTest::qWait(60);
+    check(!item("draftError")->isVisible());
+    const auto capture = QCoreApplication::arguments().value(3);
+    if (!capture.isEmpty()) check(window->grabWindow().save(capture));
+    clickText("Save card");
+    check(!writing() && drawer.current()["imdb"]=="tt1234567" && drawer.current()["progress"]=="S01E02");
+    check(drawer.current()["canRefresh"].toBool() && !drawer.current().contains("tmdb"));
+    check(!drawer.current().contains("parts") && !drawer.current().contains("year"));
+    QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+    QTest::qWait(50);
+    choose("series");
+    title->setProperty("text","Duplicate");
+    imdb->setProperty("text","tt1234567");
+    clickText("Save card");
+    check(writing() && imdb->hasActiveFocus() && item("draftError")->property("text").toString().contains("Night Ferry"));
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(!writing() && drawer.current()["title"]=="Night Ferry" && drawer.total()==2);
     QTest::qWait(80);
     QTest::mouseClick(window,Qt::RightButton,{},list->mapToScene({120,95}).toPoint());
     auto *context = window->findChild<QObject *>("rowMenu");
     check(context && QTest::qWaitFor([&]{return context->property("visible").toBool();}));
-    check(drawer.current()["title"]=="b");
+    check(drawer.current()["title"]=="By Lantern Light");
     QTest::qWait(40);
     click(item("editRow"));
-    check(writing() && title->property("text")=="b");
+    check(writing() && title->property("text")=="By Lantern Light");
     clickText("Cancel");
     click(menu);
     auto *commands = window->findChild<QObject *>("catalogueMenu");
@@ -122,7 +199,14 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(key->hasActiveFocus());
     key->setProperty("text","sample-key");
     clickText("Save and refresh");
-    check(QTest::qWaitFor([&]{return drawer.current()["available"]=="S2E4";}));
+    check(QTest::qWaitFor([&]{return !drawer.busy() && drawer.current()["available"]=="S02E04";}));
+    check(drawer.current()["tmdb"]=="32");
+    clickText("Edit card");
+    check(imdb->isVisible() && !item("cardTmdb")->isVisible());
+    imdb->setProperty("text","https://m.imdb.com/title/tt7654321/?ref_=example");
+    clickText("Save card");
+    check(drawer.current()["imdb"]=="tt7654321" && !drawer.current().contains("tmdb"));
+    check(drawer.current()["available"].toString().isEmpty() && drawer.current()["progress"]=="S01E02");
     check(drawer.saveTmdbKey(""));
 }
 

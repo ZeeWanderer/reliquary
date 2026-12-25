@@ -84,6 +84,15 @@ void checkTabs(QQuickWindow *window, Drawer &drawer)
     click("Series");
     expectKind("series");
     check(!find("Compare AniList…"));
+    const auto selected = drawer.current()["id"];
+    QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+    check(window->property("writing").toBool());
+    check(window->findChild<QQuickItem *>("cardImdb")->isVisible());
+    check(window->findChild<QQuickItem *>("cardProgress")->property("placeholderText")=="S01E02");
+    check(!window->findChild<QQuickItem *>("cardAniList")->isVisible());
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(!window->property("writing").toBool() && drawer.current()["id"]==selected);
+    expectKind("series");
     click("On hold");
     click("Movies");
     expectKind("movie");

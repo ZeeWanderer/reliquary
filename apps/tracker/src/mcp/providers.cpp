@@ -21,8 +21,12 @@ Object fetch(QNetworkAccessManager *network, const Request &query)
 Card Service::refresh(const Card &card)
 {
     if (card["archived"].toBool()) fail("Restore the card before refreshing.");
-    const auto request = metadataRequest(card, card["kind"] == "series" ? tmdbKey() : QString{});
-    return applyMetadata(card, fetch(network, request));
+    const auto key = usesTmdb(card) ? tmdbKey() : QString{};
+    const auto request = metadataRequest(card, key);
+    const auto reply = fetch(network, request);
+    if (!request.lookup) return applyMetadata(card, reply);
+    const auto resolved = resolveSeries(card, reply);
+    return applyMetadata(resolved, fetch(network, metadataRequest(resolved, key)));
 }
 
 Object Service::compareList(const QList<Record> &rows, const Object &args)

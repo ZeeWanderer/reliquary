@@ -53,14 +53,42 @@ QJsonArray accountEntries(const Card &collection,bool anime)
     return entries;
 }
 
+bool usesTmdb(const Card &card)
+{
+    return card["kind"]=="series" || (card["kind"]=="anime" && card["parts"].toArray().isEmpty());
+}
+
+bool canRefresh(const Card &card)
+{
+    if (usesTmdb(card)) return !linkedId(card,"tmdb").isEmpty() || !linkedId(card,"imdb").isEmpty();
+    return !card["parts"].toArray().isEmpty();
+}
+
+Card resolveSeries(Card card, const QJsonObject &reply)
+{
+    const auto matches = reply["tv_results"].toArray();
+    if (matches.size()!=1 || matches.first().toObject()["id"].toInt()<=0)
+        fail("No unique TV series found. Check the IMDb link or add a TMDB TV link.");
+    // This copy stays in the refresh queue until the details request succeeds.
+    card["tmdb"] = QString::number(matches.first().toObject()["id"].toInt());
+    card["tmdbFromImdb"] = linkedId(card,"imdb");
+    card.remove("latest");
+    card.remove("seasons");
+    return card;
+}
+
 Request metadataRequest(const Card &card, const QString &key)
 {
-    if (card["kind"] == "series") {
-        if (card["tmdb"].toString().isEmpty()) fail("Enter a TMDB series ID in Edit.");
+    if (usesTmdb(card)) {
+        const auto tmdb = linkedId(card,"tmdb");
+        const auto imdb = linkedId(card,"imdb");
+        if (tmdb.isEmpty() && imdb.isEmpty()) fail("Add an IMDb title or TMDB TV link in Edit card.");
         if (key.isEmpty()) fail("Add your TMDB API key in Settings to refresh series.");
-        QUrl url("https://api.themoviedb.org/3/tv/" + card["tmdb"].toString());
-        url.setQuery(QUrlQuery{{"api_key",key}});
-        return {url,{}};
+        QUrl url("https://api.themoviedb.org/3/" + (tmdb.isEmpty() ? "find/" + imdb : "tv/" + tmdb));
+        QUrlQuery query{{"api_key",key}};
+        if (tmdb.isEmpty()) query.addQueryItem("external_source","imdb_id");
+        url.setQuery(query);
+        return {url,{},tmdb.isEmpty()};
     }
     QJsonArray ids;
     for (const auto &p : card["parts"].toArray()) ids.append(p.toObject()["id"].toString().toInt());
@@ -79,7 +107,7 @@ QList<QList<Record>> releaseBatches(const QList<Record> &rows)
     QList<QList<Record>> groups, shows;
     int used = 0;
     for (const auto &row : rows) {
-        if (row.card["kind"] == "series") {
+        if (usesTmdb(row.card)) {
             shows.append(QList<Record>{row});
             continue;
         }
@@ -106,11 +134,12 @@ Request batchRequest(const QList<Record> &batch, const QString &key)
 
 Card applyMetadata(Card card, const QJsonObject &reply)
 {
-    if (card["kind"] == "series") {
-        if (reply["id"].toInt() != card["tmdb"].toString().toInt() || !reply["seasons"].isArray()
+    if (usesTmdb(card)) {
+        if (reply["id"].toInt() <= 0 || reply["id"].toInt() != linkedId(card,"tmdb").toInt() || !reply["seasons"].isArray()
             || !reply.contains("last_episode_to_air")) fail("Unexpected series response.");
         const auto item = reply["last_episode_to_air"].toObject();
-        const Episode last{item["season_number"].toInt(),item["episode_number"].toInt()};
+        const Episode last{item["season_number"].toInt(-1),item["episode_number"].toInt()};
+        if (!reply["last_episode_to_air"].isNull() && (!last || last.episode<=0)) fail("Unexpected episode response.");
         QJsonObject seasons;
         for (const auto &s : reply["seasons"].toArray()) {
             const auto season = s.toObject();

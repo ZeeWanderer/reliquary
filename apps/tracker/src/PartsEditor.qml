@@ -69,11 +69,15 @@ ColumnLayout {
                     width: parent.width; spacing: 9
                     Column {
                         Layout.fillWidth: true; Layout.preferredWidth: 80; spacing: 6
-                        Ink { caps: true; text: "AniList ID" }
+                        Ink { caps: true; text: "AniList" }
                         PaperField {
-                            width: parent.width; text: row.model.id || ""; placeholderText: "ID"
-                            onTextEdited: parts.set(row.index,{id:text.trim(),role:row.model.role,total:0,watched:row.model.watched,
-                                                              name:"",format:"",released:0,providerTotal:0})
+                            width: parent.width; text: row.model.id || ""; placeholderText: "Link or ID"
+                            onTextEdited: {
+                                const id = editor.drawer.aniListId(text,"anime") || text.trim()
+                                if (id !== row.model.id)
+                                    parts.set(row.index,{id:id,role:row.model.role,total:0,watched:row.model.watched,
+                                                         name:"",format:"",released:0,providerTotal:0})
+                            }
                         }
                     }
                     Column {

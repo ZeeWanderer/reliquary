@@ -16,18 +16,18 @@ Check the [build requirements](../../README.md#build-and-run), then run `make in
 
 | Action | How |
 | --- | --- |
-| Add a card | **Ctrl+N** |
+| Add a card | **Ctrl+N** starts with the selected media type. Paste a link, then **Ctrl+S** to save. |
 | Find a title, author, alias or link | **Ctrl+F**. Try `anilist:123` for an exact match. |
 | Advance a chapter | Click **+**. Novels advance from `7.19` to `7.20` and manga from `42.5` to `43`. |
-| Correct an episode | Click the progress on the card and enter `S2E4` or `2x4`. |
+| Correct an episode | Click progress and enter `S02E04`, `S2E4` or `2x4`. Use `S00E01` for a special. |
 | Reread or rewatch | Choose **Repeat** on the card to track a second position. |
 
 ## Check releases
 
 **New releases** shows updates from the last check. Use **Refresh** for one card or **Refresh results** for all linked cards matching the current filters.
 
-- **AniList** uses the release IDs on each card. For anime with multiple releases, [Review parts](docs/format.md#grouping) lets you start a season, append a cour or track a special separately.
-- **TV series** need a numeric TMDB series ID and an API key. Add the key under **☰ → Settings**.
+- **AniList** accepts a link or ID. For multi-part anime, [Review parts](docs/format.md#grouping) lets you add seasons, cours and specials.
+- **TV series** accept an IMDb title link or ID. On the first refresh, Tracker asks for a TMDB API key if needed and remembers the matching series. You can also paste a TMDB TV link directly.
 
 <details>
 <summary>Compare progress with AniList</summary>

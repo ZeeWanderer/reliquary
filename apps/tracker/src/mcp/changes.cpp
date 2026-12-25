@@ -71,7 +71,8 @@ Card arrange(const Card &card, const Object &args)
     Array parts;
     for (const auto &value : args["parts"].toArray()) {
         const auto input = value.toObject();
-        const auto id = input["id"].toString();
+        const auto id = providerId("anilist", input["id"].toString(), card["kind"].toString());
+        if (id.isEmpty()) fail("Use an AniList link for this media type or a numeric ID.");
         auto part = retained.take(id);
         if (part.isEmpty()) part = {{"id", id}, {"role", "season"}, {"watched", 0}, {"total", 0}};
         for (auto key : {"role", "total", "watched"})
@@ -137,7 +138,7 @@ Object create(const Store &store, const QList<Record> &rows, const Object &args)
     const bool grouped = input.value("trackParts").toBool();
     if (grouped && input.contains("progress")) fail("Use watched counts when creating a part-tracked card.");
     auto base = input;
-    base.remove("parts");
+    if (input.contains("parts")) base["parts"] = Array{};
     base.remove("trackParts");
     auto card = editCard({}, base);
     if (input.contains("parts")) {
@@ -149,15 +150,15 @@ Object create(const Store &store, const QList<Record> &rows, const Object &args)
         QSet<QString> ids;
         for (const auto &p : card.value("parts").toArray())
             ids.insert(p.toObject()["id"].toString());
+        const auto imdb = linkedId(card,"imdb"), tmdb = linkedId(card,"tmdb");
         Array candidates;
         for (const auto &row : rows) {
             const auto &c = row.card;
             bool match = c["kind"] == card.value("kind") &&
                          !c["title"].toString().compare(card.value("title").toString(), Qt::CaseInsensitive);
-            for (auto key : {"tmdb", "imdb"})
-                if (!c[key].toString().isEmpty() && card.value(key) == c[key] &&
-                    (QString(key) != "tmdb" || (c["kind"] == "movie") == (card.value("kind") == "movie")))
-                    match = true;
+            if (!imdb.isEmpty() && imdb == linkedId(c,"imdb")) match = true;
+            if (!tmdb.isEmpty() && tmdb == linkedId(c,"tmdb") &&
+                (c["kind"] == "movie") == (card.value("kind") == "movie")) match = true;
             for (const auto &link : card.value("links").toArray())
                 if (c["links"].toArray().contains(link)) match = true;
             for (const auto &p : c["parts"].toArray())

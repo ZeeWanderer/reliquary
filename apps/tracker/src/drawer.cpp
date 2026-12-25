@@ -13,6 +13,7 @@
 #include <QSaveFile>
 #include <QGuiApplication>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -143,6 +144,7 @@ static QVariantMap describe(const Card &card, bool duplicate)
         map.insert(key,card[key].toVariant());
     auto trial = card;
     map["canStep"] = advance(trial);
+    map["canRefresh"] = canRefresh(card);
     map["label"] = progressLabel(card);
     map["position"] = position(card);
     map["available"] = latest(card);
@@ -416,6 +418,54 @@ bool Drawer::progress(QString text, bool repeat)
     } catch (const std::exception &e) { emit notice(e.what()); return false; }
 }
 
+QString Drawer::aniListId(const QString &input, const QString &kind) const
+{
+    return providerId("anilist",input,kind);
+}
+
+QVariantMap Drawer::draftIssue(const QVariantMap &draft, bool create) const
+{
+    const auto card = Card::fromVariantMap(draft);
+    const auto issue = [](const QString &field, const QString &message) {
+        return QVariantMap{{"field",field},{"message",message}};
+    };
+    if (card["title"].toString().trimmed().isEmpty()) return issue("title","Enter a title.");
+    const auto kind = card["kind"].toString();
+    if (episodic(card)) {
+        for (auto key : {"progress","repeat"}) {
+            const auto text = card[key].toString().trimmed();
+            if (!text.isEmpty() && !parseEpisode(text)) return issue(key,"Enter an episode like S01E02 or 1x2.");
+        }
+    }
+    const auto ani = card["parts"].toArray();
+    const auto aniId = ani.isEmpty() ? linkedId(card,"anilist") : providerId("anilist",ani.first().toObject()["id"].toString(),kind);
+    if (!ani.isEmpty() && aniId.isEmpty()) return issue("anilist","Use an AniList link for this type or a numeric ID.");
+    if (!card["imdb"].toString().isEmpty() && providerId("imdb",card["imdb"].toString()).isEmpty())
+        return issue("imdb","Use an IMDb title link or an ID like tt1234567.");
+    if (!card["tmdb"].toString().isEmpty() && providerId("tmdb",card["tmdb"].toString(),kind).isEmpty())
+        return issue("tmdb",kind=="movie" ? "Use a TMDB movie link or ID." : "Use a TMDB TV link or ID.");
+    for (const auto &link : card["links"].toArray())
+        if (!safeUrl(link.toString())) return issue("links","Enter one full http or https address per line.");
+    if (create) {
+        const auto imdb = linkedId(card,"imdb");
+        const auto tmdb = linkedId(card,"tmdb");
+        for (const auto &row : std::as_const(d->rows)) {
+            const auto &other = row.card;
+            const auto conflict = [&](const QString &field) {
+                return issue(field,QString("Already linked to “%1”.").arg(other["title"].toString().left(60)));
+            };
+            if (!imdb.isEmpty() && linkedId(other,"imdb")==imdb)
+                return conflict(card.contains("imdb") ? "imdb" : "links");
+            if (!tmdb.isEmpty() && (other["kind"]=="movie") == (kind=="movie") && linkedId(other,"tmdb")==tmdb)
+                return conflict(card.contains("tmdb") ? "tmdb" : "links");
+            if (!aniId.isEmpty())
+                for (const auto &part : other["parts"].toArray())
+                    if (part.toObject()["id"]==aniId) return conflict(ani.isEmpty() ? "links" : "anilist");
+        }
+    }
+    return {};
+}
+
 bool Drawer::edit(const QVariantMap &changes, bool create)
 {
     if (busy()) return false;
@@ -483,12 +533,10 @@ void Drawer::beginRefresh(bool all, bool skipSeries)
     if (!all) records << d->current();
     else for (int index : std::as_const(d->visible)) {
         const auto &row = d->rows.at(index);
-        if (row.card["archived"].toBool() || (skipSeries && row.card["kind"]=="series")) continue;
-        if (row.card["kind"]=="series") {
-            if (!row.card["tmdb"].toString().isEmpty()) records << row;
-        } else if (row.card["parts"].toArray().size()>50) {
+        if (row.card["archived"].toBool() || (skipSeries && usesTmdb(row.card)) || !canRefresh(row.card)) continue;
+        if (!usesTmdb(row.card) && row.card["parts"].toArray().size()>50) {
             skipped << row.card["title"].toString()+" — More than 50 AniList IDs. Skipped this card.";
-        } else if (!row.card["parts"].toArray().isEmpty()) records << row;
+        } else records << row;
     }
     if (records.isEmpty()) {
         if (skipped.isEmpty()) emit notice("No linked releases in these results.");
@@ -496,7 +544,7 @@ void Drawer::beginRefresh(bool all, bool skipSeries)
         return;
     }
     if (std::any_of(records.cbegin(),records.cend(),[](const Record &row) {
-        return row.card["kind"]=="series" && !row.card["tmdb"].toString().isEmpty();
+        return usesTmdb(row.card) && canRefresh(row.card);
     }) && !tmdbConfigured()) {
         emit tmdbRequired(all);
         return;
@@ -552,7 +600,7 @@ void Drawer::nextBatch()
         return;
     }
     const auto batch = d->batches.takeFirst();
-    const bool series = batch.first().card["kind"] == "series";
+    const bool series = usesTmdb(batch.first().card);
     try {
         const auto query = batchRequest(batch,series ? tmdbKey() : QString{});
         QNetworkRequest request(query.url);
@@ -562,13 +610,14 @@ void Drawer::nextBatch()
         if (!d->network) d->network = new QNetworkAccessManager(this);
         auto *reply = query.body.isEmpty() ? d->network->get(request) : d->network->post(request,query.body);
         d->pending = reply;
-        connect(reply,&QNetworkReply::finished,this,[this,reply,batch,series] {
+        connect(reply,&QNetworkReply::finished,this,[this,reply,batch,series,lookup=query.lookup] {
             reply->deleteLater();
             d->pending.clear();
             const auto code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             if (reply->error() != QNetworkReply::NoError) {
                 if (series && code==404) {
-                    d->failures << batch.first().card["title"].toString()+" — Check the TMDB series ID.";
+                    d->failures << batch.first().card["title"].toString() +
+                        (lookup ? " — Check the IMDb title link." : " — Check the TMDB TV link.");
                     ++d->processed;
                     emit activityChanged();
                     d->timer.start(d->batches.isEmpty() ? 0 : 250);
@@ -579,6 +628,19 @@ void Drawer::nextBatch()
                     : QString("Provider unavailable. HTTP %1. Refresh stopped.").arg(code));
                 d->batches.clear();
                 nextBatch();
+                return;
+            }
+            if (lookup) {
+                try {
+                    auto resolved = batch;
+                    resolved.first().card = resolveSeries(batch.first().card,QJsonDocument::fromJson(reply->readAll()).object());
+                    d->batches.prepend(resolved);
+                } catch (const std::exception &e) {
+                    d->failures << batch.first().card["title"].toString()+" — "+e.what();
+                    ++d->processed;
+                    emit activityChanged();
+                }
+                d->timer.start(d->batches.isEmpty() ? 0 : 250);
                 return;
             }
             // One in-flight reply or commit, never a backlog of writes.
