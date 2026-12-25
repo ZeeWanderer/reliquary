@@ -25,9 +25,10 @@ Key {
         visible: key.fullWidth; height: parent.height; y: key.lift
         anchors.right: parent.right; anchors.rightMargin: 10; text: "▾"; color: key.finish.ink
     }
-    onClicked: menu.open()
+    onClicked: menu.visible ? menu.close() : menu.open()
     Controls.Popup {
         id: menu
+        closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutsideParent
         y: key.mapToItem(null,0,key.height).y+height>key.Window.height-12 ? -height-3 : key.height+3
         x: key.width-width; width: Math.min(key.menuWidth,key.Window.width-24)
         height: items.implicitHeight+2*padding

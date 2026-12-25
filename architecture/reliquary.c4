@@ -62,7 +62,7 @@ model {
     }
     popups = component 'On-demand dialogs' {
       metadata { source 'shared/desktop/PopupLoader.qml' }
-      description 'Create a dialog synchronously on its first command. Retain the instance to preserve state and ongoing operations. The app supplies its contents, owner and focus policy.'
+      description 'Create a dialog on first use and retain its state. Across apps, a dropdown leaves its trigger reachable. Activating it again closes the menu in one gesture. Escape closes the innermost popup first and preserves the underlying draft. Outside clicks dismiss the menu without choosing an entry.'
     }
     motion = component 'Scrolling' {
       metadata {
