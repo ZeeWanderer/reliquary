@@ -9,11 +9,14 @@
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
+import multitap.control;
 import reliquary.activation;
 import reliquary.application;
 
 int main(int argc, char **argv)
 {
+    namespace control = multitap::control;
+    if (control::isClient(argc, argv)) return control::run(argc, argv);
     auto app = reliquary::desktopApplication(argc, argv);
     Panel::configureUi();
     app.setWindowIcon(QIcon(":/multitap.svg"));
@@ -31,14 +34,14 @@ int main(int argc, char **argv)
         args.isSet("demo") || args.isSet("desktop-demo") || args.isSet("capture") || args.isSet("guests");
     if (!ok || guests < 0 || guests > 768 || (args.isSet("capture") && capture.isEmpty())) return 2;
 
-    const QString path = "/org/reliquary/Multitap";
+    const QString path = control::path;
     auto bus = QDBusConnection::sessionBus();
     QLockFile lock(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/multitap.lock");
-    if (!demo) {
+    if (capture.isEmpty()) {
         if (bus.isConnected()) {
-            const reliquary::Activation activation{"org.reliquary.Multitap",
+            const reliquary::Activation activation{control::service,
                                                    path,
-                                                   "org.reliquary.Multitap",
+                                                   control::service,
                                                    qEnvironmentVariable("XDG_ACTIVATION_TOKEN"),
                                                    {}};
             const auto result = activation.claim(3000);
@@ -47,7 +50,7 @@ int main(int argc, char **argv)
             return 1;
     }
     Panel panel(demo, guests, args.isSet("desktop-demo"));
-    if (!demo && bus.isConnected() &&
+    if (capture.isEmpty() && bus.isConnected() &&
         !bus.registerObject(path, &panel, QDBusConnection::ExportScriptableSlots))
         return 1;
     QQmlApplicationEngine engine;

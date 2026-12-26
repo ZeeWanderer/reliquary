@@ -18,6 +18,7 @@ module multitap.steam;
 import :events_p;
 import :client_p;
 import :roster_p;
+import :pads_p;
 import multitap.local;
 import multitap.compatibility;
 
@@ -90,8 +91,11 @@ class Host
     int clock = 0, waiting = 0, serial = 0, lastCount = -1;
     bool changed = true, directoryChanged = true, reportedSeats = false;
 
+    Controllers pads;
+    QString commandError;
     void error(QString why)
     {
+        commandError = why;
         notice = why;
         changed = true;
     }
@@ -137,6 +141,7 @@ class Host
 
     void report()
     {
+        if (pads.update(demo, appId(game), seats)) changed = true;
         if (directoryChanged && online) {
             send({{"friends", directory}, {"owner", key(steam.self)}});
             directoryChanged = false;
@@ -164,16 +169,21 @@ class Host
                                       {"url", s.url},
                                       {"submitted", s.submitted}});
         }
+        auto issues = apiIssues;
+        if (pads.state.contains("issue"))
+            issues.append(QJsonObject{{"feature", "Shared controller"}, {"api", "Proton · Steam Input"},
+                                      {"reason", pads.state.value("issue")}});
         send({{"game", key(game)},
               {"title", title},
               {"ready", online && game != 0 && supported()},
               {"sessions", support.sessions},
               {"steamPanel", canOpenPanel()},
-              {"apiIssues", apiIssues},
+              {"apiIssues", issues},
               {"desktopSharing", support.desktop},
               {"devices", support.devices},
               {"desktop", isDesktop(game)},
               {"players", guests},
+              {"gamepad", pads.state},
               {"link", link},
               {"reserved", reserved},
               {"message", notice},
@@ -210,6 +220,7 @@ class Host
     {
         changed = true;
         if (!seats.isEmpty()) return;
+        pads.stopSharing();
         if (online && sharedHere) steam.desktop(false);
         sharedHere = false;
         group = 0;
@@ -262,7 +273,8 @@ class Host
         steam.show(app);
         if (latePanel) {
             latePanel = false;
-            error("If Steam shows “Leave Stream” instead of host controls, restart the game with Multitap open.");
+            changed = true;
+            notice = QStringLiteral("If Steam shows “Leave Stream” instead of host controls, restart the game with Multitap open.");
         }
     }
 
@@ -557,6 +569,7 @@ class Host
         if (id == game && !title.isEmpty()) return;
         if (!seats.isEmpty()) trace(id ? "game-changed" : "game-stopped");
         finish();
+        pads.clear();
         game = id;
         prepareGroup(title.isEmpty());
         title = demo ? (isDesktop(game) ? "Moon Rally" : "Sky Circuit") : titleFor(steam.root, game);
@@ -610,6 +623,7 @@ class Host
             online = false;
             apiIssues = {};
             seats.clear();
+            pads.clear();
             game = 0;
             title = "Steam offline";
             trace("client-lost");
@@ -650,9 +664,63 @@ class Host
 
     void command(const QJsonObject &request)
     {
+        commandError.clear();
+        apply(request);
+        // Write the snapshot before the acknowledgement, including when
+        // a callback produced an update during the command.
+        if (request.contains("request"))
+            send({{"reply", request.value("request")}, {"error", commandError}});
+    }
+
+    void apply(const QJsonObject &request)
+    {
         const auto action = request.value("action").toString();
         const auto target = request.value("target").toString();
         if (!sync(true)) return;
+        if (action == "share") {
+            if (request.value("game").toString() != key(game) || !game)
+                error("Game changed. Check status.");
+            else if (request.value("enabled").toBool() && !pads.state.value("detected").toBool())
+                error("No controller adapter detected. Focus the game and check its launch options.");
+            else {
+                if (request.value("enabled").toBool()) pads.enabled = true;
+                else pads.stopSharing();
+                changed = true;
+            }
+            report();
+            return;
+        }
+        if (request.contains("request")) {
+            if (request.value("game").toString() != key(game)) return error("Game changed. Check status.");
+            if (action == "input" || action == "remove" || action == "join" || action == "pad") {
+                const auto seat = std::ranges::find(seats, target, &Seat::token);
+                if (seat == seats.end() || seat->link()) return error("Expired guest reference.");
+                if (action == "pad") {
+                    if (!demo || !Controllers::simulate(*seat, request))
+                        return error("A demo guest with gamepad permission is required.");
+                    report();
+                    return;
+                }
+                if (action == "input" && !seat->stream) return error("Guest has not joined.");
+                if (action == "join" && seat->stream) return error("Guest has already joined.");
+            }
+            if (action == "guest" || action == "join" || action == "invite") {
+                if (!demo) return error("Simulation requires a demo window.");
+                if (action == "guest") {
+                    if (seats.size() >= 768) return error("Demo is full.");
+                    group = 1;
+                    const Player player{GuestLink, Number(++serial), group};
+                    seats.append({player, "Guest", token()});
+                    simulateJoin(player);
+                    report();
+                    return;
+                }
+                if (action == "invite") {
+                    if (std::ranges::any_of(seats, [&](const Seat &s) { return s.player.user == target.toULongLong(); }))
+                        return error("This friend already has a socket.");
+                }
+            }
+        }
         if (action == "panel") {
             openPanel(request.value("game").toString());
             report();

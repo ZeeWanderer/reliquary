@@ -3,6 +3,7 @@ module;
 #include <array>
 module multitap.steam:roster_p;
 import :events_p;
+import multitap.gamepad;
 
 namespace multitap
 {
@@ -57,6 +58,7 @@ struct Seat {
     qint64 submittedAt = 0;
     Player joined{};
     Inputs inputs;
+    pad::State demoPad;
 
     bool link() const { return !stream && player.user == GuestLink; }
     bool accepts(Player p) const

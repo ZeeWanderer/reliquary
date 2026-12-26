@@ -2,6 +2,7 @@
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QFileInfo>
 #include <QFont>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -56,7 +57,9 @@ void Panel::receive()
     while (helper.canReadLine()) {
         auto obj = QJsonDocument::fromJson(helper.readLine()).object();
         if (!listening) continue;
-        if (obj.contains("diagnostic")) {
+        if (obj.contains("reply")) {
+            completeControl(obj.value("reply").toString(), obj.value("error").toString());
+        } else if (obj.contains("diagnostic")) {
             if (qEnvironmentVariableIntValue("MULTITAP_DIAGNOSTICS") == 1) {
                 auto line = qInfo().noquote();
                 line << "Multitap" << obj.value("diagnostic").toString();
@@ -114,11 +117,40 @@ void Panel::command(const QVariantMap &request)
         helper.write(QJsonDocument::fromVariant(request).toJson(QJsonDocument::Compact) + '\n');
 }
 
+void Panel::setStartupFilter(int filter)
+{
+    if (filter < 0 || filter > 2 || initialFilter == filter) return;
+    initialFilter = filter;
+    if (!sample) QSettings().setValue("friends/startupFilter", filter);
+    emit startupFilterChanged();
+}
+
+QString Panel::launchOption() const
+{
+    auto path = QCoreApplication::applicationDirPath() + "/" MULTITAP_LAUNCHER;
+    const QFileInfo launcher(path);
+    if (!launcher.isFile() || !launcher.isExecutable()) return {};
+    // Steam expands the command placeholder and passes the result to a shell.
+    if (path.contains("%command%") || path.contains('\n')) return {};
+    for (const auto ch : {u'\\', u'"', u'$', u'`'})
+        path.replace(ch, QString("\\") + ch);
+    return "\"" + path + "\" %command%";
+}
+
+bool Panel::copyLaunchOption()
+{
+    const auto option = launchOption();
+    if (option.isEmpty()) return false;
+    QGuiApplication::clipboard()->setText(option);
+    return true;
+}
+
 void Panel::copyCompatibility()
 {
     const auto issues = state.value("apiIssues").toList();
     if (issues.isEmpty()) return;
     QStringList lines{!state.value("connected").toBool() ? "Multitap: Steam connection unavailable"
+                      : issues.size() == 1 && state.value("gamepad").toMap().contains("issue") ? "Multitap: Shared controller unavailable"
                       : state.value("sessions").toBool() ? "Multitap: Partial Remote Play support"
                                                          : "Multitap: Remote Play sessions unavailable"};
     for (const auto &issue : issues) {

@@ -50,7 +50,7 @@ endif
 endif
 
 library_products = library-cover$(1).so library-http$(1).so library-mcp$(1) library-render$(1) library$(1)
-multitap_products = multitap$(1) multitap-steam$(1)
+multitap_products = multitap-pad/lsteamclient$(1).so multitap-pad/launch$(1) multitap$(1) multitap-steam$(1)
 refspec_products = refspec$(1)
 tracker_products = tracker-http$(1).so tracker-mcp$(1) tracker$(1)
 products = $(foreach app,$(selected_apps),$(call $(app)_products,$(1)))

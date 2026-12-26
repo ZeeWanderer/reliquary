@@ -75,8 +75,12 @@ foreach(name IN ITEMS tracker tracker-mcp tracker-http)
     list(APPEND tracker_products "${output}")
 endforeach()
 add_custom_target(tracker ALL DEPENDS ${tracker_products})
-foreach(name IN ITEMS multitap multitap-steam)
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/bin/multitap-pad")
+foreach(name IN ITEMS multitap multitap-steam multitap-pad/launch multitap-pad/lsteamclient)
     set(output "${CMAKE_BINARY_DIR}/bin/${name}$<$<CONFIG:Debug>:d>")
+    if(name STREQUAL "multitap-pad/lsteamclient")
+        string(APPEND output ".so")
+    endif()
     add_custom_command(OUTPUT "${output}" COMMAND "${CMAKE_COMMAND}" -E copy
         "${CMAKE_SOURCE_DIR}/sample" "${output}" DEPENDS sample)
     list(APPEND multitap_products "${output}")
@@ -177,6 +181,17 @@ test -f "$single/share/applications/multitap.desktop"
 test "$(find "$single" -type f | wc -l)" = 1
 cmp sample bin/multitap
 cmp sample bin/multitap-steam
+cmp sample bin/multitap-pad/launch
+cmp sample bin/multitap-pad/lsteamclient.so
+# A leftover directory link must never redirect a publish outside bin.
+mv bin/multitap-pad saved-pad
+mkdir external-pad
+ln -s ../external-pad bin/multitap-pad
+if bash tools/publish-linux build/linux/bin multitap-pad/launch >failure.log 2>&1; then exit 1; fi
+grep -F 'symlink bin/multitap-pad' failure.log
+test ! -e external-pad/launch
+unlink bin/multitap-pad
+mv saved-pad bin/multitap-pad
 test ! -e build/linux/bin/tracker
 test ! -e build/linux/bin/library
 test ! -e bin/multitapd
@@ -208,6 +223,8 @@ echo original >sample
 check 1 build scoped-both multitap
 cmp sample bin/multitap
 cmp sample bin/multitap-steamd
+cmp sample bin/multitap-pad/launchd
+cmp sample bin/multitap-pad/lsteamclientd.so
 grep -Fx updated bin/trackerd
 test ! -e bin/library
 

@@ -1,11 +1,17 @@
 add_subdirectory(src)
 
 if(BUILD_TESTING)
+    add_test(NAME multitap_pads COMMAND test-multitap-pads)
+    add_test(NAME multitap_pad_launch COMMAND Python3::Interpreter -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/pad_launch.py")
     add_test(NAME multitap_compatibility COMMAND test-multitap-compatibility)
     add_test(NAME multitap_anchors COMMAND Python3::Interpreter -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/anchors.py")
     add_test(NAME multitap_guest_mouse COMMAND Python3::Interpreter -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/guest_mouse.py" "$<TARGET_FILE:test-multitap>" "$<TARGET_FILE:multitap-steam>")
+    add_test(NAME multitap_control COMMAND "${DBUS_RUN_SESSION}" -- "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/control.py" "$<TARGET_FILE:multitap>" "$<TARGET_FILE:test-multitap-host>")
+    set_tests_properties(multitap_control PROPERTIES TIMEOUT 45)
     add_test(NAME multitap_session COMMAND Python3::Interpreter
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/session.py" "$<TARGET_FILE:multitap-steam>")
     add_test(NAME multitap_host COMMAND Python3::Interpreter

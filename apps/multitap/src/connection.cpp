@@ -1,6 +1,7 @@
 #include "panel.h"
 #include <QCoreApplication>
 #include <QFile>
+#include <QSettings>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 import multitap.local;
@@ -25,6 +26,9 @@ Panel::Panel(Environment local, bool demo, int guests, bool desktopDemo)
         arguments = {"--demo", "--guests", QString::number(guests)};
         if (desktopDemo) arguments << "--desktop-demo";
         stars = {"1", "2", "3"};
+    } else {
+        const int saved = QSettings().value("friends/startupFilter", 0).toInt();
+        if (saved >= 0 && saved <= 2) initialFilter = mode = saved;
     }
     watchdog.setSingleShot(true);
     watchdog.setObjectName("sessionWatchdog");
@@ -144,6 +148,7 @@ void Panel::attach(int pid)
 
 void Panel::startHelper()
 {
+    resetControl();
     listening = true;
     if (!sample) watchdog.start(15000);
     helper.start(environment.helper, arguments);
@@ -164,6 +169,7 @@ void Panel::status(const QVariantMap &snapshot)
 
 void Panel::offline(const QString &message, bool retryable, const QVariantList &apiIssues)
 {
+    resetControl();
     listening = false;
     watchdog.stop();
     if (!retryable) attempts = maxAttempts;

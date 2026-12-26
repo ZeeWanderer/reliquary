@@ -8,7 +8,14 @@ mkdir -p bin
 stage=$(mktemp -d bin/.publish.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 for name in "$@"; do
+    if [[ $name == */* && -L bin/${name%/*} ]]; then
+        printf 'Refusing to publish through symlink bin/%s\n' "${name%/*}" >&2
+        exit 1
+    fi
     if [[ -L bin/$name || ! -x bin/$name ]] || ! cmp -s "$build/$name" "bin/$name"; then
+        if [[ $name == */* ]]; then
+            mkdir -p "$stage/${name%/*}" "bin/${name%/*}"
+        fi
         install -m755 "$build/$name" "$stage/$name"
         mv -Tf "$stage/$name" "bin/$name"
     fi

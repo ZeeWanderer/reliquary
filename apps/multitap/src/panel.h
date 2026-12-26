@@ -1,4 +1,6 @@
 #pragma once
+#include <QDBusMessage>
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -16,6 +18,8 @@ class Panel final : public QObject
     Q_PROPERTY(QVariantList friends READ friends NOTIFY filtered)
     Q_PROPERTY(bool experimentalHosting READ experimentalHosting CONSTANT)
     Q_PROPERTY(bool demo READ demo CONSTANT)
+    Q_PROPERTY(int startupFilter READ startupFilter WRITE setStartupFilter NOTIFY startupFilterChanged)
+    Q_PROPERTY(QString launchOption READ launchOption CONSTANT)
   public:
     struct Environment {
         QString root, helper;
@@ -37,14 +41,20 @@ class Panel final : public QObject
     Q_INVOKABLE void discover();
     Q_INVOKABLE QVariantMap display() const;
     Q_INVOKABLE void launch(const QString &app, const QString &profile);
+    int startupFilter() const { return initialFilter; }
+    void setStartupFilter(int filter);
+    QString launchOption() const;
+    Q_INVOKABLE bool copyLaunchOption();
     Q_INVOKABLE void copyLink(const QString &token);
     Q_INVOKABLE void copyCompatibility();
     QPointer<QWindow> window;
   public slots:
+    Q_SCRIPTABLE QString Control(const QStringList &words, bool demo, const QDBusMessage &call);
     Q_SCRIPTABLE void Activate(const QString &token, const QString &directory);
   signals:
     void changed();
     void filtered();
+    void startupFilterChanged();
     void refreshing();
     void refreshed();
     void resetDirectory();
@@ -52,6 +62,11 @@ class Panel final : public QObject
     void notice(const QString &message);
 
   private:
+    QString controlStatus() const;
+    void completeControl(const QString &id, const QString &error);
+    void resetControl();
+    QString generation;
+    QHash<QString, QDBusMessage> requests;
     void update();
     void receive();
     Panel(Environment local, bool demo, int guests, bool desktopDemo);
@@ -85,5 +100,5 @@ class Panel final : public QObject
     QVariantList visible;
     QSet<QString> stars;
     QString query;
-    int mode = 0;
+    int mode = 0, initialFilter = 0;
 };

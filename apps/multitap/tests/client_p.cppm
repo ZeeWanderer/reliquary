@@ -68,6 +68,7 @@ class Client
             failures.append({"Group updates", "UpdateRemotePlayTogetherGroup", "Unrecognized call structure"});
             failures.append({"Steam overlay", "ShowRemotePlayTogetherUI", "Could not verify method name"});
         }
+        if (missing == "adapter") stage = "adapter";
         if (missing == "signin") stage = "offline";
         return true;
     }
@@ -79,6 +80,7 @@ class Client
     int state(Id) const { return 1; }
     Id game(Id) const
     {
+        if (stage == "adapter") return 3884860;
         if (stage == "exit-game") return 0;
         if (stage == "desktop") return 0x0102000000ULL;
         return 43;
@@ -86,6 +88,7 @@ class Client
     Number group(Number app) const
     {
         if (!support.sessions) qFatal("Group lookup without session support");
+        if (stage == "adapter" && app == 3884860) return 17;
         if (app != 43) qFatal("Queried a group for the wrong game");
         if (!created) return 0;
         return stage == "new-group" ? 18 : 17;

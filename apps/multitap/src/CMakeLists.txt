@@ -9,10 +9,43 @@ target_sources(multitap_compatibility PUBLIC FILE_SET CXX_MODULES FILES compatib
 target_link_libraries(multitap_compatibility PUBLIC Qt6::Core PRIVATE Zydis::Zydis ${CMAKE_DL_LIBS})
 set_target_properties(multitap_compatibility PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 
+add_library(multitap_pad STATIC gamepad.cpp)
+target_sources(multitap_pad PUBLIC FILE_SET CXX_MODULES FILES gamepad.cppm)
+
+# The launch option uses the stock Proton selected by Steam. Keep both
+# products independent of Qt, the Steam SDK and external Proton sources.
+set(proton "${CMAKE_CURRENT_SOURCE_DIR}/../proton")
+add_library(multitap_wine STATIC "${proton}/adapter.cpp")
+target_sources(multitap_wine PUBLIC FILE_SET CXX_MODULES BASE_DIRS "${proton}" FILES "${proton}/wine.cppm")
+target_link_libraries(multitap_wine PUBLIC multitap_pad)
+add_library(multitap-bridge MODULE "${proton}/forward.cpp")
+# Proton already loads libstdc++. Some Clang kits otherwise pull in a
+# second, static C++ runtime with a newer glibc requirement.
+target_link_libraries(multitap-bridge PRIVATE multitap_wine ${CMAKE_DL_LIBS} -l:libstdc++.so.6)
+set_target_properties(multitap_pad multitap_wine multitap-bridge PROPERTIES
+    POSITION_INDEPENDENT_CODE ON AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+set_target_properties(multitap-bridge PROPERTIES PREFIX "" OUTPUT_NAME lsteamclient
+    LIBRARY_OUTPUT_DIRECTORY_RELEASE "${PROJECT_BINARY_DIR}/bin/multitap-pad"
+    LIBRARY_OUTPUT_DIRECTORY_DEBUG "${PROJECT_BINARY_DIR}/bin/multitap-pad"
+    LINK_DEPENDS "${proton}/exports.map" SKIP_BUILD_RPATH YES)
+target_link_options(multitap-bridge PRIVATE "LINKER:--version-script=${proton}/exports.map" "LINKER:-z,defs")
+set(pad_command "multitap-pad/launch$<$<CONFIG:Debug>:d>")
+set(pad_launcher "${PROJECT_BINARY_DIR}/bin/${pad_command}")
+add_custom_command(OUTPUT "${pad_launcher}"
+    COMMAND "${CMAKE_COMMAND}" "-Dbridge=$<TARGET_FILE:multitap-bridge>" "-Dlauncher=${pad_launcher}"
+        -P "${proton}/package.cmake"
+    DEPENDS multitap-bridge "${proton}/launch.py" "${proton}/package.cmake" VERBATIM)
+add_custom_target(multitap-launcher DEPENDS "${pad_launcher}")
+
 add_executable(multitap-steam worker.cpp steam.cpp)
-target_sources(multitap-steam PRIVATE FILE_SET CXX_MODULES FILES steam.cppm events_p.cppm client_p.cppm roster_p.cppm)
-target_link_libraries(multitap-steam PRIVATE multitap_local multitap_compatibility Qt6::Core ${CMAKE_DL_LIBS})
+target_sources(multitap-steam PRIVATE FILE_SET CXX_MODULES FILES steam.cppm events_p.cppm client_p.cppm roster_p.cppm pads_p.cppm)
+target_link_libraries(multitap-steam PRIVATE multitap_pad multitap_local multitap_compatibility Qt6::Core ${CMAKE_DL_LIBS})
 set_target_properties(multitap-steam PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON DEBUG_POSTFIX d)
+
+add_library(multitap_control STATIC cli.cpp)
+target_sources(multitap_control PUBLIC FILE_SET CXX_MODULES FILES control.cppm)
+target_link_libraries(multitap_control PUBLIC Qt6::Core Qt6::DBus PRIVATE multitap_pad)
+set_target_properties(multitap_control PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 
 qt_add_qml_module(multitap_panel STATIC
     URI Multitap.Panel
@@ -20,22 +53,25 @@ qt_add_qml_module(multitap_panel STATIC
     QML_FILES Main.qml Key.qml KeyCap.qml Glyph.qml Port.qml Socket.qml Directory.qml ScrollGrip.qml
         CompatibilityLight.qml CompatibilityReport.qml
         Invite.qml HostGame.qml Choice.qml DirectoryStatus.qml Legend.qml RosterLine.qml Housing.qml Recess.qml PopupPanel.qml
-    SOURCES panel.cpp panel.h connection.cpp launch.cpp faceplate.cpp faceplate.h)
-set_source_files_properties(panel.cpp connection.cpp launch.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
-target_link_libraries(multitap_panel PRIVATE multitap_local reliquary_activation Qt6::Concurrent)
+    SOURCES panel.cpp panel.h control.cpp connection.cpp launch.cpp faceplate.cpp faceplate.h)
+set_source_files_properties(panel.cpp control.cpp connection.cpp launch.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
+target_link_libraries(multitap_panel PRIVATE multitap_control multitap_local reliquary_activation Qt6::Concurrent)
 target_include_directories(multitap_panel PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(multitap_panel PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::DBus reliquary_desktopplugin)
-target_compile_definitions(multitap_panel PRIVATE MULTITAP_HELPER="$<TARGET_FILE_NAME:multitap-steam>")
-add_dependencies(multitap_panel multitap-steam)
+target_compile_definitions(multitap_panel PRIVATE MULTITAP_LAUNCHER="${pad_command}" MULTITAP_HELPER="$<TARGET_FILE_NAME:multitap-steam>")
+add_dependencies(multitap_panel multitap-steam multitap-launcher)
 reliquary_add_desktop(multitap main.cpp)
 qt_add_resources(multitap icon PREFIX "/" BASE "../resources" FILES ../resources/multitap.svg)
-target_link_libraries(multitap PRIVATE multitap_panel multitap_panelplugin reliquary_activation Qt6::Svg)
+target_link_libraries(multitap PRIVATE multitap_control multitap_panel multitap_panelplugin reliquary_activation Qt6::Svg)
 set_source_files_properties(main.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 if(BUILD_TESTING)
+    add_executable(test-multitap-pads ../tests/pads.cpp)
+    target_link_libraries(test-multitap-pads PRIVATE multitap_wine ${CMAKE_DL_LIBS})
+    set_target_properties(test-multitap-pads PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
     add_executable(test-multitap-host worker.cpp steam.cpp)
     target_sources(test-multitap-host PRIVATE FILE_SET CXX_MODULES BASE_DIRS .. FILES
-        steam.cppm events_p.cppm roster_p.cppm ../tests/client_p.cppm)
-    target_link_libraries(test-multitap-host PRIVATE multitap_local multitap_compatibility Qt6::Core)
+        steam.cppm events_p.cppm roster_p.cppm pads_p.cppm ../tests/client_p.cppm)
+    target_link_libraries(test-multitap-host PRIVATE multitap_pad multitap_local multitap_compatibility Qt6::Core)
     set_target_properties(test-multitap-host PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
     add_executable(test-multitap-compatibility ../tests/compatibility.cpp)
     set_target_properties(test-multitap-compatibility PROPERTIES AUTOMOC OFF CXX_SCAN_FOR_MODULES ON)
