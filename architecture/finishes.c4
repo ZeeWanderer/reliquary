@@ -1,0 +1,184 @@
+model {
+  extend reliquary {
+    finishes = component 'Desktop finishes' {
+      #observed
+      description 'Each application owns its choices, drawing and storage. The shared desktop library has no catalogue or service dependency.'
+      decode = component 'Local finish decoder' {
+        metadata { source 'shared/desktop/finish.cpp' definition 'shared/desktop/finish.cppm' tests 'apps/tracker/tests/drawer.cpp' }
+        description 'Check a bounded native document against an application definition. Reject duplicate keys, unexpected roles and out-of-range values before returning normalized local data.'
+      }
+      contrast = component 'Contrast checks' {
+        metadata { source 'shared/desktop/finish.cpp' }
+        description 'Composite on the named support before testing ink. Keep the ordered light-on-dark calculation for existing SourceGit themes.'
+      }
+      preview = component 'Pending preview request' {
+        metadata { source 'shared/desktop/finishpreview.h' }
+        description 'Each Settings instance owns a request number. Consume a matching result once. The owner invalidates it on replacement or dismissal.'
+      }
+      spill = component 'Light behind the strokes' {
+        metadata { source 'shared/desktop/LightSpill.qml' shader 'shared/desktop/phosphor.frag' build 'shared/CMakeLists.txt' }
+        description 'Bake into Refspec and Multitap. Filter a half-size mask of visible lit shapes behind the sharp foreground. Qt refreshes a live mask when its source changes. Passive parts stay outside the mask.'
+      }
+    }
+  }
+  extend tracker {
+    finish = component 'Tracker cabinet and paper' {
+      #observed
+      metadata { source 'apps/tracker/src/Materials.js' presentation 'apps/tracker/src/Main.qml' draft 'apps/tracker/src/Preferences.qml' guide 'apps/tracker/docs/materials.md' }
+      description 'A window owns committed and optional preview values. Derive immutable metal, paper, printing, marks and stock groups. Bind the real controls in place. Keep catalogue identities and drafts intact.'
+    }
+  }
+  extend tracker.ui.slips.settings {
+    samples = component 'Appearance samples' {
+      metadata {
+        interaction 'choose-finish' surface 'Cabinet finish samples and Import in Appearance'
+        gesture 'Activate a sample or choose a local JSON file'
+        guard 'Open draft, current request and readable ink on the selected stock'
+        result 'Preview the cabinet, Settings and owned sheets together. Save the choice locally'
+        recovery 'Dismiss the innermost popup first. Cancel, Escape or window close restores the last confirmed choice. Reload a stale draft'
+        evidence ['source surface apps/tracker/src/Preferences.qml#L236-L252@12c1f615409658f7', 'test result apps/tracker/tests/clipboard.cpp#L76-L97@6f486210c018ee71', 'source gesture apps/tracker/src/FinishPicker.qml#L14-L34@062422c9754a57e1', 'source guard apps/tracker/src/Preferences.qml#L16-L40@48e20fa2cbb02ea4', 'test result apps/tracker/tests/folders.cpp#L124-L145@360a6bb9bb18154a', 'test recovery apps/tracker/tests/folders.cpp#L185-L201@ec781c907afaf592']
+        source 'apps/tracker/src/FinishPicker.qml' tests 'apps/tracker/tests/folders.cpp'
+      }
+    }
+  }
+  extend refspecApp {
+    finish = component 'Refspec appearance sample' {
+      #observed
+      metadata { source 'apps/refspec/src/PreferencesWindow.qml' adapter 'apps/refspec/src/profiles.cpp' definition 'apps/refspec/src/Materials.js' }
+      description 'Keep the SourceGit subset, ignored fields report, independent indicators, syntax settings and worktree overrides. Preview in Settings until save.'
+    }
+  }
+  extend linuxApp {
+    materials = component 'Shelf scans and reader schemes' {
+      #observed
+      metadata { source 'apps/library/src/WoodMaterial.qml' reader 'apps/library/src/ReaderThemes.qml' tests 'apps/library/tests/shelf/main.cpp' guide 'apps/library/docs/materials.md' }
+      description 'Independent settings. One active panel and at most one pending replacement. The six reader ink and paper pairs apply to a single spread at rest and both spreads during a turn.'
+    }
+  }
+  tracker.ui.slips.settings.samples -> tracker.finish 'Choose a complete value'
+  tracker.ui.slips.settings -> reliquary.finishes.preview 'Guard asynchronous imports'
+  tracker.settings -> reliquary.finishes.decode 'Decode selected Tracker data'
+  tracker.finish -> reliquary.finishes.contrast 'Check changed states and their supports'
+  tracker.finish -> tracker.ui 'Supply the effective groups to the cabinet and its windows'
+  refspecApp.settings -> refspecApp.finish 'Preview a worktree or application choice'
+  refspecApp.finish -> reliquary.finishes.preview 'Ignore superseded profiles'
+  refspecApp.finish -> reliquary.finishes.contrast 'Check shell and flag graph or code risks'
+  refspecApp.window -> reliquary.finishes.spill 'Light each powered readout with its own emitter'
+  linuxApp.window -> linuxApp.materials 'Select shelf species'
+  linuxApp.bookWindow -> linuxApp.materials 'Select reader scheme'
+  multitap.ui.fascia.glass -> reliquary.finishes.spill 'Use one mint phosphor for the whole display'
+}
+
+views {
+  dynamic view finishRestore {
+    variant sequence
+    title 'Restore Tracker before the first frame'
+    tracker.ui -> tracker.settings 'Read the stored choice'
+    alt {
+      when 'Built-in ID' {
+        tracker.settings -> tracker.finish 'Select the compiled definition'
+      }
+      else 'Local copy of a custom finish' {
+        tracker.settings -> reliquary.finishes.decode 'Check the saved data without reopening the original path'
+        reliquary.finishes.decode -> tracker.finish 'Return known inputs or a diagnostic'
+        tracker.finish -> reliquary.finishes.contrast 'Check derived states against the current base'
+      }
+    }
+    tracker.finish -> tracker.ui 'Bind the complete choice or Classic. Retain invalid data until an explicit replacement'
+  }
+  dynamic view finishPreview {
+    variant sequence
+    title 'Try a Tracker finish during an edit'
+    tracker.ui.slips.settings -> tracker.settings 'Read the baseline when beginning a new draft'
+    alt {
+      when 'Import a file' {
+        tracker.ui.slips.settings.samples -> tracker.settings 'Select a local file and start a bounded worker read'
+        tracker.ui.slips.settings -> reliquary.finishes.preview 'Remember the request number'
+        tracker.settings -> reliquary.finishes.decode 'Check the envelope, keys, base and typed overrides'
+        tracker.settings -> reliquary.finishes.preview 'Discard outdated completions'
+        reliquary.finishes.preview -> tracker.finish 'Resolve a matching result'
+        tracker.finish -> reliquary.finishes.contrast 'Test ink, focus, selected stock and impressions'
+      }
+      else 'Activate a sample' {
+        tracker.ui.slips.settings -> reliquary.finishes.preview 'Invalidate pending work'
+        tracker.ui.slips.settings.samples -> tracker.finish 'Choose a complete sample'
+      }
+    }
+    alt {
+      when 'Invalid candidate' {
+        tracker.finish -> tracker.ui.slips.settings 'Explain the error. Keep the last good preview and disable Save'
+      }
+      else 'Ready' {
+        tracker.finish -> tracker.ui 'Publish once. Preserve selection, edit and scroll position'
+        tracker.finish -> tracker.ui.slips.settings 'Bind Settings and new menus to the same choice'
+      }
+    }
+  }
+  dynamic view finishDecision {
+    variant sequence
+    title 'Confirm a preview or leave safely'
+    tracker.ui.slips.settings -> reliquary.finishes.preview 'Guard Save while pending. Expire requests on close'
+    alt {
+      when 'Cancel or close' {
+        tracker.ui.slips.settings -> tracker.finish 'Clear preview and reveal the latest confirmed choice'
+      }
+      else 'Save' {
+        tracker.ui.slips.settings -> tracker.settings 'Compare the baseline and sync changed fields'
+        alt {
+          when 'Changed baseline or write failure' {
+            tracker.settings -> tracker.ui.slips.settings 'Retain the draft. Offer reload on conflict or retry on failure'
+          }
+          else 'Settings confirmed' {
+            tracker.settings -> tracker.finish 'Advance the baseline and clear the preview'
+            tracker.settings -> tracker.ui.slips.settings 'Close on success. Keep open on provider key failure with the confirmed finish intact'
+          }
+        }
+      }
+    }
+  }
+  dynamic view finishScope {
+    variant sequence
+    title 'Review a SourceGit theme in its opening scope'
+    refspecApp.settings -> refspecApp.finish 'Retain worktree and defaults. Read supported fields through the existing adapter'
+    refspecApp.finish -> reliquary.finishes.preview 'Require a current profile request'
+    refspecApp.finish -> reliquary.finishes.contrast 'Check light text and warn separately for graph lanes and muted code'
+    reliquary.finishes.contrast -> refspecApp.settings 'Show a sample and diagnostics. Preserve ignored fields report'
+    alt {
+      when 'Stale or cancelled' {
+        refspecApp.settings -> refspecApp.finish 'Discard or reload the draft'
+      }
+      else 'Confirmed in the opening scope' {
+        refspecApp.settings -> refspecApp.workspace 'Save the relevant defaults or worktree overrides'
+        refspecApp.workspace -> refspecApp.window 'Apply effective settings without switching tabs'
+      }
+    }
+  }
+  dynamic view finishMedia {
+    variant sequence
+    title 'Change a Library surface'
+    alt {
+      when 'Shelf wood' {
+        linuxApp.window -> linuxApp.materials 'Request a built-in scan while retaining the current texture and shading'
+        linuxApp.materials -> linuxApp.window 'Swap the ready pair outside a frozen swipe. Release the previous image. Keep it on failure'
+      }
+      else 'Reader paper' {
+        linuxApp.bookWindow -> linuxApp.materials 'Resolve the independent reader scheme key'
+        linuxApp.materials -> linuxApp.bookWindow 'Use the same scheme for the spread, turning sheet and controls'
+      }
+    }
+  }
+  dynamic view finishDisplay {
+    variant sequence
+    title 'Read a Multitap session through green glass'
+    multitap.pads -> multitap.ui.fascia.glass 'Update the count. Keep the meter, title, DESKTOP and pad status mint'
+    alt {
+      when 'Vulkan on Linux or Metal on macOS' {
+        multitap.ui.fascia.glass -> reliquary.finishes.spill 'Supply the lit shapes only. Exclude the etched separator and warning lamp'
+        reliquary.finishes.spill -> multitap.ui.fascia.glass 'Draw soft mint light behind full-resolution lettering'
+      }
+      else 'Other backend or initialization pending' {
+        multitap.pads -> multitap.ui.fascia.glass 'Show the same sharp readings without a capture'
+      }
+    }
+  }
+}
