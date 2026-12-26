@@ -9,7 +9,8 @@ The reference object is a controller adapter. You can tell which ports are in us
 - Use fine-grained charcoal plastic, soft corners and a single light above the face. The shell, key caps and socket collars share the same viewing angle. [Faceplate](../src/faceplate.h) projects a 9 px case wall and a 3 px key wall straight down. Both keep the width of the top face.
 - Pick up the light on the top of a raised rim and the lower inside edge of a hole. Keep the underside of the socket collar dark. The six pin holes and the keyway make an empty socket legible without a glow.
 - The three lilac strokes, italic wordmark and four colored marks are printed on the shell. Vents are cut into it. Draw these at the screen’s pixel density. Keep text and moving parts in the Qt scene, separate from the [painted shell](../src/faceplate.cpp).
-- Seat the mint display behind dark glass. Keep the compatibility lens in its socket even when dark. Amber indicates limited functionality, red indicates that sessions are unavailable. A lit lens opens the report.
+- The green smoked glass covers a single mint display. The meter, title, **DESKTOP**, counts and controller activity all use the same phosphor. Only their strokes feed the [soft light](../../../shared/desktop/LightSpill.qml). Keep the separator passive and the lettering sharp even when effects are unavailable.
+- Keep the separate compatibility lens in its socket even when dark. Amber indicates limited functionality, red indicates that sessions are unavailable. A lit lens opens the report.
 
 ## Control surface
 

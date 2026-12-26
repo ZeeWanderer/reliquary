@@ -23,7 +23,7 @@ if(RELIQUARY_PLASMA)
 endif()
 
 set(desktop_qml desktop/ScrollSurface.qml desktop/ScrollRail.qml desktop/WindowFit.qml
-    desktop/ResizeHandle.qml desktop/PopupLoader.qml)
+    desktop/LightSpill.qml desktop/ResizeHandle.qml desktop/PopupLoader.qml)
 foreach(file IN LISTS desktop_qml)
     get_filename_component(name "${file}" NAME)
     set_source_files_properties("${file}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
@@ -55,6 +55,13 @@ if(RELIQUARY_PLASMA)
     target_link_libraries(reliquary_desktop PRIVATE Qt6::GuiPrivate Qt6::DBus)
 endif()
 target_include_directories(reliquary_desktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/desktop")
+
+# Bake the optional effect only into applications with luminous displays.
+function(reliquary_light_spill target)
+    set(directory "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/desktop")
+    qt_add_shaders(${target} spill PREFIX "/" BASE "${directory}" ${reliquary_shader_targets}
+        FILES "${directory}/phosphor.frag")
+endfunction()
 
 if(BUILD_TESTING)
     add_executable(test-placement tests/placement.cpp)

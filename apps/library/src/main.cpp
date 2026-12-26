@@ -44,8 +44,6 @@ int main(int argc, char **argv)
         (!path.isEmpty() && QFileInfo(path).isFile());
     app.setApplicationDisplayName(reader ? "Library Reader" : "Library");
     app.setDesktopFileName(reader ? "library-reader" : "library");
-    if (!qEnvironmentVariableIsSet("QSG_RHI_BACKEND"))
-        QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
 
     DesktopInstance instance;
     if (reader) {

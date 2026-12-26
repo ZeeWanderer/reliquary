@@ -30,7 +30,7 @@ The reference is the [Noritake GU-D module](https://www.noritake-elec.com/includ
 Refspec uses the following drawing order in [Readout.qml](../src/Readout.qml).
 
 1. Recess the dark face into a narrow rim. Keep a shadow under the upper edge.
-2. Add a little colored light close to the lit shapes. The [shader](../resources/phosphor.frag) samples a reduced alpha mask behind the original text. Keep the sharp text at display resolution. The software renderer skips the scattered light.
+2. Add a little colored light close to the lit shapes. [LightSpill](../../../shared/desktop/LightSpill.qml) feeds a reduced mask to the [shader](../../../shared/desktop/phosphor.frag). Keep the sharp text at display resolution. The software renderer skips the scattered light.
 3. Let the cover catch a faint neutral reflection across both the dark field and the glyphs. The cover remains visible with power off.
 
 Use one emission color per instrument. Mint is the normal reading. Amber calls attention to a warning, filter or selected reference. Red marks a destructive command. A change of state shifts the emission and its reflection together. This models selectable emitters behind a fixed tint. The passive filter itself stays the same. Avoid a bright rectangular wash, simulated scan lines and idle animation.

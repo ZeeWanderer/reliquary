@@ -1,5 +1,7 @@
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS vcpkg.json vcpkg-configuration.json)
 option(RELIQUARY_PLASMA "Use Wayland session placement, portal defaults and D-Bus activation" ON)
+# Qt always bakes SPIR-V. The Linux scene graph uses Vulkan.
+set(reliquary_shader_targets NOGLSL NOHLSL NOMSL)
 if(RELIQUARY_PLASMA)
     # Private Wayland APIs must match the pinned Qt build.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS linux/qt.lock)

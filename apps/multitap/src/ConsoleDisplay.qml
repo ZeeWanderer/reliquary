@@ -1,12 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Multitap.Panel
+import Reliquary.Desktop
 
 Rectangle {
     id: glass
     required property var host
     readonly property var session: host.session
     readonly property var pads: session.gamepad
+    // One phosphor behind the green filter, including desktop sessions.
+    readonly property color phosphor: "#a6f9ca"
     readonly property string count: {
         if (session.waiting) return "WAIT"
         if (host.friendsOnly) return "FRIENDS ONLY"
@@ -47,30 +49,42 @@ Rectangle {
         }
     }
     component Pixel: Legend {
-        font.family:"Liberation Mono"; font.pixelSize:14; font.bold:true; color:"#a6f9ca"; elide:Text.ElideRight
+        font.family:"Liberation Mono"; font.pixelSize:14; font.bold:true; color:glass.phosphor; elide:Text.ElideRight
         anchors.verticalCenter:parent.verticalCenter; anchors.verticalCenterOffset:1
     }
-    Row {
-        id: meter
-        x: 19; anchors.verticalCenter:parent.verticalCenter; height:22; spacing:2
-        Repeater {
-            model:[5,9,16,9,12,22,10,5]
-            Rectangle {
-                required property int modelData
-                width:2; height:glass.host.activeCount?modelData:3; anchors.verticalCenter:parent.verticalCenter
-                color:"#92efb5"
+    LightSpill { emitter: pixels; light: glass.phosphor }
+    Item {
+        id: pixels
+        anchors.fill: parent
+        Row {
+            id: meter
+            x: 19; anchors.verticalCenter:parent.verticalCenter; height:22; spacing:2
+            Repeater {
+                model:[5,9,16,9,12,22,10,5]
+                Rectangle {
+                    required property int modelData
+                    width:2; height:glass.host.activeCount?modelData:3; anchors.verticalCenter:parent.verticalCenter
+                    color:glass.phosphor
+                }
             }
         }
+        Pixel {
+            x:65; width:right.x-x-15; font.pixelSize:18
+            text:(glass.session.title || "Connecting…").toUpperCase()
+        }
+        Row {
+            id:right; anchors.right:parent.right; anchors.rightMargin:20; anchors.verticalCenter:parent.verticalCenter
+            height: 26; spacing:16
+            Pixel { objectName:"sessionCount"; text:glass.count }
+            Item { id: gap; width:1; height:20; visible:glass.status!=="" }
+            Pixel { text:glass.status; visible:glass.status!=="" }
+        }
     }
-    Pixel {
-        x:65; width:right.x-x-15; font.pixelSize:18
-        text:(glass.session.title || "Connecting…").toUpperCase()
-    }
-    Row {
-        id:right; anchors.right:parent.right; anchors.rightMargin:20; anchors.verticalCenter:parent.verticalCenter
-        height: 26; spacing:16
-        Pixel { text:glass.count; color:glass.session.desktop?"#ffbb86":"#a6f9ca" }
-        Rectangle { width:1; height:20; anchors.verticalCenter:parent.verticalCenter; color:"#465950"; visible:glass.status!=="" }
-        Pixel { text:glass.status; visible:glass.status!=="" }
+    // The divider is etched in the cover, outside the emitting plane.
+    Rectangle {
+        visible: gap.visible
+        x: right.x+gap.x; width:1; height:20
+        anchors.verticalCenter:parent.verticalCenter
+        color:"#465950"
     }
 }

@@ -13,7 +13,7 @@ model {
         }
       }
       glass = component 'Game, guests, pending invites and active controller count' {
-        description 'Read-only. Elide the title before counts. Show the active mix only when confirmed, including local controllers without creating false guest seats.'
+        description 'One mint phosphor behind green glass, including the desktop session label. Elide the title before counts. Show the active mix only when confirmed, including local controllers without creating false guest seats.'
       }
       lamp = component 'Inspect compatibility' {
         metadata {
@@ -29,7 +29,7 @@ model {
       bank = component 'Fixed socket rows' {
         metadata {
           interaction 'player-rows' surface 'Left column with numbered sockets'
-          evidence ['source surface apps/multitap/src/Main.qml#L102-L130@0a9a8b9080a633a2', 'test result apps/multitap/tests/window.cpp#L302-L323@bcd9c82eda475eb3']
+          evidence ['source surface apps/multitap/src/Main.qml#L102-L130@0a9a8b9080a633a2', 'test result apps/multitap/tests/window.cpp#L317-L343@7644daccfde6cc18']
           gesture 'Scroll guests or drag the guest grip' guard 'More guests than fit on screen'
           result 'Keep controls aligned in each row and preserve the directory query, filter and scroll offset'
           recovery 'Scroll back to earlier sockets or enlarge the window'
@@ -71,7 +71,7 @@ model {
       modeKeys = component 'Separate and Shared keys' {
         metadata {
           interaction 'controller-sharing' surface 'Two latching keys above the sockets'
-          evidence ['source gesture apps/multitap/src/PadMode.qml#L23-L36@c8737ead3659f5fd', 'source guard apps/multitap/src/Main.qml#L95-L101@5fd1514351d0a4d6', 'test guard apps/multitap/tests/window.cpp#L101-L123@1b4947814756b630']
+          evidence ['source gesture apps/multitap/src/PadMode.qml#L23-L36@c8737ead3659f5fd', 'source guard apps/multitap/src/Main.qml#L95-L101@5fd1514351d0a4d6', 'test guard apps/multitap/tests/window.cpp#L116-L138@1b4947814756b630']
           gesture 'Press the other mode and confirm' guard 'The adapter reported for this game'
           result 'Show the confirmed selection and report active or waiting on the glass. Keep permissions intact'
           recovery 'Back preserves the mode. If unavailable, keep the keys in place and direct setup to Settings'
@@ -93,7 +93,7 @@ model {
         metadata {
           interaction 'favorite-friend' surface 'Star in a friend row' gesture 'Toggle the star'
           result 'Update favorites for the current account' recovery 'Use All to find and restore an unstarred friend'
-          evidence ['source gesture apps/multitap/src/Directory.qml#L136-L149@7b5a51f7148be943', 'test result apps/multitap/tests/window.cpp#L326-L338@6f8a2ec3e3ac4264']
+          evidence ['source gesture apps/multitap/src/Directory.qml#L136-L149@7b5a51f7148be943', 'test result apps/multitap/tests/window.cpp#L346-L358@6f8a2ec3e3ac4264']
         }
       }
       invite = component 'Invite through Steam chat' {
@@ -136,7 +136,7 @@ model {
       gear = component 'Round gear key' {
         metadata {
           interaction 'open-settings' surface 'Lower left gear with Settings tooltip and accessible name'
-          evidence ['source gesture apps/multitap/src/Main.qml#L131-L136@57869ab0542cc695', 'source result apps/multitap/src/Main.qml#L43-L48@9c0ee3db43ea2db6', 'test recovery apps/multitap/tests/window.cpp#L164-L179@9638ec1bc70223d6']
+          evidence ['source gesture apps/multitap/src/Main.qml#L131-L136@57869ab0542cc695', 'source result apps/multitap/src/Main.qml#L43-L48@9c0ee3db43ea2db6', 'test recovery apps/multitap/tests/window.cpp#L179-L194@9638ec1bc70223d6']
           gesture 'Press the gear or Ctrl+,' guard 'Available without Steam or a game when no modal sheet is open'
           result 'Open, restore or raise the same nonmodal Settings window'
           recovery 'Done, Escape or window close dismisses Settings without touching the session'
@@ -175,7 +175,7 @@ model {
       defaults = component 'Startup friend filter' {
         metadata {
           interaction 'startup-filter' surface 'Friends selector in Settings'
-          evidence ['source gesture apps/multitap/src/SettingsWindow.qml#L48-L56@0dec864e97d35abd', 'source result apps/multitap/src/panel.cpp#L120-L126@ad9db85f41dd3eee', 'test result apps/multitap/tests/window.cpp#L161-L165@04a0ccc0601001a8']
+          evidence ['source gesture apps/multitap/src/SettingsWindow.qml#L48-L56@0dec864e97d35abd', 'source result apps/multitap/src/panel.cpp#L120-L126@ad9db85f41dd3eee', 'test result apps/multitap/tests/window.cpp#L176-L180@04a0ccc0601001a8']
           gesture 'Choose All, Online or Favorites' result 'Apply the default at the next start without moving the current directory'
           recovery 'Choose All to reset the default'
         }

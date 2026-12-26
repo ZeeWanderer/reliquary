@@ -1,6 +1,7 @@
 # Cocoa uses public Qt APIs. The Linux SDK pin, vcpkg manifest and ELF
 # linker flags have no role in a native macOS build.
 set(RELIQUARY_PLASMA OFF)
+set(reliquary_shader_targets NOGLSL NOHLSL) # Keep Metal source for the Cocoa scene graph.
 set(qt_requirement 6.10)
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_VERSION VERSION_LESS 18)
     message(FATAL_ERROR "Use LLVM Clang 18+ with clang-scan-deps. Run make configure with Homebrew llvm installed.")

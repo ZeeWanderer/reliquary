@@ -76,8 +76,6 @@ int main(int argc, char **argv)
         QGuiApplication::setApplicationDisplayName("Tracker");
         QGuiApplication::setDesktopFileName("tracker");
         QGuiApplication::setWindowIcon(QIcon(":/tracker.svg"));
-        if (!qEnvironmentVariableIsSet("QSG_RHI_BACKEND") && QGuiApplication::platformName() == "wayland")
-            QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
         QQuickStyle::setStyle("Basic");
         Drawer drawer(root);
         // Watch before scanning so changes during window construction are observed.

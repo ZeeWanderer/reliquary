@@ -29,14 +29,14 @@ model {
         configure 'tools/configure-linux' linker 'linux/link.cmake' artwork 'linux/artwork.cmake'
         qt 'tools/qt-linux' pin 'linux/qt.lock' ports 'vcpkg.json' publish 'tools/publish-linux'
       }
-      description 'Build the four desktop apps with the pinned Qt kit and vcpkg. The Plasma backend uses private Wayland interfaces and D-Bus. Check linker compatibility before enabling ThinLTO. Publish binaries and sibling modules to bin/.'
+      description 'Build the four desktop apps with the pinned Qt kit and vcpkg. Package SPIR-V for Vulkan. The Plasma backend uses private Wayland interfaces and D-Bus. Check linker compatibility before enabling ThinLTO. Publish binaries and sibling modules to bin/.'
     }
     macosProfile = component 'macOS build profile' {
       metadata {
         actions 'macos/build.mk' products 'macos/apps.list' source 'macos/platform.cmake'
         configure 'tools/configure-macos' tests 'tests/configure-macos' iconRenderer 'tools/icon-macos'
       }
-      description 'Select upstream Clang and its dependency scanner, the active macOS SDK and public Qt targets. Refspec is the first enabled product. Release and Debug use separate bundle directories and share a Finder icon generated from the app SVG. Tests stay command-line programs.'
+      description 'Select upstream Clang and its dependency scanner, the active macOS SDK and public Qt targets. Keep Metal shader source in the Qt packages. Refspec is the first enabled product. Release and Debug use separate bundle directories and share a Finder icon generated from the app SVG. Tests stay command-line programs.'
     }
     bundles = component 'macOS application bundles' {
       metadata { source 'macos/install.cmake' publish 'tools/bundle-macos' paths 'macos/qt.conf' }
@@ -61,10 +61,10 @@ model {
     desktop = component 'Desktop application and system dialogs' {
       metadata {
         api 'shared/desktop/application.cppm' source 'shared/desktop/application.cpp'
-        keyNames 'shared/desktop/shortcuttext.h'
+        keyNames 'shared/desktop/shortcuttext.h' graphicsTest 'apps/library/tests/qt_stack/main.cpp'
         tests 'shared/tests/pickers.cpp' session 'shared/tests/wayland-session'
       }
-      description 'Use Cocoa on macOS. Append existing Homebrew bin directories after the inherited search path for Finder launches and child tools. On Plasma select Wayland when available and use the desktop portal for Qt file and folder dialogs. Respect explicit platform and theme choices. Keep Qt Quick as the fallback. Restore Plasma startup overrides before launching tools. The application owns selection policy, filters and destination validation.'
+      description 'Default to Vulkan for every Linux GUI before the first Qt Quick window. Leave explicit backend selections alone. Use Cocoa on macOS. Append existing Homebrew bin directories after the inherited search path for Finder launches and child tools. On Plasma select Wayland when available and use the desktop portal for Qt file and folder dialogs. Respect explicit platform and theme choices. Keep Qt Quick as the fallback. Restore Plasma startup overrides before launching tools. The application owns selection policy, filters and destination validation.'
     }
     popups = component 'On-demand dialogs' {
       metadata { source 'shared/desktop/PopupLoader.qml' }

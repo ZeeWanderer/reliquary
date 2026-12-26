@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Reliquary.Desktop
 
 // A fixed mask, a recessed emitter and a cover. Keep the original glyphs
 // on the scene graph. Only their low frequency spill needs a texture.
 Rectangle {
     id: lens
     enum Light { Mint, Amber, White, Red }
-    default property alias display: emitter.data
+    default property alias display: plane.data
     property int backlight: Readout.Mint
     property bool dimmed: false
     property bool illuminated: true
@@ -32,23 +33,13 @@ Rectangle {
             GradientStop { position: 1; color: Qt.darker(lens.glass,1.6) }
         }
     }
-    Loader {
-        anchors.fill: parent
-        active: lens.visible && lens.illuminated && !lens.dimmed && emitter.children.length>0 &&
-                width>4 && height>4 && GraphicsInfo.api!==GraphicsInfo.Software
-        sourceComponent: ShaderEffect {
-            readonly property color tint: lens.light
-            readonly property variant source: ShaderEffectSource {
-                sourceItem: emitter
-                visible: false
-                smooth: true
-                textureSize: Qt.size(Math.ceil(lens.width/2),Math.ceil(lens.height/2))
-            }
-            fragmentShader: "qrc:/phosphor.frag.qsb"
-        }
+    LightSpill {
+        emitter: plane
+        light: lens.light
+        lit: lens.illuminated && !lens.dimmed
     }
     Item {
-        id: emitter
+        id: plane
         anchors.fill: parent
         readonly property color ink: lens.ink
         opacity: lens.illuminated ? 1 : 0

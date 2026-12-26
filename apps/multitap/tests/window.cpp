@@ -45,6 +45,21 @@ class WindowTest : public QObject
     }
 
 private slots:
+    void desktopReadout()
+    {
+        Panel panel(true, 2, true);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QTRY_VERIFY(window->isExposed());
+        auto *reading = findItem(window->contentItem(), "sessionCount");
+        QVERIFY(reading);
+        QTRY_VERIFY(reading->property("text").toString().contains("DESKTOP"));
+        QCOMPARE(reading->property("color").value<QColor>(), QColor("#a6f9ca"));
+    }
+
     void settingsPaths()
     {
         QCOMPARE(QSettings().fileName(), qEnvironmentVariable("XDG_CONFIG_HOME") + "/multitap/multitap.conf");
@@ -308,6 +323,11 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
             const auto bottom = view->mapToScene({view->width()+6, view->height()-5}).toPoint();
             QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, bottom);
         };
+        // The model can complete before the first layout has positioned
+        // the rail. Wait for a rendered frame just like other pointer tests.
+        QSignalSpy rendered(win, &QQuickWindow::frameSwapped);
+        win->update();
+        QTRY_VERIFY_WITH_TIMEOUT(!rendered.isEmpty(), 1000);
         scrub(list);
         QTRY_VERIFY_WITH_TIMEOUT(findItem(win->contentItem(), "invite767"), 1200);
         QCOMPARE(grid->property("contentY").toReal(), 0.);

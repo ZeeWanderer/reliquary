@@ -1,5 +1,6 @@
 module;
 #include <QGuiApplication>
+#include <QQuickWindow>
 #include <QDir>
 #include <QScopeGuard>
 
@@ -8,6 +9,12 @@ module reliquary.application;
 namespace reliquary {
 QGuiApplication desktopApplication(int &argc, char **argv)
 {
+#ifdef Q_OS_LINUX
+    // Choose the API before any Qt Quick window, including a dialog, can
+    // initialize the scene graph. Leave explicit test backends alone.
+    if (!qEnvironmentVariableIsSet("QSG_RHI_BACKEND") && !qEnvironmentVariableIsSet("QT_QUICK_BACKEND"))
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+#endif
 #ifdef Q_OS_MACOS
     // Finder doesn't run the shell profile. Keep the caller's tool order
     // and let Git subprocesses find helpers such as git-lfs too.

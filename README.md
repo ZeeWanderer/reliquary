@@ -37,7 +37,7 @@ Run `make configure` to prepare `build/compile_commands.json` for indexing. Use 
 
 ### Linux
 
-All four apps target KDE Plasma on Wayland. Start with a bootstrapped vcpkg checkout.
+All four apps target KDE Plasma on Wayland with Vulkan. Start with a bootstrapped vcpkg checkout.
 
 ```sh
 export VCPKG_ROOT=/path/to/vcpkg
@@ -49,7 +49,7 @@ make install
 
 - GNU Make, CMake 3.28+, Ninja 1.11+, Git, curl and Python 3
 - Clang with C++23 support and matching `clang-scan-deps`. Matching LLD is recommended for cached Release ThinLTO.
-- OpenGL and Vulkan development files
+- Vulkan development files and the OpenGL development files required by Qt GUI
 - Refspec uses KF6 Syntax Highlighting 6.20 or newer. Without the development package, its build uses Perl and downloads pinned KDE sources.
 - For KDE file and folder dialogs with Places and Devices, use `xdg-desktop-portal-kde` and Qt's `xdgdesktopportal` plugin. The pinned Qt kit includes the plugin.
 

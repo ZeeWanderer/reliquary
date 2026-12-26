@@ -7,7 +7,8 @@ Loader {
     required property color tint
     property bool strip: false
     property real power: 1
-    sourceComponent: GraphicsInfo.api===GraphicsInfo.Software ? software : hardware
+    sourceComponent: GraphicsInfo.api===GraphicsInfo.Vulkan || GraphicsInfo.api===GraphicsInfo.Metal
+                     ? hardware : GraphicsInfo.api===GraphicsInfo.Software ? software : null
     Component {
         id: hardware
         ShaderEffect {

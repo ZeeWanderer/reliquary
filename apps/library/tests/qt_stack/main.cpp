@@ -11,6 +11,8 @@
 #include <memory>
 #include <zip.h>
 
+import reliquary.application;
+
 static bool checkZip(const char *path)
 {
     std::unique_ptr<zip_t, decltype(&zip_discard)> archive(
@@ -34,7 +36,7 @@ static int fail(const QString &reason)
 
 int main(int argc, char **argv)
 {
-    QGuiApplication app(argc, argv);
+    auto app = reliquary::desktopApplication(argc, argv);
     if (argc != 2 || !checkZip(argv[1]))
         return fail("Cannot read the ZIP fixture");
 
@@ -48,10 +50,7 @@ int main(int argc, char **argv)
     qInfo().noquote() << "Qt" << qVersion() << app.platformName()
                       << "libzip" << zip_libzip_version() << "SQLite" << query.value(0).toString();
 
-    // This test deliberately requires Vulkan on Linux to catch silent fallback.
-#ifdef Q_OS_LINUX
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
-#endif
+    // Test the shared default. Forcing the API here would hide fallback.
     QQmlApplicationEngine engine;
     engine.loadFromModule("Library.Probe", "Probe");
     if (engine.rootObjects().isEmpty())

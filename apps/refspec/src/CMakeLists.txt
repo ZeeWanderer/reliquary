@@ -44,8 +44,9 @@ set_source_files_properties(tools.cpp browser.cpp historymodel.cpp main.cpp repo
 qt_add_resources(refspec_ui icon PREFIX "/" BASE "../resources" FILES ../resources/refspec.svg)
 qt_add_resources(refspec_ui languages PREFIX "/org.kde.syntax-highlighting/syntax-addons"
     BASE "../resources/syntax" FILES ../resources/syntax/likec4.xml)
-qt_add_shaders(refspec_ui indicators PREFIX "/" BASE "../resources" GLSL "300 es,330"
-    FILES ../resources/indicator.frag ../resources/phosphor.frag)
+qt_add_shaders(refspec_ui indicators PREFIX "/" BASE "../resources" ${reliquary_shader_targets}
+    FILES ../resources/indicator.frag)
+reliquary_light_spill(refspec_ui)
 
 reliquary_add_desktop(refspec main.cpp)
 qt_add_qml_module(refspec URI Refspec.App QML_FILES

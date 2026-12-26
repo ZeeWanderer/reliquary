@@ -98,8 +98,6 @@ int main(int argc,char **argv)
         const auto result = target.claim(4000);
         if (result!=reliquary::Start::Primary) return result==reliquary::Start::Forwarded ? 0 : 1;
     }
-    if (!qEnvironmentVariableIsSet("QSG_RHI_BACKEND") && app.platformName()=="wayland")
-        QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
 #else
     if (!capture) app.installEventFilter(&instance);
 #endif

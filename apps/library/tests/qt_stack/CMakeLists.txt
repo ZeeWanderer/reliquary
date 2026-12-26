@@ -1,6 +1,7 @@
 qt_add_executable(shelf-probe main.cpp)
 qt_add_qml_module(shelf-probe URI Library.Probe VERSION 1.0 QML_FILES Probe.qml)
-target_link_libraries(shelf-probe PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Sql libzip::zip)
+target_link_libraries(shelf-probe PRIVATE reliquary_desktop Qt6::QuickControls2 Qt6::Sql libzip::zip)
+set_source_files_properties(main.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 # Exercise ZIP deflation with a synthetic, empty Calibre annotation list.
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/META-INF")
