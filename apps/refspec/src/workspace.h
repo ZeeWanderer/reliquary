@@ -154,6 +154,7 @@ signals:
     void prepared(const QString &action);
     void projectReady(const QString &path,const QString &group);
     void referencesChanged();
+    void modulesChanged();
     void refreshingPreview();
     void changedHead(const QString &path);
     void completed(const QString &action,bool success);

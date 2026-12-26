@@ -33,8 +33,8 @@ model {
       description 'Keep History on its own nameplate. Align the current branch toggle with the search field on the right. Reuse reference symbols in the directory and graph. Draw optional local author patterns in history and commit details. Keep resize seams clear until interaction. Mark the checkout in mint and the review selection in amber. Give incoming and outgoing rows distinct arrows and subtle tints. Neutral local labels and blue clouds identify refs independently of sync direction. Inspect a commit, parent or explicit base in place. File selection changes only the preview. A separate inspector owns a fixed revision and its own comparison worker. Comparing against the checkout reads tracked differences only when requested. Shift selects an ordered range independently of the comparison base. List rows meet the pane or a visible scroll track. The fixed branch key beside History narrows the graph to HEAD and its upstream. Its pilot tracks the active scope. Keep the clear action inside the search field and restore that scope when clearing a query. Focus on the patch expands only the diff. Escape restores the split.'
     }
     navigation = component 'Repository navigation' {
-      metadata { source 'apps/refspec/src/Navigation.qml' reads 'apps/refspec/src/navigation.cpp' }
-      description 'Keep section keys and fixed count windows visible even when empty. Light zero normally and leave unknown totals blank. Expand remotes above their branch lists. Store disclosures, include and exclude filters, branch pins, folder presentation and sort mode by worktree. Keep input order when comparing two peeled revisions. Show range membership independently of file differences. Filtering reveals matching rows temporarily. Read worktrees and submodules on demand, without status or initialization.'
+      metadata { source 'apps/refspec/src/Navigation.qml' reads 'apps/refspec/src/navigation.cpp' tests 'apps/refspec/tests/interactions.cpp' trace 'apps/refspec/tests/browser.cpp' }
+      description 'Keep section keys and fixed count windows visible even when empty. Light zero normally and leave unknown totals blank. Expand remotes above their branch lists. Store disclosures, include and exclude filters, branch pins, folder presentation and sort mode by worktree. Keep input order when comparing two peeled revisions. Show range membership independently of file differences. Filtering reveals matching rows temporarily. Reuse the grouped refs when a section count arrives. Count the primary entry and linked registrations from common Git storage. Count declared paths in the local .gitmodules with includes disabled. Cap the display at 512+. Expansion or filtering requests full rows including availability. Show errors in the opened section and retry on refresh.'
     }
     settings = component 'Settings window' {
       metadata { source 'apps/refspec/src/PreferencesWindow.qml' inputs 'apps/refspec/src/ActionInputs.qml' frame 'apps/refspec/src/RefspecWindow.qml' toolbar 'apps/refspec/src/ToolbarEditor.qml' indicators 'apps/refspec/src/IndicatorSettings.qml' lists 'apps/refspec/src/CollectionSettings.qml' config 'apps/refspec/src/GitSettings.qml' profiles 'apps/refspec/src/profiles.cpp' issues 'apps/refspec/src/issues.cpp' }
@@ -66,7 +66,7 @@ model {
     }
     observation = component 'Local repository events' {
       metadata { source 'apps/refspec/src/events.cpp' macos 'apps/refspec/src/events_macos.cpp' interface 'apps/refspec/src/git.cppm' verification 'apps/refspec/tests/interactions.cpp' }
-      description 'Observe the visible tab until it is hidden or replaced. Classify private HEAD, index and operation markers separately from shared configuration, packed and loose refs, linked worktree directories and stash. A socket notifier wakes the serial reader. Linux drains at most sixteen 16 KiB inotify buffers per delivery, with separate caps of 2,048 worktree directories and 2,048 loose ref directories. macOS batches recursive FSEvents on a serial queue and signals the reader through a pipe. Watch the common Git directory for linked worktrees and bare repositories even without a worktree root. Dropped events request reconciliation of every scope. Recheck after focus or return, with F5 as a fallback. Never poll remote servers or enumerate running processes.'
+      description 'Observe the visible tab until it is hidden or replaced. Classify private HEAD, index and operation markers separately from shared configuration, packed and loose refs, linked worktree directories and stash. A root .gitmodules edit also invalidates the active submodule section. A socket notifier wakes the serial reader. Linux drains at most sixteen 16 KiB inotify buffers per delivery, with separate caps of 2,048 worktree directories and 2,048 loose ref directories. macOS batches recursive FSEvents on a serial queue and signals the reader through a pipe. Watch the common Git directory for linked worktrees and bare repositories even without a worktree root. Dropped events request reconciliation of every scope. Treat discovery and a completed status as recent checks. Recheck on a later focus or return, with F5 as a fallback. Never poll remote servers or enumerate running processes.'
     }
     workingGit = component 'Worktree Git commands' {
       metadata { source 'apps/refspec/src/work.cpp' status 'apps/refspec/src/status.cpp' partition 'apps/refspec/src/command_p.cppm' configuration 'apps/refspec/src/configuration.cpp' }
@@ -112,10 +112,10 @@ model {
     repositories -> browser 'Activate the existing tab or open the selected path'
     repositories -> history 'Validate repository candidates only on an explicit folder scan'
     dashboard -> browser 'Request the visible project and selection'
-    dashboard -> navigation 'Filter and expand sections'
+    dashboard -> navigation 'Show counts on open. Filter and expand sections for details'
     navigation -> browser 'Select a scope or activate a worktree'
-    browser -> navigation 'Read uncached sections on a cancellable worker'
-    navigation -> git 'Read metadata with a private index'
+    browser -> navigation 'Cancel obsolete section reads. Reuse current rows for collapsed counts'
+    navigation -> git 'Check registration markers and local configuration. Reserve checkout probes for details'
     window -> settings 'Open or raise Settings'
     window -> reference 'Read active bindings before the overlay takes focus'
     settings -> reference 'Offer help for the settings draft'
@@ -134,7 +134,7 @@ model {
     commands -> browser 'Search, compare and inspect revisions'
     commands -> workspace 'Prepare actions or discover external destinations separately'
     browser -> workspace 'Bind visible worktree and branch'
-    workspace -> browser 'Recheck reference changes without launching a worktree scan for a remote update'
+    workspace -> browser 'Recheck refs independently of status. Refresh the submodule section alone for a .gitmodules edit'
     workPage -> workspace 'Request preview, edit draft or submit a change'
     window -> workspace 'Report visibility, focus and reviews that must stay stable'
     workspace -> tools 'Resolve available actions and launch arguments'
@@ -179,7 +179,7 @@ views {
   view refspecRefresh of refspecApp {
     title 'Refspec · active tab refresh and foreground priority'
     include refspecApp.window, refspecApp.dashboard, refspecApp.workPage, refspecApp.workspace, refspecApp.observation
-    include refspecApp.browser, refspecApp.timeline, refspecApp.history, refspecApp.workingGit, refspecApp.operations
+    include refspecApp.browser, refspecApp.navigation, refspecApp.timeline, refspecApp.history, refspecApp.workingGit, refspecApp.operations
   }
   view refspecDesktop of refspecApp {
     title 'Refspec · history, worktrees and Git commands'

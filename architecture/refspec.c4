@@ -481,9 +481,17 @@ diff refspec 'Refspec — proposed Git desktop' {
       variant sequence
       title 'Browse sections without changing a checkout'
       refspec.dashboard -> refspec.session 'Restore disclosures for the active worktree. Search temporarily reveals matches'
-      refspec.dashboard -> refspec.reads 'On expansion or search request uncached worktree or submodule metadata'
-      refspec.reads -> refspec.objects 'Inspect registrations and local configuration without status or recursive initialization'
-      refspec.reads -> refspec.dashboard 'Deliver only to the owning tab. Mark unavailable entries and expose errors'
+      refspec.dashboard -> refspec.reads 'Request each visible section. Cancel obsolete requests and reuse fresh results'
+      alt {
+        when 'Collapsed' {
+          refspec.reads -> refspec.objects 'Count primary and linked registrations plus declared submodule paths. Skip absent metadata and avoid visiting target directories'
+          refspec.reads -> refspec.dashboard 'Light known counts including zero. Leave unavailable counts dark. Stop at 512+'
+        }
+        else 'Expanded or filtering' {
+          refspec.reads -> refspec.objects 'List worktrees and inspect individual submodule paths without initialization'
+          refspec.reads -> refspec.dashboard 'Show the rows, availability or error in this tab. F5 retries'
+        }
+      }
       refspec.dashboard -> refspec.frame 'Open or activate a selected available path'
     }
 
@@ -628,9 +636,12 @@ diff refspec 'Refspec — proposed Git desktop' {
     dynamic view refspecWorktreeReads {
       variant sequence
       title 'Budget Git reads after external changes'
-      refspec.frame -> refspec.reads 'Observe only the visible worktree and its shared Git storage. Recheck on return'
+      refspec.frame -> refspec.reads 'Observe only the visible worktree and its shared Git storage. Skip a redundant focus check after discovery. Recheck on return'
       refspec.git -> refspec.reads 'Classify path, index, stash and reference changes. Ignore transient locks'
       refspec.reads -> refspec.reads 'Merge bursts, scale the delay by measured read cost and keep one trailing request. Foreground work wins'
+      opt 'The root .gitmodules changed independently of refs' {
+        refspec.reads -> refspec.dashboard 'Invalidate only the submodule section. Continue normal file reconciliation without a history walk'
+      }
       alt {
         when 'References, configuration or operation markers' {
           refspec.reads -> refspec.objects 'Discover local tips and upstreams without touching the worktree index'

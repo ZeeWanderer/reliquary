@@ -61,7 +61,19 @@ int main(int argc,char **argv)
     }
     auto *navigation=window->findChild<QQuickItem *>("navigation");
     auto *filter=window->findChild<QQuickItem *>("filterRefs");
-    check(navigation && filter && browser.sections().isEmpty());
+    check(navigation && filter);
+    check(QTest::qWaitFor([&]{return browser.sections().size()==2;}));
+    const auto collapsed=browser.sections();
+    for (const auto &group:{"worktrees","submodules"}) {
+        const auto section=collapsed.value(group).toMap();
+        check(section.value("count")==3 && !section.contains("rows"));
+    }
+    if (trace.isOpen()) {
+        check(trace.seek(0));
+        const auto data=trace.readAll();
+        check(!data.contains("--resolve-git-dir") && !data.contains("\"worktree\",\"list\""));
+        check(data.count("\"--no-includes\"")==1);
+    }
     const auto navRows=[&]{return navigation->property("entries").toList();};
     const auto hasRow=[&](const QString &id) {
         for (const auto &v : navRows()) if (v.toMap()["id"]==id) return true;

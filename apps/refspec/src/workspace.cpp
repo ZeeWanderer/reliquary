@@ -179,10 +179,10 @@ struct Workspace::State {
     std::stop_source observation,tallyStop;
     QTimer delay;
     QElapsedTimer burst;
-    static constexpr unsigned Totals=8;
+    static constexpr unsigned Totals=16;
     unsigned pending=0, refreshing=0;
     bool tallyVisible=false, counting=false, held=false, browsing=false, installing=false;
-    qint64 lastCount=0;
+    QElapsedTimer lastCheck;
     bool returning=false, notified=false;
     int countMs=0,scanMs=0;
 
@@ -218,7 +218,8 @@ struct Workspace::State {
             notified=false;
             delay.stop();
             burst.invalidate();
-            lastCount=countMs=scanMs=0;
+            lastCheck.invalidate();
+            countMs=scanMs=0;
         }
     }
 
@@ -294,9 +295,16 @@ struct Workspace::State {
         notified=false;
         if (stale) { stale=false; emit ui.activityChanged(); }
         if (pending&Events::Refs) {
-            pending&=~Events::Refs;
+            // Discovery already invalidates both navigation sections.
+            pending&=~(Events::Refs|Events::Modules);
             emit ui.referencesChanged();
             return; // Resume after discovery. A new HEAD may also replace this page.
+        }
+        if (pending&Events::Modules) {
+            pending&=~Events::Modules;
+            emit ui.modulesChanged();
+            // A foreground Local Changes scan may already have consumed Files.
+            if (!pending) return;
         }
         if (ui.section()=="changes" && (pending&Events::Files)) reload(true);
         else if (ui.section()=="stashes" && (pending&Events::Stash)) reload(true);
@@ -308,7 +316,7 @@ struct Workspace::State {
 
     void publish(refspec::Tallies totals)
     {
-        lastCount=QDateTime::currentMSecsSinceEpoch();
+        lastCheck.start();
         const bool changed=ui.changeCount()!=totals.changes || ui.stashCount()!=totals.stashes;
         position().changes=totals.changes;
         position().countedHead=head;
@@ -1086,6 +1094,9 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
     if (newPage) emit previewChanged();
     emit activityChanged();
     if (loaded) {
+        // The first window activation can arrive between discovery and the
+        // initial status. Treat the freshly attached repository as checked.
+        d->lastCheck.start();
         d->monitor();
         d->scheduleCount();
         if (!path.isEmpty() && path==d->initializeAfterOpen) {
@@ -1143,7 +1154,7 @@ void Workspace::refresh()
 void Workspace::checkUpdates()
 {
     // Focus also covers unsupported filesystems and directories beyond the watch budget.
-    if (QDateTime::currentMSecsSinceEpoch()-d->lastCount>qMax(2000,8*d->countMs))
+    if (!d->lastCheck.isValid() || d->lastCheck.elapsed()>qMax(2000,8*d->countMs))
         d->requestUpdate(State::Events::All);
 }
 

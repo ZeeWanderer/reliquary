@@ -105,7 +105,7 @@ struct Patch {
     bool restyle(const Preferences &prefs,std::stop_token stop);
 };
 
-QVariantMap navigation(const QString &path, bool bare, const QString &section, std::stop_token stop);
+QVariantMap navigation(const Repository &repo, const QString &section, bool expanded, std::stop_token stop);
 Repository locate(QString directory, std::stop_token stop, bool moduleHint=false);
 Repository discover(QString directory, std::stop_token stop, bool moduleHint=false);
 QPair<QStringList,QString> findRepositories(const QString &path,std::stop_token stop);
@@ -146,7 +146,7 @@ struct Tallies {
 
 class WorktreeEvents {
 public:
-    enum Change : unsigned { Files=1, Stash=2, Refs=4, All=Files|Stash|Refs };
+    enum Change : unsigned { Files=1, Stash=2, Refs=4, Modules=8, All=Files|Stash|Refs|Modules };
     // An empty worktree denotes a bare repository.
     WorktreeEvents(const QString &root, const QString &gitDir, const QString &commonDir, std::stop_token stop);
     ~WorktreeEvents();
@@ -163,7 +163,7 @@ private:
     std::unique_ptr<Stream> stream;
 #else
     void watchRefs(std::stop_token stop);
-    int local=-1, shared=-1, refs=-1, logs=-1, stashLog=-1, trees=-1;
+    int local=-1, shared=-1, refs=-1, logs=-1, stashLog=-1, trees=-1, rootWatch=-1;
     QByteArray base;
     QString common;
     QSet<int> refDirs;

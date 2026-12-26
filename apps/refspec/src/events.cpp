@@ -45,7 +45,7 @@ WorktreeEvents::WorktreeEvents(const QString &root,const QString &gitDir,const Q
     shared=watchDirectory(fd,QFile::encodeName(common));
     watchRefs(stop);
     if (root.isEmpty()) return;
-    watchDirectory(fd,base);
+    rootWatch=watchDirectory(fd,base);
     reconcileDirectories(stop);
 }
 
@@ -132,6 +132,7 @@ unsigned WorktreeEvents::drain(std::stop_token stop)
                 if (dir && wd!=trees) topology=true;
             } else if (name!=".git") {
                 dirty|=Files;
+                if (wd==rootWatch && name==".gitmodules") dirty|=Modules;
                 if (dir && (event->mask&(IN_CREATE|IN_MOVED_TO))) newDirectory=true;
                 if ((event->mask&IN_MOVE_SELF) && watched.contains(wd)) {
                     directories.remove(watched.take(wd));

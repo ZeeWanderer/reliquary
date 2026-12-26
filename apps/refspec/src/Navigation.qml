@@ -10,6 +10,7 @@ Panel {
     readonly property string project: browser.workspace.root
     readonly property string query: filter.text.trim().toLowerCase()
     readonly property var groups: browser.disclosures
+    readonly property bool observing: visible && !!project && Window.visibility!==Window.Hidden && Window.visibility!==Window.Minimized
     property var positions: ({})
     property string owner: ""
     property string cursor: "All branches"
@@ -24,9 +25,9 @@ Panel {
     }
     function request() {
         for (const id of ["worktrees","submodules"])
-            browser.requestSection(id,visible && !!project && (!!query || !!groups[id]))
+            browser.requestSection(id,observing,!!query || !!groups[id])
     }
-    onVisibleChanged: Qt.callLater(request)
+    onObservingChanged: Qt.callLater(request)
     onQueryChanged: Qt.callLater(request)
     Connections {
         target: nav.browser
@@ -52,18 +53,18 @@ Panel {
         list.positionViewAtIndex(index,ListView.Contain)
     }
     function matches(text) { return !query || text.toLowerCase().includes(query) }
-    function rows() {
+    function addGroup(data,id,name,items,initial=false,indent=0,state=null) {
+        const show=!!query || (groups[id] ?? initial)
+        const total=items?.length ?? state?.count
+        const count=total===undefined ? "" : String(total)+(state?.truncated ? "+" : "")
+        data.push({id,name,group:true,show,count,indent})
+        if (!show) return false
+        const message=state?.loading ? "Loading…" : state?.error || ""
+        if (message) data.push({id:id+"/state",name:message,note:true,indent:indent+1})
+        return !message
+    }
+    function referenceRows() {
         let data=[]
-        const add=(id,name,items,initial=false,indent=0,state=null)=>{
-            const expanded=groups[id] ?? initial
-            const show=!!query || expanded
-            const count=items ? String(items.length)+(state?.truncated ? "+" : "") : ""
-            data.push({id,name,group:true,show,count,indent})
-            if (!show) return false
-            const message=state?.loading ? "Loading…" : state?.error || ""
-            if (message) data.push({id:id+"/state",name:message,note:true,indent:indent+1})
-            return !message
-        }
         const entry=(id,name,ref,indent=0,active=false)=>{
             if (matches(id+" "+name)) data.push({id,name,ref,indent,active})
         }
@@ -96,7 +97,7 @@ Panel {
                     prefix+="/"+parts[i]
                     if (!seen.has(prefix)) {
                         seen.add(prefix)
-                        if (!add("folder/"+prefix,parts[i],null,true,level+i)) closed.add(prefix)
+                        if (!addGroup(data,"folder/"+prefix,parts[i],null,true,level+i)) closed.add(prefix)
                     }
                     if (closed.has(prefix)) {hidden=true;break}
                 }
@@ -104,20 +105,24 @@ Panel {
             }
         }
         const pins=local.concat(...Array.from(remote.values())).filter(item=>groups["pin/"+item.id])
-        if (add("pins","Pinned branches",pins,pins.length>0))
+        if (addGroup(data,"pins","Pinned branches",pins,pins.length>0))
             for (const item of pins) entry("pin/"+item.id,item.id.slice(item.id.indexOf("/")+1),item.ref,1,item.id==="heads/"+browser.headBranch)
-        if (add("heads","Local branches",local,true)) catalog(local,1,"heads")
-        if (add("remotes","Remotes",Array.from(remote.keys()),true))
+        if (addGroup(data,"heads","Local branches",local,true)) catalog(local,1,"heads")
+        if (addGroup(data,"remotes","Remotes",Array.from(remote.keys()),true))
             for (const [name,items] of remote) {
                 if (query && !matches(name) && !items.some(r=>matches(r.id))) continue
-                if (add("remote/"+name,name,items,false,1))
+                if (addGroup(data,"remote/"+name,name,items,false,1))
                     catalog(items,2,"remote/"+name)
             }
-        if (add("tags","Tags",tags)) catalog(tags,1,"tags")
+        if (addGroup(data,"tags","Tags",tags)) catalog(tags,1,"tags")
         if (browser.refsTruncated) data.push({id:"cap",name:"First 4,096 refs shown",note:true,indent:0})
+        return data
+    }
+    function checkoutRows() {
+        const data=[]
         for (const id of ["worktrees","submodules"]) {
             const state=browser.sections[id]
-            if (!add(id,id==="worktrees" ? "Worktrees" : "Submodules",state?.rows,false,0,state)) continue
+            if (!addGroup(data,id,id==="worktrees" ? "Worktrees" : "Submodules",state?.rows,false,0,state)) continue
             for (const item of state?.rows || []) {
                 if (matches(item.name+" "+item.detail))
                     data.push(Object.assign({},item,{id:id+"/"+item.name,indent:1}))
@@ -268,7 +273,9 @@ Panel {
         clip: true; boundsBehavior: Flickable.StopAtBounds; keyNavigationEnabled: false
         // A changed tip or a fresh scan of the same worktrees updates
         // the existing rows without displacing keyboard focus or the rail.
-        readonly property var entries: nav.rows()
+        // Asynchronous count arrivals must not regroup and sort the ref list.
+        readonly property var referenceEntries: nav.referenceRows()
+        readonly property var entries: referenceEntries.concat(nav.checkoutRows())
         model: entries.length
         currentIndex: Math.max(0,entries.findIndex(r=>r.id===nav.cursor))
         activeFocusOnTab: true

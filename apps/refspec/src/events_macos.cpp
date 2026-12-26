@@ -58,6 +58,7 @@ struct WorktreeEvents::Stream {
             return 0; // Ignore object packs, reflogs and other worktrees' indexes.
         }
         if (inside(path,git) || !inside(path,tree)) return 0;
+        if (path.sliced(tree.size()+1)==".gitmodules") return Files|Modules;
         return inside(path.sliced(tree.size()+1),".git") ? 0 : Files;
     }
 

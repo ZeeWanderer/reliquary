@@ -133,10 +133,14 @@ struct Browser::State {
     bool running = false, checking=false;
     int pendingFile = -1;
     bool attaching = false;
-    QMap<QString,std::stop_source> sectionJobs;
+    struct SectionJob {
+        std::stop_source stop;
+        bool expanded=false;
+    };
+    QMap<QString,SectionJob> sectionJobs;
     void stopSections()
     {
-        for (auto &job : sectionJobs) job.request_stop();
+        for (auto &job : sectionJobs) job.stop.request_stop();
         sectionJobs.clear();
     }
 
@@ -159,6 +163,13 @@ struct Browser::State {
         QObject::connect(&ui,&Browser::activityChanged,&ui,[this] { workspace.setBrowsing(running || bool(pending)); });
         QObject::connect(&workspace,&Workspace::referencesChanged,&ui,[this] {
             if (active>=0) ui.load(tab().repo.path,true,true);
+        });
+        QObject::connect(&workspace,&Workspace::modulesChanged,&ui,[this] {
+            if (active<0) return;
+            const QString group="submodules";
+            if (sectionJobs.contains(group)) sectionJobs.take(group).stop.request_stop();
+            tab().staleSections.insert(group);
+            emit ui.refreshSections();
         });
         QObject::connect(&workspace,&Workspace::changedHead,&ui,[this](const QString &path) {
             QString common;
@@ -267,6 +278,7 @@ struct Browser::State {
         const auto &r = tab().repo;
         if (!sameWorktree) workspace.attach(r.path,r.branch,r.head,r.bare,tab().loaded,r.operation,r.gitDir,r.commonDir);
         attaching = false;
+        emit ui.disclosuresChanged();
         emit ui.sectionsChanged();
         emit ui.projectChanged();
         if (keepReview) {
@@ -758,8 +770,13 @@ QVariantMap Browser::disclosures() const { return state->tab().disclosures; }
 QVariantMap Browser::sections() const
 {
     auto result = state->tab().sections;
-    for (const auto &name : state->sectionJobs.keys())
-        if (!result.contains(name)) result[name]=QVariantMap{{"loading",true}};
+    for (auto it=state->sectionJobs.cbegin(); it!=state->sectionJobs.cend(); ++it) {
+        if (!it->expanded) continue;
+        auto section=result.value(it.key()).toMap();
+        if (section.contains("rows")) continue;
+        section["loading"]=true;
+        result[it.key()]=section;
+    }
     return result;
 }
 
@@ -769,40 +786,48 @@ void Browser::disclose(const QString &group,bool expanded)
     if (!t.loaded) return;
     t.disclosures[group] = expanded;
     if (state->remember) QSettings().setValue(disclosureKey(t.repo.path),t.disclosures);
-    emit sectionsChanged();
+    emit disclosuresChanged();
 }
 
-void Browser::requestSection(const QString &group,bool wanted)
+void Browser::requestSection(const QString &group,bool visible,bool expanded)
 {
     auto &t = state->tab();
     if (group!="worktrees" && group!="submodules") return;
-    if (!wanted) {
-        if (state->sectionJobs.contains(group)) {
-            state->sectionJobs.take(group).request_stop();
-            emit sectionsChanged();
-        }
-        return;
+    auto &jobs=state->sectionJobs;
+    if (const auto job=jobs.find(group); job!=jobs.end()) {
+        if (visible && expanded==job->expanded) return;
+        const bool loading=job->expanded;
+        job->stop.request_stop();
+        jobs.erase(job);
+        if (loading) emit sectionsChanged();
     }
-    if (!t.loaded || state->sectionJobs.contains(group) ||
-        (t.sections.contains(group) && !t.staleSections.contains(group))) return;
-    const auto token = state->sectionJobs[group].get_token();
+    if (!visible || !t.loaded) return;
+    const auto cached=t.sections.value(group).toMap();
+    if (!t.staleSections.contains(group) && !cached.isEmpty() &&
+        (!expanded || !cached.value("summary").toBool())) return;
+    auto &request=jobs[group];
+    request.expanded=expanded;
+    const auto token=request.stop.get_token();
     auto *job = new QFutureWatcher<QVariantMap>(this);
-    connect(job,&QFutureWatcher<QVariantMap>::finished,this,[this,token,job,group] {
+    const bool loading=expanded && !cached.contains("rows");
+    connect(job,&QFutureWatcher<QVariantMap>::finished,this,[this,token,job,group,loading,expanded] {
         job->deleteLater();
         if (token.stop_requested()) return;
         state->sectionJobs.remove(group);
         auto &t=state->tab();
         t.staleSections.remove(group);
-        if (t.sections.value(group)!=job->result()) {
-            t.sections[group]=job->result();
+        auto result=job->result();
+        if (!expanded) result.insert("summary",true);
+        if (loading || t.sections.value(group)!=result) {
+            t.sections[group]=std::move(result);
             emit sectionsChanged();
         }
     });
-    job->setFuture(QtConcurrent::run([path=t.repo.path,bare=t.repo.bare,group,token] {
-        try { return refspec::navigation(path,bare,group,token); }
+    job->setFuture(QtConcurrent::run([repo=t.repo,group,expanded,token] {
+        try { return refspec::navigation(repo,group,expanded,token); }
         catch (const std::exception &e) { return QVariantMap{{"error",QString::fromUtf8(e.what())}}; }
     }));
-    if (!t.sections.contains(group)) emit sectionsChanged();
+    if (loading) emit sectionsChanged();
 }
 
 void Browser::saveReview(const QVariantMap &position)

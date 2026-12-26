@@ -98,7 +98,72 @@ int main(int argc,char **argv)
         QTest::qWait(280);
         check(window->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/"+name+".png"));
     };
+    const bool counts=app.arguments().value(2)=="counts";
+    const auto countTrace=home.filePath("count-commands");
+    if (counts) qputenv("GIT_TRACE2_EVENT",countTrace.toUtf8());
     browser.open(root); wait();
+    if (counts) {
+        work.checkUpdates(); // First activation before the initial toolbar status.
+        const auto trace=[&] {
+            QFile file(countTrace);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+        };
+        const auto reading=[&](const QString &group,const QString &expected) {
+            auto *number=visibleChild(window->contentItem(),"count-"+group);
+            return number && number->property("text")==expected;
+        };
+        const auto totals=[&](const QString &trees,const QString &modules) {
+            check(QTest::qWaitFor([&]{return reading("worktrees",trees) && reading("submodules",modules);},8000));
+            for (auto group:{"worktrees","submodules"})
+                check(!browser.sections().value(group).toMap().contains("rows"));
+        };
+        totals("1","0");
+        check(QTest::qWaitFor([&]{return work.changeCount()==0;}));
+        check(trace().count("\"--sort=refname\"")==1 && !trace().contains("\".gitmodules\""));
+        shot("collapsed-empty");
+        const auto *history=browser.history();
+        QSignalSpy rebuilt(visibleChild(window->contentItem(),"navigation"),SIGNAL(referenceEntriesChanged()));
+        check(rebuilt.isValid());
+        const QByteArray module="[submodule \"First\"]\n path = vendor/first\n";
+        for (int i=0;i<12;++i) save(".gitmodules",module);
+        totals("1","1");
+        check(browser.history()==history && rebuilt.isEmpty() && trace().count("\"--sort=refname\"")==1);
+        check(trace().count("\"--no-includes\"")==1 && !trace().contains("--resolve-git-dir"));
+        git({"worktree","add","-q","--detach","../linked"});
+        totals("2","1");
+        shot("collapsed-populated");
+        const auto calls=trace().count("\"--no-includes\"");
+        save("score.txt","another edit\n");
+        check(QTest::qWaitFor([&]{return work.changeCount()==2;}));
+        check(trace().count("\"--no-includes\"")==calls);
+        QByteArray many;
+        for (int i=0;i<513;++i) many+="[submodule \"m"+QByteArray::number(i)+"\"]\n path = m"+QByteArray::number(i)+"\n";
+        save(".gitmodules",many);
+        totals("2","512+");
+        save(".gitmodules","[broken\n");
+        totals("2","");
+        check(browser.sections().value("submodules").toMap().contains("error"));
+        check(QFile::remove(".gitmodules"));
+        totals("2","0");
+        git({"worktree","remove","../linked"});
+        totals("1","0");
+        // A manual refresh can satisfy the file event while the Dashboard
+        // still needs to invalidate the submodule count. Share that status.
+        work.show("changes"); wait();
+        work.setReviewHeld(true);
+        save(".gitmodules",module);
+        check(QTest::qWaitFor([&]{return work.stale();}));
+        QSignalSpy invalidated(&work,&Workspace::modulesChanged);
+        const auto statuses=trace().count("\"--show-stash\"");
+        work.refresh(); wait();
+        work.setReviewHeld(false);
+        check(QTest::qWaitFor([&]{return !invalidated.isEmpty();}));
+        work.show("dashboard"); wait();
+        totals("1","1");
+        check(trace().count("\"--show-stash\"")==statuses+1);
+        check(!trace().contains("\"worktree\",\"list\"") && !trace().contains("--resolve-git-dir"));
+        return 0;
+    }
     if (app.arguments().value(2)=="external") {
         const auto until=[&](auto condition) {
             check(QTest::qWaitFor([&]{return !browser.busy() && !work.busy() && condition();},8000));
@@ -593,7 +658,10 @@ int main(int argc,char **argv)
     }
     if (app.arguments().value(2)=="cabinet") {
         check(item("count-tags")->property("text")=="0" && item("count-remotes")->property("text")=="0");
-        check(!item("countLens-worktrees")->property("illuminated").toBool() && browser.sections().isEmpty());
+        check(QTest::qWaitFor([&]{return item("count-worktrees")->property("text")=="1" &&
+                                        item("count-submodules")->property("text")=="0";}));
+        check(item("countLens-worktrees")->property("illuminated").toBool());
+        check(item("countLens-submodules")->property("illuminated").toBool());
         check(item("countLens-tags")->property("illuminated").toBool());
         git({"remote","add","origin",home.filePath("origin.git")});
         git({"remote","add","studio",home.filePath("studio.git")});

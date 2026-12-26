@@ -31,7 +31,7 @@ class Browser final : public QObject {
     Q_PROPERTY(QString reference READ reference NOTIFY historyChanged)
     Q_PROPERTY(QStringList remotes READ remotes NOTIFY projectChanged)
     Q_PROPERTY(QVariantMap sections READ sections NOTIFY sectionsChanged)
-    Q_PROPERTY(QVariantMap disclosures READ disclosures NOTIFY sectionsChanged)
+    Q_PROPERTY(QVariantMap disclosures READ disclosures NOTIFY disclosuresChanged)
     Q_PROPERTY(QString head READ head NOTIFY projectChanged)
     Q_PROPERTY(QVariantList refs READ refs NOTIFY projectChanged)
     Q_PROPERTY(bool refsTruncated READ refsTruncated NOTIFY projectChanged)
@@ -102,7 +102,7 @@ public:
     QVariantMap sections() const;
     QVariantMap disclosures() const;
     Q_INVOKABLE void disclose(const QString &group, bool expanded);
-    Q_INVOKABLE void requestSection(const QString &group,bool wanted);
+    Q_INVOKABLE void requestSection(const QString &group,bool visible,bool expanded);
     Q_INVOKABLE void saveReview(const QVariantMap &position);
     Q_INVOKABLE void visitProject(const QString &path);
     QVariantList refs() const;
@@ -154,6 +154,7 @@ signals:
     void leavingReview();
     void restoreReview(const QVariantMap &position);
     void sectionsChanged();
+    void disclosuresChanged();
     void revisionChanged();
     void tabsChanged();
     void projectChanged();

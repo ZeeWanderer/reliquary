@@ -21,6 +21,8 @@ Decide what can change while the same panel stays open.
 
 The distinction matters most in a single control. The words **Local Changes** stay printed on the key. The total changes in a separate window. An observed zero is a valid reading and emits just as much light as any other digit. An unavailable count leaves the window blank. A disabled control may dim its legend independently of the data it reports.
 
+Keep the Dashboard counters readable with the sections closed. Worktrees includes the primary entry. Submodules counts declared paths, including those awaiting initialization. Opening a section reveals the state of each entry. A plus after 512 marks a longer list.
+
 Size an aperture for its job. Reserve digit space across changes of position and use short legends on narrow panels. An extra digit must never push the next key sideways. Keep the full value available to assistive technology and on hover.
 
 ## The optical stack
