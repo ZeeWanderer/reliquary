@@ -9,23 +9,56 @@ Item {
     required property real inset
     required property real header
     readonly property real railDepth: inset / 2
-    readonly property alias panel: panel
+    property bool frozen: false
+    property bool initialized: false
+    property Image panel
+    property Image pending
     readonly property alias plank: plank
     readonly property alias detail: detail
-    readonly property string activeFinish: panel.loaded
+    readonly property string activeFinish: panel?.species ?? ""
     visible: false
 
-    Image {
-        id: panel
-        objectName: "shelfGrain"
-        property string loaded: ""
-        source: "qrc:/resources/wood/" + (material.finish === "apple" ? "apple-panel" : material.finish) + ".png"
-        mipmap: true
-        cache: false
-        asynchronous: true
-        retainWhileLoading: true
-        onStatusChanged: if (status === Image.Ready) loaded = material.finish
+    // A departing page is a frozen texture. Publish a ready scan and
+    // calibration together only after that texture is no longer in use.
+    Component {
+        id: scan
+        Image {
+            required property string species
+            source: "qrc:/resources/wood/" + (species==="apple" ? "apple-panel" : species) + ".png"
+            mipmap: true
+            cache: false
+            asynchronous: true
+            onStatusChanged: if (status===Image.Ready || status===Image.Error) Qt.callLater(material.publish)
+        }
     }
+    function publish() {
+        if (!pending || pending.species!==finish) return
+        if (pending.status===Image.Error) {
+            pending.destroy()
+            pending=null
+            return
+        }
+        if (pending.status!==Image.Ready || (panel && frozen)) return
+        const previous=panel
+        panel=pending
+        pending=null
+        panel.objectName="shelfGrain"
+        if (previous) previous.destroy()
+    }
+    function requestScan() {
+        if (pending) {
+            pending.destroy()
+            pending=null
+        }
+        if (finish && finish!==activeFinish)
+            pending=scan.createObject(material,{species:finish})
+    }
+    Component.onCompleted: {
+        initialized=true
+        requestScan()
+    }
+    onFinishChanged: if (initialized) requestScan()
+    onFrozenChanged: if (!frozen) publish()
     Image {
         id: plank
         source: "image://wood/apple-plank"

@@ -235,7 +235,8 @@ vec4 turn(vec4 base, Roll roll, float h, vec3 lighting, float w, vec2 inset) {
     float d = roll.distanceToBend;
     // In single-page mode a leaf disappears behind its fixed spine.
     float hinge = u.columns > 1.0 ? 1.0 : coverage(-p.x);
-    float angle = asin(clamp(d/r,0.0,1.0));
+    float curl = clamp(d/r,0.0,1.0);
+    float angle = asin(curl);
     // Invert both intersections with the cylinder. Texture coordinates come
     // from the original flat paper's arc length on each face.
     vec2 back = p+((pi-angle)*r-min(d,0.0)-d)*normal;
@@ -243,23 +244,30 @@ vec4 turn(vec4 base, Roll roll, float h, vec3 lighting, float w, vec2 inset) {
     float rim = d-r;
     vec2 face = sheetEdges(front,h,w,inset);
     vec2 reverseEdge = sheetEdges(back,h,w,inset);
-    float frontCoverage = coverage(max(face.x,face.y))*coverage(rim);
-    float backCoverage = coverage(max(reverseEdge.x,reverseEdge.y))*coverage(rim)*hinge;
+    // Evaluate all coverage derivatives before lanes diverge at the fold.
+    float rimCoverage = coverage(rim);
+    float frontCoverage = coverage(max(face.x,face.y))*rimCoverage;
+    float backCoverage = coverage(max(reverseEdge.x,reverseEdge.y))*rimCoverage*hinge;
     float raised = smoothstep(0.0,0.12,min(t,1.0-t));
-    float curl = sin(angle);
-    vec3 ink = tone(texture(currentMap,spreadUV(front,h)).rgb);
-    ink *= lighting*(1.0-0.16*curl);
-    // The portion still lying on the stack already has its exact silhouette,
-    // edge lighting and gutter. Only paint the lifted front a second time.
-    vec4 paper = d <= 0.0 ? base : mix(base,vec4(ink,1.0),frontCoverage);
-    // The rolled edge is nearer to the receiving page than the lifted tip.
-    float distance = length(max(vec3(rim,reverseEdge),0.0));
-    float softness = mix(0.30,0.52,smoothstep(-1.0,1.0,-d/r));
-    float shadow = exp(-distance/(softness*r));
-    paper.rgb *= 1.0-0.36*shadow*hinge*raised;
-    vec3 print = texture(currentMap,spreadUV(back,h)).rgb;
+    // The flat page is already shaded. Sample only exposed faces of the
+    // curl, using the spread's sole mip level inside non-uniform branches.
+    vec4 paper = base;
+    if (backCoverage < 1.0) {
+        if (d > 0.0 && frontCoverage > 0.0) {
+            vec3 ink = tone(textureLod(currentMap,spreadUV(front,h),0.0).rgb);
+            ink *= lighting*(1.0-0.16*curl);
+            paper = mix(base,vec4(ink,1.0),frontCoverage);
+        }
+        // The rolled edge is nearer to the receiving page than the lifted tip.
+        float distance = length(max(vec3(rim,reverseEdge),0.0));
+        float softness = mix(0.30,0.52,smoothstep(-1.0,1.0,-d/r));
+        float shadow = exp(-distance/(softness*r));
+        paper.rgb *= 1.0-0.36*shadow*hinge*raised;
+        if (backCoverage <= 0.0) return paper;
+    }
+    vec3 print = textureLod(currentMap,spreadUV(back,h),0.0).rgb;
     vec3 reverse = u.columns > 1.0
-        ? texture(nextMap,spreadUV(vec2(-back.x,back.y),h)).rgb
+        ? textureLod(nextMap,spreadUV(vec2(-back.x,back.y),h),0.0).rgb
         : vec3(0.993,0.986,0.961);
     // Only the ink on this sheet can show through its reverse. Its bound
     // edge moves with the paper, independent of the gutter underneath.

@@ -22,6 +22,9 @@
 #include <QQuickAsyncImageProvider>
 #include <QQuickWindow>
 #include <QQuickTextureFactory>
+#include <QSGTextureProvider>
+#include <QSGTexture>
+#include <atomic>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QSet>
@@ -36,6 +39,7 @@
 
 import library.shelfimages;
 import library.epub;
+import reliquary.finish;
 import reliquary.wheel;
 
 static QQuickItem *visibleControl(QQuickItem *item, const QString &name)
@@ -253,12 +257,30 @@ private slots:
             const auto apple = window->grabWindow();
             QVERIFY(apple.save("wood-apple.png"));
             for (const QString name : {"japanese-cedar", "cherry"}) {
+                // The old image and its actual scene graph texture must both
+                // be released after a switch. Observe the latter on its thread.
+                QPointer<QQuickItem> outgoing=window->findChild<QQuickItem *>("shelfGrain");
+                QVERIFY(outgoing);
+                const auto lifetime=std::make_shared<std::atomic<int>>(0);
+                auto watch=connect(window,&QQuickWindow::afterSynchronizing,window,[outgoing,lifetime] {
+                    if (lifetime->load() || !outgoing) return;
+                    auto *provider=outgoing->textureProvider();
+                    auto *texture=provider ? provider->texture() : nullptr;
+                    if (!texture) return;
+                    lifetime->store(1);
+                    QObject::connect(texture,&QObject::destroyed,[lifetime] { lifetime->store(2); });
+                },Qt::DirectConnection);
+                window->update();
+                QTRY_COMPARE(lifetime->load(),1);
+                disconnect(watch);
                 click(settings);
                 QTRY_VERIFY(menu->property("opened").toBool());
                 auto *button = visibleControl(window->contentItem(), "wood-" + name);
                 QVERIFY(button);
                 click(button);
                 QTRY_COMPARE(material->property("activeFinish").toString(), name);
+                QTRY_VERIFY(outgoing.isNull());
+                QTRY_VERIFY((window->update(),lifetime->load()==2));
                 QTRY_COMPARE(QSettings().value("shelf/wood").toString(), name);
                 QTRY_VERIFY(menu->property("opened").toBool());
                 button = visibleControl(window->contentItem(), "wood-" + name);
@@ -277,6 +299,21 @@ private slots:
                     QVERIFY2(frame.copy(pixels) != apple.copy(pixels), qPrintable(name));
                 }
             }
+            // Do not change a material under the frozen page in a swipe.
+            // Superseding a completed but unpublished scan must discard it.
+            material->setProperty("frozen",true);
+            material->setProperty("finish","apple");
+            const auto ready=[&] {
+                auto *next=material->property("pending").value<QObject *>();
+                return next && next->property("status").toInt()==1;
+            };
+            QTRY_VERIFY(ready());
+            QCOMPARE(material->property("activeFinish").toString(),"cherry");
+            material->setProperty("finish","japanese-cedar");
+            material->setProperty("finish","cherry");
+            material->setProperty("frozen",false);
+            QVERIFY(!material->property("pending").value<QObject *>());
+            QCOMPARE(material->property("activeFinish").toString(),"cherry");
             QVERIFY(warnings.isEmpty());
         }
     }
@@ -2162,6 +2199,10 @@ private slots:
         auto *contents = visibleControl(view->contentItem(),"readerContents");
         auto *scrub = visibleControl(view->contentItem(),"pageScrubber");
         QVERIFY(sheet && contents && scrub);
+        const auto map = [sheet](const char *name) { return sheet->property(name).value<QObject *>(); };
+        auto *present = map("currentMap");
+        QVERIFY(present);
+        QCOMPARE(map("nextMap"),present);
         QVERIFY(!view->findChild<QObject *>("readerLibrary"));
         QCOMPARE(contents->x(),controls->property("margin").toReal());
         const int half = scrub->property("half").toInt();
@@ -2219,6 +2260,9 @@ private slots:
         QTest::mousePress(view,Qt::LeftButton,{},from);
         QTest::mouseMove(view,from-spreadPoint(332,224));
         QTRY_VERIFY(view->property("amount").toReal() > 0.25);
+        auto *following = map("nextMap");
+        QVERIFY(following && following!=present);
+        QVERIFY(following->property("sourceItem").value<QObject *>());
         QTest::qWait(65);
         const auto curl = view->grabWindow();
         QVERIFY(curl.save("reader-curl.png"));
@@ -2255,6 +2299,8 @@ private slots:
         QTest::mouseRelease(view,Qt::LeftButton,{},from);
         QTRY_COMPARE(target(),0);
         QCOMPARE(first(),1);
+        QCOMPARE(map("nextMap"),present);
+        QVERIFY(!following->property("sourceItem").value<QObject *>());
         QTest::mousePress(view,Qt::LeftButton,{},from);
         const QPoint end = cover.topLeft()+spreadPoint(349,437);
         QTest::mouseMove(view,end);
@@ -2297,6 +2343,8 @@ private slots:
         QCOMPARE(view->mask().boundingRect(),cover);
         QTest::mouseRelease(view,Qt::LeftButton,{},fullyPulled);
         QTRY_COMPARE(first(),3);
+        QCOMPARE(map("nextMap"),present);
+        QVERIFY(!following->property("sourceItem").value<QObject *>());
         const QPoint leftFrom(cover.left()+spreadPoint(30,0).x(),from.y());
         QTest::mousePress(view,Qt::LeftButton,{},leftFrom);
         QTest::mouseMove(view,leftFrom+spreadPoint(332,-224));
@@ -2374,12 +2422,19 @@ private slots:
         const auto pageCount = document->count();
         const auto imageKey = document->image(document->position()).cacheKey();
         const auto swatch = [&](int key) { return control("readerTheme"+QString::number(key)); };
+        auto *schemes = controls->property("themes").value<QObject *>();
+        QVERIFY(schemes);
         QSet<QRgb> papers;
         for (const int theme : {1,3,2,4,5,0}) {
             const bool dark = theme == 2 || theme == 4 || theme == 5;
             click("readerTheme"+QString::number(theme));
             QTRY_VERIFY(!control("readerHint"));
             QCOMPARE(view->property("theme").toInt(),theme);
+            auto *scheme = schemes->property("current").value<QObject *>();
+            QVERIFY(scheme);
+            QCOMPARE(scheme->property("key").toInt(),theme);
+            QVERIFY(reliquary::finish::contrast(scheme->property("ink").value<QColor>(),
+                                                 scheme->property("paper").value<QColor>(),Qt::black) >= 4.5);
             for (int key = 0; key < 6; ++key) {
                 QVERIFY(swatch(key));
                 QCOMPARE(swatch(key)->property("highlighted").toBool(),key == theme);

@@ -132,7 +132,7 @@ model {
     bookWindow -> loose 'Select a local EPUB, FB2 or MOBI file without importing it'
     pagination -> looseState 'Resolve progress on open and serialize state writes on a process-owned queue'
     bookWindow -> settings 'Remember text size and paper theme'
-    bookWindow -> art 'Samples both spreads in the page-turn shader and shades the binding'
+    bookWindow -> art 'Read flat text at device resolution. Attach the destination only for the curl and release it on settle or cancellation'
     bookWindow -> pagination 'Request pages, search text, navigate contents and reflow around a stable passage'
     pagination -> core 'Save progress and marks in short identity-checked transactions without changing shelf generation or work revisions'
     pagination -> calibre.annotations 'Compare the matching viewer record on EPUB open'

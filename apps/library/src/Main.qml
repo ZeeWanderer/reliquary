@@ -190,6 +190,7 @@ ApplicationWindow {
             header: bar.height
             inset: frame.inset
             finish: win.woodFinish
+            frozen: shelves.direction!==0
         }
         WoodSurface {
             material: timber

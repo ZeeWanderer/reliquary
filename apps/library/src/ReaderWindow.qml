@@ -346,14 +346,19 @@ Window {
         }
     }
     Spread { id: current; start: reader.first }
-    Spread { id: next; start: reader.destination || reader.total + 1 }
+    Spread {
+        id: next
+        visible: reader.destination !== 0
+        start: reader.destination || reader.total + 1
+    }
     component PageTexture: ShaderEffectSource {
         textureSize: reader.spreadPixels
         hideSource: true
         visible: false
     }
     PageTexture { id: present; sourceItem: current }
-    PageTexture { id: following; sourceItem: next }
+    // Detach the live layer between turns so it releases the spread-sized target.
+    PageTexture { id: following; sourceItem: next.visible ? next : null }
     ShaderEffect {
         id: sheet
         objectName: "bookSheet"
@@ -363,7 +368,7 @@ Window {
         width: reader.bookWidth
         height: reader.bookHeight + 2*inset.height
         property variant currentMap: present
-        property variant nextMap: following
+        property variant nextMap: next.visible ? following : present
         property size canvas: Qt.size(reader.bookWidth,reader.bookHeight)
         property rect spreadRect: Qt.rect(
             reader.snap(x+reader.insetX)-x,
