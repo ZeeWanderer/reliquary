@@ -1,0 +1,269 @@
+model {
+  extend multitap.ui {
+    metadata { guide 'apps/multitap/docs/materials.md' render 'apps/multitap/docs/controller.png' }
+    fascia = component 'Case, glass and warning lens' {
+      metadata { source 'apps/multitap/src/Main.qml' housing 'apps/multitap/src/Housing.qml' caps 'apps/multitap/src/KeyCap.qml' display 'apps/multitap/src/ConsoleDisplay.qml' }
+      frame = component 'Resizable desktop case' {
+        metadata {
+          interaction 'position-window' surface 'Top of the case and outer edges'
+          evidence ['source gesture apps/multitap/src/Housing.qml#L18-L22@93429c051290e342', 'source result apps/multitap/src/Main.qml#L163-L173@050b4fc82acdcdfe']
+          gesture 'Drag the top to move, drag edges to resize or double-click the top to maximize'
+          result 'Give both columns the available height. Reserve space on the glass for counts and sharing status'
+          recovery 'Double-click again to restore the window'
+        }
+      }
+      glass = component 'Game, guests, pending invites and active controller count' {
+        description 'Read-only. Elide the title before counts. Show the active mix only when confirmed, including local controllers without creating false guest seats.'
+      }
+      lamp = component 'Inspect compatibility' {
+        metadata {
+          interaction 'compatibility' surface 'Recessed amber or red lens'
+          gesture 'Activate the lit lens' guard 'The current session reports issues'
+          result 'Inspect affected features and copy details' recovery 'Dismiss the report or let it close when the warning clears'
+          evidence ['source guard apps/multitap/src/CompatibilityLight.qml#L8-L22@68ce6751cd1ffe6c', 'source result apps/multitap/src/CompatibilityReport.qml#L97-L108@65de40fba6fe6441']
+        }
+      }
+    }
+    guests = component 'Players and sockets' {
+      metadata { source 'apps/multitap/src/Port.qml' }
+      bank = component 'Fixed socket rows' {
+        metadata {
+          interaction 'player-rows' surface 'Left column with numbered sockets'
+          evidence ['source surface apps/multitap/src/Main.qml#L102-L130@0a9a8b9080a633a2', 'test result apps/multitap/tests/window.cpp#L302-L323@bcd9c82eda475eb3']
+          gesture 'Scroll guests or drag the guest grip' guard 'More guests than fit on screen'
+          result 'Keep controls aligned in each row and preserve the directory query, filter and scroll offset'
+          recovery 'Scroll back to earlier sockets or enlarge the window'
+        }
+      }
+      open = component 'Find a guest' {
+        metadata {
+          interaction 'open-socket' surface 'Open socket' gesture 'Press the socket'
+          guard 'Ready to invite' result 'Focus friend search and select the query'
+          recovery 'Clear search or choose a different friend'
+          evidence ['source guard apps/multitap/src/Port.qml#L20-L26@2aa545c64995a6b2', 'source result apps/multitap/src/Directory.qml#L30-L34@eb193f04558b2da7']
+        }
+      }
+      pending = component 'Manage a pending invitation' {
+        metadata {
+          interaction 'pending-invitation' surface 'Clock and Copy link key' gesture 'Press Copy link or open the pending socket'
+          guard 'The original invitation is still pending' result 'Copy the same link once available'
+          recovery 'Cancel the invitation or dismiss the sheet when the token changes'
+          evidence ['source gesture apps/multitap/src/Port.qml#L89-L99@bd0186b082a9bc84', 'source result apps/multitap/src/Invite.qml#L28-L48@b119a03d460d9983']
+        }
+      }
+      devices = component 'Grant or revoke input' {
+        metadata {
+          interaction 'guest-input' surface 'Gamepad, keyboard and mouse keys' gesture 'Press a device key'
+          guard 'Joined guest with a current token and support for that device'
+          result 'Request just that permission. Keep the last confirmed color while syncing'
+          recovery 'Check Steam on timeout. Unsupported keys stay disabled independently'
+          evidence ['source result apps/multitap/src/Port.qml#L72-L87@83f8d5c6fd4adfe7']
+        }
+      }
+      removeGuest = component 'Remove one guest' {
+        metadata {
+          interaction 'remove-guest' surface 'Occupied socket or Joined key' gesture 'Select a guest and confirm removal'
+          guard 'Guest token still present' result 'Disconnect this guest'
+          recovery 'Back leaves permissions intact. A stale selection closes automatically'
+          evidence ['source gesture apps/multitap/src/Main.qml#L49-L54@86c6fd2efbac0b3a', 'source guard apps/multitap/src/Invite.qml#L28-L39@0e7e49b2f982cda9', 'source result apps/multitap/src/Invite.qml#L69-L86@6f3e6dd63ad64a4c']
+        }
+      }
+      modeKeys = component 'Separate and Shared keys' {
+        metadata {
+          interaction 'controller-sharing' surface 'Two latching keys above the sockets'
+          evidence ['source gesture apps/multitap/src/PadMode.qml#L23-L36@c8737ead3659f5fd', 'source guard apps/multitap/src/Main.qml#L95-L101@5fd1514351d0a4d6', 'test guard apps/multitap/tests/window.cpp#L101-L123@1b4947814756b630']
+          gesture 'Press the other mode and confirm' guard 'The adapter reported for this game'
+          result 'Show the confirmed selection and report active or waiting on the glass. Keep permissions intact'
+          recovery 'Back preserves the mode. If unavailable, keep the keys in place and direct setup to Settings'
+        }
+      }
+    }
+    directory = component 'Friend directory and connection card' {
+      metadata { source 'apps/multitap/src/Directory.qml' }
+      find = component 'Find and filter friends' {
+        metadata {
+          interaction 'find-friend' surface 'Find a friend field and All, Online or Favorites selector'
+          gesture 'Ctrl+F, type a name or alias, select a filter and press Enter for the first match'
+          guard 'Connected to Steam' result 'Start a new query at the top and preserve the offset on presence updates'
+          recovery 'Escape clears the query. Clear filter restores All on an empty result'
+          evidence ['source gesture apps/multitap/src/Directory.qml#L30-L52@b4cf2d9092f54fc1', 'source result apps/multitap/src/Directory.qml#L61-L81@ed5e839c48c274e4', 'source recovery apps/multitap/src/Directory.qml#L166-L174@4757d578d4ed7921']
+        }
+      }
+      star = component 'Keep a favorite' {
+        metadata {
+          interaction 'favorite-friend' surface 'Star in a friend row' gesture 'Toggle the star'
+          result 'Update favorites for the current account' recovery 'Use All to find and restore an unstarred friend'
+          evidence ['source gesture apps/multitap/src/Directory.qml#L136-L149@7b5a51f7148be943', 'test result apps/multitap/tests/window.cpp#L326-L338@6f8a2ec3e3ac4264']
+        }
+      }
+      invite = component 'Invite through Steam chat' {
+        metadata {
+          interaction 'invite-friend' surface 'Invite key and confirmation sheet' gesture 'Press Invite and confirm the sharing scope'
+          guard 'Invitations available for the same game. Warn about desktop sharing and unavailable controls'
+          result 'Show Pending until Steam confirms a join' recovery 'Back cancels before sending. Reopen Pending to copy the link or cancel it'
+          evidence ['source gesture apps/multitap/src/Directory.qml#L150-L163@6310207b042cac2b', 'source guard apps/multitap/src/Invite.qml#L57-L63@39a2f48ae3fc0a19', 'source guard apps/multitap/src/Invite.qml#L95-L101@a14f61419bb0352b']
+        }
+      }
+      retry = component 'Reconnect to Steam' {
+        metadata {
+          interaction 'retry-steam' surface 'Waiting card in the directory' gesture 'Press Retry'
+          guard 'Disconnected' result 'Restart discovery without launching Steam'
+          recovery 'Start Steam if closed. Restore friends when connected'
+          evidence ['source gesture apps/multitap/src/DirectoryStatus.qml#L19-L40@dc43f77d8a4fd41c']
+        }
+      }
+      launch = component 'Start Steam or choose a game' {
+        metadata {
+          interaction 'experimental-hosting' surface 'Open Steam and Host a game on the closed card'
+          gesture 'Launch Steam normally or pick a title and confirm the display choice'
+          guard 'Steam confirmed closed and experimental hosting enabled'
+          result 'Dispatch the selected launch and follow connection progress'
+          recovery 'Escape cancels the picker. Invalidate it if Steam starts independently'
+          evidence ['source guard apps/multitap/src/DirectoryStatus.qml#L8-L35@da953fc00f874e7e', 'source recovery apps/multitap/src/HostGame.qml#L30-L78@3e2b00b841758eeb']
+        }
+      }
+    }
+    sessionKeys = component 'Session keys and Settings' {
+      metadata { source 'apps/multitap/src/Invite.qml' }
+      guestLink = component 'Manage a private link' {
+        metadata {
+          interaction 'guest-link' surface 'Guest link key' gesture 'Confirm creation then reopen to copy or revoke'
+          guard 'Ready to invite. Copy requires a returned link'
+          result 'Reserve one invitation and keep it private until copied' recovery 'Revoke the link or go Back without copying'
+          evidence ['source gesture apps/multitap/src/Main.qml#L144-L150@d2aebf1cde4ad771', 'source recovery apps/multitap/src/Invite.qml#L118-L137@e4d429b8156a9275']
+        }
+      }
+      gear = component 'Round gear key' {
+        metadata {
+          interaction 'open-settings' surface 'Lower left gear with Settings tooltip and accessible name'
+          evidence ['source gesture apps/multitap/src/Main.qml#L131-L136@57869ab0542cc695', 'source result apps/multitap/src/Main.qml#L43-L48@9c0ee3db43ea2db6', 'test recovery apps/multitap/tests/window.cpp#L164-L179@9638ec1bc70223d6']
+          gesture 'Press the gear or Ctrl+,' guard 'Available without Steam or a game when no modal sheet is open'
+          result 'Open, restore or raise the same nonmodal Settings window'
+          recovery 'Done, Escape or window close dismisses Settings without touching the session'
+        }
+      }
+      overlayKey = component 'Steam panel key' {
+        metadata {
+          interaction 'steam-panel' surface 'Labeled key next to Settings'
+          evidence ['source guard apps/multitap/src/Main.qml#L137-L143@74f1b666a774e997']
+          gesture 'Press Steam panel' guard 'Panel available for this game'
+          result 'Request the native panel for the current group'
+          recovery 'Keep Multitap controls usable if the overlay lacks host actions'
+        }
+      }
+      power = component 'Round power key' {
+        metadata {
+          interaction 'end-session' surface 'Lower right recessed power key with End session tooltip and accessible name'
+          evidence ['source guard apps/multitap/src/Main.qml#L151-L158@de12aa3004e7f1e7', 'source result apps/multitap/src/Invite.qml#L71-L87@dd5d08837d979a58']
+          gesture 'Press the red key and confirm End session' guard 'A guest, invitation or reserved link exists'
+          result 'End the session and stay in Multitap. The key goes dark'
+          recovery 'Back keeps everyone connected. Closing the app has its own confirmation'
+        }
+      }
+      quit = component 'Close the window' {
+        metadata {
+          interaction 'close-window' surface 'Window Close key' gesture 'Close or use the quit shortcut'
+          guard 'Confirm first for live guests or a reservation'
+          result 'End the active session and close the window' recovery 'Back returns to the live session'
+          evidence ['source guard apps/multitap/src/Main.qml#L57-L65@c838d64364646d76', 'source result apps/multitap/src/Invite.qml#L71-L87@dd5d08837d979a58']
+        }
+      }
+    }
+    settingsWindow = component 'Settings window' {
+      metadata { source 'apps/multitap/src/SettingsWindow.qml' }
+      description 'Keep the startup filter, launch option and diagnostics available without a running game.'
+      defaults = component 'Startup friend filter' {
+        metadata {
+          interaction 'startup-filter' surface 'Friends selector in Settings'
+          evidence ['source gesture apps/multitap/src/SettingsWindow.qml#L48-L56@0dec864e97d35abd', 'source result apps/multitap/src/panel.cpp#L120-L126@ad9db85f41dd3eee', 'test result apps/multitap/tests/window.cpp#L161-L165@04a0ccc0601001a8']
+          gesture 'Choose All, Online or Favorites' result 'Apply the default at the next start without moving the current directory'
+          recovery 'Choose All to reset the default'
+        }
+      }
+      setup = component 'Per-game controller setup' {
+        metadata {
+          interaction 'controller-setup' surface 'Controller sharing in Settings'
+          evidence ['source gesture apps/multitap/src/SettingsWindow.qml#L88-L96@1988cbeb451e7f55', 'source result apps/multitap/src/panel.cpp#L128-L146@e294e5624c1aa5d2']
+          gesture 'Copy launch option for Steam' guard 'Launch helper installed'
+          result 'Place the launch option on the clipboard. Show the supported title and adapter state when known'
+          recovery 'Keep ordinary play available. Inspect diagnostics if sharing could not start'
+        }
+      }
+      report = component 'Diagnostics' {
+        metadata {
+          interaction 'settings-diagnostics' surface 'Diagnostics in Settings'
+          evidence ['source gesture apps/multitap/src/SettingsWindow.qml#L98-L102@55603a3a6ce5572d', 'source result apps/multitap/src/CompatibilityReport.qml#L29-L54@8911127680bb979a']
+          gesture 'Press Diagnostics' result 'Explain Steam connection, adapter status and any missing permissions'
+          recovery 'Dismiss to return to Settings'
+        }
+      }
+    }
+  }
+  multitap.ui.guests -> multitap.ui.fascia 'Report joined and pending totals'
+  multitap.ui.guests -> multitap.ui.directory 'Find a friend'
+  multitap.ui.directory -> multitap.ui.guests 'Show pending or joined guests'
+  multitap.ui.sessionKeys -> multitap.ui.guests 'Manage invitations and disconnect'
+  multitap.ui.sessionKeys.gear -> multitap.ui.settingsWindow 'Open or raise one window'
+  multitap.pads -> multitap.ui.fascia.glass 'Report actual contributors'
+  multitap.ui.settingsWindow.setup -> multitap.panel 'Copy the installed launch option'
+  multitap.ui.settingsWindow.report -> multitap.compatibility 'Explain affected features'
+  multitap.ui.settingsWindow.defaults -> multitap.preferences 'Remember the next startup filter'
+  multitap.ui.guests.open -> multitap.ui.directory.find 'Focus search'
+  multitap.ui.directory.find -> multitap.ui.directory.invite 'Choose a friend'
+  multitap.ui.directory.star -> multitap.ui.directory.find 'Refresh Favorites'
+  multitap.ui.directory.invite -> multitap.ui.guests.pending 'Wait for a real join'
+  multitap.ui.guests.pending -> multitap.ui.guests.devices 'Switch to confirmed guest controls'
+  multitap.ui.guests.modeKeys -> multitap.pads 'Use confirmed gamepad permissions'
+  multitap.ui.guests.devices -> multitap.roster 'Reconcile each device'
+  multitap.ui.guests.removeGuest -> multitap.roster 'Retire the matching token'
+  multitap.ui.directory.launch -> multitap.picker 'Choose a game'
+  multitap.ui.directory.retry -> multitap.connection 'Resume discovery'
+  multitap.ui.sessionKeys.overlayKey -> multitap.session 'Recheck game and group'
+  multitap.ui.fascia.lamp -> multitap.compatibility 'Explain missing capabilities'
+  multitap.ui.sessionKeys.guestLink -> multitap.panel 'Copy a private link on request'
+  multitap.ui.sessionKeys.power -> multitap.session 'End owned streams and invitations'
+  multitap.ui.sessionKeys.quit -> multitap.ui.sessionKeys.power 'Confirm first when live'
+}
+
+views {
+  view multitapSurfaces of multitap.ui {
+    title 'Multitap · Desktop console'
+    description 'The player bank and directory share the case. Session actions remain available as either list scrolls.'
+    include multitap.ui.*
+    autoLayout LeftRight
+  }
+  view multitapGuestControls of multitap.ui {
+    title 'Multitap · From friend search to input permission'
+    include multitap.ui.directory.*, multitap.ui.guests.*, multitap.roster, multitap.pads, multitap.picker, multitap.connection
+    autoLayout LeftRight
+  }
+  view multitapSessionControls of multitap.ui {
+    title 'Multitap · Window and session commands'
+    include multitap.ui.fascia.*, multitap.ui.sessionKeys.*, multitap.ui.settingsWindow.*, multitap.preferences, multitap.compatibility, multitap.session, multitap.panel
+    autoLayout LeftRight
+  }
+  dynamic view multitapConsoleUX {
+    variant sequence
+    title 'Multitap console · Setup and live controls'
+    multitap.ui.sessionKeys.gear -> multitap.ui.settingsWindow 'Open or raise Settings even before a game starts'
+    opt 'Game needs controller setup' {
+      multitap.ui.settingsWindow -> multitap.panel 'Copy the per-game launch option for Steam'
+    }
+    multitap.ui.settingsWindow -> multitap.ui.guests 'Return to the same session and scroll positions'
+    multitap.ui.guests -> multitap.ui.directory 'Open focuses friend search'
+    multitap.ui.directory -> multitap.ui.guests 'Keep a fixed socket as an invitation becomes a joined guest'
+    alt 'Controller sharing' {
+      when 'Adapter reported for the current game' {
+        multitap.ui.guests -> multitap.pads 'Confirm Shared and retain individual permissions'
+        multitap.pads -> multitap.ui.fascia.glass 'Display active contributors or waiting'
+      }
+      else {
+        multitap.ui.guests -> multitap.ui.settingsWindow 'Explain setup on demand while separate play continues'
+      }
+    }
+    opt 'Power key and explicit confirmation' {
+      multitap.ui.sessionKeys.power -> multitap.session 'End the session and leave the window open'
+      multitap.session -> multitap.ui.guests 'Clear reservations and return to separate play'
+    }
+  }
+}

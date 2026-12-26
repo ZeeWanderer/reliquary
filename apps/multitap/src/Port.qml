@@ -14,71 +14,70 @@ Item {
     readonly property bool occupied: !!seat
     readonly property bool pending: occupied && seat.pending
     readonly property bool uncertain: occupied && !!(seat.awaiting || seat.unknown)
-    Rectangle { visible: (port.slot+1)%port.host.columns!==0; anchors.right: parent.right; height: parent.height; width: 1; color: "#191920" }
-    Rectangle {
-        visible: port.slot>=port.host.columns
-        x: port.slot%port.host.columns===0 ? 12 : 0
-        width: parent.width-x-((port.slot+1)%port.host.columns===0 ? 12 : 0)
-        height: 1; color: "#17181f"
-        Rectangle { y: 1; width: parent.width; height: 1; color: "#0cffffff" }
+    Rectangle { x: 8; width: parent.width-16; color:"#15151d"; height:1; y: -1; visible:port.slot>0
+        Rectangle { y:1; width:parent.width; height:1; color:"#14ffffff" }
     }
     AbstractButton {
-        x: 10; y: 7; width: parent.width-18; height: port.occupied?52:91
-        enabled: port.occupied || port.host.ready
-        hoverEnabled: true
+        id: contact
         objectName: "port"+port.slot
-        Accessible.name: port.occupied ? port.seat.name : "Find a friend"
-        ToolTip.visible: hovered && port.occupied
-        ToolTip.text: port.occupied ? port.seat.name : ""
-        ToolTip.delay: 450
-        onClicked: port.occupied?port.host.manage(port.seat):port.host.findFriend()
-        background: Rectangle { radius: 7; color: "transparent"; border.color: parent.visualFocus?"#cabaff":"transparent" }
+        width: switches.x-8; height:parent.height
+        onClicked: !port.occupied ? port.host.findFriend() : port.host.manage(port.seat)
+        enabled: port.occupied || port.host.ready
+        Accessible.name: !port.occupied ? "Find a friend" : port.seat.name
+        hoverEnabled: true
+        ToolTip {
+            visible: contact.hovered && port.occupied && playerName.truncated && !contact.down
+            delay: 450
+            background: PopupPanel { radius: 7; face: "#292934" }
+            contentItem: Legend { text: contact.Accessible.name; color: "#f5f3fb"; font.pixelSize: 13 }
+        }
+        background: Rectangle { color:"transparent"; radius:8; border.color:parent.visualFocus?"#ceaaff":"transparent" }
         contentItem: Item {
+            Legend {
+                id: number; x: 10; anchors.verticalCenter:parent.verticalCenter
+                text: String(port.slot+1).padStart(2,"0")
+                color:"#b1b1c1"; font.pixelSize:12; font.family:"Liberation Mono"; font.bold:true
+                style:Text.Sunken; styleColor:"#ff000000"
+            }
             Socket {
                 id: jack
-                accent: port.accent
-                x: port.occupied?0:Math.round((parent.width-width)/2)
-                y: port.occupied?4:7
+                x: 36; anchors.verticalCenter:parent.verticalCenter; anchors.verticalCenterOffset:-1
+                accent:port.accent
                 symbol: !port.occupied?"":port.pending || port.uncertain?"wait":port.seat.mask&1?"pad":port.seat.mask&2?"keyboard":port.seat.mask&4?"mouse":"eye"
             }
-            Legend {
-                visible: !port.occupied; anchors.horizontalCenter: parent.horizontalCenter
-                y: 68; text: "Open"; font.weight: Font.Bold
-                color: "#cdc7ed"; font.pixelSize: 14
-            }
             Column {
-                visible: port.occupied
-                x: jack.width+7; width: parent.width-x; anchors.verticalCenter: parent.verticalCenter
-                spacing: 1
+                x: 102; width:parent.width-x; anchors.verticalCenter:parent.verticalCenter; spacing:3
                 RosterLine {
+                    id: playerName
                     objectName: "rosterName"
-                    width: parent.width; text: port.seat?.name ?? ""
-                    color: "#fbf9ff"; font.bold: true
+                    width: parent.width; font.pixelSize:16; font.weight:Font.Bold
+                    color:!port.occupied?"#c3c2d5":"#faf8ff"; text:!port.occupied?"Open":port.seat.name
                 }
                 RosterLine {
                     objectName: "rosterStatus"
-                    width: parent.width; height: 14
+                    visible: port.occupied; width: parent.width; height:15
+                    font.weight:Font.Black; font.pixelSize:10; font.letterSpacing:width<90?0.35:1; color:port.accent
                     text: port.pending?"PENDING":port.seat?.awaiting?"SYNCING":port.seat?.unknown?"CHECK INPUT":port.seat?.mask?"INPUT ON":"WATCHING"
-                    color: port.accent; font.weight: Font.ExtraBold; font.pixelSize: 9; font.letterSpacing: 0.6
                 }
             }
         }
     }
     Row {
         id: switches
-        visible: port.occupied
-        x: 10; y: 68; spacing: 6; width: parent.width-20
+        anchors.right: parent.right; anchors.rightMargin: 12
+        anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -2
+        spacing: 7
         Repeater {
-            model: port.pending || !port.occupied?0:3
+            model: port.pending?0:3
             Key {
                 required property int index
                 readonly property bool granted: !!((port.seat?.mask ?? 0)&(1<<index))
                 readonly property bool requested: !!((port.seat?.requested ?? 0)&(1<<index))
                 readonly property bool waiting: !!((port.seat?.awaiting ?? 0)&(1<<index))
                 readonly property bool unknown: !!((port.seat?.unknown ?? 0)&(1<<index))
-                enabled: !!((port.host.session.devices ?? 7)&(1<<index))
+                enabled: port.occupied && !!((port.host.session.devices ?? 7)&(1<<index))
                 objectName: "input"+port.slot+"_"+index
-                height: 26; width: Math.floor((switches.width-12)/3)
+                height: 32; width: 42; opacity: port.occupied?1:0.55
                 glyph: waiting?"wait":port.symbols[index]; corners: 6
                 face: granted?port.accent:"#565662"; ink: granted?"#232330":unknown?"#ffca86":"#dedee9"
                 hint: !enabled?port.captions[index]+" control unavailable in Multitap":(waiting?"Waiting for Steam. ":unknown?"Unconfirmed. Check Steam. ":"")+
@@ -88,12 +87,14 @@ Item {
             }
         }
         Key {
-            visible: port.pending; width: parent.width-36; height: 26; glyph: port.seat?.url?"link":"wait"
-            text: port.seat?.url?"Link":"Creating"; size: 12
-            onClicked: port.host.manage(port.seat)
+            visible: port.pending; width: 99; height: 32; glyph: port.seat?.url?"link":"wait"
+            objectName: "pendingLink"+port.slot
+            text: port.seat?.url?"Copy link":"Creating"; size: 13
+            enabled: !!port.seat?.url
+            onClicked: port.host.panel.copyLink(port.seat.token)
         }
         Key {
-            visible: port.pending; width: 30; height: 26; glyph: "close"; hint: "Cancel invite"
+            visible: port.pending; width: 34; height: 32; glyph: "close"; hint: "Cancel invite"
             onClicked: port.host.panel.command({action:"remove",target:port.seat.token})
         }
     }

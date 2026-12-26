@@ -52,6 +52,241 @@ private slots:
                  qEnvironmentVariable("XDG_CACHE_HOME") + "/multitap/multitap");
     }
 
+    void controllerSettings()
+    {
+        Panel panel(true, 2);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed());
+        auto state = [&] { return panel.session().value("gamepad").toMap(); };
+        QTRY_VERIFY(state().value("available").toBool());
+        click(win, "sharedMode");
+        QTRY_VERIFY(findItem(win->contentItem(), "confirm"));
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(win->grabWindow().save(frames + "/controller.png"));
+        }
+        click(win, "confirm");
+        QTRY_VERIFY(state().value("enabled").toBool());
+        QVERIFY(!state().value("active").toBool());
+        click(win, "separateMode");
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(win->grabWindow().save(frames + "/controller-waiting.png"));
+        }
+        click(win, "confirm");
+        QTRY_VERIFY(!state().value("enabled").toBool());
+    }
+
+    void controllerFocusLoss()
+    {
+        // Replay helper snapshots without opening the real game's socket.
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        QFile helper(temp.filePath("helper"));
+        QVERIFY(helper.open(QIODevice::WriteOnly));
+        helper.write(R"(#!/bin/sh
+echo '{"connected":true,"players":[],"game":"42","gamepad":{"detected":true,"available":true,"enabled":false}}'
+while IFS= read -r line; do printf '%s\n' "$line"; done
+)");
+        helper.close();
+        QVERIFY(helper.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        Panel panel({temp.path(), helper.fileName(), [] { return 1; }});
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed());
+        auto *settings = findItem(win->contentItem(), "sharedMode");
+        QVERIFY(settings);
+        QTRY_VERIFY(settings->isEnabled());
+        click(win, "sharedMode");
+        QTRY_VERIFY(findItem(win->contentItem(), "confirm"));
+        // Focus changes while confirming and before opening a second time.
+        panel.command({{"connected", true}, {"players", QVariantList{}}, {"game", "42"},
+                       {"gamepad", QVariantMap{{"detected", true}, {"available", false}, {"enabled", false}}}});
+        QTRY_VERIFY(!panel.session().value("gamepad").toMap().value("available").toBool());
+        QVERIFY(settings->isEnabled());
+        QVERIFY(findItem(win->contentItem(), "confirm"));
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!findItem(win->contentItem(), "confirm"));
+        click(win, "sharedMode");
+        QTRY_VERIFY(findItem(win->contentItem(), "confirm"));
+        panel.command({{"connected", true}, {"players", QVariantList{}}, {"game", "43"}});
+        QTRY_VERIFY(!settings->isEnabled());
+        QTRY_VERIFY(!findItem(win->contentItem(), "confirm"));
+    }
+
+    void settingsWindow()
+    {
+        Panel panel(Panel::Environment{{}, {}, [] { return 0; }});
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed());
+        const auto settings = [] {
+            QList<QQuickWindow *> shown;
+            for (auto *window : QGuiApplication::topLevelWindows())
+                if (window->isVisible() && window->objectName() == "settingsWindow")
+                    shown.append(qobject_cast<QQuickWindow *>(window));
+            return shown;
+        };
+        QVERIFY(settings().isEmpty());
+        click(win, "settings");
+        QTRY_COMPARE(settings().size(), 1);
+        auto *prefs = settings().first();
+        QVERIFY(prefs);
+        QTRY_VERIFY(prefs->isExposed());
+        QCOMPARE(prefs->transientParent(), win);
+        QCOMPARE(prefs->modality(), Qt::NonModal);
+        click(win, "settings");
+        QCOMPARE(settings().size(), 1);
+        QCOMPARE(settings().first(), prefs);
+        QTRY_VERIFY(findItem(prefs->contentItem(), "copyLaunch"));
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(prefs->grabWindow().save(frames + "/settings.png"));
+        }
+        click(prefs, "copyLaunch");
+        QVERIFY(panel.launchOption().endsWith("\" %command%"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), panel.launchOption());
+        click(prefs, "startupFilter");
+        click(prefs, "startupFilterOption2");
+        QCOMPARE(panel.startupFilter(), 2);
+        QCOMPARE(findItem(win->contentItem(), "filter")->property("currentIndex").toInt(), 0);
+        click(prefs, "diagnostics");
+        QTRY_VERIFY(findItem(prefs->contentItem(), "compatibilitySummary"));
+        QTest::keyClick(prefs, Qt::Key_Escape);
+        QTRY_VERIFY(!findItem(prefs->contentItem(), "compatibilitySummary"));
+        QVERIFY(prefs->isVisible());
+        click(prefs, "done");
+        QTRY_VERIFY(settings().isEmpty());
+        win->requestActivate();
+        QTRY_VERIFY(win->isActive());
+        QTest::keyClick(win, Qt::Key_Comma, Qt::ControlModifier);
+        QTRY_COMPARE(settings().size(), 1);
+        QCOMPARE(settings().first(), prefs);
+        QTest::keyClick(prefs, Qt::Key_Escape);
+        QTRY_VERIFY(settings().isEmpty());
+        Panel next(Panel::Environment{{}, {}, [] { return 0; }});
+        QCOMPARE(next.startupFilter(), 2);
+        next.setStartupFilter(0);
+    }
+
+    void liveControls()
+    {
+        // Replay a full session so the shot and the input checks use
+        // the same controls as Steam. No account or live links required.
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        QFile helper(temp.filePath("helper"));
+        QVERIFY(helper.open(QIODevice::WriteOnly));
+        helper.write(R"(#!/bin/sh
+echo '{"connected":true,"players":[],"game":"42"}'
+while IFS= read -r line; do printf '%s\n' "$line"; done
+)");
+        helper.close();
+        QVERIFY(helper.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        Panel panel({temp.path(), helper.fileName(), [] { return 1; }});
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed() && panel.session().value("connected").toBool());
+        const QStringList names{"Mira", "Dax", "Sora", "Juno", "Pip", "Theo", "Kestrel", "Iris", "Tess", "Lark"};
+        QVariantList friends, players;
+        for (int i = 0; i < names.size(); ++i) {
+            const auto id = QString::number(i + 1);
+            friends.append(QVariantMap{{"name", names[i]}, {"id", id}, {"presence", i < 6 ? 1 : i % 4}});
+            if (i < 3) {
+                players.append(QVariantMap{{"name", names[i]}, {"id", id}, {"token", id},
+                                           {"mask", i < 2 ? 1 : 0}, {"requested", i < 2 ? 1 : 0},
+                                           {"pending", i == 2}, {"url", "private sample"}});
+            }
+        }
+        panel.command({{"owner", "99"}, {"friends", friends}});
+        QTRY_COMPARE(panel.friends().size(), names.size());
+        panel.favorite("1");
+        panel.favorite("2");
+        const QVariantMap pads{{"available", true}, {"detected", true}, {"enabled", true},
+                               {"active", true}, {"controllers", 3}, {"contributors", 3}};
+        panel.command({{"connected", true}, {"ready", true}, {"steamPanel", true}, {"sessions", true},
+                       {"game", "3884860"}, {"title", "The Wolf Among Us Remastered"}, {"gamepad", pads},
+                       {"devices", 7}, {"players", players}});
+        const auto item = [win](const QString &name) { return findItem(win->contentItem(), name); };
+        QTRY_COMPARE(win->property("activeCount").toInt(), 2);
+        QTRY_COMPARE(win->property("pending").toInt(), 1);
+        QTRY_VERIFY(item("pendingLink2") && item("sharedMode")->property("latched").toBool());
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty()) {
+            QTest::qWait(180);
+            QVERIFY(win->grabWindow().save(frames + "/session.png"));
+        }
+        click(win, "port3");
+        QTRY_VERIFY(item("search")->hasActiveFocus());
+        click(win, "pendingLink2");
+        QCOMPARE(QGuiApplication::clipboard()->text(), "private sample");
+        QVERIFY(!win->close());
+        QTRY_VERIFY(item("confirm"));
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!item("confirm"));
+        QVERIFY(win->isVisible());
+    }
+
+    void keyTravel()
+    {
+        Panel panel(true, 2);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed());
+        QTRY_COMPARE(win->property("activeCount").toInt(), 2);
+        auto rect = [](QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); };
+        for (const auto name : {"settings", "link", "end", "input0_0", "separateMode", "sharedMode"}) {
+            auto key = findItem(win->contentItem(), name);
+            QVERIFY(key);
+            auto face = findItem(key, "keyFace");
+            auto opening = findItem(key, "keyOpening");
+            QVERIFY(face && opening);
+            const auto rest = rect(face);
+            const auto seat = rect(opening);
+            const auto target = rect(key);
+            const auto center = target.center().toPoint();
+            QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, center);
+            QTRY_VERIFY(rect(face).top() > rest.top());
+            QCOMPARE(rect(opening), seat);
+            QCOMPARE(rect(key), target);
+            QCOMPARE(rect(face).left(), rest.left());
+            QCOMPARE(rect(face).right(), rest.right());
+            if (qstrcmp(name, "separateMode") == 0) {
+                QCOMPARE(rect(face).bottom(), rest.bottom());
+                QVERIFY(rect(face).top() > seat.top());
+            } else {
+                QCOMPARE(rect(face).size(), rest.size());
+                QVERIFY(rect(face).top() <= seat.top());
+                QVERIFY(rect(face).bottom() < seat.bottom());
+            }
+            const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+            if (!frames.isEmpty()) {
+                QTest::qWait(90);
+                QVERIFY(win->grabWindow().save(frames + "/held-" + name + "-" + QString::number(win->devicePixelRatio()) + ".png"));
+            }
+            QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, {5, 5});
+            QTRY_COMPARE(rect(face), rest);
+        }
+    }
+
     void rows()
     {
         Panel panel(true, 12);
@@ -62,34 +297,30 @@ private slots:
         auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(win);
         QTRY_COMPARE(panel.friends().size(), 768);
-        QTRY_COMPARE(win->property("needed").toInt(), 4);
-        QTRY_COMPARE(win->property("rows").toInt(), 4);
-        QTRY_COMPARE(win->height(), 874);
-        win->setProperty("userSized", true);
-        win->resize(464, 940);
-        QTRY_COMPARE(win->property("rows").toInt(), 4);
-        win->resize(464, 782);
-        QTRY_COMPARE(win->property("rows").toInt(), 3);
         auto grid = findItem(win->contentItem(), "players");
         auto list = findItem(win->contentItem(), "friends");
         QVERIFY(grid && list);
-        // Scrub each rail to the end. Neither should move the other list.
-        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, {428, 699});
+        QCOMPARE(win->size(), QSize(882, 648));
+        QTRY_COMPARE(grid->property("rows").toInt(), 4);
+        QCOMPARE(grid->property("count").toInt(), 12);
+        QVERIFY(grid->mapRectToScene(grid->boundingRect()).right() < list->mapRectToScene(list->boundingRect()).left());
+        const auto scrub = [win](QQuickItem *view) {
+            const auto bottom = view->mapToScene({view->width()+6, view->height()-5}).toPoint();
+            QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, bottom);
+        };
+        scrub(list);
         QTRY_VERIFY_WITH_TIMEOUT(findItem(win->contentItem(), "invite767"), 1200);
-        QCOMPARE(grid->property("firstSlot").toInt(), 0);
+        QCOMPARE(grid->property("contentY").toReal(), 0.);
         const auto bottom = list->property("contentY").toReal();
-        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, {428, 462});
-        QTRY_COMPARE_WITH_TIMEOUT(grid->property("firstSlot").toInt(), 3, 1200);
+        scrub(grid);
+        QTRY_VERIFY_WITH_TIMEOUT(findItem(win->contentItem(), "port11"), 1200);
+        QVERIFY(grid->property("contentY").toReal()>0);
         QCOMPARE(list->property("contentY").toReal(), bottom);
-        QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, {230, 484});
-        QTest::mouseMove(win, {230, 369});
-        QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, {230, 369});
-        QTRY_COMPARE(win->property("rows").toInt(), 2);
-        QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, {230, 376});
-        QTRY_COMPARE(win->property("preferredRows").toInt(), 0);
-        win->resize(600, 782);
-        QTRY_COMPARE(win->property("columns").toInt(), 4);
-        QTRY_COMPARE(win->property("rows").toInt(), 3);
+        win->resize(980, 940);
+        QTRY_COMPARE(grid->property("rows").toInt(), 7);
+        win->resize(win->minimumSize());
+        QTRY_COMPARE(grid->property("rows").toInt(), 2);
+        QVERIFY(list->height() >= 4*48);
         panel.search("alvaro", 0);
         QCOMPARE(panel.friends().size(), 1);
         QSignalSpy filtered(&panel, &Panel::filtered);
@@ -178,10 +409,10 @@ private slots:
         QVERIFY(win);
         QTRY_COMPARE(panel.friends().size(), 768);
         QTRY_VERIFY(win->isExposed());
-        const auto gameDisplay = findItem(win->contentItem(), "gameDisplay");
-        QVERIFY(gameDisplay && !gameDisplay->isEnabled());
+        const auto steamPanel = findItem(win->contentItem(), "steamPanel");
+        QVERIFY(steamPanel && !steamPanel->isEnabled());
         const auto area = win->screen()->availableGeometry().size();
-        QTRY_COMPARE_WITH_TIMEOUT(win->height(), qMin(442+12*108,qMax(win->minimumHeight(),area.height()-48)), 1500);
+        QCOMPARE(win->height(), qMin(648,area.height()));
         QVERIFY(win->height() <= area.height());
         QVERIFY(win->width() <= area.width());
         auto friends = findItem(win->contentItem(), "friendScroll");
@@ -196,6 +427,12 @@ private slots:
             QCoreApplication::sendEvent(win, &event);
             QVERIFY(event.isAccepted());
         };
+        // The helper can publish friends after the first window exposure.
+        // Wait for the new model to paint before sampling the pixel art.
+        QTRY_VERIFY(findItem(win->contentItem(), "friendBadge"));
+        QSignalSpy rendered(win, &QQuickWindow::frameSwapped);
+        win->update();
+        QTRY_VERIFY(!rendered.isEmpty());
         const auto before = win->grabWindow();
         // Subpixel screen scaling must not blur the pixel art. The badge
         // interior has only foreground ink and the dark backing.
@@ -282,8 +519,8 @@ private slots:
         panel.Activate("test-token", {});
         QVERIFY(!qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN"));
         QVERIFY(findItem(win->contentItem(), "retry"));
-        const auto gameDisplay = findItem(win->contentItem(), "gameDisplay");
-        QVERIFY(gameDisplay && !gameDisplay->isEnabled());
+        const auto steamPanel = findItem(win->contentItem(), "steamPanel");
+        QVERIFY(steamPanel && !steamPanel->isEnabled());
         QVERIFY(!findItem(win->contentItem(), "openSteam") && !findItem(win->contentItem(), "hostGame"));
         QSignalSpy scans(&panel, &Panel::discovered);
         QSignalSpy states(&panel, &Panel::changed);
@@ -442,7 +679,7 @@ private slots:
         QTRY_VERIFY(item("hostGame"));
         QVERIFY(!QSettings().contains("hosting/recent"));
 
-        win->resize(450, 550);
+        win->resize(win->minimumSize());
         save("compact");
         click(win, "hostGame");
         QTRY_VERIFY(item("game0"));
@@ -484,7 +721,7 @@ private slots:
         QCOMPARE(QSettings().value("hosting/recent").toString(), "2");
         QVERIFY(!poll->isActive() && !deadline->isActive());
         QVERIFY(!item("retry") && !item("hostGame"));
-        win->resize(464, 782);
+        win->resize(882, 648);
         click(win, "search");
         for (auto key : {Qt::Key_P, Qt::Key_L, Qt::Key_A, Qt::Key_Y}) QTest::keyClick(win, key);
         click(win, "filter");
@@ -557,7 +794,7 @@ private slots:
         QCOMPARE(QSettings().value("hosting/recent").toString(), "2");
         QVERIFY(!QSettings().contains("hosting/3"));
 
-        win->resize(464, 782);
+        win->resize(882, 648);
         write("session", R"({"owner":"43","friends":[{"id":"1","name":"Pip","presence":1}]})" "\n"
                          R"({"players":[],"connected":true,"game":"2","ready":false,"sessions":false,"title":"Sky Circuit"})" "\n");
         watchdog->start(1);
@@ -572,8 +809,9 @@ private slots:
         watchdog->start(1);
         QTRY_VERIFY(panel.friends().isEmpty());
         tick();
-        QTRY_VERIFY(item("input0_2") && !item("input0_2")->isEnabled());
-        QVERIFY(item("input0_0")->isEnabled() && item("input0_1")->isEnabled());
+        QTRY_COMPARE(win->property("activeCount").toInt(), 1);
+        QTRY_VERIFY(item("input0_0")->isEnabled() && item("input0_1")->isEnabled());
+        QVERIFY(!item("input0_2")->isEnabled());
         save("partial");
         click(win, "invite0");
         QTRY_VERIFY(item("confirm"));
@@ -586,6 +824,7 @@ private slots:
         QTest::addColumn<bool>("critical");
         QTest::newRow("healthy") << QByteArray() << false;
         QTest::newRow("mouse") << QByteArray("mouse") << false;
+        QTest::newRow("adapter") << QByteArray("adapter") << false;
         QTest::newRow("several") << QByteArray("several") << false;
         QTest::newRow("sessions") << QByteArray("sessions") << true;
         QTest::newRow("interface") << QByteArray("interface") << true;
@@ -595,8 +834,23 @@ private slots:
     {
         QFETCH(QByteArray, fault);
         QFETCH(bool, critical);
+        QTemporaryDir runtime;
+        const auto directory = qgetenv("XDG_RUNTIME_DIR");
+        if (fault == "adapter") {
+            QVERIFY(runtime.isValid());
+            qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+            QFile stat("/proc/self/stat");
+            QVERIFY(stat.open(QIODevice::ReadOnly));
+            const auto row = stat.readAll();
+            const auto start = row.mid(row.lastIndexOf(") ") + 2).split(' ').at(19);
+            QFile marker(runtime.filePath("multitap-pad-3884860"));
+            QVERIFY(marker.open(QIODevice::WriteOnly));
+            marker.write(QByteArray::number(QCoreApplication::applicationPid()) + " " + start + " Proton");
+        }
         const auto previous = qgetenv("MULTITAP_TEST_MISSING");
         const auto restore = qScopeGuard([&] {
+            if (directory.isNull()) qunsetenv("XDG_RUNTIME_DIR");
+            else qputenv("XDG_RUNTIME_DIR", directory);
             if (previous.isNull()) qunsetenv("MULTITAP_TEST_MISSING");
             else qputenv("MULTITAP_TEST_MISSING", previous);
         });
@@ -610,7 +864,6 @@ private slots:
         QTRY_VERIFY(win->isExposed());
         QTRY_VERIFY(panel.session().contains("apiIssues"));
         if (fault == "several") {
-            win->setProperty("userSized", true);
             win->resize(win->minimumSize());
         }
         // The offscreen surface can still contain the pre-resize image.
@@ -624,9 +877,9 @@ private slots:
         QCOMPARE(lamp->isEnabled(), !fault.isEmpty());
         QCOMPARE(lamp->property("critical").toBool(), critical);
         QCOMPARE(item("link")->isEnabled(), !critical);
-        const auto gameDisplay = item("gameDisplay");
-        QVERIFY(gameDisplay);
-        QCOMPARE(gameDisplay->isEnabled(), !critical && fault != "several");
+        const auto steamPanel = item("steamPanel");
+        QVERIFY(steamPanel);
+        QCOMPARE(steamPanel->isEnabled(), !critical && fault != "several");
         const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
         auto save = [&](const QString &part) {
             if (frames.isEmpty()) return;
@@ -638,11 +891,11 @@ private slots:
         if (fault.isEmpty()) {
             QSignalSpy notices(&panel, &Panel::notice);
             if (!frames.isEmpty()) {
-                QTest::mouseMove(win, gameDisplay->mapToScene(gameDisplay->boundingRect().center()).toPoint());
+                QTest::mouseMove(win, steamPanel->mapToScene(steamPanel->boundingRect().center()).toPoint());
                 QTest::qWait(750);
                 save("hint");
             }
-            click(win, "gameDisplay");
+            click(win, "steamPanel");
             QTRY_COMPARE(notices.size(), 1);
             QVERIFY(notices.first().first().toString().contains("restart"));
             QVERIFY(panel.session().value("players").toList().isEmpty());
@@ -670,6 +923,11 @@ private slots:
         QVERIFY(list && list->height()>0);
         QVERIFY(win->contentItem()->boundingRect().contains(list->mapRectToScene(list->boundingRect())));
         save("report");
+        if (fault == "adapter") {
+            QVERIFY(panel.session().value("gamepad").toMap().value("issue").toString().contains("Proton"));
+            QVERIFY(lamp->property("adapterOnly").toBool());
+            QVERIFY(!item("sharedMode")->isEnabled());
+        }
         if (fault == "several") {
             QVERIFY(list->property("contentHeight").toReal() > list->height());
             const auto pt = list->mapToScene(list->boundingRect().center()).toPoint();
@@ -694,7 +952,7 @@ private slots:
             QVERIFY(timer);
             timer->start(1);
             QTRY_VERIFY(!lamp->isEnabled());
-            QVERIFY(!gameDisplay->isEnabled());
+            QVERIFY(!steamPanel->isEnabled());
             QTRY_VERIFY(!item("compatibilitySummary"));
             QTRY_VERIFY_WITH_TIMEOUT((panel.retry(), panel.session().value("connected").toBool()), 3000);
             QVERIFY(!lamp->isEnabled());
@@ -723,7 +981,7 @@ private slots:
         QTRY_COMPARE(win->property("activeCount").toInt(), 0);
         QVERIFY(panel.friends().isEmpty());
         QTRY_VERIFY(!findItem(win->contentItem(), "confirm"));
-        QVERIFY(!findItem(win->contentItem(), "input0_0"));
+        QVERIFY(!findItem(win->contentItem(), "input0_0")->isEnabled());
         QTRY_VERIFY_WITH_TIMEOUT((panel.retry(), panel.session().value("connected").toBool()), 3000);
     }
 
@@ -739,7 +997,10 @@ private slots:
         QTRY_VERIFY(win->isExposed());
         const auto players = [&] { return panel.session().value("players").toList(); };
         const auto first = [&] { return players().value(0).toMap(); };
-        QCOMPARE(win->property("rows").toInt(), 1);
+        auto port = findItem(win->contentItem(), "port0");
+        QVERIFY(port);
+        const auto portSize = port->size();
+        QVERIFY(!findItem(win->contentItem(), "end")->isEnabled());
         click(win, "invite0");
         QVERIFY(players().isEmpty());
         QTRY_VERIFY(findItem(win->contentItem(), "confirm"));
@@ -767,6 +1028,12 @@ private slots:
         click(win, "link");
         click(win, "confirm");
         QTRY_VERIFY(panel.session().value("reserved").toBool());
+        QCOMPARE(players().size(), 1);
+        QCOMPARE(findItem(win->contentItem(), "port0")->size(), portSize);
+        click(win, "end");
+        QTRY_VERIFY(findItem(win->contentItem(), "confirm"));
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!findItem(win->contentItem(), "confirm"));
         QCOMPARE(players().size(), 1);
         click(win, "end");
         click(win, "confirm");

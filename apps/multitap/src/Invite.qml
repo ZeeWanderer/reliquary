@@ -21,7 +21,7 @@ Popup {
     padding: 23
     modal: true; focus: true
     Overlay.modal: Rectangle {
-        radius: Faceplate.CornerRadius
+        radius: dialog.host.framed?Faceplate.CornerRadius:0
         color: "#78080910"
         antialiasing: true
     }
@@ -30,6 +30,7 @@ Popup {
             close()
             return
         }
+        if (action==="controller" && (!session.gamepad?.detected || session.gamepad.enabled!==contact.enabled)) close()
         if (pending || action==="guest") {
             const current=session.players.find(s=>s.token===contact.token)
             if (!current) close()
@@ -47,7 +48,13 @@ Popup {
     }
     function ask(op,item) {
         action=op; contact=item; game=host.session.game||""; desktop=!!host.session.desktop
-        if (sending) {
+        if (op==="controller") {
+            contact={enabled:!!host.session.gamepad.enabled}
+            caption="Shared controller"
+            description=contact.enabled?"Each guest keeps their input permissions if you stop sharing.":
+                "Your controllers and guests with gamepad access play as one player until the session ends."
+            confirm=contact.enabled?"Stop sharing":"Share controller"
+        } else if (sending) {
             caption=op==="link"?"Create a guest link?":"Invite "+item.name+"?"
             description=op==="link"?"Anyone with this link can ask to join.":"Send a Remote Play link in Steam chat."
             const missing=["gamepad","keyboard","mouse"].filter((_,i)=>!((host.session.devices ?? 7)&(1<<i)))
@@ -69,7 +76,8 @@ Popup {
         open()
     }
     function submit() {
-        if (sending) host.panel.command({action:action,target:contact.id||"",game:game,desktop:desktop})
+        if (action==="controller") host.panel.command({action:"share",game:game,enabled:!contact.enabled})
+        else if (sending) host.panel.command({action:action,target:contact.id||"",game:game,desktop:desktop})
         else if (links) host.panel.copyLink("")
         else if (pending && !host.panel.demo) host.panel.copyLink(contact.token)
         else if (action==="guest") host.panel.command({action:"remove",target:contact.token})
@@ -87,6 +95,18 @@ Popup {
             visible: dialog.sending && dialog.desktop
             text: "This non-Steam game shares your entire desktop, including other windows."
             width: parent.width; wrapMode: Text.WordWrap; color: "#ffd598"; font.bold: true
+        }
+        Legend {
+            readonly property var pads: dialog.host.session.gamepad
+            visible: dialog.action==="controller" && !!pads?.detected && !!pads.enabled
+            width: parent.width; wrapMode: Text.WordWrap
+            color: pads?.active?"#a1eeca":"#ffd598"
+            text: !pads?.available?"Sharing is on. Return to the game to play.":
+                  pads.active?pads.contributors+" controllers are playing as one.":
+                  dialog.host.panel.demo?"Give two guests gamepad access to try sharing.":
+                  !pads.permitted?"Give guests gamepad access to join in.":
+                  pads.controllers<2?"Waiting for the game to see two controllers.":
+                  "Waiting for two permitted controllers. Check the controller order in Steam."
         }
         Legend {
             text: dialog.description; textFormat: Text.PlainText; width: parent.width; wrapMode: Text.Wrap; color: "#e4dfef"

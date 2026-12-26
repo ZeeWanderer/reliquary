@@ -5,23 +5,23 @@
 <p align="center">A desktop controller for Steam Remote Play Together.</p>
 
 <p align="center">
-  <img src="docs/controller.png" width="396" alt="Multitap on Wayland with five guests, individual input controls, one open socket and a list of friends">
+  <img src="docs/controller.png" width="882" alt="Multitap with guest sockets and input keys on the left, friends on the right and session controls below">
 </p>
 
 ## Install
 
 Check the [build requirements](../../README.md#build-and-run), then run `make install multitap` from the repository root. Hosting uses the native x86-64 Linux Steam client.
 
-To try the controller without Steam, run `bin/multitap --demo --guests 5`.
+To try the controller without Steam, run `bin/multitap --demo --guests 5`. For scripts, `bin/multitap --start status` opens Multitap if needed and returns JSON from the running window. [CLI and simulated guests](docs/control.md)
 
 ## Host a game
 
 1. Open Multitap and launch a game in Steam. Check the game title on the display. **Non-Steam games can share your entire desktop.**
 2. Find a friend with **Ctrl+F** and choose **Invite → Send invite** to send a link in Steam chat. Use **Guest link** to share a link outside Steam.
-3. Use the switches under each guest to grant gamepad, keyboard or mouse access. A lit switch means Steam confirmed that permission.
-4. Choose **End** to disconnect guests and cancel invitations created in Multitap.
+3. Use the keys beside each guest to grant gamepad, keyboard or mouse access. A lit key means Steam confirmed that permission.
+4. Press the red power key and confirm **End session** to disconnect guests and cancel invitations created in Multitap.
 
-Click the game title to open Steam’s Remote Play Together panel. In games without a toolbar icon, open Multitap before launching the game so Steam can recognize you as the host.
+Choose **Steam panel** to open Steam’s Remote Play Together panel. In games without a toolbar icon, open Multitap before launching the game so Steam can recognize you as the host.
 
 ## Check a session
 
@@ -34,6 +34,10 @@ Click the game title to open Steam’s Remote Play Together panel. In games with
 | **Red light** | Multitap can’t manage sessions. Click the light for the affected Steam APIs and **Copy details**. |
 
 [Diagnose missing video, inputs or guests](docs/diagnostics.md)
+
+## Share a controller
+
+In *The Wolf Among Us Remastered*, you and your guests can control the same player. Open **Settings** with the gear or `Ctrl+,` and copy the [launch option](docs/control.md#shared-controller) into Steam. Launch the game, then choose **Shared → Share controller**. Keep your current Proton selection.
 
 ## Guest mouse on Wayland
 
@@ -60,6 +64,6 @@ To return to your usual setup, exit Steam and start it normally. Reopen Multitap
 
 ## Local files
 
-`~/.config/multitap/multitap.conf` stores favorites by Steam account and launch preferences. Guest names and invitation links stay in memory.
+`~/.config/multitap/multitap.conf` stores the startup filter, favorites by Steam account and launch preferences. Guest names and invitation links stay in memory. If the shared controller launcher skips a build, it leaves a temporary diagnostic in `$XDG_RUNTIME_DIR/multitap-pad-<app-id>`.
 
 [XDG overrides and caches](../../README.md#local-files) · [Steam compatibility and credits](docs/diagnostics.md#steam-compatibility)

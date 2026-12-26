@@ -6,6 +6,7 @@ import Reliquary.Desktop
 Item {
     id: box
     required property var host
+    readonly property bool picking: picker.showing
     // Keep a native seven-pixel raster. SVG decoders can round the source
     // size at fractional scales and blend neighboring pixels before sampling.
     readonly property var badges: {
@@ -66,7 +67,10 @@ Item {
             Qt.callLater(function() { if (list.count) grip.seek(box.previous) })
         }
     }
-    Component.onCompleted: ready=true
+    Component.onCompleted: {
+        mode.currentIndex=host.panel.startupFilter
+        ready=true
+    }
     Choice {
         id: mode
         objectName: "filter"

@@ -10,14 +10,19 @@ AbstractButton {
     property string hint: ""
     property alias corners: cap.corners
     property int size: 14
+    property int glyphSize: 17
+    property alias recessed: cap.recessed
     implicitWidth: Math.max(32, label.implicitWidth+20)
     implicitHeight: 32
     hoverEnabled: true
     activeFocusOnTab: true
     Accessible.name: hint || text
-    ToolTip.visible: hovered && hint.length>0 && !down
-    ToolTip.text: hint
-    ToolTip.delay: 550
+    ToolTip {
+        visible: key.hovered && key.hint.length>0 && !key.down
+        delay: 550
+        background: PopupPanel { radius: 7; face: "#292934" }
+        contentItem: Legend { text: key.hint; color: "#f5f3fb"; font.pixelSize: 13 }
+    }
     background: KeyCap { id: cap; control: key; down: key.down }
     contentItem: Item {
         Row {
@@ -26,7 +31,7 @@ AbstractButton {
             anchors.centerIn: parent
             anchors.verticalCenterOffset: cap.travel
             spacing: 5
-            Glyph { visible: key.glyph!==""; symbol: key.glyph; width: 17; height: 18; ink: key.ink; anchors.verticalCenter: parent.verticalCenter }
+            Glyph { visible: key.glyph!==""; symbol: key.glyph; width: key.glyphSize; height: key.glyphSize; ink: key.ink; anchors.verticalCenter: parent.verticalCenter }
             Legend {
                 visible: text!==""
                 text: key.text; textFormat: Text.PlainText

@@ -19,8 +19,8 @@ if(BUILD_TESTING)
     add_test(NAME multitap_overlay COMMAND Python3::Interpreter
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/overlay.py" "$<TARGET_FILE:test-multitap-host>")
     add_test(NAME multitap_window COMMAND test-multitap)
-    add_test(NAME multitap_fractional COMMAND test-multitap display multilingualNames compatibility)
-    add_test(NAME multitap_hidpi COMMAND test-multitap display multilingualNames compatibility)
+    add_test(NAME multitap_fractional COMMAND test-multitap display multilingualNames compatibility keyTravel)
+    add_test(NAME multitap_hidpi COMMAND test-multitap display multilingualNames compatibility keyTravel)
     set_tests_properties(multitap_window multitap_fractional multitap_hidpi PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/display.json;QT_QUICK_BACKEND=software")
     set_tests_properties(multitap_window multitap_fractional multitap_hidpi multitap_guest_mouse PROPERTIES

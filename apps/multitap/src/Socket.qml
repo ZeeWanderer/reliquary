@@ -6,9 +6,9 @@ Item {
     required property color accent
     required property string symbol
     readonly property bool open: !symbol
-    readonly property int inlay: open ? 5 : 4
+    readonly property int inlay: 5
     readonly property int lightAngle: -37
-    width: open ? 56 : 44
+    width: 56
     height: width
 
     component Ring: Rectangle {

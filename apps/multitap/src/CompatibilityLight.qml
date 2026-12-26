@@ -8,14 +8,16 @@ AbstractButton {
     objectName: "compatibilityLight"
     required property var host
     readonly property var issues: host.session.apiIssues || []
+    readonly property bool adapterOnly: issues.length === 1 && !!host.session.gamepad?.issue
     readonly property bool lit: issues.length > 0
     readonly property bool critical: lit && !host.session.sessions
     readonly property color ink: critical ? "#ff7770" : "#ffaf48"
     readonly property string summary: !host.session.connected ? "Steam connection unavailable" :
-                                      critical ? "Hosting unavailable" : "Limited Remote Play support"
+                                      critical ? "Hosting unavailable" :
+                                      adapterOnly ? "Can’t combine controllers" : "Limited Remote Play support"
     enabled: lit
     focusPolicy: Qt.TabFocus
-    Accessible.name: lit ? summary + ". Show Steam API details" : "No Steam API warnings"
+    Accessible.name: lit ? summary + ". Show compatibility details" : "No compatibility warnings"
     onClicked: report.get().open()
     onLitChanged: if (!lit && report?.showing) report.item.close()
     HoverHandler { id: pointer; enabled: lamp.lit; cursorShape: Qt.PointingHandCursor }

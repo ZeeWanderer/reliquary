@@ -5,6 +5,31 @@ model {
     launcher = component 'Multitap desktop entry' {
       metadata { source 'linux/multitap.desktop.in' artwork 'apps/multitap/resources/multitap.svg' }
     }
+    control = component 'Multitap command line' {
+      metadata {
+        source 'apps/multitap/src/cli.cpp' service 'apps/multitap/src/control.cpp'
+        contract 'apps/multitap/src/control.cppm' tests 'apps/multitap/tests/control.py'
+      }
+      description 'Address one session bus owner. Start a window only on request. Reject a live and demo mismatch. Use short-lived player references and return JSON without account details, friend names or links. Acknowledge helper commands once. Simulate guests and controller actions only in the disconnected demo.'
+    }
+    pads = component 'Shared controller policy' {
+      metadata {
+        source 'apps/multitap/src/pads_p.cppm' mixer 'apps/multitap/src/gamepad.cpp'
+        contract 'apps/multitap/src/gamepad.cppm' tests 'apps/multitap/tests/pads.cpp'
+      }
+      description 'Sharing starts off. Include mapped guests with confirmed gamepad permission and no pending change. Clear it on game change, last departure or loss of Steam. A disconnected demo runs the same mixer locally. Keep live button and stick data in the game.'
+    }
+    wrapper = component 'Per-game launch option' {
+      metadata { source 'apps/multitap/proton/launch.py' packaging 'apps/multitap/proton/package.cmake' tests 'apps/multitap/tests/pad_launch.py' }
+      description 'Keep the selected Proton command and prefix. Identify six SteamInput006 calls by symbol, native relocation and verified parameter layout. A private read-only mount exchanges the adapter and original library paths for this launch. On mismatch run the original command. Scope a failure marker to this process and start time.'
+    }
+    proton = component 'Steam Input forwarder' {
+      metadata {
+        source 'apps/multitap/proton/adapter.cpp' loader 'apps/multitap/proton/forward.cpp'
+        contract 'apps/multitap/proton/wine.cppm' tests 'apps/multitap/tests/pads.cpp'
+      }
+      description 'Reuse both dispatch tables from the selected Proton. Check loaded addresses before adapting three native calls. Leave WOW64 intact. The game profile owns action names and destination. Keep the original controller list. Combine local pads in any slot and confirmed remote pads when the destination is eligible. Expire input on disconnect or permission timeout.'
+    }
     guestMouse = component 'Nested Steam display' {
       metadata {
         source 'apps/multitap/src/launch.cpp' display 'apps/multitap/src/worker.cpp'
@@ -15,13 +40,14 @@ model {
     ui = component 'Qt Quick controller' {
       metadata {
         source 'apps/multitap/src/main.cpp' window 'apps/multitap/src/Main.qml'
+        settings 'apps/multitap/src/SettingsWindow.qml' modeKeys 'apps/multitap/src/PadMode.qml'
         players 'apps/multitap/src/Port.qml' friends 'apps/multitap/src/Directory.qml'
         housing 'apps/multitap/src/faceplate.cpp' sockets 'apps/multitap/src/Socket.qml'
         invite 'apps/multitap/src/Invite.qml' scroll 'apps/multitap/src/ScrollGrip.qml'
         lamp 'apps/multitap/src/CompatibilityLight.qml' report 'apps/multitap/src/CompatibilityReport.qml'
         tests 'apps/multitap/tests/window.cpp'
       }
-      description 'Open sockets focus friend search. Fit complete rows above a scrolling directory. Confirm sharing scope. Show Pending until a real join, then distinguish permission changes, missing confirmation and observed input. Only API failures light the fixed lens. Orange means partial support, red means sessions are unavailable. Open a scrollable report on demand and dismiss it when the connection is retired.'
+      description 'Open sockets focus friend search. Give fixed socket rows and the friend directory independent scroll areas. Keep live mode on the case and launch setup in one Settings window. Confirm sharing scope. Show Pending until a real join, then distinguish permission changes, missing confirmation and observed input. The fixed lens reports Steam API failures and skipped controller sharing for the current launch. Orange means partial support, red means sessions are unavailable. Open a scrollable report on demand and dismiss it when the connection is retired.'
     }
     panel = component 'Directory and helper ownership' {
       metadata { source 'apps/multitap/src/panel.cpp' header 'apps/multitap/src/panel.h' }
@@ -57,7 +83,7 @@ model {
     }
     picker = component 'Host a game dialog' {
       metadata { source 'apps/multitap/src/HostGame.qml' choices 'apps/multitap/src/Choice.qml' }
-      description 'Only available with MULTITAP_EXPERIMENTAL_HOSTING=1 and Steam closed. Show the display and cache warning before launch. Keep the controller display, sockets, divider, Find a friend field, filter, Guest link and End in place. The dialog has its own game query and selection. Escape cancels. Launch is explicit. Ordinary Steam is the default.'
+      description 'Only available with MULTITAP_EXPERIMENTAL_HOSTING=1 and Steam closed. Show the display and cache warning before launch. Keep the controller display, sockets, Find a friend field, filter, Guest link and End in place. The dialog has its own game query and selection. Escape cancels. Launch is explicit. Ordinary Steam is the default.'
     }
     games = component 'Installed Steam games' {
       metadata { source 'apps/multitap/src/local.cpp' api 'apps/multitap/src/local.cppm' }
@@ -65,7 +91,7 @@ model {
     }
     preferences = data 'XDG multitap/multitap.conf' {
       metadata { source 'apps/multitap/src/panel.cpp' launch 'apps/multitap/src/launch.cpp' tests 'apps/multitap/tests/window.cpp' }
-      description 'Store favorites by Steam account, window placement, the last confirmed title and the display choice per app ID. Keep guest credentials, invitation links, roster entries and permissions in memory.'
+      description 'Store favorites by Steam account, the startup filter, window placement, the last confirmed title and the display choice per app ID. Keep guest credentials, invitation links, roster entries and permissions in memory.'
     }
     launch = component 'Game launch coordinator' {
       metadata { source 'apps/multitap/src/launch.cpp' tests 'apps/multitap/tests/guest_mouse.py' }
@@ -75,6 +101,13 @@ model {
       metadata { source 'apps/multitap/src/launch.cpp' dialog 'apps/multitap/src/HostGame.qml' }
       description 'Only for the optional guest mouse workaround. Scale the full screen geometry by the window device pixel ratio. Default to native fullscreen at 60 Hz. Offer the monitor refresh rate when different or 1080p at 60 Hz on larger displays. Keep Steam and game on the same nested display.'
     }
+    control -> panel 'Request status or submit a validated session action over D-Bus'
+    session -> pads 'Supply current game, verified sessions and observed permissions'
+    steamClient -> wrapper 'Pass the game command to the optional per-game launcher'
+    wrapper -> proton 'Expose the selected stock bridge and validated call layout'
+    wrapper -> pads 'Supply a failure code only while the matching launcher is alive'
+    proton -> steamClient 'Use original Steam Input calls for enumeration, action reads and session identity'
+    pads -> proton 'Send short-lived permissions over a local socket and receive counts'
     panel -> connection 'Reconcile client presence, helper lifecycle and manual Retry'
     panel -> preferences 'Load and save favorites for the active account'
     connection -> steamClient 'Observe whether a local Steam client is present'
@@ -101,15 +134,71 @@ model {
   }
   reliquary.install -> multitap.launcher 'Register Multitap'
   reliquary.build -> multitap.ui 'Publish Multitap with its matching helper'
-  multitap.ui -> reliquary.activation 'Forward a second live launch'
-  multitap.ui -> reliquary.popups 'Open invitations, compatibility details and the experimental picker on demand'
-  multitap.ui -> reliquary.placement 'Restore manual sizing or fit rows automatically'
+  reliquary.build -> multitap.wrapper 'Publish the launcher paired with its forwarder'
+  multitap.ui -> reliquary.activation 'Forward a second launch to the single interactive window'
+  multitap.ui -> reliquary.popups 'Open invitations, controller settings, compatibility details and the experimental picker on demand'
+  multitap.ui -> reliquary.placement 'Restore the console bounds and window state'
   multitap.ui -> reliquary.motion 'Scroll the directory and players independently'
 }
 views {
   view multitapDesktop of multitap {
     title 'Multitap controller and Steam session'
     include multitap.*, steamClient, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
+  }
+  dynamic view multitapControllers {
+    variant sequence
+    title 'Multitap shared controller'
+    description 'The desktop and command line share one session. Only the demo accepts synthetic input.'
+    opt 'Game started with the shared controller launch option' {
+      steamClient -> multitap.wrapper 'Pass the selected Proton command'
+      alt 'Compatibility check' {
+        when 'Recognized native input layout' {
+          multitap.wrapper -> multitap.proton 'Exchange the two library paths for this launch'
+          multitap.proton -> steamClient 'Retain both original call tables and adapt three native reads'
+          multitap.session -> multitap.pads 'Publish current game and confirmed guest permissions'
+          multitap.pads -> multitap.proton 'Check for a same-user peer'
+          multitap.pads <- multitap.proton 'Report available controller count'
+          multitap.panel <- multitap.session 'Keep the mode keys available for this game after the first report'
+        }
+        else {
+          multitap.wrapper -> multitap.pads 'Run the original game command and record why sharing was skipped'
+          multitap.pads -> multitap.session 'Report this launch only'
+          multitap.session -> multitap.panel 'Keep ordinary permissions available'
+          multitap.panel -> multitap.ui 'Light the amber lens and explain the unavailable feature on click'
+        }
+      }
+    }
+    opt 'Controller adapter detected or demo active' {
+      alt 'Session controls' {
+        when 'Desktop' {
+          multitap.ui -> multitap.panel 'Press Shared and confirm sharing'
+        }
+        else {
+          multitap.control -> multitap.panel 'Address this window and request sharing'
+        }
+      }
+      multitap.panel -> multitap.session 'Recheck game and roster'
+      multitap.session -> multitap.pads 'Enable for this session'
+      alt 'Controller source' {
+        when 'Live' {
+          multitap.pads -> multitap.proton 'Refresh eligible sessions every 200 ms'
+          multitap.pads <- multitap.proton 'Report contributing controllers, expire sharing after 750 ms without a refresh'
+        }
+        else {
+          multitap.control -> multitap.panel 'Send a demo button or stick change'
+          multitap.panel -> multitap.session 'Verify demo guest reference'
+          multitap.session -> multitap.pads 'Combine the permitted sample inputs'
+        }
+      }
+      multitap.panel <- multitap.session 'Report actual participation independently of requested sharing'
+      multitap.ui <- multitap.panel 'Show Waiting or Shared according to current contributors'
+      opt 'Game pauses controller polling while Multitap has focus' {
+        multitap.session -> multitap.pads 'Expire input and counts but retain adapter discovery until the game changes'
+        multitap.panel <- multitap.session 'Keep the settings action and mark enabled sharing as idle'
+        multitap.ui <- multitap.panel 'Keep the confirmation open and allow changes before returning to the game'
+      }
+      multitap.control <- multitap.panel 'Return counts and demo results'
+    }
   }
   dynamic view multitapUX {
     variant sequence
@@ -121,7 +210,7 @@ views {
         multitap.session -> multitap.client 'Request an empty game group without inviting anyone'
       }
       multitap.panel <- multitap.session 'Report the game and panel capability'
-      opt 'Game title activated' {
+      opt 'Steam panel key pressed' {
         multitap.ui -> multitap.panel 'Open Remote Play Together for the displayed game'
         multitap.panel -> multitap.session 'Send displayed game ID'
         multitap.session -> multitap.client 'Recheck game and group before asking the overlay to open'

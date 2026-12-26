@@ -9,15 +9,38 @@ Item {
     required property bool down
     property color face: "#575864"
     property int corners: 8
-    readonly property int travel: down ? Faceplate.KeyDrop - 1 : 0
+    property bool recessed: false
+    property bool latched: false
+    // The fixed aperture sits at the base of the raised key. A press
+    // consumes its exposed wall. Only a latched cap goes below the lip.
+    readonly property int travel: latched ? Faceplate.KeyDrop+(down?1:0) : down?Faceplate.KeyDrop-1:0
+    readonly property int openingBottom: height+Faceplate.KeyDrop
     readonly property color plastic: control.enabled ? face : Qt.tint(face, "#78303039")
 
+    // The long keys have the same end radius as the round ones. A narrower
+    // cutout keeps the reflection along their straight edge quiet.
     Rectangle {
-        anchors.fill: parent; anchors.margins: -1; anchors.bottomMargin: -Faceplate.KeyDrop-1
-        radius: cap.corners+1; color: "#15151c"; antialiasing: true
+        visible: cap.recessed
+        readonly property int inset: cap.width > cap.height ? 3 : 4
+        x: -inset; y: -1
+        width: cap.width+2*inset; height: cap.openingBottom+4
+        radius: cap.corners+inset; antialiasing: true
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#17171e" }
+            GradientStop { position: 0.72; color: "#191920" }
+            GradientStop { position: 1; color: cap.width>cap.height?"#666672":"#81818d" }
+        }
     }
     Rectangle {
-        anchors.fill: parent; anchors.topMargin: cap.travel; anchors.bottomMargin: -Faceplate.KeyDrop
+        objectName: "keyOpening"
+        x: cap.recessed ? -2 : -1
+        y: Faceplate.KeyDrop-1
+        width: cap.width-2*x; height: cap.openingBottom-y+1
+        radius: cap.corners-x; color: cap.recessed?"#101016":"#15151c"; antialiasing: true
+    }
+    Rectangle {
+        visible: !cap.latched
+        y: Faceplate.KeyDrop; width: cap.width; height: cap.height
         radius: cap.corners; antialiasing: true
         gradient: Gradient {
             orientation: Gradient.Horizontal
@@ -27,15 +50,20 @@ Item {
         }
     }
     Rectangle {
-        y: cap.travel; width: parent.width; height: parent.height; radius: cap.corners
+        objectName: "keyFace"
+        y: cap.travel; width: cap.width; radius: cap.corners
+        height: cap.latched ? cap.openingBottom-y-1 : cap.height
         antialiasing: true
-        border.color: cap.control.visualFocus ? "#fff2bc" : "transparent"
-        border.width: cap.control.visualFocus ? 2 : 0
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.lighter(cap.plastic, cap.control.hovered?1.50:1.36) }
-            GradientStop { position: 0.10; color: Qt.lighter(cap.plastic, cap.control.hovered?1.33:1.16) }
+            GradientStop { position: 0; color: cap.latched?"#272730":Qt.lighter(cap.plastic,cap.recessed?1.62:1.36) }
+            GradientStop { position: 0.10; color: Qt.lighter(cap.plastic,(cap.recessed?1.26:1.16)+(cap.control.hovered && !cap.down?0.16:0)) }
             GradientStop { position: 0.8; color: cap.plastic }
             GradientStop { position: 1; color: Qt.darker(cap.plastic,1.1) }
         }
+    }
+    Rectangle {
+        visible: cap.control.visualFocus
+        x: -2; y: -1; width: cap.width+4; height: cap.openingBottom+3
+        radius: cap.corners+2; color: "transparent"; border.color: "#fff2bc"; antialiasing: true
     }
 }

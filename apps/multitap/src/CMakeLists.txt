@@ -50,7 +50,7 @@ set_target_properties(multitap_control PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SC
 qt_add_qml_module(multitap_panel STATIC
     URI Multitap.Panel
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Multitap/Panel"
-    QML_FILES Main.qml Key.qml KeyCap.qml Glyph.qml Port.qml Socket.qml Directory.qml ScrollGrip.qml
+    QML_FILES Main.qml ConsoleDisplay.qml PadMode.qml SettingsWindow.qml CaseKey.qml Key.qml KeyCap.qml Glyph.qml Port.qml Socket.qml Directory.qml ScrollGrip.qml
         CompatibilityLight.qml CompatibilityReport.qml
         Invite.qml HostGame.qml Choice.qml DirectoryStatus.qml Legend.qml RosterLine.qml Housing.qml Recess.qml PopupPanel.qml
     SOURCES panel.cpp panel.h control.cpp connection.cpp launch.cpp faceplate.cpp faceplate.h)

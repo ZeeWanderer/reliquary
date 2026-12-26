@@ -34,17 +34,21 @@ void Faceplate::paint(QPainter *p)
     p->setRenderHint(QPainter::Antialiasing);
     p->setPen(Qt::NoPen);
     const auto bounds = boundingRect();
-    // Extend the side walls vertically like the key caps. Shade the near
-    // wall as one surface, with its brightest return at the left corner.
-    p->fillPath(shell(bounds), QColor("#111117"));
-    QLinearGradient wall(0, 0, width(), 0);
-    const qreal corner = qreal(CornerRadius) / width();
-    wall.setColorAt(0, QColor("#474751"));
-    wall.setColorAt(corner, QColor("#21212a"));
-    wall.setColorAt(1 - corner, QColor("#1a1a22"));
-    wall.setColorAt(1, QColor("#121218"));
-    p->fillPath(shell(bounds, 1), wall);
-    const auto lid = shell(bounds.adjusted(0, 0, 0, -CaseDrop), 1);
+    if (framed()) {
+        // Extend the side walls vertically like the key caps. Shade the near
+        // wall as one surface, with its brightest return at the left corner.
+        p->fillPath(shell(bounds), QColor("#111117"));
+        QLinearGradient wall(0, 0, width(), 0);
+        const qreal corner = qreal(CornerRadius) / width();
+        wall.setColorAt(0, QColor("#474751"));
+        wall.setColorAt(corner, QColor("#21212a"));
+        wall.setColorAt(1 - corner, QColor("#1a1a22"));
+        wall.setColorAt(1, QColor("#121218"));
+        p->fillPath(shell(bounds, 1), wall);
+    }
+    QPainterPath lid;
+    if (framed()) lid = shell(bounds.adjusted(0, 0, 0, -CaseDrop), 1);
+    else lid.addRect(bounds);
     QLinearGradient finish(0, 0, width(), height() * 0.68);
     finish.setColorAt(0, QColor("#585964"));
     finish.setColorAt(0.50, QColor("#3a3b45"));
@@ -52,11 +56,13 @@ void Faceplate::paint(QPainter *p)
     p->fillPath(lid, finish);
     p->save();
     p->setClipPath(lid);
-    // Roll the face towards the wall, keeping the shadow inside the rim.
-    for (int n = 1; n <= 6; ++n) {
-        p->fillPath(lid.subtracted(lid.translated(-n * 0.75, -n)), QColor(9, 9, 15, 30));
-        p->fillPath(lid.subtracted(lid.translated(n * 0.7, n)),
-                    QColor(248, 248, 255, n <= 3 ? 29 : 6));
+    if (framed()) {
+        // Roll the face towards the wall, keeping the shadow inside the rim.
+        for (int n = 1; n <= 6; ++n) {
+            p->fillPath(lid.subtracted(lid.translated(-n * 0.75, -n)), QColor(9, 9, 15, 30));
+            p->fillPath(lid.subtracted(lid.translated(n * 0.7, n)),
+                        QColor(248, 248, 255, n <= 3 ? 29 : 6));
+        }
     }
     static const auto tile = grain();
     p->fillPath(lid, QBrush(tile));

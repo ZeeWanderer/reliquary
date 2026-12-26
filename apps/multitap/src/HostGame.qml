@@ -22,7 +22,7 @@ Popup {
     modal: true; focus: true
     closePolicy: Popup.CloseOnEscape
     Overlay.modal: Rectangle {
-        radius: Faceplate.CornerRadius
+        radius: picker.host.framed?Faceplate.CornerRadius:0
         color: "#78080910"; antialiasing: true
     }
     background: PopupPanel { radius: 16; face: "#363743" }
