@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
+import reliquary.finish;
 import tracker.store;
 import tracker.catalogue;
 import tracker.providers;
@@ -99,6 +100,7 @@ struct Drawer::State {
     QTimer timer, debounce;
     std::unique_ptr<QFileSystemWatcher> watcher;
     bool suspended = false, dirty = false, reading = false;
+    int finishRequest = 0;
     quint64 generation = 0;
     QList<QList<Record>> batches;
     int jobSize = 0, processed = 0, updated = 0;
@@ -163,22 +165,87 @@ QVariantMap Drawer::preferences() const
         const auto value = settings.value(key).toString();
         return values.contains(value) ? value : values.first();
     };
-    return {{"stock",valid("appearance/stock",{"Manila","Primrose","Sage","Sky"})},
+    return {{"finish",settings.value("appearance/finish","classic").toString()},
+            {"stock",valid("appearance/stock",{"Manila","Primrose","Sage","Sky"})},
             {"compact",settings.value("appearance/compact",false).toBool()},
             {"tab",valid("startup/tab",QStringList{""}+kinds)},
             {"order",valid("startup/order",{"Recent","Title","Type"})}};
 }
 
-bool Drawer::savePreferences(const QVariantMap &values)
+namespace {
+const reliquary::finish::Definition &finishes()
+{
+    using namespace reliquary::finish;
+    static const Definition definition{
+        "tracker", {"classic","lamplight","carbon"},
+        {{"cabinet.enamel",{Field::Ink}}, {"sheet.paper",{Field::Ink}},
+         {"sheet.ink",{Field::Ink}}, {"sheet.handwriting",{Field::Ink}},
+         {"sheet.action",{Field::Ink}}, {"paper.grain",{Field::Amount,0,1}}}};
+    return definition;
+}
+}
+
+QVariantMap Drawer::decodeFinish(const QString &source) const
+{
+    return reliquary::finish::decode(source.toUtf8(),finishes());
+}
+
+int Drawer::importFinish(const QUrl &url)
+{
+    const auto ticket=++d->finishRequest;
+    auto *job=new QFutureWatcher<QVariantMap>(this);
+    connect(job,&QFutureWatcherBase::finished,this,[this,job,ticket] {
+        job->deleteLater();
+        emit finishReady(ticket,job->result());
+    });
+    job->setFuture(QtConcurrent::run([url]() -> QVariantMap {
+        using namespace reliquary::finish;
+        QFile file(url.toLocalFile());
+        if (!url.isLocalFile() || !url.host().isEmpty() || !QFileInfo(file).isFile() || !file.open(QIODevice::ReadOnly))
+            return {{"error","Choose a readable local finish file."}};
+        const auto bytes=file.read(byteLimit+1);
+        if (file.error()!=QFile::NoError) return {{"error","Could not read the finish."}};
+        return decode(bytes,finishes());
+    }));
+    return ticket;
+}
+
+void Drawer::reloadPreferences()
+{
+    QSettings("tracker","tracker").sync();
+    emit settingsChanged();
+}
+
+QVariantMap Drawer::savePreferences(const QVariantMap &values, const QVariantMap &expected)
 {
     QSettings settings("tracker","tracker");
-    settings.setValue("appearance/stock",values.value("stock"));
-    settings.setValue("appearance/compact",values.value("compact"));
-    settings.setValue("startup/tab",values.value("tab"));
-    settings.setValue("startup/order",values.value("order"));
     settings.sync();
+    if (settings.status()!=QSettings::NoError) return {{"error","Could not read settings."}};
+    if (preferences()!=expected) return {{"stale",true},{"error","Settings changed. Reload before saving."}};
+    if (values==expected) return {};
+    const auto source=values.value("finish").toString();
+    if (source!=expected.value("finish") && !finishes().bases.contains(source) && decodeFinish(source).contains("error"))
+        return {{"error","Choose a valid finish."}};
+    static const QMap<QString,QString> fields{
+        {"stock","appearance/stock"}, {"compact","appearance/compact"}, {"finish","appearance/finish"},
+        {"tab","startup/tab"}, {"order","startup/order"}};
+    QVariantMap before;
+    for (auto it=fields.begin();it!=fields.end();++it) {
+        if (values.value(it.key())==expected.value(it.key())) continue;
+        before.insert(it.value(),settings.value(it.value()));
+        settings.setValue(it.value(),values.value(it.key()));
+    }
+    settings.sync();
+    if (settings.status()!=QSettings::NoError) {
+        // QSettings shares pending values in-process even on a failed sync.
+        for (auto it=before.begin();it!=before.end();++it) {
+            if (it.value().isValid()) settings.setValue(it.key(),it.value());
+            else settings.remove(it.key());
+        }
+        return {{"error","Could not save settings."}};
+    }
     emit settingsChanged();
-    return settings.status()==QSettings::NoError;
+    return {};
 }
 
 bool Drawer::saveTmdbKey(const QString &key)

@@ -1,11 +1,23 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import Reliquary.Desktop
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
+    FinishPreview { id: checks }
+    readonly property string storedFinish: options.finish
+    readonly property var committed: Materials.builtin(storedFinish) ?? Materials.resolve(drawer.decodeFinish(storedFinish),checks)
+    property var preview: null
+    readonly property var finish: preview ?? (committed.error ? Materials.builtin("classic") : committed)
+    readonly property string finishName: finish.name
+    readonly property var stockFinish: finish?.stock ?? Materials.builtin("classic").stock
+    readonly property var marksFinish: finish?.marks ?? Materials.builtin("classic").marks
+    readonly property var metalFinish: finish?.metal ?? Materials.builtin("classic").metal
+    readonly property var paperFinish: finish?.paper ?? Materials.builtin("classic").paper
+    readonly property var printingFinish: finish?.printing ?? Materials.builtin("classic").printing
     required property var drawer
     required property bool demo
     required property var account
@@ -20,12 +32,12 @@ ApplicationWindow {
     Shortcut { sequence: "F11"; onActivated: windowPlacement.toggleFullscreen() }
     Shortcut { sequences: [StandardKey.Quit]; onActivated: win.close() }
     font.family: "Lato"; font.pixelSize: 15
-    palette.dark: "#dbcbac"; palette.mid: "#dbcba9"; palette.light: "#fff6e2"
+    palette.dark: win.paperFinish.stackEdge; palette.mid: win.paperFinish.stack; palette.light: win.paperFinish.front
     palette.highlight: "#306b65"
     palette.highlightedText: "#fffaf0"
-    palette.window: "#fbf1d6"; palette.windowText: "#302b20"
-    palette.base: "#fff9eb"; palette.text: "#302b20"; palette.button: "#e8dbba"
-    palette.buttonText: "#263b36"; palette.placeholderText: "#877d67"
+    palette.window: win.paperFinish.sheet; palette.windowText: win.printingFinish.ink
+    palette.base: win.paperFinish.cardTop; palette.text: win.printingFinish.ink; palette.button: win.paperFinish.tab
+    palette.buttonText: win.printingFinish.menu; palette.placeholderText: win.printingFinish.placeholder
 
     background: null
     Cabinet {
@@ -165,7 +177,7 @@ ApplicationWindow {
         return ({"planned":"Planned","active":"Active","on-hold":"On hold","completed":"Completed","dropped":"Dropped"})[code] || ""
     }
     function tint(kind) {
-        return ({"novel":"#3b745d","anime":"#b34a31","movie":"#80517b","series":"#306480","manga":"#966318"})[kind] || "#4b392b"
+        return ({"novel":win.marksFinish.novel,"anime":win.marksFinish.anime,"movie":win.marksFinish.movie,"series":win.marksFinish.series,"manga":win.marksFinish.manga})[kind] || win.marksFinish.other
     }
 
     Connections {
@@ -240,7 +252,7 @@ ApplicationWindow {
                 onTextChanged: debounce.restart()
                 Timer { id: debounce; interval: 110; onTriggered: tray.apply() }
                 background: Rectangle {
-                    radius: 7; color: "#162e2c"; border.color: search.activeFocus ? "#e6bc77" : "#55736a"
+                    radius: 7; color: win.metalFinish.search; border.color: search.activeFocus ? "#e6bc77" : win.metalFinish.searchEdge
                     Rectangle { x: 1; y: 1; width: parent.width-2; height: 4; color: "#35000000"; radius: 3 }
                 }
                 Item {
@@ -331,7 +343,7 @@ ApplicationWindow {
                     PaperItem { text: "Settings…"; shortcutText: "Ctrl+,"; enabled: !win.drawer.busy; onTriggered: prefs.get().start(false,false) }
                 }
             }
-            Rectangle { implicitWidth: 1; implicitHeight: 34; color: "#758a80" }
+            Rectangle { implicitWidth: 1; implicitHeight: 34; color: win.metalFinish.seam }
             WindowKeys {
                 id: windowKeys
                 host: win
@@ -378,7 +390,7 @@ ApplicationWindow {
                 TextEdit {
                     id: reportText; y: 4; width: parent.width; textFormat: TextEdit.PlainText
                     readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
-                    color: "#245671"; font.family: "Liberation Mono"; font.pixelSize: 15
+                    color: win.printingFinish.handwriting; font.family: "Liberation Mono"; font.pixelSize: 15
                 }
             }
         }

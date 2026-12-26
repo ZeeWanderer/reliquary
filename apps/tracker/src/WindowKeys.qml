@@ -1,16 +1,18 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 import Reliquary.Desktop
 
 Rectangle {
     id: keys
+    readonly property var metalFinish: Window.window?.metalFinish ?? Materials.builtin("classic").metal
     required property Window host
     required property WindowPlacement placement
     readonly property bool restore: !placement.framed
     implicitWidth: buttons.width + 8
     implicitHeight: 40
-    radius: 6; color: "#122925"; border.color: "#536f68"
+    radius: 6; color: keys.metalFinish.controls; border.color: keys.metalFinish.controlsEdge
 
     component Key: AbstractButton {
         id: button

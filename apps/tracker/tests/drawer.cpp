@@ -17,6 +17,35 @@ int main(int argc,char **argv)
     QTemporaryDir state;
     check(state.isValid());
     qputenv("XDG_STATE_HOME",state.path().toUtf8());
+    qputenv("XDG_CONFIG_HOME",state.path().toUtf8());
+    {
+        QTemporaryDir root;
+        Drawer drawer(root.path());
+        const QString valid=R"({"version":1,"app":"tracker","name":"Ink: test","base":"carbon","overrides":{"sheet.ink":"#FFFFFF","paper.grain":0.4}})";
+        const auto choice=drawer.decodeFinish(valid);
+        check(choice.value("name")=="Ink: test");
+        check(drawer.decodeFinish(choice.value("source").toString())==choice);
+        for (const auto &invalid : {
+                QString(valid).replace("tracker","library"),QString(valid).replace("carbon","missing"),
+                QString(valid).replace("#FFFFFF","#FFFFFFFF"),QString(valid).replace("#FFFFFF","red"),
+                QString(valid).replace("0.4","true"),QString(valid).replace("0.4","1.2"),
+                QString(valid).replace("0.4","-1"),QString(valid).replace("0.4","{}"),
+                QString(valid).replace("0.4","[1]"),QString(valid).replace("sheet.ink","shader"),
+                QString(valid).replace("0.4",R"(0.3,"paper.grain":0.5)"),
+                QString(valid).replace("0.4",R"(0.3,"paper.\u0067rain":0.5)"),
+                QString(valid).replace(R"("version":1)",R"("version":2,"version":1)"),
+                QString(valid).replace("Ink: test",R"(\u202ETest)"),
+                valid+QString(65536,' '),valid+" garbage"})
+            check(drawer.decodeFinish(invalid).contains("error"));
+        const auto original=drawer.preferences();
+        auto changed=original;
+        changed["finish"]=choice.value("source");
+        check(drawer.savePreferences(changed,original).isEmpty());
+        check(!drawer.savePreferences(original,original).isEmpty());
+        Drawer next(root.path());
+        check(next.preferences()==changed);
+        check(next.savePreferences(original,changed).isEmpty());
+    }
     {
         QTemporaryDir root, other;
         Drafts first, second;

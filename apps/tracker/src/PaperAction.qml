@@ -1,16 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 
 // Printed instructions on the sheet. Pressing adds ink without moving the type.
 AbstractButton {
     id: action
+    readonly property var marksFinish: Window.window?.marksFinish ?? Materials.builtin("classic").marks
+    readonly property var paperFinish: Window.window?.paperFinish ?? Materials.builtin("classic").paper
     enum Treatment { Label, Box, BoldBox, Primary }
     property int treatment: PaperAction.Box
     property string hint: ""
     property string symbol: ""
     property int size: 14
-    readonly property color ink: down ? "#113a33" : hovered ? "#155e50" : "#25584c"
+    readonly property color ink: down ? action.marksFinish.pressed : hovered ? action.marksFinish.hover : action.marksFinish.action
     hoverEnabled: true
     activeFocusOnTab: true
     implicitHeight: 34
@@ -34,18 +37,19 @@ AbstractButton {
     background: Rectangle {
         objectName: "paperImpression"
         radius: action.symbol ? Math.min(width,height)/2 : 2
-        color: action.down ? "#38235a4c" : action.hovered ? "#16235a4c" : "transparent"
+        color: action.down ? action.marksFinish.impression : action.hovered ? action.marksFinish.wash : "transparent"
         border.width: action.visualFocus || action.treatment === PaperAction.BoldBox ||
                       action.treatment === PaperAction.Primary ? 2 : 1
-        border.color: action.visualFocus ? "#9d482c" :
+        border.color: action.visualFocus ? action.marksFinish.focus :
                       action.treatment === PaperAction.Label ? "transparent" : action.ink
         Rectangle {
             visible: action.treatment === PaperAction.Primary
             anchors.fill: parent; anchors.margins: 4
-            color: "transparent"; border.color: "#ac25584c"
+            color: "transparent"; border.color: action.marksFinish.inner
         }
         Image {
             anchors.fill: parent
+            opacity: action.paperFinish.wear
             source: action.treatment === PaperAction.Label ? "" : "qrc:/materials/ink.png"
         }
     }

@@ -35,6 +35,10 @@ Refspec uses the following drawing order in [Readout.qml](../src/Readout.qml).
 
 Use one emission color per instrument. Mint is the normal reading. Amber calls attention to a warning, filter or selected reference. Red marks a destructive command. A change of state shifts the emission and its reflection together. This models selectable emitters behind a fixed tint. The passive filter itself stays the same. Avoid a bright rectangular wash, simulated scan lines and idle animation.
 
+## Imported colors
+
+Preview SourceGit colors in Settings for the chosen application or worktree scope. The original text and toolbar contrast checks still guard Save. Warnings about graph lanes or muted code are advisory. The code check samples one subdued foreground against changed-line backgrounds. An external syntax theme can use different ink.
+
 ## Keys and rails
 
 Ivory keys operate on repositories and pages. Graphite keys navigate and open utilities. A lit strip marks an active selector. A held key moves its cap and legend together inside its seat. Incoming and outgoing indicators use the same direction and hue on the keys and in History.

@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import Reliquary.Desktop
 
 Item {
     id: cabinet
+    readonly property var metalFinish: Window.window?.metalFinish ?? Materials.builtin("classic").metal
     required property Window host
     required property int headerHeight
     required property bool framed
@@ -18,25 +20,25 @@ Item {
         anchors.bottomMargin: cabinet.framed ? 3 : 0
         radius: cabinet.corner
         border.width: cabinet.framed ? 1 : 0
-        border.color: "#102b28"
+        border.color: cabinet.metalFinish.outline
         gradient: Gradient {
-            GradientStop { position: 0; color: "#365f58" }
-            GradientStop { position: 0.12; color: "#244740" }
-            GradientStop { position: 0.9; color: "#233f3b" }
-            GradientStop { position: 1; color: "#355752" }
+            GradientStop { position: 0; color: cabinet.metalFinish.crown }
+            GradientStop { position: 0.12; color: cabinet.metalFinish.enamel }
+            GradientStop { position: 0.9; color: cabinet.metalFinish.lower }
+            GradientStop { position: 1; color: cabinet.metalFinish.bevel }
         }
     }
     Rectangle {
         visible: cabinet.framed
         anchors.fill: parent; anchors.topMargin: 3
         z: -1; radius: cabinet.corner
-        color: "#0c211e"
+        color: cabinet.metalFinish.depth
     }
     Rectangle {
         visible: cabinet.framed
         anchors.fill: parent; anchors.margins: 1; anchors.bottomMargin: 4
         radius: cabinet.corner-1; color: "transparent"
-        border.color: "#789089"
+        border.color: cabinet.metalFinish.rim
     }
     Rectangle {
         visible: cabinet.framed
@@ -55,9 +57,9 @@ Item {
         anchors.fill: worktop; anchors.margins: -3
         radius: cabinet.framed ? 5 : 0
         gradient: Gradient {
-            GradientStop { position: 0; color: "#122d29" }
-            GradientStop { position: 0.95; color: "#47625b" }
-            GradientStop { position: 1; color: "#749089" }
+            GradientStop { position: 0; color: cabinet.metalFinish.recess }
+            GradientStop { position: 0.95; color: cabinet.metalFinish.lip }
+            GradientStop { position: 1; color: cabinet.metalFinish.glint }
         }
         Rectangle {
             anchors.fill: parent; anchors.margins: 1
@@ -70,6 +72,7 @@ Item {
         anchors.fill: parent; anchors.margins: cabinet.rim
         anchors.bottomMargin: cabinet.base; anchors.topMargin: cabinet.headerHeight
         Image { anchors.fill: parent; source: "qrc:/materials/oak.png"; fillMode: Image.Tile }
+        Rectangle { anchors.fill: parent; color: cabinet.metalFinish.stain }
         Rectangle {
             anchors.fill: parent
             gradient: Gradient {

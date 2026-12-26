@@ -1,13 +1,15 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 
 TextArea {
     id: pen
+    readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     property int ruledLines: 0
     readonly property real leading: Math.max(1,contentHeight/Math.max(1,lineCount))
     font.family: "Liberation Serif"; font.pixelSize: 18
-    color: "#244f67"; placeholderTextColor: "#8d7959"
+    color: pen.printingFinish.notes; placeholderTextColor: pen.printingFinish.placeholder
     textFormat: TextEdit.PlainText
     wrapMode: TextEdit.Wrap
     selectByMouse: true
@@ -20,7 +22,7 @@ TextArea {
             Rectangle {
                 required property int index
                 y: Math.round((index+1)*pen.leading)-1; width: pen.width
-                height: 1; color: "#64779199"
+                height: 1; color: pen.printingFinish.ruling
             }
         }
     }

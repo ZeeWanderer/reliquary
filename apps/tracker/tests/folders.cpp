@@ -4,6 +4,8 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include <QTemporaryDir>
+#include <QSettings>
 
 #define check(condition) do { if (!(condition)) qFatal("Folder check failed at %d: %s",__LINE__,#condition); } while (false)
 QQuickItem *visibleButton(QQuickItem *root,const QString &label);
@@ -119,6 +121,85 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     auto *key = host->findChild<QQuickItem *>("tmdbKey");
     check(host->property("section")=="Appearance" && key && !key->isVisible());
     shot("appearance");
+    const auto verifyFinish=[&](QString name) {
+        check(window->property("finishName").toString()==name);
+        check(host->property("finishName").toString()==name);
+        check(first()["stock"]=="Sky");
+    };
+    verifyFinish("Classic");
+    const auto originalSize=host->size();
+    host->resize(host->minimumSize());
+    click("finishLamplight");
+    verifyFinish("Lamplight");
+    shot("lamplight-settings");
+    click("finishCarbon");
+    verifyFinish("Carbon");
+    check(reopened.preferences()["finish"]=="classic");
+    shot("carbon-settings");
+    host=window;
+    check(item("ledgerTitle1")->property("color").value<QColor>().lightnessF()>0.65);
+    host=window->findChild<QQuickWindow *>("preferences");
+    if (!capture.isEmpty()) check(window->grabWindow().save(capture+"/carbon-window.png"));
+    QTest::keyClick(host,Qt::Key_Escape);
+    check(QTest::qWaitFor([&]{ return !host->isVisible(); }));
+    check(window->property("finishName")=="Classic");
+    const auto openSettings=[&] {
+        check(QTest::qWaitForWindowActive(window));
+        QTest::keyClick(window,Qt::Key_Comma,Qt::ControlModifier);
+        check(QTest::qWaitForWindowActive(host));
+        host->resize(originalSize);
+    };
+    openSettings();
+    QTemporaryDir imports;
+    check(imports.isValid());
+    const auto submit=[&](const QByteArray &overrides,const QByteArray &base="carbon") {
+        QFile json(imports.filePath("finish.json"));
+        check(json.open(QFile::WriteOnly|QFile::Truncate));
+        json.write(R"({"version":1,"app":"tracker","base":")"+base+R"(","name":"Ledger","overrides":)");
+        json.write(overrides+"}");
+        json.close();
+        check(QMetaObject::invokeMethod(host,"loadFinish",Q_ARG(QVariant,QUrl::fromLocalFile(json.fileName()))));
+    };
+    const auto waitImport=[&] {
+        check(QTest::qWaitFor([&] { return !host->property("pending").toBool(); }));
+    };
+    submit(R"({"sheet.ink":"#29333D"})");
+    waitImport();
+    check(!item("saveSettings")->isEnabled() && !host->property("finishError").toString().isEmpty());
+    verifyFinish("Classic");
+    for (const auto *base : {"classic","lamplight","carbon"}) {
+        submit("{}",base);
+        waitImport();
+        if (!host->property("finishError").toString().isEmpty())
+            qFatal("%s: %s",base,qPrintable(host->property("finishError").toString()));
+        verifyFinish("Ledger");
+    }
+    click("finishCarbon");
+    check(item("saveSettings")->isEnabled());
+    submit(R"({"sheet.handwriting":"#96D1F4","paper.grain":0.3})");
+    waitImport();
+    if (!host->property("finishError").toString().isEmpty()) qFatal("%s",qPrintable(host->property("finishError").toString()));
+    verifyFinish("Ledger");
+    shot("custom-settings");
+    click("saveSettings");
+    check(QFile::remove(imports.filePath("finish.json")));
+    check(drawer.decodeFinish(reopened.preferences()["finish"].toString())["name"]=="Ledger");
+    openSettings();
+    verifyFinish("Ledger");
+    submit("{}");
+    host->close();
+    openSettings();
+    click("finishLamplight");
+    verifyFinish("Lamplight");
+    const auto baseline=reopened.preferences();
+    auto other=baseline;
+    other["finish"]="classic";
+    check(reopened.savePreferences(other,baseline).isEmpty());
+    click("saveSettings");
+    check(host->isVisible() && host->property("stale").toBool());
+    click("Reload");
+    verifyFinish("Classic");
+    click("finishCarbon");
     click("stockPrimrose");
     click("Compact");
     click("Startup");
@@ -127,8 +208,22 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     shot("startup");
     click("Providers");
     shot("providers");
+    // Force a provider failure after a successful appearance write.
+    // A later Cancel must keep the confirmed finish.
+    const auto path=QFileInfo(QSettings("tracker","tracker").fileName()).dir().filePath("tmdb.key");
+    check(drawer.saveTmdbKey("") && QDir().mkdir(path));
+    key->setProperty("text","sample-key");
     click("saveSettings");
+    check(host->isVisible() && key->property("text")=="sample-key");
+    verifyFinish("Carbon");
+    check(QDir().rmdir(path));
+    click("Appearance");
+    click("finishLamplight");
+    verifyFinish("Lamplight");
+    click("Cancel");
+    check(window->property("finishName")=="Carbon" && !drawer.tmdbConfigured());
     host = window;
+    check(reopened.preferences()["finish"]=="carbon");
     check(reopened.preferences()["stock"]=="Primrose" && reopened.preferences()["compact"].toBool());
     check(reopened.preferences()["tab"]=="series" && reopened.preferences()["order"]=="Title");
     check(first()["stock"]=="Sky");

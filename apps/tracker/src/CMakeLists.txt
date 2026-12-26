@@ -50,7 +50,7 @@ target_sources(tracker PRIVATE FILE_SET CXX_MODULES FILES commandline.cppm)
 qt_add_qml_module(tracker URI Tracker.App QML_FILES
     PaperDialog.qml PaperCheck.qml PaperDivider.qml StepKey.qml InkMark.qml ProviderStamp.qml
     GitSheet.qml Preferences.qml PaperMenu.qml PaperItem.qml PaperField.qml PaperText.qml SiteLinks.qml
-    Stocks.js StockPicker.qml Filing.qml FolderState.qml FolderForm.qml FolderPocket.qml FolderLedger.qml FolderNavigation.qml
+    Stocks.js Materials.js FinishPicker.qml StockPicker.qml Filing.qml FolderState.qml FolderForm.qml FolderPocket.qml FolderLedger.qml FolderNavigation.qml
     Main.qml Cabinet.qml WindowKeys.qml CrossMark.qml ScrollPane.qml CabinetKey.qml PaperAction.qml CardHint.qml Ink.qml Tray.qml IndexCard.qml CardEditor.qml PartsEditor.qml Compare.qml)
 target_link_libraries(tracker PRIVATE tracker_desktop reliquary_mcp)
 target_compile_definitions(tracker PRIVATE TRACKER_MCP="$<TARGET_FILE_NAME:tracker-mcp>")

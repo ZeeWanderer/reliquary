@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Layouts
 
 ColumnLayout {
     id: editor
+    readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     required property var ui
     required property int paperInset
     readonly property int endMargin: 14 + partsScroll.overhang
@@ -77,13 +79,13 @@ ColumnLayout {
     Ink {
         objectName: "partsSummary"
         Layout.rightMargin: editor.endMargin; Layout.fillWidth: true; wrapMode: Text.Wrap
-        font.pixelSize: 14; font.bold: true; color: editor.preview.error ? "#943c26" : "#245671"
+        font.pixelSize: 14; font.bold: true; color: editor.preview.error ? editor.printingFinish.alert : editor.printingFinish.handwriting
         text: editor.preview.error || "Progress  "+editor.changeLabel(editor.card.position,editor.preview.position)
             +"      Latest  "+editor.changeLabel(editor.card.available,editor.preview.latest)
     }
     Ink {
         Layout.rightMargin: editor.endMargin; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 13
-        color: editor.card.duplicate ? "#943c26" : "#68593f"
+        color: editor.card.duplicate ? editor.printingFinish.alert : editor.printingFinish.annotation
         text: editor.card.duplicate ? "Another card shares an AniList ID. Check the mapping before saving." :
               "A cour continues a season. Extras stay separate. Length 0 means unknown."
     }
@@ -118,7 +120,7 @@ ColumnLayout {
                 Ink {
                     width: parent.width; height: 18; font.pixelSize: 13; font.bold: true
                     text: editor.preview.labels?.[row.index] || ""
-                    color: row.model.providerTotal && row.model.providerTotal!==row.model.total ? "#964029" : "#736041"
+                    color: row.model.providerTotal && row.model.providerTotal!==row.model.total ? editor.printingFinish.alert : editor.printingFinish.annotation
                 }
                 RowLayout {
                     width: parent.width; spacing: 9

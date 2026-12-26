@@ -1,16 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "Stocks.js" as Stocks
 
 Item {
     id: sheet
+    readonly property var marksFinish: Window.window?.marksFinish ?? Materials.builtin("classic").marks
+    readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
+    readonly property var stockFinish: Window.window?.stockFinish ?? Materials.builtin("classic").stock
     required property var book
     required property int inset
     required property int endMargin
-    readonly property color pen: "#23556d"
-    readonly property color red: "#a34730"
+    readonly property color pen: sheet.printingFinish.heading
+    readonly property color red: sheet.printingFinish.alert
     readonly property bool small: width < 440
     readonly property int usable: width-inset-endMargin
     readonly property int rowSize: Math.max(39,Math.min(59,Math.floor(ledger.height/Math.max(1,book.size))))
@@ -25,16 +28,16 @@ Item {
             objectName:"changeStock"; Accessible.name:"Folder color"
             onClicked: stockMenu.toggle()
             background: Item {
-                Rectangle { x:1; y:6; width:13; height:8; radius:2; color:Stocks.paper[sheet.book.stock].top; border.color:Stocks.paper[sheet.book.stock].trim }
-                Rectangle { x:1; y:10; width:24; height:15; radius:2; color:Stocks.paper[sheet.book.stock].face; border.color:Stocks.paper[sheet.book.stock].trim }
-                Ink { x:29; height:parent.height; text:"▾"; color:"#615234" }
+                Rectangle { x:1; y:6; width:13; height:8; radius:2; color:sheet.stockFinish.folders[sheet.book.stock].top; border.color:sheet.stockFinish.folders[sheet.book.stock].trim }
+                Rectangle { x:1; y:10; width:24; height:15; radius:2; color:sheet.stockFinish.folders[sheet.book.stock].face; border.color:sheet.stockFinish.folders[sheet.book.stock].trim }
+                Ink { x:29; height:parent.height; text:"▾"; color:sheet.printingFinish.annotation }
             }
             PaperMenu {
                 id:stockMenu; y:parent.height; x:parent.width-width; width:162
                 Repeater {
-                    model:Stocks.paper
+                    model:sheet.stockFinish.folders.length
                     PaperItem {
-                        required property var modelData
+                        readonly property var modelData: sheet.stockFinish.folders[index]
                         required property int index
                         objectName:"use"+modelData.name
                         text:modelData.name; marked:sheet.book.stock===index
@@ -45,7 +48,7 @@ Item {
                 }
             }
         }
-        Ink { mono: true; font.pixelSize: 13; color: "#805e3a"
+        Ink { mono: true; font.pixelSize: 13; color: sheet.printingFinish.annotation
               text: sheet.arranging ? "ARRANGE" : sheet.book.size+" CARDS" }
     }
     Column {
@@ -54,7 +57,7 @@ Item {
         Ink { text: sheet.book.title; width: parent.width; serif:true; font.bold:true; font.pixelSize:sheet.small?24:27 }
         RowLayout {
             width: parent.width; height: 34; spacing: 1; visible: !sheet.arranging
-            Ink { caps:true; text: "Order"; color:"#785932"; Layout.rightMargin: 7 }
+            Ink { caps:true; text: "Order"; color:sheet.printingFinish.annotation; Layout.rightMargin: 7 }
             PaperAction {
                 objectName:"chooseOrder"; Layout.minimumWidth:0; Layout.maximumWidth:155
                 text: sheet.book.orders[sheet.book.order].name+"  ▾"
@@ -86,7 +89,7 @@ Item {
         }
         RowLayout {
             width: parent.width; height: 34; spacing: 8; visible: sheet.arranging
-            Ink { text: "Order name"; caps:true; color:"#785932" }
+            Ink { text: "Order name"; caps:true; color:sheet.printingFinish.annotation }
             PaperField {
                 id: orderTitle; Layout.fillWidth: true; text: sheet.book.name
                 maximumLength: 30; placeholderText: "Name this order"
@@ -96,9 +99,9 @@ Item {
         }
         RowLayout {
             width: parent.width; height: 24
-            Ink { text: sheet.arranging ? "Position" : "Watched"; caps: true; color:"#775f3f"; font.pixelSize: 10 }
+            Ink { text: sheet.arranging ? "Position" : "Watched"; caps: true; color:sheet.printingFinish.annotation; font.pixelSize: 10 }
             Item { Layout.fillWidth:true }
-            Ink { caps: true; font.pixelSize: 10; color:"#775f3f"
+            Ink { caps: true; font.pixelSize: 10; color:sheet.printingFinish.annotation
                 text: sheet.arranging ? "Move" : "Progress" }
         }
     }
@@ -125,9 +128,9 @@ Item {
                 readonly property bool isNext: !sheet.arranging && sheet.book.next===modelData
                 readonly property var info: sheet.book.cards[modelData] || ({})
                 width: list.width; height: sheet.rowSize
-                Rectangle { anchors.fill:parent; color: row.isNext?"#30ddab46":readingKey.hovered?"#12265653":"transparent" }
+                Rectangle { anchors.fill:parent; color: row.isNext?sheet.marksFinish.highlight:readingKey.hovered?sheet.marksFinish.ledgerHover:"transparent" }
                 Rectangle { width:parent.width; height:1; y:parent.height-1; color:"#68849b99" }
-                Rectangle { visible: row.isNext; y:4; height:parent.height-8; width:3; color:"#ad482b" }
+                Rectangle { visible: row.isNext; y:4; height:parent.height-8; width:3; color:sheet.printingFinish.alert }
                 Ink { x:1; width:31; height:parent.height; visible:sheet.arranging
                       text:row.index+1; font.bold:true; mono:true; color:sheet.pen; horizontalAlignment:Text.AlignHCenter }
                 PaperCheck {
@@ -144,18 +147,18 @@ Item {
                     enabled: !sheet.arranging && !row.info.unavailable
                     text:row.info.title || ""; Accessible.name: text
                     onClicked: sheet.book.inspect(row.modelData)
-                    background: Rectangle { color:"transparent"; border.color:readingKey.visualFocus?"#88422a":"transparent"; radius:2 }
+                    background: Rectangle { color:"transparent"; border.color:readingKey.visualFocus?sheet.printingFinish.annotation:"transparent"; radius:2 }
                     contentItem: RowLayout {
                         spacing:sheet.small?6:8
                         Ink {
-                            text:row.info.title || ""; Layout.fillWidth:true; Layout.minimumWidth: 0
+                            objectName:"ledgerTitle"+row.index; text:row.info.title || ""; Layout.fillWidth:true; Layout.minimumWidth: 0
                             font.bold:row.isNext || readingKey.hovered; font.pixelSize:sheet.small?16:18; serif:true
                             fontSizeMode:Text.HorizontalFit; minimumPixelSize: 13
-                            color: readingKey.hovered ? "#17594b" : row.isNext ? "#903619" : "#352e24"
+                            color: readingKey.hovered ? sheet.printingFinish.positive : row.isNext ? sheet.printingFinish.alert : sheet.printingFinish.ink
                         }
                         Ink { visible: !sheet.arranging; font.pixelSize: sheet.small?12:13
                             text: row.info.unavailable ? "Unavailable" : row.info.label || ""
-                            color: row.isNext ? "#974529" : "#6f5d45"; Layout.rightMargin:4 }
+                            color: row.isNext ? sheet.printingFinish.alert : sheet.printingFinish.annotation; Layout.rightMargin:4 }
                     }
                 }
                 Row {

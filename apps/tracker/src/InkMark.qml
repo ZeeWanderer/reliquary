@@ -1,9 +1,10 @@
 import QtQuick
+import "Materials.js" as Materials
 
 Image {
     id: pen
     required property string symbol
-    property color ink: "#214e62"
+    property color ink: (Window.window?.printingFinish ?? Materials.builtin("classic").printing).symbol
     width: 21; height: width
     sourceSize: Qt.size(width*2,height*2)
     smooth: true

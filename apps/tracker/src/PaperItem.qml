@@ -1,14 +1,16 @@
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 
 MenuItem {
     id: entry
+    readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     property string shortcutText: ""
     property string provider: ""
     property string symbol: ""
     property bool marked: false
     readonly property bool hot: highlighted || !!subMenu?.visible
-    property color tone: symbol==="archive" ? "#934b31" : "#26566a"
+    property color tone: symbol==="archive" ? entry.printingFinish.alert : entry.printingFinish.menuSymbol
     readonly property color pen: hot ? "#fff4cc" : tone
     hoverEnabled: true
     implicitHeight: visible ? (menu?.contextMenu ? 37 : 36) : 0
@@ -18,13 +20,13 @@ MenuItem {
     contentItem: Item {
         Ink {
             width: parent.width - (entry.subMenu ? 18 : suffix.width) - 4; height: parent.height
-            color: entry.hot ? "#fff6da" : "#243e38"; text: entry.text
+            color: entry.hot ? "#fff6da" : entry.printingFinish.menu; text: entry.text
             font.bold: true; font.pixelSize: 15
         }
         Ink {
             id: suffix; anchors.right: parent.right; height: parent.height
             text: entry.shortcutText; mono: true; font.pixelSize: entry.menu?.contextMenu ? 14 : 12
-            color: entry.hot ? "#efdeaa" : "#715e42"
+            color: entry.hot ? "#efdeaa" : entry.printingFinish.secondary
         }
         InkMark {
             symbol: entry.subMenu ? "chevron" : ""; width: 15; ink: entry.pen

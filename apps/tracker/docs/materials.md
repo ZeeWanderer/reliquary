@@ -8,7 +8,7 @@ Tracker is a card index on an oak worktop. Start with what holds a control in pl
 
 | Surface | Construction | Response |
 | --- | --- | --- |
-| Cabinet | Green enamel over steel, a recessed search field and brass window keys | A key cap and its legend travel together. An unavailable key keeps its seat. An amber mark indicates the selected mode. |
+| Cabinet | Enameled steel, a recessed search field and brass window keys | A key cap and its legend travel together. An unavailable key keeps its seat. An amber mark indicates the selected mode. |
 | Tray | A dark slot, a separate brass grip and a label holder fixed to the lower rail | A raised divider meets the filter strip. Records move behind the lip. Selection warms the stock and widens the colored edge. |
 | Record | Printed title, media stamp, ink progress and a circled action | A plus advances progress, a tick marks a film watched and a pencil identifies unfinished work. The target stays in the same place. |
 | Clipboard | Clipped sheets with a red margin and ruled heading and footer | Fields and notes scroll together. The heading, errors and bottom actions stay accessible. Editing preserves the text baseline. |
@@ -22,6 +22,31 @@ The clipboard can be empty. A media tab remembers the last deliberate choice dur
 
 Settings has its own enamel cabinet and brass window keys. Paper dividers select Appearance, Startup and Providers. Miniature folder covers show the color choices directly. Keep Save and Cancel on the fixed lower rule of the sheet.
 
+## Custom finishes
+
+**Settings → Appearance** previews the whole cabinet, including the card being edited. Classic pairs green enamel with pale paper. Lamplight warms the stock. Carbon uses light ink on dark paper. Folder colors still identify the same folders.
+
+Choose **Import…** to try a local UTF-8 JSON file up to 64 KiB. This example keeps Carbon’s cabinet and changes the pen and paper grain.
+
+```json
+{
+  "version": 1,
+  "app": "tracker",
+  "base": "carbon",
+  "name": "Ledger",
+  "overrides": {
+    "sheet.handwriting": "#96D1F4",
+    "paper.grain": 0.3
+  }
+}
+```
+
+Use `classic`, `lamplight` or `carbon` as the base and a plain name of 1–80 characters. The optional overrides are `cabinet.enamel`, `sheet.paper`, `sheet.ink`, `sheet.handwriting` and `sheet.action` in `#RRGGBB`, plus `paper.grain` from 0 to 1. Omit unwanted entries inside `overrides`.
+
+**Save** keeps a local copy in Tracker preferences. You can then move or delete the file. **Cancel** restores the saved finish. If an import fails, the previous preview stays visible. Choose a sample or correct the file and import it again. **Defaults** resets the entire Appearance page.
+
+For a new built-in, extend the named groups in [Materials.js](../src/Materials.js), the accepted bases in [Drawer](../src/drawer.cpp) and the [preview tests](../tests/folders.cpp). Check ink against the actual paper, including a selected row, pressed mark and keyboard focus. Only the affected group needs new values for an override.
+
 ## Printing an action
 
 Use [CabinetKey](../src/CabinetKey.qml) for mounted keys and cabinet legends. Use [PaperAction](../src/PaperAction.qml) on records, dividers, the clipboard, empty-result slips and dialogs.
@@ -33,7 +58,7 @@ Use [CabinetKey](../src/CabinetKey.qml) for mounted keys and cabinet legends. Us
 | Heavy single outline | Make the compact **+1** easy to spot beside a progress value | Advance progress or repeat progress |
 | Double outline | Principal action for the current sheet or group | Save card, Restore, Save all |
 
-Keep the target larger than the drawn mark. Hover and press darken the impression. Keyboard focus adds a contrasting outline. Neither the caption nor the surrounding rows move on a press.
+Keep the target larger than the drawn mark. Hover and press strengthen the impression. Keyboard focus adds a contrasting outline. Neither the caption nor the surrounding rows move on a press.
 
 ## The progress lines
 

@@ -1,10 +1,15 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 Item {
     id: tray
+    readonly property var marksFinish: Window.window?.marksFinish ?? Materials.builtin("classic").marks
+    readonly property var metalFinish: Window.window?.metalFinish ?? Materials.builtin("classic").metal
+    readonly property var paperFinish: Window.window?.paperFinish ?? Materials.builtin("classic").paper
+    readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     required property var ui
     required property string query
     readonly property var drawer: ui.drawer
@@ -150,14 +155,14 @@ Item {
     Rectangle {
         id: frame
         y: 33; width: parent.width; height: parent.height-y
-        radius: 10; border.color: "#112928"; border.width: 2
+        radius: 10; border.color: tray.metalFinish.railOutline; border.width: 2
         gradient: Gradient {
-            GradientStop { position: 0; color: "#57716b" }
-            GradientStop { position: 0.16; color: "#304d46" }
-            GradientStop { position: 0.9; color: "#213e39" }
-            GradientStop { position: 0.91; color: "#3e5f57" }
-            GradientStop { position: 0.99; color: "#2a4742" }
-            GradientStop { position: 1; color: "#152d28" }
+            GradientStop { position: 0; color: tray.metalFinish.railTop }
+            GradientStop { position: 0.16; color: tray.metalFinish.rail }
+            GradientStop { position: 0.9; color: tray.metalFinish.railBottom }
+            GradientStop { position: 0.91; color: tray.metalFinish.railEdge }
+            GradientStop { position: 0.99; color: tray.metalFinish.railShade }
+            GradientStop { position: 1; color: tray.metalFinish.railFoot }
         }
         Image { anchors.fill: parent; source: "qrc:/materials/steel.png"; fillMode: Image.Tile }
     }
@@ -192,8 +197,8 @@ Item {
                 background: Rectangle {
                     id: tabPaper
                     topLeftRadius: 7; topRightRadius: 7
-                    color: Qt.tint(tab.hovered ? "#ebd7b0" : "#d1bb92", Qt.alpha(strip.color,tab.lift))
-                    border.color: Qt.tint("#765438",Qt.alpha(strip.border.color,tab.lift))
+                    color: Qt.tint(tab.hovered ? tray.paperFinish.tabHover : tray.paperFinish.tab, Qt.alpha(strip.color,tab.lift))
+                    border.color: Qt.tint(tray.paperFinish.tabEdge,Qt.alpha(strip.border.color,tab.lift))
                     // Reveal continuous paper through the strip's top rule as the tab rises.
                     Rectangle {
                         parent: joins
@@ -205,9 +210,9 @@ Item {
                     }
                     Rectangle {
                         y: 2; x: 5; width: parent.width-10; height: 4
-                        color: tab.index ? tray.ui.tint(tab.modelData) : "#306359"; radius: 2
+                        color: tab.index ? tray.ui.tint(tab.modelData) : tray.marksFinish.all; radius: 2
                     }
-                    Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+                    Image { anchors.fill: parent; opacity: tray.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
                 }
                 contentItem: Item {
                     Row {
@@ -216,13 +221,13 @@ Item {
                             id: tabLabel
                             text: tab.text; font.bold: true
                             font.pixelSize: tray.width > 610 ? 15 : 13
-                            color: tab.picked ? "#193a35" : "#493b2c"
+                            color: tab.picked ? tray.printingFinish.pickedTab : tray.printingFinish.tab
                         }
                         Ink {
                             anchors.verticalCenter: tabLabel.verticalCenter
                             visible: tabLabel.implicitWidth + implicitWidth + 13 <= tab.width
                             text: tab.count; mono: true; font.pixelSize: tray.width > 610 ? 12 : 11
-                            color: tab.picked ? "#35584e" : "#645038"
+                            color: tab.picked ? tray.printingFinish.pickedCount : tray.printingFinish.count
                         }
                     }
                 }
@@ -233,14 +238,14 @@ Item {
     Rectangle {
         id: strip; objectName: "filterStrip"
         y: 38; x: 9; width: parent.width-18; height: 51
-        radius: 4; color: "#faecc8"; border.color: "#b59f78"
+        radius: 4; color: tray.paperFinish.filter; border.color: tray.paperFinish.filterEdge
         Item { id: joins; anchors.fill: parent }
-        Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+        Image { anchors.fill: parent; opacity: tray.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
         RowLayout {
             anchors.fill: parent; anchors.margins: 8; spacing: 2
             Ink {
                 visible: tray.archived || tray.draftsOnly; text: tray.draftsOnly ? "Drafts" : "Archived cards"; caps: true
-                color: "#8c432e"; font.pixelSize: 13; leftPadding: 8
+                color: tray.printingFinish.alert; font.pixelSize: 13; leftPadding: 8
             }
             Repeater {
                 model: tray.archived || tray.draftsOnly ? [] : [""].concat(tray.ui.statuses)
@@ -251,10 +256,10 @@ Item {
                     text: modelData ? tray.ui.stateName(modelData) : "All"
                     implicitWidth: stateText.implicitWidth+(tray.width > 655 ? 23 : 11); implicitHeight: 31
                     onClicked: { tray.status = modelData; tray.apply() }
-                    background: Rectangle { radius: 4; color: stateKey.picked ? "#2c544d" : stateKey.hovered ? "#190b2f28" : "transparent" }
+                    background: Rectangle { radius: 4; color: stateKey.picked ? tray.marksFinish.selected : stateKey.hovered ? tray.marksFinish.filterHover : "transparent" }
                     contentItem: Ink {
                         id: stateText; font.bold: true; font.pixelSize: tray.width > 610 ? 14 : 12
-                        text: stateKey.text; color: stateKey.picked ? "#fcf1d1" : "#504633"; horizontalAlignment: Text.AlignHCenter
+                        text: stateKey.text; color: stateKey.picked ? tray.marksFinish.selectedText : tray.printingFinish.filter; horizontalAlignment: Text.AlignHCenter
                     }
                 }
             }
@@ -289,7 +294,7 @@ Item {
     Rectangle {
         id: slot
         anchors { top: strip.bottom; left: parent.left; right: parent.right; bottom: foot.top; margins: 10; topMargin: 7; bottomMargin: 0 }
-        color: "#172722"; radius: 5; border.color: "#63796d"
+        color: tray.metalFinish.slot; radius: 5; border.color: tray.metalFinish.slotEdge
         ScrollPane {
             id: catalogueScroll
             objectName: "catalogueScroll"
@@ -417,7 +422,7 @@ Item {
                             visible: rowMenu.targets.length>0
                             implicitHeight: visible ? 29 : 0; padding: 0; leftPadding: 42
                             contentItem: Ink {
-                                text: "Link addresses"; caps: true; font.pixelSize: 10; color: "#895636"
+                                text: "Link addresses"; caps: true; font.pixelSize: 10; color: tray.printingFinish.section
                             }
                             background: Rectangle { color: "#12724a1d" }
                         }
@@ -455,16 +460,16 @@ Item {
                         anchors.fill: parent; anchors.bottomMargin: 2
                         topLeftRadius: 5; topRightRadius: 5
                         gradient: Gradient {
-                            GradientStop { position: 0; color: row.picked ? "#fff5cf" : "#fff9e9" }
-                            GradientStop { position: 0.07; color: row.picked ? "#ffeab8" : hit.containsMouse ? "#fff9e2" : "#f7efd9" }
-                            GradientStop { position: 0.94; color: row.picked ? "#f6d991" : hit.containsMouse ? "#fff2d3" : "#eee4cc" }
-                            GradientStop { position: 1; color: "#b7a990" }
+                            GradientStop { position: 0; color: row.picked ? tray.paperFinish.pickedTop : tray.paperFinish.cardTop }
+                            GradientStop { position: 0.07; color: row.picked ? tray.paperFinish.picked : hit.containsMouse ? tray.paperFinish.cardHover : tray.paperFinish.card }
+                            GradientStop { position: 0.94; color: row.picked ? tray.paperFinish.pickedFoot : hit.containsMouse ? tray.paperFinish.hoverFoot : tray.paperFinish.cardFoot }
+                            GradientStop { position: 1; color: tray.paperFinish.cardEdge }
                         }
-                        Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+                        Image { anchors.fill: parent; opacity: tray.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
                         Rectangle { x: 0; width: row.picked ? 8 : 4; height: parent.height; color: row.ink; topLeftRadius: 4 }
-                        Rectangle { x: 81; width: 1; height: parent.height; color: "#66ac573f" }
-                        Rectangle { x: 84; width: 1; height: parent.height; color: "#44ac573f" }
-                        Rectangle { x: 88; y: parent.height-9; width: parent.width-99; height: 1; color: "#33245666" }
+                        Rectangle { x: 81; width: 1; height: parent.height; color: tray.marksFinish.marginLeft }
+                        Rectangle { x: 84; width: 1; height: parent.height; color: tray.marksFinish.marginRight }
+                        Rectangle { x: 88; y: parent.height-9; width: parent.width-99; height: 1; color: tray.marksFinish.row }
                     }
                     MouseArea {
                         id: hit; objectName: "select-"+row.summary.id; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -505,9 +510,9 @@ Item {
                         Row {
                             width: parent.width; spacing: 7
                             Rectangle { y: 5; width: 7; height: width; radius: 4
-                                color: ({"active":"#377158","on-hold":"#c3862c","planned":"#77746c","completed":"#3c697c","dropped":"#a04536"})[row.summary.status] }
+                                color: tray.printingFinish[row.summary.status==="on-hold" ? "paused" : row.summary.status] ?? tray.printingFinish.planned }
                             Ink {
-                                width: parent.width-16; font.pixelSize: 13; color: "#685e4d"
+                                width: parent.width-16; font.pixelSize: 13; color: tray.printingFinish.author
                                 text: (row.summary.creating ? "New   ·   " : "") + tray.ui.stateName(row.summary.status)
                                     + (row.summary.author ? "   ·   "+row.summary.author : row.summary.year ? "   ·   "+row.summary.year : "")
                                     + (row.summary.repeat ? "   ·   Repeat "+row.summary.repeat : "")
@@ -521,9 +526,9 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -2
                         spacing: 3
                         Ink { width: parent.width; horizontalAlignment: Text.AlignRight; text: row.summary.label
-                            color: "#254f63"; mono: true; font.pixelSize: tray.width > 605 ? 16 : 14; font.bold: true }
+                            color: tray.printingFinish.position; mono: true; font.pixelSize: tray.width > 605 ? 16 : 14; font.bold: true }
                         Ink { width: parent.width; visible: !!row.summary.available; horizontalAlignment: Text.AlignRight
-                            font.pixelSize: 12; font.bold: !!row.summary.fresh; color: row.summary.fresh ? "#ad4229" : "#726653"
+                            font.pixelSize: 12; font.bold: !!row.summary.fresh; color: row.summary.fresh ? tray.printingFinish.alert : tray.printingFinish.latest
                             text: (row.summary.fresh ? "New  " : "Latest  ") + (row.summary.available || "") }
                     }
                     InkMark {
@@ -552,9 +557,9 @@ Item {
             visible: !tray.count && !tray.files.hasFolders
             anchors.centerIn: parent; anchors.horizontalCenterOffset: -14
             width: Math.min(parent.width-62,372); height: message.height+46
-            radius: 3; color: "#f8edce"; border.color: "#b69d75"
-            Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
-            Rectangle { x: 1; y: 12; width: parent.width-2; height: 1; color: "#99ab4733" }
+            radius: 3; color: tray.paperFinish.notice; border.color: "#b69d75"
+            Image { anchors.fill: parent; anchors.margins: 1; opacity: tray.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+            Rectangle { x: 1; y: 12; width: parent.width-2; height: 1; color: tray.marksFinish.rule }
             Column {
                 id: message; anchors.centerIn: parent; spacing: 14
                 Ink {
@@ -588,7 +593,7 @@ Item {
                 Layout.preferredWidth: 146; Layout.preferredHeight: 29; radius: 3
                 color: "#e5c382"; border.color: "#19261f"
                 Rectangle {
-                    anchors.fill: parent; anchors.margins: 4; color: "#f5e7c2"; border.color: "#826138"
+                    anchors.fill: parent; anchors.margins: 4; color: tray.paperFinish.counter; border.color: "#826138"
                     Ink { anchors.centerIn: parent; mono: true; font.bold: true; font.pixelSize: 13
                         text: tray.draftsOnly ? tray.count + " DRAFTS" : tray.picking ? tray.files.count+" SELECTED" : tray.drawer.count + (tray.status === "archive" ? " ARCHIVED" : " / " + tray.drawer.total + " CARDS") }
                 }

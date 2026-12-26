@@ -1,18 +1,20 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
-import "Stocks.js" as Stocks
 
 RowLayout {
     id: row
+    readonly property var paperFinish: Window.window?.paperFinish ?? Materials.builtin("classic").paper
+    readonly property var stockFinish: Window.window?.stockFinish ?? Materials.builtin("classic").stock
     required property var target
     spacing: 5
     Repeater {
-        model:Stocks.paper
+        model:row.stockFinish.folders.length
         delegate: AbstractButton {
             id: swatch
-            required property var modelData
+            readonly property var modelData: row.stockFinish.folders[index]
             required property int index
             readonly property bool picked: row.target.stock===index
             Layout.fillWidth:true; Layout.preferredWidth:80; Layout.preferredHeight:49
@@ -33,7 +35,7 @@ RowLayout {
                         GradientStop { position:0.88; color:swatch.modelData.face }
                         GradientStop { position:1; color:swatch.modelData.edge }
                     }
-                    Image { anchors.fill:parent; source:"qrc:/materials/paper.png"; fillMode:Image.Tile }
+                    Image { anchors.fill:parent; opacity: row.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode:Image.Tile }
                     Rectangle { x:1; width:parent.width*0.54-3; height:3; color:swatch.modelData.top }
                     Rectangle { anchors.fill:parent; anchors.margins:3; color:"transparent"; radius:2
                         border.color:swatch.picked?"#26555a":swatch.visualFocus||swatch.hovered?"#876132":"transparent"

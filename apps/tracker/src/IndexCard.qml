@@ -1,10 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 FocusScope {
     id: board
+    readonly property var marksFinish: Window.window?.marksFinish ?? Materials.builtin("classic").marks
+    readonly property var paperFinish: Window.window?.paperFinish ?? Materials.builtin("classic").paper
+    readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     required property var ui
     readonly property var drawer: ui.drawer
     readonly property var drafts: drawer.drafts
@@ -165,27 +169,27 @@ FocusScope {
     readonly property real paperWidth: width - overhang
     readonly property int inset: paperWidth > 430 ? 39 : 28
     readonly property int rightInset: 24
-    readonly property color pen: "#245671"
+    readonly property color pen: board.printingFinish.handwriting
 
     Rectangle { x: 3; y: 30; width: board.paperWidth+2; height: parent.height-24; color: "#540f0902"; radius: 5 }
-    Rectangle { x: 1; y: 24; width: board.paperWidth; height: parent.height-22; color: "#d4bf93"; radius: 4; rotation: -0.9 }
-    Rectangle { x: 0; y: 25; width: board.paperWidth; height: parent.height-24; color: "#e6d4b2"; radius: 4; rotation: 0.6 }
+    Rectangle { x: 1; y: 24; width: board.paperWidth; height: parent.height-22; color: board.paperFinish.stackEdge; radius: 4; rotation: -0.9 }
+    Rectangle { x: 0; y: 25; width: board.paperWidth; height: parent.height-24; color: board.paperFinish.stack; radius: 4; rotation: 0.6 }
     Item {
         id: sheet
         y: 20; width: parent.width; height: parent.height-24
         Rectangle {
             objectName: "paperSheet"
             width: board.paperWidth; height: parent.height
-            radius: 4; color: "#fbf1d7"; border.color: "#cfb88c"
-            Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
-            Rectangle { x: board.inset-16; height: parent.height; width: 1; color: "#54b7473a" }
-            Rectangle { x: board.inset-13; height: parent.height; width: 1; color: "#43b7473a" }
+            radius: 4; color: board.paperFinish.sheet; border.color: board.paperFinish.rim
+            Image { anchors.fill: parent; opacity: board.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+            Rectangle { x: board.inset-16; height: parent.height; width: 1; color: board.marksFinish.margin }
+            Rectangle { x: board.inset-13; height: parent.height; width: 1; color: board.marksFinish.marginEdge }
         }
         component Ruling: Item {
             width: board.paperWidth; height: 5
             required property bool lower
-            Rectangle { y: parent.lower ? 3 : 0; width: parent.width; height: 2; color: "#99ab4733" }
-            Rectangle { y: parent.lower ? 0 : 4; width: parent.width; height: 1; color: "#77ab4733" }
+            Rectangle { y: parent.lower ? 3 : 0; width: parent.width; height: 2; color: board.marksFinish.rule }
+            Rectangle { y: parent.lower ? 0 : 4; width: parent.width; height: 1; color: board.marksFinish.faint }
         }
         Ruling { objectName: "headingRule"; anchors.top: parent.top; anchors.topMargin: 70; lower: false }
         Ruling { objectName: "footerRule"; anchors.bottom: parent.bottom; anchors.bottomMargin: board.ui.filing.showing ? 64 : parent.height-page.y-page.height-5; lower: true; visible: page.visible || board.ui.filing.showing }
@@ -262,7 +266,7 @@ FocusScope {
                     active: heading.navigating
                     sourceComponent: FolderNavigation { book: heading.folder }
                 }
-                Ink { visible: !heading.navigating; mono: true; font.pixelSize: 13; color: "#8a6245"
+                Ink { visible: !heading.navigating; mono: true; font.pixelSize: 13; color: board.printingFinish.section
                     text: partsEditor.opened ? "PARTS" : form.creating ? "NEW" : form.editing ? "DRAFT" : board.card.archived ? "ARCHIVED" :
                           board.ui.demo && board.hasCard ? "SAMPLE" : board.hasCard ? "№ "+board.card.id.substring(0,6).toUpperCase() : "" }
             }
@@ -300,7 +304,7 @@ FocusScope {
                 anchors { bottom: actions.top; bottomMargin: 10; left: actions.left; right: actions.right }
                 visible: text.length > 0
                 text: form.errorMessage
-                color: "#963c29"; font.bold: true; font.pixelSize: 14; wrapMode: Text.Wrap
+                color: board.printingFinish.alert; font.bold: true; font.pixelSize: 14; wrapMode: Text.Wrap
             }
             RowLayout {
                 id: actions; visible: board.hasCard || form.creating
@@ -330,7 +334,7 @@ FocusScope {
             }
             Ink {
                 visible: !board.hasCard && !form.creating; anchors.centerIn: parent; anchors.horizontalCenterOffset: -board.overhang/2; text: "Select a card to inspect it."
-                font.pixelSize: 19; serif: true; color: "#766344"
+                font.pixelSize: 19; serif: true; color: board.printingFinish.note
             }
         }
     }

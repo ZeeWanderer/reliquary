@@ -1,10 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 Dialog {
     id: sheet
+    readonly property var marksFinish: parent?.Window.window?.marksFinish ?? Materials.builtin("classic").marks
+    readonly property var paperFinish: parent?.Window.window?.paperFinish ?? Materials.builtin("classic").paper
     property Component emblem
     property bool locked: false
     // A scrollable sheet includes the protruding tab in its input bounds.
@@ -31,15 +34,15 @@ Dialog {
         Rectangle {
             anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: -5
             anchors.leftMargin: 2; anchors.rightMargin: -2
-            color: "#c7ae7f"; border.color: "#5f482b"; radius: 5
+            color: sheet.paperFinish.sheetEdge; border.color: "#5f482b"; radius: 5
         }
         Rectangle {
             anchors.fill: parent; anchors.topMargin: 2; anchors.bottomMargin: -3
-            color: "#e4cca0"; border.color: "#a88e61"; radius: 5
+            color: sheet.paperFinish.underSheet; border.color: "#a88e61"; radius: 5
         }
         Rectangle {
-            anchors.fill: parent; radius: 5; color: "#fbf1d7"; border.color: "#987c4d"
-            Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+            anchors.fill: parent; radius: 5; color: sheet.paperFinish.sheet; border.color: "#987c4d"
+            Image { anchors.fill: parent; anchors.margins: 1; opacity: sheet.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
             Rectangle { x: 19; y: 1; width: 1; height: parent.height-2; color: "#78b7473a" }
             Rectangle { x: 22; y: 1; width: 1; height: parent.height-2; color: "#52b7473a" }
         }
@@ -56,8 +59,8 @@ Dialog {
             }
             PaperAction { enabled: !sheet.locked; text: "×"; hint: "Close   Esc"; treatment: PaperAction.Label; size: 24; onClicked: sheet.reject() }
         }
-        Rectangle { x: 1; y: parent.height-5; height: 2; width: parent.width-sheet.tabSpace-2; color: "#99ab4733" }
-        Rectangle { x: 1; y: parent.height-1; height: 1; width: parent.width-sheet.tabSpace-2; color: "#77ab4733" }
+        Rectangle { x: 1; y: parent.height-5; height: 2; width: parent.width-sheet.tabSpace-2; color: sheet.marksFinish.rule }
+        Rectangle { x: 1; y: parent.height-1; height: 1; width: parent.width-sheet.tabSpace-2; color: sheet.marksFinish.faint }
     }
     footer: null
 }

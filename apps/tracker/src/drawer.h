@@ -41,7 +41,10 @@ public:
     bool loading() const;
     QString path() const;
     QVariantMap preferences() const;
-    Q_INVOKABLE bool savePreferences(const QVariantMap &values);
+    Q_INVOKABLE QVariantMap savePreferences(const QVariantMap &values, const QVariantMap &expected);
+    Q_INVOKABLE QVariantMap decodeFinish(const QString &source) const;
+    Q_INVOKABLE int importFinish(const QUrl &url);
+    Q_INVOKABLE void reloadPreferences();
     QVariantList folders() const;
     Q_INVOKABLE QString saveFolder(QVariantMap folder, bool remove = false);
     Q_INVOKABLE QVariantMap member(const QString &id) const;
@@ -87,6 +90,7 @@ signals:
     void catalogueChanging();
     void pathChanged();
     void settingsChanged();
+    void finishReady(int ticket, const QVariantMap &data);
     void foldersChanged();
     void looseChanged();
     void tmdbRequired(bool all);

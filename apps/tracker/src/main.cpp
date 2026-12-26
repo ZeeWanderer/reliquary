@@ -12,6 +12,8 @@
 #include <QQuickWindow>
 #include <QTextStream>
 #include <QTimer>
+#include <QTemporaryDir>
+#include <memory>
 #include <stdexcept>
 
 import reliquary.application;
@@ -48,17 +50,25 @@ int checkCatalogue(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
-    bool headless = false;
+    bool headless = false, demo = false;
     for (int i = 1; i < argc; ++i) {
         const QByteArrayView arg(argv[i]);
         if (arg == "--") break;
         if (arg == "--root" || arg == "--capture") ++i;
+        else if (arg == "--demo") demo = true;
         else if (arg == "--mcp") return reliquary::mcp::forward(argv, i, TRACKER_MCP);
         else if (arg == "--check" || arg == "-h" || arg == "--help" || arg == "--help-all")
             headless = true;
     }
     if (headless) return checkCatalogue(argc, argv);
 
+    std::unique_ptr<QTemporaryDir> demoSettings;
+    if (demo) {
+        demoSettings=std::make_unique<QTemporaryDir>();
+        if (!demoSettings->isValid()) return 1;
+        qputenv("XDG_CONFIG_HOME",demoSettings->path().toUtf8());
+        qputenv("XDG_STATE_HOME",demoSettings->path().toUtf8());
+    }
     auto app = reliquary::desktopApplication(argc, argv);
     app.setOrganizationName("tracker");
     app.setApplicationName("tracker");

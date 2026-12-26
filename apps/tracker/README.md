@@ -36,7 +36,7 @@ Right-click an anime and choose **New folder…** or Ctrl-click the first card. 
 
 Use **+ Order** for a second sequence such as story chronology. Each card keeps its progress in every order. **Edit folder → Ungroup** returns all its cards to the tray. Use **Parts** for seasons and cours that share one progress counter.
 
-**Ctrl+,** opens Settings. Choose the default folder color and card spacing in **Appearance**, or the opening tab and sort in **Startup**.
+**Ctrl+,** opens Settings. In **Appearance**, try Classic, Lamplight or Carbon, [import a finish](docs/materials.md#custom-finishes), or set the default folder color and card spacing. **Startup** sets the opening tab and sort order.
 
 ## Check releases
 

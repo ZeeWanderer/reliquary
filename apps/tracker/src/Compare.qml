@@ -1,11 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs as Native
 import QtQuick.Layouts
 
 PaperDialog {
     id: dialog
+    readonly property var printingFinish: parent?.Window.window?.printingFinish ?? Materials.builtin("classic").printing
     objectName: "comparison"
     required property var ui
     readonly property var service: ui.account
@@ -46,7 +48,7 @@ PaperDialog {
         onAccepted: dialog.service.compareFile(selectedFile)
     }
     component Label: Ink {
-        caps: true; color: "#776344"
+        caps: true; color: dialog.printingFinish.secondary
     }
     component Mark: Column {
         required property string position
@@ -55,9 +57,9 @@ PaperDialog {
         spacing: 5
         Ink {
             width: parent.width; mono: true; font.bold: true; font.pixelSize: 16
-            color: "#245671"; text: parent.position
+            color: dialog.printingFinish.handwriting; text: parent.position
         }
-        Ink { width: parent.width; font.pixelSize: 14; color: "#5c5942"; text: parent.status }
+        Ink { width: parent.width; font.pixelSize: 14; color: dialog.printingFinish.secondary; text: parent.status }
     }
 
     contentItem: ColumnLayout {
@@ -75,12 +77,12 @@ PaperDialog {
                 enabled: !!username.text.trim() && !dialog.service.running
                 onClicked: dialog.readUser()
             }
-            Ink { serif: true; font.italic: true; font.pixelSize: 17; text: "or"; color: "#816d4a" }
+            Ink { serif: true; font.italic: true; font.pixelSize: 17; text: "or"; color: dialog.printingFinish.annotation }
             PaperAction { text: "Compare export…"; enabled: !dialog.service.running; onClicked: file.open() }
         }
         Ink {
             Layout.fillWidth: true; Layout.rightMargin: dialog.endMargin
-            wrapMode: Text.Wrap; color: "#695b40"; font.pixelSize: 14
+            wrapMode: Text.Wrap; color: dialog.printingFinish.secondary; font.pixelSize: 14
             text: "For a JSON export, Tracker sends only media IDs to AniList to look up titles and lengths."
         }
         RowLayout {
@@ -89,13 +91,13 @@ PaperDialog {
             Ink {
                 objectName: "comparisonStatus"; Layout.fillWidth: true; wrapMode: Text.Wrap
                 text: dialog.service.status; font.bold: true
-                color: dialog.service.failed ? "#a13f26" : "#305e52"
+                color: dialog.service.failed ? dialog.printingFinish.alert : dialog.printingFinish.positive
             }
             Ink {
                 visible: !dialog.service.running && !dialog.service.failed
                 mono: true; font.pixelSize: 14
                 text: dialog.results.length ? dialog.results.length + " to review" : "Nothing to review"
-                color: "#31594c"
+                color: dialog.printingFinish.positive
             }
             PaperAction { visible: dialog.service.running; text: "Cancel"; onClicked: dialog.service.cancel() }
         }
@@ -141,7 +143,7 @@ PaperDialog {
                                 Ink {
                                     visible: entry.differentTitle; width: parent.width
                                     text: "Filed as “" + (entry.offer.localName || "") + "”"
-                                    color: "#6e6147"; font.pixelSize: 13
+                                    color: dialog.printingFinish.secondary; font.pixelSize: 13
                                 }
                                 Row {
                                     spacing: 8
@@ -171,7 +173,7 @@ PaperDialog {
                                 Ink {
                                     visible: !!entry.offer.warning
                                     width: parent.width; anchors.verticalCenter: parent.verticalCenter
-                                    text: entry.offer.warning || ""; color: "#a03d28"; font.bold: true
+                                    text: entry.offer.warning || ""; color: dialog.printingFinish.alert; font.bold: true
                                     font.pixelSize: 14; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                                 }
                                 Column {
@@ -203,7 +205,7 @@ PaperDialog {
         }
         Ink {
             Layout.fillWidth: true; Layout.rightMargin: dialog.endMargin
-            serif: true; font.italic: true; font.pixelSize: 17; color: "#345c65"; wrapMode: Text.Wrap
+            serif: true; font.italic: true; font.pixelSize: 17; color: dialog.printingFinish.heading; wrapMode: Text.Wrap
             text: "Each change saves one card in this cabinet. Your AniList account stays unchanged."
         }
     }

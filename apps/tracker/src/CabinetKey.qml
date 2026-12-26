@@ -1,8 +1,10 @@
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 
 Button {
     id: key
+    readonly property var metalFinish: Window.window?.metalFinish ?? Materials.builtin("classic").metal
     hoverEnabled: true
     property bool legend: false
     property bool marked: false
@@ -34,11 +36,11 @@ Button {
             y: key.down ? 2 : 0
             width: parent.width; height: parent.height
             radius: 5
-            border.color: "#152c29"
+            border.color: key.metalFinish.seat
             gradient: Gradient {
-                GradientStop { position: 0; color: "#52716a" }
-                GradientStop { position: 0.08; color: "#3b5d57" }
-                GradientStop { position: 1; color: "#25423f" }
+                GradientStop { position: 0; color: key.metalFinish.keyTop }
+                GradientStop { position: 0.08; color: key.metalFinish.key }
+                GradientStop { position: 1; color: key.metalFinish.keyBottom }
             }
             visible: !key.legend
         }

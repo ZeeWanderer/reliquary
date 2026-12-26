@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import Reliquary.Desktop
 import "Commands.js" as Commands
 import "Materials.js" as Materials
 
@@ -17,26 +18,31 @@ RefspecWindow {
     property var defaults: ({})
     property var overrides: ({})
     property bool stale: false
-    property int profileRequest: -1
+    FinishPreview { id: audit }
+    property alias profileRequest: audit.request
     property string imported: ""
     readonly property var preview: Materials.shell(values)
-    function luminance(value,base) {
-        const c=Qt.color(value)
-        function linear(a,b) {
-            const n=c.a*a+(1-c.a)*b
-            return n<=0.04045 ? n/12.92 : Math.pow((n+0.055)/1.055,2.4)
-        }
-        return 0.2126*linear(c.r,base.r)+0.7152*linear(c.g,base.g)+0.0722*linear(c.b,base.b)
-    }
     readonly property string contrast: {
-        const base=Qt.color("#1b1f24")
-        const ink=luminance(preview.FG1,base)
+        const base="#1b1f24"
         for (const key of ["Window","Diff.AddedBG","Diff.DeletedBG"]) {
-            if (preview[key] && (ink+0.05)/(luminance(preview[key],base)+0.05)<4.5)
+            if (preview[key] && audit.lightContrast(preview.FG1,preview[key],base)<4.5)
                 return "Low contrast between text and "+key+". Adjust the theme or reset the import."
         }
-        if ((ink+0.05)/(luminance(preview.Toolbar,base)+0.05)<3)
+        if (audit.lightContrast(preview.FG1,preview.Toolbar,base)<3)
             return "Toolbar too bright for its labels. Adjust the theme or reset the import."
+        return ""
+    }
+    // An existing import remains usable. Flag risky combinations separately
+    // from the legacy save gate and show the same comment ink as highlight.cpp.
+    readonly property string themeWarning: {
+        if (contrast || !values.themeOverrides) return ""
+        const base="#1b1f24"
+        for (const key of ["Diff.AddedBG","Diff.DeletedBG"]) {
+            if (preview[key] && audit.contrast("#97a1b0",preview[key],base)<4.5)
+                return "Muted code may be hard to read on "+key+". Check the syntax theme."
+        }
+        if (preview.graph.some(color => audit.contrast(color,preview.Window,base)<3))
+            return "Some graph lanes may be hard to see against the history background."
         return ""
     }
     function importFile(kind,path) {
@@ -47,8 +53,7 @@ RefspecWindow {
     Connections {
         target: panel.work
         function onProfileReady(ticket,data) {
-            if (ticket!==panel.profileRequest || !panel.visible) return
-            panel.profileRequest=-1
+            if (!panel.visible || !audit.take(ticket)) return
             if (data.error) { panel.invalid=data.error; return }
             if (data.commitTypes) {
                 panel.change("conventional",data.conventional)
@@ -522,6 +527,7 @@ RefspecWindow {
                                 visible: !!panel.values[profiles.importedKey]
                                 text: "Reset import"
                                 onClicked: {
+                                    panel.profileRequest=-1
                                     panel.change(profiles.importedKey,undefined)
                                     if (!profiles.theme) panel.change("conventional",undefined)
                                     panel.imported=""
@@ -566,7 +572,7 @@ RefspecWindow {
                                 }
                             }
                         }
-                        Label { visible: profiles.theme && !!panel.contrast; text: panel.contrast; color: "#ffa995"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                        Label { visible: profiles.theme && !!text; text: panel.contrast || panel.themeWarning; color: "#ffa995"; Layout.fillWidth: true; wrapMode: Text.Wrap }
                         Label {
                             visible: profiles.theme
                             Layout.fillWidth: true; wrapMode: Text.Wrap

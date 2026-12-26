@@ -1,9 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import Reliquary.Desktop
 
 ScrollSurface {
     id: pane
+    readonly property var metalFinish: Window.window?.metalFinish ?? Materials.builtin("classic").metal
+    readonly property var paperFinish: Window.window?.paperFinish ?? Materials.builtin("classic").paper
     blocked: rail.pressed
     default property alias contents: viewport.data
     enum Frame { Tray, Sheet, Ledger }
@@ -101,7 +104,7 @@ ScrollSurface {
             id: metalRail
             Rectangle {
                 radius: 5
-                border.color: "#63796d"
+                border.color: pane.metalFinish.slotEdge
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: "#0e201e" }
@@ -113,7 +116,7 @@ ScrollSurface {
                 Rectangle {
                     anchors.centerIn: parent
                     height: parent.height - 12; width: 6; radius: 3
-                    color: "#0c211e"; border.color: "#0c1815"
+                    color: pane.metalFinish.depth; border.color: "#0c1815"
                 }
                 Repeater {
                     model: Math.max(0, Math.floor((rail.height-20)/12)+1)
@@ -145,7 +148,7 @@ ScrollSurface {
                         GradientStop { position: .82; color: "#467567" }
                         GradientStop { position: 1; color: "#376452" }
                     }
-                    Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+                    Image { anchors.fill: parent; anchors.margins: 1; opacity: pane.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
                     Rectangle { x: 1; y: 1; width: parent.width-4; height: 1; color: "#84fff4be" }
                     Grid {
                         anchors.centerIn: parent; anchors.horizontalCenterOffset: -3

@@ -1,14 +1,18 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
-import "Stocks.js" as Stocks
 
 Item {
     id: pocket
+    readonly property var marksFinish: Window.window?.marksFinish ?? Materials.builtin("classic").marks
+    readonly property var paperFinish: Window.window?.paperFinish ?? Materials.builtin("classic").paper
+    readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
+    readonly property var stockFinish: Window.window?.stockFinish ?? Materials.builtin("classic").stock
     required property var modelData
     readonly property var book: modelData
     required property var trayList
-    readonly property var stock: Stocks.paper[book.stock]
+    readonly property var stock: pocket.stockFinish.folders[book.stock]
     readonly property var matches: book.matches
     readonly property bool revealed: (!!book.member && book.active) || (!!book.term && matches.length>0 && matches.length<book.size)
     readonly property bool selected: book.active && !book.member
@@ -51,17 +55,17 @@ Item {
     Rectangle {
         x: 1; y: 15; width: parent.width-2; height: parent.height-y-3; radius: 4
         color: pocket.stock.edge; border.color:pocket.stock.trim
-        Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+        Image { anchors.fill: parent; opacity: pocket.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
     }
     Repeater {
         model: 3
         Rectangle {
             required property int index
             x: 23+index*6; width: pocket.width-x-25+index*6; height: 41
-            y: 5+index*5; color: ["#e5d9bb","#faf4e1","#fff5dc"][index]; border.color: "#937851"; radius: 5
+            y: 5+index*5; color: [pocket.paperFinish.back,pocket.paperFinish.middle,pocket.paperFinish.front][index]; border.color: "#937851"; radius: 5
             Rectangle { x: 80; height: 21; width: 1; color: "#7aa34b35" }
             Rectangle { anchors.right: parent.right; anchors.rightMargin: 18; y: 2; width: 63; height: 3; color: "#a44e33" }
-            Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+            Image { anchors.fill: parent; opacity: pocket.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
         }
     }
     Column {
@@ -81,22 +85,22 @@ Item {
                 text: film.title || ""; Accessible.name: text
                 onClicked: pocket.book.inspect(modelData)
                 background: Rectangle {
-                    color: child.selected ? "#ffe7a6" : child.hovered ? "#fff4d7" : "#fbf2da"
+                    color: child.selected ? pocket.paperFinish.memberPicked : child.hovered ? pocket.paperFinish.memberHover : pocket.paperFinish.member
                     border.color: "#a68a5c"; radius: 2
-                    Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
-                    Rectangle { x: 1; width: child.selected ? 6 : 3; height: parent.height; color: "#ae5132" }
-                    Rectangle { x: 67; width: 1; height: parent.height; color: "#75b4573c" }
-                    Rectangle { x: 70; width: 1; height: parent.height; color: "#53b4573c" }
-                    Rectangle { x: 77; width: parent.width-x-10; height: 1; y: parent.height-6; color: "#3025525d" }
+                    Image { anchors.fill: parent; opacity: pocket.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+                    Rectangle { x: 1; width: child.selected ? 6 : 3; height: parent.height; color: pocket.printingFinish.alert }
+                    Rectangle { x: 67; width: 1; height: parent.height; color: pocket.marksFinish.memberLeft }
+                    Rectangle { x: 70; width: 1; height: parent.height; color: pocket.marksFinish.memberRight }
+                    Rectangle { x: 77; width: parent.width-x-10; height: 1; y: parent.height-6; color: pocket.marksFinish.member }
                 }
                 contentItem: Item {
-                    Ink { x: 12; width: 50; height: parent.height; caps: true; font.pixelSize: 11; color: "#974029"
+                    Ink { x: 12; width: 50; height: parent.height; caps: true; font.pixelSize: 11; color: pocket.printingFinish.number
                           horizontalAlignment: Text.AlignHCenter; text: String(pocket.book.ids.indexOf(child.modelData)+1).padStart(2,"0") }
                     Ink { x: 83; width: parent.width-x-129; height: parent.height; text: child.film.title
                           serif: true; font.pixelSize: 18; font.bold: true }
                     Ink { anchors.right: parent.right; anchors.rightMargin: 48; height: parent.height
                           text: child.film.label || ""
-                          color: "#66543a"; font.pixelSize: 13 }
+                          color: pocket.printingFinish.progress; font.pixelSize: 13 }
                     PaperCheck {
                         visible: !child.film.unavailable
                         anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
@@ -137,28 +141,28 @@ Item {
                         color:Qt.alpha(pocket.stock.trim,0.6)
                         Rectangle { y: 1; width: parent.width; height: 1; color:"#61ffffff" } }
                 }
-                Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+                Image { anchors.fill: parent; opacity: pocket.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
             }
         }
         contentItem: Item {
             Ink { x: 14; y: 2; height: 21; text: "Anime   /   Folder"; caps: true; color: pocket.stock.ink; font.pixelSize: 11 }
             Rectangle {
-                x: 15; y: 29; width: parent.width-165; height: 48; color: "#fff2cf"; radius: 2; border.color:pocket.stock.trim
-                Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
-                Rectangle { x: 1; y: 1; height: parent.height-2; width: 5; color: "#a9492d" }
+                x: 15; y: 29; width: parent.width-165; height: 48; color: pocket.paperFinish.folderLabel; radius: 2; border.color:pocket.stock.trim
+                Image { anchors.fill: parent; opacity: pocket.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+                Rectangle { x: 1; y: 1; height: parent.height-2; width: 5; color: pocket.printingFinish.alert }
                 Ink {
                     x: 16; y: 2; height: 25; width: parent.width-x-8
                     text: pocket.book.title; font.pixelSize: pocket.width>600?22:19; serif: true; font.bold: true
                 }
                 Ink {
-                    x: 16; y: 26; height: 18; width: parent.width-x-8; font.pixelSize: 13; color: "#5a4c34"
+                    x: 16; y: 26; height: 18; width: parent.width-x-8; font.pixelSize: 13; color: pocket.printingFinish.folderNote
                     text: pocket.book.next ? "Next   ·   "+(pocket.book.cards[pocket.book.next]?.title || "") : pocket.book.done===pocket.book.size ? "Completed" : "No available cards"
                 }
             }
             Column {
                 anchors.right: parent.right; anchors.rightMargin: 46; y: 35; spacing: 7
                 Ink { anchors.horizontalCenter: parent.horizontalCenter; text: pocket.book.done+" / "+pocket.book.size; mono: true
-                      font.bold: true; font.pixelSize: 17; color: "#254e51" }
+                      font.bold: true; font.pixelSize: 17; color: pocket.stockFinish.counter }
                 Row { spacing: 3
                     Repeater { model: Math.min(12,pocket.book.size)
                         Rectangle { required property int index; width:Math.min(10,Math.floor(86/Math.min(12,pocket.book.size))-3); height: 5; radius: 1

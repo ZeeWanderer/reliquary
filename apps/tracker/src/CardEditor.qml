@@ -1,11 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 // The displayed card and the draft share the same sheet and text controls.
 Column {
     id: form
+    readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     required property var paper
     readonly property var ui: paper.ui
     readonly property var drawer: paper.drawer
@@ -208,7 +210,7 @@ Column {
     component StatusStamp: AbstractButton {
         id: stamp; implicitWidth: stampText.implicitWidth+25; implicitHeight: 31
         rotation: -3; enabled: form.writable; hoverEnabled: true
-        property color ink: form.status === "active" ? "#2d715b" : "#aa4935"
+        property color ink: form.status === "active" ? form.printingFinish.status : form.printingFinish.alert
         background: Rectangle {
             border.width: 2; radius: 3; border.color: stamp.ink; color: stamp.hovered ? "#0e422617" : "transparent"
         }
@@ -230,8 +232,8 @@ Column {
             }
         }
     }
-    component Caption: Ink { caps: true; color: "#74664a" }
-    component Rule: Rectangle { width: form.width; height: 1; color: "#8199a6" }
+    component Caption: Ink { caps: true; color: form.printingFinish.caption }
+    component Rule: Rectangle { width: form.width; height: 1; color: form.printingFinish.rule }
     component Line: PaperField {
         readOnly: !form.writable
         ruled: form.editing
@@ -273,7 +275,7 @@ Column {
                 id: name; objectName: "cardTitle"
                 Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
                 placeholderText: "Title"; Accessible.name: "Title"
-                font.pixelSize: form.paper.paperWidth > 425 ? 33 : 28; font.bold: true; color: "#302b20"
+                font.pixelSize: form.paper.paperWidth > 425 ? 33 : 28; font.bold: true; color: form.printingFinish.ink
                 Keys.onReturnPressed: {
                     if (author.visible) author.forceActiveFocus()
                     else if (year.visible) year.forceActiveFocus()
@@ -288,12 +290,12 @@ Column {
             Line {
                 id: author; objectName: "cardAuthor"; visible: form.reading || !form.creating
                 Accessible.name: form.reading ? "Author" : "Studio"
-                placeholderText: form.editing ? Accessible.name : ""; color: "#716448"
+                placeholderText: form.editing ? Accessible.name : ""; color: form.printingFinish.detail
                 Layout.fillWidth: true; Layout.minimumWidth: 0
             }
             Line {
                 id: year; objectName: "cardYear"; visible: form.movie || !form.creating
-                Accessible.name: "Year"; color: "#716448"
+                Accessible.name: "Year"; color: form.printingFinish.detail
                 placeholderText: form.editing ? "Year" : ""; Layout.preferredWidth: 68; Layout.fillWidth: form.creating
             }
         }
@@ -317,7 +319,7 @@ Column {
 
         component Divider: Rectangle {
             required property bool horizontal
-            color: "#858199a6"; x: horizontal ? 0 : -ledger.columnSpacing/2; y: horizontal ? 0 : 4
+            color: form.printingFinish.line; x: horizontal ? 0 : -ledger.columnSpacing/2; y: horizontal ? 0 : 4
             width: horizontal ? parent.width : 1; height: horizontal ? 1 : parent.height-4
         }
 
@@ -379,7 +381,7 @@ Column {
             readonly property bool empty: !form.movie && !form.card.position && !form.editing
             Ink {
                 anchors.fill: parent; mono: !first.empty; font.bold: true; font.pixelSize: first.empty ? 16 : ledger.valueSize
-                color: first.empty ? "#8c7859" : form.paper.pen
+                color: first.empty ? form.printingFinish.placeholder : form.paper.pen
                 visible: form.movie || !!form.card.trackParts
                 text: form.movie ? (form.status==="completed" ? "Watched" : "Unwatched") : form.card.label || ""
                 MouseArea {
@@ -442,7 +444,7 @@ Column {
                 y: ledger.inlineLatest ? 24 : 0; height: ledger.inlineLatest ? 38 : parent.height
                 width: Math.min(implicitWidth, parent.width-x-(ledger.inlineLatest ? 0 : refresh.width))
                 text: form.card.available || "—"
-                color: form.card.fresh ? "#a9442c" : "#76694e"; font.bold: !!form.card.fresh
+                color: form.card.fresh ? form.printingFinish.alert : form.printingFinish.note; font.bold: !!form.card.fresh
             }
             PaperAction {
                 id: refresh; text: "Refresh"; size: 13; treatment: PaperAction.Label

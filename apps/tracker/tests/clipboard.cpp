@@ -74,6 +74,27 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     QTest::keyClick(window,Qt::Key_B);
     check(title->property("text")=="b");
     title->setProperty("text","By Lantern Light");
+    // Live appearance changes must leave a partly written sheet intact.
+    title->setProperty("cursorPosition",4);
+    const auto bounds=title->mapRectToScene(title->boundingRect());
+    const auto ink=title->property("color").value<QColor>();
+    QTest::keyClick(window,Qt::Key_Comma,Qt::ControlModifier);
+    auto *appearance=window->findChild<QQuickWindow *>("preferences");
+    check(appearance && QTest::qWaitForWindowActive(appearance));
+    auto *carbon=visibleButton(appearance->contentItem(),"Carbon");
+    auto *classic=visibleButton(appearance->contentItem(),"Classic");
+    check(carbon && classic);
+    for (int i=0; i<100; ++i) {
+        check(QMetaObject::invokeMethod(i%2 ? classic : carbon,"click"));
+        check((title->property("color").value<QColor>()==ink)==bool(i%2));
+    }
+    check(QMetaObject::invokeMethod(carbon,"click"));
+    snapshot("-carbon-draft");
+    check(writing() && title->mapRectToScene(title->boundingRect())==bounds);
+    QTest::keyClick(appearance,Qt::Key_Escape);
+    check(QTest::qWaitForWindowActive(window));
+    check(item("cardTitle")==title && title->property("cursorPosition")==4);
+    check(title->property("text")=="By Lantern Light" && title->property("color").value<QColor>()==ink);
     QTest::keyClick(window,Qt::Key_S,Qt::ControlModifier);
     check(!writing() && drawer.current()["title"]=="By Lantern Light");
     click(item("progressLabel"));

@@ -33,14 +33,14 @@ qt_add_qml_module(reliquary_desktop STATIC
     URI Reliquary.Desktop
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Reliquary/Desktop"
     QML_FILES ${desktop_qml}
-    SOURCES desktop/shortcuttext.h desktop/wheelmotion.cpp desktop/wheelmotion.h
+    SOURCES desktop/finishpreview.h desktop/shortcuttext.h desktop/wheelmotion.cpp desktop/wheelmotion.h
             desktop/resizedrag.cpp desktop/resizedrag.h
             desktop/windowplacement.cpp desktop/windowplacement.h)
-target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/wheel.cppm desktop/application.cppm
+target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/finish.cppm desktop/wheel.cppm desktop/application.cppm
     PRIVATE FILE_SET placement TYPE CXX_MODULES FILES desktop/placement.cppm
-    PRIVATE desktop/wheel.cpp desktop/placement.cpp desktop/application.cpp)
+    PRIVATE desktop/finish.cpp desktop/wheel.cpp desktop/placement.cpp desktop/application.cpp)
 # Scan native module consumers and generated units that include wheelmotion.h.
-set_source_files_properties(desktop/application.cpp desktop/wheel.cpp desktop/wheelmotion.cpp
+set_source_files_properties(desktop/finish.cpp desktop/application.cpp desktop/wheel.cpp desktop/wheelmotion.cpp
     desktop/placement.cpp desktop/windowplacement.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_qmltyperegistrations.cpp"
     PROPERTIES CXX_SCAN_FOR_MODULES ON)

@@ -1,9 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 
 Flow {
     id: links
+    readonly property var paperFinish: Window.window?.paperFinish ?? Materials.builtin("classic").paper
+    readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     required property var drawer
     required property var sites
     readonly property bool compact: width < 365
@@ -77,7 +80,7 @@ Flow {
                 id: ordinary
                 Item {
                     implicitWidth: words.implicitWidth + 29
-                    readonly property color ink: ["#954130","#285e59","#31567a"][site.index%3]
+                    readonly property color ink: [links.printingFinish.alert,links.printingFinish.linkGreen,links.printingFinish.linkBlue][site.index%3]
                     Rectangle {
                         id: outline
                         width: parent.width; height: 25; radius: 3
@@ -101,7 +104,7 @@ Flow {
                             anchors.right: parent.right; anchors.rightMargin: 7
                             anchors.verticalCenter: parent.verticalCenter
                         }
-                        Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+                        Image { anchors.fill: parent; opacity: links.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
                     }
                 }
             }

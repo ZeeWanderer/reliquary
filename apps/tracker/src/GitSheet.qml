@@ -1,10 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Layouts
 import QtQuick.Dialogs as Native
 
 PaperDialog {
     id: sheet
+    readonly property var printingFinish: parent?.Window.window?.printingFinish ?? Materials.builtin("classic").printing
     objectName: "gitSheet"
     required property var drawer
     readonly property var service: drawer.git
@@ -22,15 +24,15 @@ PaperDialog {
              "clone":"Clone catalogue","origin":"Add a remote","push":"Push commits"})[page]
     emblem: Item {
         implicitWidth: 28; implicitHeight: 34
-        Rectangle { x: 5; y: 6; width: 2; height: 22; color: "#31594f" }
-        Rectangle { x: 6; y: 19; width: 19; height: 2; transformOrigin: Item.Left; rotation: -34; color: "#31594f" }
+        Rectangle { x: 5; y: 6; width: 2; height: 22; color: sheet.printingFinish.positive }
+        Rectangle { x: 6; y: 19; width: 19; height: 2; transformOrigin: Item.Left; rotation: -34; color: sheet.printingFinish.positive }
         Repeater {
             model: 3
             Rectangle {
                 required property int index
                 x: index===2 ? 18 : 2; y: [2,24,5][index]
                 width: 8; height: 8; radius: 4
-                color: index===2 ? "#d99846" : "#faecc8"; border.color: "#31594f"; border.width: 2
+                color: index===2 ? "#d99846" : sheet.paperFinish.filter; border.color: sheet.printingFinish.positive; border.width: 2
             }
         }
     }
@@ -83,9 +85,9 @@ PaperDialog {
             if (path) folder.text = sheet.page === "open" ? path : path.replace(/\/$/,"") + "/.tracker"
         }
     }
-    component Caption: Ink { caps: true; color: "#776344"; font.pixelSize: 12 }
-    component Rule: Rectangle { Layout.fillWidth: true; height: 1; color: "#8199a6" }
-    component Body: Ink { Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: "#5f543f" }
+    component Caption: Ink { caps: true; color: sheet.printingFinish.secondary; font.pixelSize: 12 }
+    component Rule: Rectangle { Layout.fillWidth: true; height: 1; color: sheet.printingFinish.rule }
+    component Body: Ink { Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: sheet.printingFinish.secondary }
     component Line: PaperField { Layout.fillWidth: true; Layout.preferredHeight: 31; enabled: !sheet.running }
 
     contentItem: ColumnLayout {
@@ -130,7 +132,7 @@ PaperDialog {
             spacing: 13
             RowLayout {
                 Caption { text: "Branch" }
-                Ink { Layout.fillWidth: true; text: sheet.repo.branch || ""; mono: true; font.bold: true; color: "#27594f" }
+                Ink { Layout.fillWidth: true; text: sheet.repo.branch || ""; mono: true; font.bold: true; color: sheet.printingFinish.positive }
                 Ink { text: sheet.repo.head || "No commits yet"; mono: true; font.pixelSize: 13 }
                 PaperAction {
                     text: "Recheck"; size: 13; treatment: PaperAction.Label; enabled: !sheet.running
@@ -155,7 +157,7 @@ PaperDialog {
                                 anchors.centerIn: parent; spacing: 10
                                 Ink {
                                     text: sheet.repo[tally.modelData] || 0; font.bold: true; font.pixelSize: 21; mono: true
-                                    color: tally.index===2 && Number(text) ? "#9c422a" : "#245671"
+                                    color: tally.index===2 && Number(text) ? sheet.printingFinish.alert : sheet.printingFinish.handwriting
                                 }
                                 Caption { anchors.verticalCenter: parent.verticalCenter; text: tally.modelData }
                             }
@@ -181,7 +183,7 @@ PaperDialog {
                     onClicked: { sheet.feedback = true; sheet.service.commit(titleLine.text) }
                 }
             }
-            Body { visible: !!text; text: sheet.repo.problem || ""; color: "#923b28" }
+            Body { visible: !!text; text: sheet.repo.problem || ""; color: sheet.printingFinish.alert }
             Rule {}
             RowLayout {
                 Layout.fillWidth: true; spacing: 12
@@ -198,7 +200,7 @@ PaperDialog {
                     Ink {
                         visible: sheet.repo.ahead !== undefined
                         text: "Last known   " + (sheet.repo.ahead || 0) + " ahead   ·   " + (sheet.repo.behind || 0) + " behind"
-                        font.pixelSize: 13; color: "#75634a"
+                        font.pixelSize: 13; color: sheet.printingFinish.secondary
                     }
                 }
                 PaperAction {
@@ -223,7 +225,7 @@ PaperDialog {
                         "push":"Push the committed history of " + sheet.repo.branch + " to " + sheet.repo.remote + "/" + sheet.repo.target
                             + ". This can include private notes and links. Uncommitted edits stay here."})[sheet.page] || ""
             }
-            Body { visible: sheet.page === "push"; mono: true; text: sheet.repo.url || ""; color: "#245671" }
+            Body { visible: sheet.page === "push"; mono: true; text: sheet.repo.url || ""; color: sheet.printingFinish.handwriting }
             Caption { visible: sheet.addressNeeded; text: "Repository address" }
             Line {
                 id: address; objectName: "gitAddress"; visible: sheet.addressNeeded
@@ -257,7 +259,7 @@ PaperDialog {
         Body {
             objectName: "gitFeedback"; visible: !!text
             text: sheet.service.activity || (sheet.feedback ? sheet.service.message : "")
-            color: sheet.service.failed ? "#923b28" : "#27594f"; font.bold: true
+            color: sheet.service.failed ? sheet.printingFinish.alert : sheet.printingFinish.positive; font.bold: true
         }
     }
 }

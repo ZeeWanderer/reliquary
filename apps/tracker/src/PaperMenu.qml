@@ -1,8 +1,10 @@
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 
 Menu {
     id: menu
+    readonly property var paperFinish: parent?.Window.window?.paperFinish ?? Materials.builtin("classic").paper
     delegate: PaperItem {
         visible: subMenu?.listed ?? true
         symbol: subMenu?.symbol || ""
@@ -31,11 +33,11 @@ Menu {
         Rectangle { anchors.fill: parent; anchors.topMargin: 5; anchors.bottomMargin: -5; radius: 5; color: "#660f1f19" }
         Rectangle {
             anchors.fill: parent; anchors.topMargin: 3; anchors.bottomMargin: -3
-            radius: 4; color: "#cfb88b"; border.color: "#6b5130"
+            radius: 4; color: menu.paperFinish.menuEdge; border.color: "#6b5130"
         }
         Rectangle {
-            anchors.fill: parent; color: "#fcf1d3"; radius: 4; border.color: "#80663c"
-            Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+            anchors.fill: parent; color: menu.paperFinish.menu; radius: 4; border.color: "#80663c"
+            Image { anchors.fill: parent; anchors.margins: 1; opacity: menu.paperFinish.grain; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
             Rectangle { x: menu.gutter-5; y: 1; width: 1; height: parent.height-2; color: "#83ae533f" }
             Rectangle { x: menu.gutter-2; y: 1; width: 1; height: parent.height-2; color: "#49ae533f" }
         }

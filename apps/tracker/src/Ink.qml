@@ -1,4 +1,5 @@
 import QtQuick
+import "Materials.js" as Materials
 
 Text {
     property bool mono: false
@@ -10,7 +11,7 @@ Text {
     font.bold: caps
     font.letterSpacing: caps ? 1.2 : 0
     font.capitalization: caps ? Font.AllUppercase : Font.MixedCase
-    color: "#332f26"
+    color: (Window.window?.printingFinish ?? Materials.builtin("classic").printing).body
     elide: Text.ElideRight
     verticalAlignment: Text.AlignVCenter
 }
