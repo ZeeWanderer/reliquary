@@ -8,17 +8,34 @@ ColumnLayout {
     required property int paperInset
     readonly property int endMargin: 14 + partsScroll.overhang
     readonly property var drawer: ui.drawer
-    readonly property var card: drawer.current
+    required property var card
     property bool opened: false
+    property bool partsChanged: false
+    readonly property bool modified: opened && (partsChanged || track.checked !== !!card.trackParts)
     visible: opened
     spacing: 9
-    ListModel { id: parts; dynamicRoles: true }
+    ListModel {
+        id: parts; dynamicRoles: true
+        function checkChanges() {
+            if (!editor.opened) return
+            const original = editor.card.parts || []
+            editor.partsChanged = count !== original.length || original.some((saved,i) => {
+                const part = get(i)
+                return part.id !== saved.id || part.role !== saved.role ||
+                       part.total !== saved.total || part.watched !== saved.watched
+            })
+        }
+        onDataChanged: checkChanges()
+        onCountChanged: checkChanges()
+        onRowsMoved: checkChanges()
+    }
     function populate(items) {
         parts.clear()
         for (let item of items) parts.append(JSON.parse(JSON.stringify(item)))
     }
     function start() {
         populate(card.parts || [])
+        partsChanged = false
         track.checked = !!card.trackParts
         opened = true
         releases.positionViewAtBeginning()
@@ -30,7 +47,7 @@ ColumnLayout {
         return result
     }
     function save() {
-        if (drawer.edit({parts:values(),trackParts:track.checked},false)) close()
+        if (drawer.saveDraft(card.id,card.revision,{parts:values(),trackParts:track.checked})) close()
     }
     Ink { Layout.rightMargin: editor.endMargin; Layout.fillWidth: true; text: editor.card.title || ""; serif: true; font.bold: true; font.pixelSize: 22 }
     Ink {
@@ -123,7 +140,7 @@ ColumnLayout {
             visible: !!editor.card.progress && !editor.card.trackParts; size: 13
             text: "Map " + (editor.card.progress || "") + " into draft"
             onClicked: {
-                let items = editor.drawer.project(editor.values())
+                let items = editor.drawer.project(editor.values(),editor.card.progress)
                 if (items.length) { editor.populate(items); track.checked = true }
             }
         }

@@ -218,11 +218,12 @@ Item {
                     rowMenu.card = tray.drawer.current
                     rowMenu.popup(pos)
                 }
-                Keys.onDownPressed: { catalogueScroll.stop(); tray.drawer.selectRow(currentIndex+1) }
-                Keys.onUpPressed: { catalogueScroll.stop(); tray.drawer.selectRow(currentIndex-1) }
+                Keys.onDownPressed: { catalogueScroll.stop(); tray.ui.inspectRow(currentIndex+1) }
+                Keys.onUpPressed: { catalogueScroll.stop(); tray.ui.inspectRow(currentIndex-1) }
                 Keys.onPressed: event => {
                     if ((event.key === Qt.Key_Plus || event.key === Qt.Key_Minus) && !tray.drawer.busy && !tray.archived) {
-                        if (!event.isAutoRepeat) tray.drawer.step(currentIndex,false,event.key === Qt.Key_Minus)
+                        if (!event.isAutoRepeat && !tray.ui.protects(tray.drawer.current.id))
+                            tray.drawer.step(currentIndex,false,event.key === Qt.Key_Minus)
                         event.accepted = true
                     } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier)) {
                         if (currentItem) context(currentIndex,currentItem.mapToItem(list,110,32))
@@ -233,7 +234,8 @@ Item {
                     id: rowMenu; objectName: "rowMenu"; parent: list; contextMenu: true
                     property var card: ({})
                     readonly property var targets: card.sites || []
-                    readonly property bool writable: !card.archived && !tray.drawer.busy
+                    readonly property bool unlocked: !tray.drawer.busy && !tray.ui.protects(card.id)
+                    readonly property bool writable: !card.archived && unlocked
                     component LinkAction: PaperItem {
                         required property var modelData
                         readonly property string detail: modelData.season ? "S"+modelData.season : modelData.detail
@@ -254,7 +256,13 @@ Item {
                         enabled: rowMenu.writable && !!rowMenu.card.canRetreat
                         onTriggered: tray.drawer.step(tray.drawer.selected,false,true)
                     }
-                    PaperItem { objectName: "editRow"; text: "Edit card"; symbol: "pencil"; visible: !tray.archived; enabled: rowMenu.writable; onTriggered: tray.ui.edit(false) }
+                    PaperItem {
+                        objectName: "editRow"; symbol: "pencil"; visible: !tray.archived
+                        readonly property bool resume: tray.ui.protects(rowMenu.card.id)
+                        text: resume ? "Back to draft" : "Edit card"
+                        enabled: resume || (rowMenu.writable && !tray.ui.hasChanges)
+                        onTriggered: resume ? tray.ui.returnToDraft() : tray.ui.edit(false)
+                    }
                     PaperMenu {
                         objectName: "rowStatus"; title: "Set status"; symbol: "status"; width: 177
                         nested: true; listed: !tray.archived; enabled: rowMenu.writable
@@ -303,15 +311,15 @@ Item {
                         }
                     }
                     PaperItem {
-                        text: "Refresh releases"; enabled: rowMenu.writable && !tray.ui.demo
-                        onTriggered: tray.drawer.refresh()
+                        text: "Refresh releases"; enabled: rowMenu.writable && !tray.ui.demo && !tray.ui.hasChanges
+                        onTriggered: { tray.ui.releaseUnchanged(); tray.drawer.refresh() }
                         symbol: "refresh"; visible: !tray.archived && !!rowMenu.card.canRefresh
                     }
                     PaperDivider {}
                     PaperItem {
                         text: rowMenu.card.archived ? "Restore card" : "Archive card"
                         symbol: rowMenu.card.archived ? "restore" : "archive"
-                        enabled: !tray.drawer.busy
+                        enabled: rowMenu.unlocked
                         onTriggered: tray.drawer.edit({archived:!rowMenu.card.archived},false)
                     }
                 }
@@ -319,7 +327,11 @@ Item {
                     id: row
                     required property var summary
                     required property int index
-                    property bool picked: index === tray.drawer.selected
+                    // Filtering can select a fallback row while the original
+                    // card is still on the paper. Don't highlight a false match.
+                    readonly property bool draft: tray.ui.protects(summary.id)
+                    readonly property bool picked: tray.ui.hasChanges && !tray.ui.inspecting && !list.activeFocus && !rowMenu.visible
+                        ? draft : index === tray.drawer.selected
                     property color ink: tray.ui.tint(summary.kind)
                     width: list.width; height: tray.height > 645 ? 76 : 68
 
@@ -343,10 +355,10 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: mouse => {
                             if (mouse.button === Qt.RightButton) { list.context(row.index,row.mapToItem(list,mouse.x,mouse.y)); return }
-                            catalogueScroll.stop(); tray.drawer.selectRow(row.index); list.forceActiveFocus()
+                            catalogueScroll.stop(); tray.ui.inspectRow(row.index); list.forceActiveFocus()
                         }
                         onDoubleClicked: mouse => {
-                            if (mouse.button === Qt.LeftButton && !row.summary.archived) {
+                            if (mouse.button === Qt.LeftButton && !row.summary.archived && !tray.ui.hasChanges) {
                                 tray.drawer.selectRow(row.index)
                                 tray.ui.edit(false)
                             }
@@ -375,7 +387,7 @@ Item {
                                 color: ({"active":"#377158","on-hold":"#c3862c","planned":"#77746c","completed":"#3c697c","dropped":"#a04536"})[row.summary.status] }
                             Ink {
                                 width: parent.width-16; font.pixelSize: 13; color: "#685e4d"
-                                text: tray.ui.stateName(row.summary.status)
+                                text: (row.draft ? "Draft   ·   " : "") + tray.ui.stateName(row.summary.status)
                                     + (row.summary.author ? "   ·   "+row.summary.author : row.summary.year ? "   ·   "+row.summary.year : "")
                                     + (row.summary.repeat ? "   ·   Repeat "+row.summary.repeat : "")
                                     + (row.summary.review || row.summary.duplicate ? "   ·   Review" : "")
@@ -415,7 +427,7 @@ Item {
                 visible: !!tray.query || !!tray.kind || (!!tray.status && !tray.archived)
                 onClicked: { tray.ui.restoreSearch(""); tray.openTab("") }
             }
-            ActionKey { anchors.horizontalCenter: parent.horizontalCenter; visible: !tray.archived && !tray.drawer.busy; text: "＋  New card"; onClicked: tray.ui.edit(true) }
+            ActionKey { anchors.horizontalCenter: parent.horizontalCenter; visible: !tray.archived && !tray.drawer.busy && !tray.ui.hasChanges; text: "＋  New card"; onClicked: tray.ui.edit(true) }
         }
     }
 

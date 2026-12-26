@@ -177,13 +177,15 @@ PaperDialog {
                                 }
                                 Column {
                                     anchors.centerIn: parent; visible: !entry.offer.warning; spacing: 3
+                                    readonly property bool protectedCard: dialog.ui.protects(entry.offer.cardId)
+                                    enabled: !protectedCard
                                     PaperCheck {
                                         id: adopt; text: "Use status"; font.pixelSize: 13
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        visible: !!entry.offer.statusChoice
+                                        visible: !parent.protectedCard && !!entry.offer.statusChoice
                                     }
                                     ActionKey {
-                                        text: entry.offer.action || "Set status"; dark: true
+                                        text: parent.protectedCard ? "Draft open" : entry.offer.action || "Set status"; dark: true
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         implicitWidth: 132; enabled: !!entry.offer.action || adopt.checked
                                         onClicked: {

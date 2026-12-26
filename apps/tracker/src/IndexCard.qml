@@ -3,22 +3,31 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Item {
+FocusScope {
     id: board
     required property var ui
+    property bool preview: false
     readonly property var drawer: ui.drawer
-    readonly property var card: drawer.current
+    // Read the selection and populate the fields together. Keep this
+    // snapshot (including its revision) until the draft has finished.
+    property var card: ({})
     readonly property bool hasCard: !!card.id
     readonly property bool editing: form.editing || partsEditor.opened
+    readonly property bool modified: form.modified || partsEditor.modified
+    readonly property string draftId: editing && !form.creating ? card.id || "" : ""
+    onEditingChanged: if (!editing) showCard()
+    Item { id: paperFocus }
+    function focusPaper() { paperFocus.forceActiveFocus() }
     property string displayedId: ""
     function showCard() {
+        card = drawer.current
         const id = card.id || ""
         form.load()
         if (id !== displayedId) home()
         displayedId = id
     }
-    function edit(isNew,kind) { if (!editing) form.begin(isNew,kind) }
-    function parts() { if (!editing) partsEditor.start() }
+    function edit(isNew,kind) { if (!editing && !preview) form.begin(isNew,kind) }
+    function parts() { if (!editing && !preview) partsEditor.start() }
     function home() { detailScroll.home() }
     readonly property bool atTop: detailScroll.offset <= 0
     function cancel() {
@@ -40,6 +49,7 @@ Item {
         target: board.drawer
         function onSelectionChanged() {
             if (!board.editing) board.showCard()
+            else if (!board.modified) board.cancel()
         }
     }
     Component.onCompleted: showCard()
@@ -112,15 +122,15 @@ Item {
                     clip: true; contentHeight: form.height+30; boundsBehavior: Flickable.StopAtBounds
                     onContentHeightChanged: {
                         const field = board.ui.activeFocusItem
-                        if (form.editing && field && field.cursorRectangle !== undefined) form.reveal(field)
+                        if (form.editing && board.activeFocus && field && field.cursorRectangle !== undefined) form.reveal(field)
                     }
                     CardEditor { id: form; paper: board; x: board.inset; width: parent.width-x; y: 13 }
                 }
             }
             PartsEditor {
-                id: partsEditor; ui: board.ui
+                id: partsEditor; ui: board.ui; card: board.card
                 paperInset: board.rightInset
-                onOpenedChanged: if (!opened) { board.showCard(); board.home() }
+                onOpenedChanged: if (!opened) board.home()
                 anchors.fill: parent; anchors.leftMargin: board.inset
             }
         }
@@ -136,20 +146,21 @@ Item {
             anchors { bottom: parent.bottom; bottomMargin: 19; left: parent.left; leftMargin: board.inset; right: parent.right; rightMargin: 25+board.overhang }
             Item { Layout.fillWidth: true }
             ActionKey {
-                text: board.editing ? "Cancel" : "Archive"
-                visible: board.editing || !board.card.archived
+                text: board.editing ? "Cancel" : board.card.archived ? "Restore" : "Archive"
+                visible: board.editing || board.preview || !board.card.archived
                 enabled: !board.drawer.busy; flatInk: true; size: 13
                 onClicked: {
                     if (board.editing) board.cancel()
-                    else if (board.ui.acceptAction(this,board.card.id)) board.drawer.edit({archived:true},false)
+                    else if (board.ui.acceptAction(this,board.card.id)) board.drawer.edit({archived:!board.card.archived},false)
                 }
             }
             ActionKey {
-                text: board.editing ? (partsEditor.opened ? "Save parts" : "Save card") : board.card.archived ? "Restore" : "Edit card"
+                text: board.preview ? "Back to draft" : board.editing ? (partsEditor.opened ? "Save parts" : "Save card") : board.card.archived ? "Restore" : "Edit card"
                 enabled: !board.drawer.busy
-                dark: true; implicitWidth: 110; implicitHeight: 37
+                dark: true; implicitWidth: board.preview ? 128 : 110; implicitHeight: 37
                 onClicked: {
-                    if (board.editing) board.save()
+                    if (board.preview) board.ui.returnToDraft()
+                    else if (board.editing) board.save()
                     else if (!board.card.archived) board.edit(false,"")
                     else if (board.ui.acceptAction(this,board.card.id)) board.drawer.edit({archived:false},false)
                 }

@@ -21,7 +21,7 @@ model {
     }
     clipboard = component 'Selected card and draft actions' {
       metadata { source 'apps/tracker/src/IndexCard.qml' parts 'apps/tracker/src/PartsEditor.qml' tests 'apps/tracker/tests/clipboard.cpp' }
-      description 'Show the media type in the paper header. On a new card it opens a compact dropdown. Keep Save and Cancel outside the scrolling paper. Preserve selection and filters until a successful creation. Suspend external reloads while writing.'
+      description 'Show the media type in the paper header, with a dropdown for new cards. Keep Save and Cancel outside the scrolling paper. Untouched fields yield to selection. Hold a changed draft by ID and revision while browsing other cards. Suspend external reloads while writing.'
     }
     editor = component 'Type, progress and links' {
       metadata { source 'apps/tracker/src/CardEditor.qml' links 'apps/tracker/src/SiteLinks.qml' stamp 'apps/tracker/src/ProviderStamp.qml' step 'apps/tracker/src/StepKey.qml' tests 'apps/tracker/tests/clipboard.cpp' }
@@ -73,9 +73,9 @@ model {
     ui -> drawer 'Start the watcher and read the catalogue while constructing the interactive window'
     ui -> tray 'Display rows and select a media type'
     tray -> drawer 'Read filtered rows, open or copy an address and update the selected card'
-    drawer -> clipboard 'Project selection and release data when no draft is open'
+    drawer -> clipboard 'Show the selected card and retain any unsaved draft separately'
     ui -> clipboard 'New card or Ctrl+N uses the active tab'
-    clipboard -> editor 'Open a blank draft or edit the selection'
+    clipboard -> editor 'Open a blank draft, edit the selection or inspect another card'
     editor -> drawer 'Preview links locally, submit a draft or refresh one saved card'
     drawer -> ui 'Request settings for an explicit refresh without a key'
     ui -> settings 'Open the key prompt'

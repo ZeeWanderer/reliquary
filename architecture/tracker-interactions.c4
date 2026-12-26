@@ -3,7 +3,7 @@ views {
     variant sequence
     title 'Tracker • Create a card on the clipboard'
     description 'Keep the tray in place during entry. The header shows the current type and opens a dropdown on request. Save card and Cancel stay pinned while the fields scroll. Creating a card works offline.'
-    tracker.ui -> tracker.clipboard 'New card or Ctrl+N. Suspend reloads and lock the current tray selection'
+    tracker.ui -> tracker.clipboard 'New card or Ctrl+N. Suspend automatic reloads while keeping the tray usable'
     tracker.clipboard -> tracker.editor 'Start on the selected type, or Novel from All media. Focus Title beside the Active status stamp'
     alt {
       when 'Series or anime' {
@@ -20,7 +20,7 @@ views {
     tracker.editor -> tracker.clipboard 'Changing type retains title, status and notes. Keep chapter and episode drafts separate. Enter advances through single-line fields'
     alt {
       when 'Cancel or Escape' {
-        tracker.ui <- tracker.clipboard 'Discard the draft and restore the previous selection and filters'
+        tracker.ui <- tracker.clipboard 'Discard the draft and show the current tray selection without changing filters'
       }
       else 'Save card or Ctrl+S' {
         tracker.clipboard -> tracker.editor 'Submit the fields for the chosen media type'
@@ -43,7 +43,7 @@ views {
   dynamic view trackerCardWorkflow {
     variant sequence
     title 'Tracker • Browse, advance and correct a saved card'
-    description 'The clipboard follows the selected tray row. Quick actions apply immediately. Editing text or rearranging parts opens a draft on the same paper. Archived cards must be restored before editing.'
+    description 'The clipboard follows the selected tray row until the first unsaved change. Quick actions apply immediately. Editing text or rearranging parts opens a draft on the same paper. Archived cards must be restored before editing.'
     tracker.ui -> tracker.tray 'Choose a tab, filter or search. Ctrl+F selects the query'
     tracker.tray -> tracker.drawer 'Resolve a title, alias, site or pasted provider URL. Select by click, arrow keys or right-click'
     tracker.drawer -> tracker.clipboard 'Show progress, repeat, available releases, stamped links and notes'
@@ -59,7 +59,7 @@ views {
       }
       else 'Edit card, click progress or write on the paper' {
         tracker.clipboard -> tracker.editor 'Keep the type, text geometry and scroll position. Reveal the caret only as needed. Open Parts for counted anime and Edit links for provider inputs'
-        tracker.editor -> tracker.drawer 'On Save, validate the changes and skip identical writes. Escape dismisses a menu before cancelling the draft'
+        tracker.editor -> tracker.drawer 'On Save, validate changes against the original card ID and revision. Skip identical writes'
         tracker.drawer -> tracker.store 'Check the original revision and save one card'
       }
     }
@@ -70,6 +70,29 @@ views {
       else 'Saved' {
         tracker.drawer -> tracker.clipboard 'Show the saved values on paper. Keep the row in Recent until a new query, explicit sort or reload'
         tracker.tray -> tracker.drawer 'If the row leaves the filter, select its neighbour. Reject a rapid follow-up click in the same spot on a different card'
+      }
+    }
+  }
+
+  dynamic view trackerDraft {
+    variant sequence
+    title 'Tracker • Browse while editing'
+    description 'Keep one draft on the clipboard. Only unsaved values need protection. Search, filters, sorting, archive browsing, links, Settings and AniList comparison stay available.'
+    tracker.ui -> tracker.clipboard 'Begin a new card, edit fields or open Parts. Hold the saved card ID and revision and suspend automatic reloads'
+    tracker.clipboard -> tracker.editor 'Compare current fields with the opening values, including status, provider inputs and part order'
+    alt {
+      when 'No change or edits undone' {
+        tracker.tray -> tracker.clipboard 'Selecting another entry dismisses the editor immediately. Leave the file and Recent order untouched'
+      }
+      else 'Unsaved values' {
+        tracker.clipboard -> tracker.ui 'Guard closing, replacing the draft, switching catalogues, Git, reload and release jobs'
+        tracker.ui -> tracker.tray 'Mark the draft row. Block direct changes to that card, including shortcuts and AniList updates'
+        tracker.tray -> tracker.drawer 'Filter or step another card without moving the draft. Allow status, archive and restore on other cards'
+        tracker.tray -> tracker.clipboard 'Click another row or use arrow keys to inspect it. Back to draft or Escape returns to the same fields and scroll offset'
+        tracker.ui -> tracker.clipboard 'Dismiss a menu or dialog first. Escape from search or the tray returns focus to the paper. Escape on the paper cancels'
+        tracker.editor -> tracker.drawer 'Save to the original ID even if hidden by a filter. Map Parts using its saved progress'
+        tracker.drawer -> tracker.store 'Check the revision on disk. A conflict keeps the draft open for recovery'
+        tracker.drawer -> tracker.clipboard 'After saving or cancelling, resume the current tray and automatic reloads. A new card opens in the unfiltered catalogue'
       }
     }
   }

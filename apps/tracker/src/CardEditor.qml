@@ -12,6 +12,9 @@ Column {
     readonly property var card: creating ? ({}) : paper.card
     property bool editing: false
     property bool creating: false
+    property var original: []
+    readonly property bool modified: editing && (fields().some((value,i) => value !== original[i]) ||
+                                                (creating && Object.values(drafts).some(Boolean)))
     property bool editingLinks: false
     property bool linksTouched: false
     readonly property bool showingLinks: creating || editingLinks
@@ -29,6 +32,12 @@ Column {
     readonly property bool hasAniList: !grouped && (reading || kind === "anime")
     spacing: paper.height < 650 ? 9 : creating ? 11 : 14
 
+    // Compare values, so undo and opening a field without typing both
+    // leave the sheet free to follow the next selection.
+    function fields() {
+        return [kind,status,name.text,author.text,year.text,mark.text,again.text,unit.text,
+                aliases.text,links.text,notes.text,imdb.text,tmdb.text,ani.text]
+    }
     function load() {
         errorMessage = ""
         linksTouched = false
@@ -48,6 +57,7 @@ Column {
         imdb.text = card.imdb || ""
         tmdb.text = showTmdb ? card.tmdb : ""
         ani.text = ((card.parts || [])[0] || {}).id || ""
+        original = fields()
     }
     function begin(isNew, initialKind) {
         if (editing || drawer.busy) return
@@ -57,29 +67,38 @@ Column {
         if (isNew) {
             kind = initialKind || "novel"
             status = "active"
+            original = fields()
             paper.home()
         }
         if (isNew || paper.atTop) name.forceActiveFocus()
-        else paper.forceActiveFocus()
+        else paper.focusPaper()
     }
     function chooseType(next) {
-        if (!movie) drafts[episode ? "episode" : "chapter"] = mark.text
-        if (hasAniList) drafts[kind === "anime" ? "anime" : "manga"] = ani.text
-        if (hasImdb) drafts[movie ? "film" : "tv"] = tmdb.text
+        // Only keep values for inactive fields here. They still count as
+        // edits if the original type is selected again.
+        const hidden = Object.assign({},drafts)
+        function restore(key) {
+            const value = hidden[key] || ""
+            delete hidden[key]
+            return value
+        }
+        if (!movie) hidden[episode ? "episode" : "chapter"] = mark.text
+        if (hasAniList) hidden[kind === "anime" ? "anime" : "manga"] = ani.text
+        if (hasImdb) hidden[movie ? "film" : "tv"] = tmdb.text
         kind = next
-        tmdb.text = drafts[movie ? "film" : "tv"] || ""
+        tmdb.text = hasImdb ? restore(movie ? "film" : "tv") : ""
         showTmdb = !!tmdb.text
-        mark.text = drafts[episode ? "episode" : "chapter"] || ""
-        ani.text = drafts[kind === "anime" ? "anime" : "manga"] || ""
+        mark.text = movie ? "" : restore(episode ? "episode" : "chapter")
+        ani.text = hasAniList ? restore(kind === "anime" ? "anime" : "manga") : ""
+        drafts = hidden
         errorMessage = ""
         name.forceActiveFocus()
     }
     function finish() {
-        paper.forceActiveFocus()
-        editing = false
+        if (paper.activeFocus) paper.focusPaper()
         editingLinks = false
         creating = false
-        paper.showCard()
+        editing = false
     }
     function lines(text) { return text.split("\n").map(s=>s.trim()).filter(Boolean) }
     function sources() {
@@ -122,7 +141,7 @@ Column {
             return
         }
         errorMessage = ""
-        if (drawer.edit(patch,creating)) finish()
+        if (creating ? drawer.edit(patch,true) : drawer.saveDraft(card.id,card.revision,patch)) finish()
     }
     function write(field) {
         if (!writable) return
@@ -164,7 +183,7 @@ Column {
     component Caption: Ink { caps: true; color: "#74664a" }
     component Rule: Rectangle { width: form.width; height: 1; color: "#8199a6" }
     component Line: PaperField {
-        readOnly: !form.writable
+        readOnly: form.paper.preview || !form.writable
         ruled: form.editing
         onActiveFocusChanged: if (activeFocus && !readOnly) {
             form.editing = true
@@ -182,7 +201,7 @@ Column {
     }
     component Writing: PaperText {
         width: form.width
-        readOnly: !form.writable
+        readOnly: form.paper.preview || !form.writable
         onActiveFocusChanged: if (activeFocus && !readOnly) {
             form.editing = true
             form.reveal(this)
@@ -235,7 +254,7 @@ Column {
                 visible: form.movie || !!form.card.trackParts
                 text: form.movie ? (form.status==="completed" ? "Watched" : "Unwatched") : form.card.label || ""
                 MouseArea {
-                    anchors.fill: parent; enabled: !!form.card.trackParts && form.writable && !form.editing
+                    anchors.fill: parent; enabled: !!form.card.trackParts && form.writable && !form.editing && !form.paper.preview
                     cursorShape: Qt.PointingHandCursor
                     onClicked: form.paper.parts()
                 }
@@ -264,7 +283,7 @@ Column {
             property int partCount: (form.card.parts || []).length
             text: form.card.review || form.card.duplicate ? "Review parts" :
                   partCount ? partCount + (partCount === 1 ? " part  ›" : " parts  ›") : "+  Add parts"
-            visible: form.kind === "anime" && !form.editing && !form.card.archived
+            visible: form.kind === "anime" && !form.editing && !form.card.archived && !form.paper.preview
             enabled: form.writable; onClicked: form.paper.parts()
         }
         StepKey {
@@ -283,7 +302,7 @@ Column {
         ActionKey {
             text: "Refresh"; size: 13; flatInk: true
             visible: !form.editing && !form.card.archived && !!form.card.canRefresh
-            enabled: form.writable && !form.ui.demo; onClicked: form.drawer.refresh()
+            enabled: form.writable && !form.ui.demo && !form.ui.hasChanges; onClicked: form.drawer.refresh()
         }
         ActionKey {
             text: form.card.repeat ? "Stop repeat" : "Repeat"; size: 13; flatInk: true
@@ -317,7 +336,7 @@ Column {
                 onClicked: { form.showTmdb = true; tmdb.forceActiveFocus() }
             }
             ActionKey {
-                visible: !form.creating && !form.card.archived
+                visible: !form.creating && !form.card.archived && !form.paper.preview
                 text: form.editingLinks ? "Done" : sitePreview.sites.length ? "Edit links" : "+  Add link"
                 flatInk: true; size: 13; enabled: form.writable
                 onClicked: {
@@ -368,7 +387,7 @@ Column {
         Writing {
             id: notes; objectName: "cardNotes"
             font.italic: true; font.pixelSize: 18; ruledLines: form.creating ? 2 : 4
-            placeholderText: form.card.archived ? "No notes" : "Write a note…"; Accessible.name: "Notes"
+            placeholderText: readOnly ? "No notes" : "Write a note…"; Accessible.name: "Notes"
         }
     }
     Column {

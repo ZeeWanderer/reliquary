@@ -371,6 +371,106 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     openRow();
     check(!visibleButton(window->contentItem(),"Open link"));
     QTest::keyClick(window,Qt::Key_Escape);
+
+    auto changed = [window] {return window->property("hasChanges").toBool();};
+    auto visiting = [window] {return window->property("inspecting").toBool();};
+    auto currentRow = [&] {
+        return list->property("currentItem").value<QQuickItem *>();
+    };
+    auto clickRow = [&](int index) {
+        check(currentRow());
+        QTest::mouseClick(window,Qt::LeftButton,{},list->mapToScene({110,(index+0.5)*currentRow()->height()}).toPoint());
+    };
+    // An unchanged field, reverted text, blank new card and untouched Parts
+    // should all yield to an ordinary click without a detour through Cancel.
+    QTest::qWait(50);
+    check(drawer.selected()==0);
+    const auto origin = drawer.current()["id"].toString();
+    click(title);
+    check(writing() && !changed() && create->isEnabled());
+    clickRow(1);
+    check(!writing() && drawer.selected()==1 && title->property("text")=="The Glass Airship");
+    click(title);
+    QTest::keyClick(window,Qt::Key_X);
+    check(changed());
+    QTest::keyClick(window,Qt::Key_Z,Qt::ControlModifier);
+    check(!changed());
+    clickRow(0);
+    check(!writing() && drawer.current()["id"]==origin);
+    click(create);
+    check(writing() && !changed());
+    choose("series");
+    mark->setProperty("text","S2E1");
+    choose("novel");
+    check(changed());
+    choose("series");
+    check(mark->property("text")=="S2E1");
+    mark->setProperty("text","");
+    choose("novel");
+    check(!changed());
+    clickRow(1);
+    check(!writing() && drawer.selected()==1);
+    clickText("2 parts  ›");
+    check(writing() && !changed());
+    clickRow(0);
+    check(!writing() && drawer.current()["id"]==origin);
+
+    click(title);
+    title->setProperty("text","Last light");
+    check(changed() && !create->isEnabled() && !currentRow()->findChild<QQuickItem *>("rowStep")->isEnabled());
+    openRow();
+    check(!visibleButton(window->contentItem(),"Archive card")->isEnabled());
+    check(!visibleButton(window->contentItem(),"Advance progress")->isEnabled());
+    QTest::keyClick(window,Qt::Key_Escape);
+    QTest::keyClick(window,Qt::Key_Plus);
+    check(changed() && drawer.current()["progress"].toString().isEmpty());
+    QTest::keyClick(window,Qt::Key_Down);
+    check(visiting() && drawer.selected()==1 && !title->isVisible());
+    snapshot("-visit");
+    clickText("Back to draft");
+    check(!visiting() && changed() && drawer.current()["id"]==origin && title->property("text")=="Last light");
+    click(menu);
+    check(!visibleButton(window->contentItem(),"Reload from disk")->isEnabled());
+    clickText("Settings…");
+    check(QTest::qWaitFor([&]{return key->hasActiveFocus();}));
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(changed() && drawer.suspended());
+    QTest::keyClick(window,Qt::Key_F,Qt::ControlModifier);
+    auto *search = item("searchBox");
+    check(search->hasActiveFocus());
+    search->setProperty("text","Airship");
+    check(QTest::qWaitFor([&]{return drawer.rowCount()==1 && currentRow();}));
+    check(!visiting() && changed() && title->property("text")=="Last light");
+    click(currentRow()->findChild<QQuickItem *>("rowStep"));
+    check(drawer.current()["position"]=="S2E5" && changed());
+    click(currentRow());
+    check(visiting());
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(!visiting() && changed() && title->property("text")=="Last light");
+    snapshot("-filtered-draft");
+    QTest::keyClick(window,Qt::Key_S,Qt::ControlModifier);
+    check(!writing() && drawer.current()["title"]=="The Glass Airship" && drawer.rowCount()==1);
+    click(item("clearSearchButton"));
+    check(QTest::qWaitFor([&]{return drawer.rowCount()==drawer.total();}));
+    drawer.selectCard(origin);
+    check(drawer.current()["title"]=="Last light" && title->property("text")=="Last light");
+
+    clickText("Anime");
+    clickText("2 parts  ›");
+    clickText("↓");
+    check(changed());
+    clickText("Cancel");
+    clickText("2 parts  ›");
+    clickText("+  Release");
+    check(changed());
+    clickText("Novels");
+    check(changed() && drawer.current()["kind"]=="novel");
+    click(currentRow());
+    check(visiting());
+    clickText("Back to draft");
+    check(changed() && item("partsScroll")->isVisible());
+    clickText("Cancel");
+    check(!writing() && drawer.current()["kind"]=="novel");
 }
 
 #include "clipboard.moc"

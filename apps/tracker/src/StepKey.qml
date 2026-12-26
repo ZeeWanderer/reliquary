@@ -14,7 +14,7 @@ ActionKey {
     text: movie ? (dark ? "✓ Watched" : "✓") : (dark ? "+ 1" : "+")
     hint: movie ? "Mark watched" : !backward ? "Advance progress" :
         (forward ? "Advance progress · " : "") + "Right-click to step back"
-    enabled: rowIndex >= 0 && !card.archived && !ui.drawer.busy && (forward || backward)
+    enabled: rowIndex >= 0 && !card.archived && !ui.drawer.busy && !ui.protects(card.id) && (forward || backward)
     opacity: enabled && forward ? 1 : 0.45
     onPressed: pressedId = card.id
     function step(back) {

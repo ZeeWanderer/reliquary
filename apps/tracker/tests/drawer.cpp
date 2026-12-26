@@ -38,6 +38,28 @@ int main(int argc,char **argv)
         check(recent.edit({{"archived",true}},false) && resets.isEmpty());
         check(recent.archivedCounts()["novel"]==1 && recent.archivedCounts()[""]==1);
         check(recent.selected()==1 && recent.current()["title"]=="Two");
+        const auto draft = recent.current();
+        const auto id = draft["id"].toString(), revision = draft["revision"].toString();
+        check(!revision.isEmpty());
+        recent.filter("One","","","Recent");
+        check(recent.rowCount()==1 && recent.current()["title"]=="One");
+        check(!recent.saveDraft("missing",revision,{{"title","Unexpected"}}));
+        check(recent.saveDraft(id,revision,{{"title","Second"}}));
+        check(recent.rowCount()==1 && recent.current()["title"]=="One");
+        check(!recent.saveDraft(id,revision,{{"title","Stale"}}));
+        recent.filter("Second","","","Recent");
+        check(recent.rowCount()==1 && recent.current()["id"]==id);
+        const auto latest = recent.current()["revision"].toString();
+        recent.filter("Absent","","","Recent");
+        check(!recent.rowCount());
+        check(recent.saveDraft(id,latest,{{"title","Absent"}}));
+        check(recent.rowCount()==1 && recent.current()["id"]==id && recent.total()==2);
+        recent.filter("","","","Title");
+        const auto visible = recent.current()["revision"].toString();
+        recent.selectRow(1);
+        check(recent.current()["title"]=="One");
+        check(recent.saveDraft(id,visible,{{"title","Two"}}));
+        check(recent.current()["id"]==id && recent.selected()==1);
     }
     QTemporaryDir temp;
     Drawer drawer(temp.path());
@@ -52,7 +74,7 @@ int main(int argc,char **argv)
     check(drawer.rowCount()==1 && drawer.reviews()==1);
     check(drawer.edit({{"status","on-hold"}},false));
     check(drawer.current()["position"]=="S2E4");
-    auto parts = drawer.project(ids);
+    auto parts = drawer.project(ids,drawer.current()["progress"].toString());
     check(parts.size()==3 && parts[0].toMap()["watched"]==12 && parts[1].toMap()["watched"]==4);
     check(drawer.edit({{"trackParts",true},{"parts",parts}},false));
     check(drawer.reviews()==0);

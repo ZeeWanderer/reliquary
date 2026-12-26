@@ -179,6 +179,7 @@ QVariantMap Drawer::current() const
 {
     if (selected() < 0) return {};
     auto result = d->current().card.toVariantMap();
+    result["revision"] = QString::fromLatin1(d->current().revision.toHex());
     const auto summary = data(index(selected()),Qt::UserRole).toMap();
     for (auto it=summary.cbegin(); it!=summary.cend(); ++it)
         if (it.value().isValid()) result.insert(it.key(),it.value());
@@ -386,12 +387,16 @@ void Drawer::removeVisible(int row)
     emit resultsChanged();
 }
 
-void Drawer::updateRow(int row)
+void Drawer::updateSource(int source)
 {
-    const int source = d->visible.at(row);
+    const int row = d->visiblePosition.at(source);
     d->summaries[source].clear();
     d->catalogue.update(source,d->rows.at(source).card);
-    if (!d->accepts(source)) {
+    if (row<0) {
+        // A filtered draft may have become a match after the edit.
+        if (d->accepts(source)) projectRows();
+        return;
+    } else if (!d->accepts(source)) {
         removeVisible(row);
     } else if (d->order=="Recent") {
         // Save recency now, but keep a repeat click on the same card. The next
@@ -439,8 +444,9 @@ void Drawer::step(int row, bool repeat, bool back)
     try {
         auto card = d->at(row).card;
         if (!(back ? retreat(card,repeat) : advance(card,repeat))) fail("Edit the position manually for this card.");
-        d->save(d->visible[row],card);
-        updateRow(row);
+        const int source = d->visible.at(row);
+        d->save(source,card);
+        updateSource(source);
     } catch (const std::exception &e) { emit notice(e.what()); }
 }
 
@@ -450,8 +456,9 @@ bool Drawer::progress(QString text, bool repeat)
     try {
         auto card = d->current().card;
         setProgress(card,text,repeat);
-        d->save(d->visible[selected()],card);
-        updateRow(selected());
+        const int source = d->visible.at(selected());
+        d->save(source,card);
+        updateSource(source);
         return true;
     } catch (const std::exception &e) { emit notice(e.what()); return false; }
 }
@@ -506,37 +513,59 @@ QVariantMap Drawer::draftIssue(const QVariantMap &draft, bool create) const
 
 bool Drawer::edit(const QVariantMap &changes, bool create)
 {
+    if (!create && selected()<0) return false;
+    return editSource(create ? -1 : d->visible.at(selected()),changes);
+}
+
+bool Drawer::saveDraft(const QString &id, const QString &revision, const QVariantMap &changes)
+{
+    // Selection can move while the paper is open. Check the snapshot here
+    // and let Store check for a concurrent writer at the point of saving.
+    const int source = d->catalogue.byId.value(id,-1);
+    if (source<0 || d->rows.at(source).card["archived"].toBool() ||
+        QString::fromLatin1(d->rows.at(source).revision.toHex())!=revision) {
+        emit notice("This card changed. Copy your edits before cancelling and reloading.");
+        return false;
+    }
+    return editSource(source,changes);
+}
+
+bool Drawer::editSource(int source, const QVariantMap &changes)
+{
     if (busy()) return false;
     try {
-        const auto card = editCard(create ? Card{} : d->current().card,QJsonObject::fromVariantMap(changes));
-        if (!create && card==d->current().card) return true;
-        const bool archive = !create && card["archived"].toBool()!=d->current().card["archived"].toBool();
-        const bool structural = create ||
-            card["kind"] != d->current().card["kind"] || card["parts"] != d->current().card["parts"] ||
-            card["trackParts"] != d->current().card["trackParts"];
-        d->save(create ? -1 : d->visible[selected()],card);
+        const bool create = source<0;
+        const auto previous = create ? Card{} : d->rows.at(source).card;
+        const auto card = editCard(previous,QJsonObject::fromVariantMap(changes));
+        if (!create && card==previous) return true;
+        const bool archive = !create && card["archived"].toBool()!=previous["archived"].toBool();
+        const bool structural = create || card["kind"]!=previous["kind"] ||
+            card["parts"]!=previous["parts"] || card["trackParts"]!=previous["trackParts"];
+        const int row = d->visiblePosition.value(source,-1);
+        const auto selection = d->selectedId;
+        d->save(source,card);
         if (create) {
             d->clearFilters();
             emit locate(d->selectedId);
-        }
-        if (archive) {
+        } else if (row<0) d->selectedId = selection;
+        if (archive && row>=0) {
             // Counts and duplicate flags change, but every other row stays put.
             d->catalogue = CatalogueIndex(d->rows);
             if (d->order!="Recent") d->catalogue.sorted(d->order);
             d->summaries.fill({},d->rows.size());
-            removeVisible(selected());
+            removeVisible(row);
             if (rowCount()) emit dataChanged(index(0),index(rowCount()-1),{Qt::UserRole});
             emit selectionChanged();
-        } else if (structural) rebuild();
-        else updateRow(selected());
+        } else if (archive || structural) rebuild();
+        else updateSource(source);
         return true;
     } catch (const std::exception &e) { emit notice(e.what()); return false; }
 }
 
-QVariantList Drawer::project(const QVariantList &parts)
+QVariantList Drawer::project(const QVariantList &parts, const QString &progress)
 {
     try {
-        const auto mark = parseEpisode(d->current().card["progress"].toString());
+        const auto mark = parseEpisode(progress);
         if (!mark) fail("There is no saved season position.");
         return distribute(QJsonArray::fromVariantList(parts),mark).toVariantList();
     } catch (const std::exception &e) { emit notice(e.what()); return {}; }

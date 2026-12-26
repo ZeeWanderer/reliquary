@@ -132,6 +132,7 @@ void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, con
     QVariantList parts{QVariantMap{{"id","1"},{"role","season"},{"total",12},{"watched",0}}};
     check(drawer.edit({{"title","The Glass Airship"},{"kind","anime"},{"parts",parts},
                        {"progress","S1E2"},{"status","planned"}},true));
+    const auto linked = drawer.current()["id"].toString();
     check(drawer.edit({{"title","Night Ferry"},{"kind","anime"},{"status","active"}},true));
     QTest::qWait(100);
     click("Anime");
@@ -167,6 +168,24 @@ void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, con
     QTest::wheelEvent(window,tab->mapToScene({tab->width()-3,tab->height()/2}).toPoint(),{0,-120});
     check(QTest::qWaitFor([&]{return review->property("offset").toReal()>1;}));
     check(QMetaObject::invokeMethod(review,"home"));
+    QTest::qWait(60);
+    // The comparison remains usable while editing. Only the offer for
+    // the original card must be protected from a competing write.
+    QTest::keyClick(window,Qt::Key_Escape);
+    drawer.selectCard(linked);
+    QTest::qWait(60);
+    click("Edit card");
+    auto *title = window->findChild<QQuickItem *>("cardTitle");
+    check(title && title->hasActiveFocus());
+    title->setProperty("text","New title");
+    click("Compare AniList…");
+    check(QTest::qWaitFor([&]{return visibleButton(window->contentItem(),"Draft open")!=nullptr;}));
+    check(!visibleButton(window->contentItem(),"Draft open")->isEnabled());
+    check(visibleButton(window->contentItem(),"Add card")->isEnabled());
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(window->property("hasChanges").toBool() && title->property("text")=="New title");
+    click("Cancel");
+    click("Compare AniList…");
     QTest::qWait(60);
     click("Use status");
     click("Keep furthest");
