@@ -7,7 +7,13 @@ model {
 
     fascia = component 'Cabinet and header' {
       description 'Keep search, Drafts, New card, the menu and the window keys mounted while the contents change. Only the outer rim retracts at full size.'
-      metadata { source 'apps/tracker/src/Cabinet.qml' keys 'apps/tracker/src/CabinetKey.qml' window 'apps/tracker/src/WindowKeys.qml' }
+      metadata {
+        source 'apps/tracker/src/Cabinet.qml' keys 'apps/tracker/src/CabinetKey.qml' window 'apps/tracker/src/WindowKeys.qml'
+        interaction 'pressKey' surface 'Enamel cabinet keys and brass window keys' gesture 'Press and hold a key'
+        guard 'Enabled, raised key' result 'Face, legend and highlight move together until both edges meet the fixed seat. Release inside to activate.'
+        recovery 'Drag off and release to raise the key without activating it. The hit area and focus outline stay fixed.'
+        evidence ['source result apps/tracker/src/WindowKeys.qml#L24-L58@859f2b582efd7037', 'source result apps/tracker/src/CabinetKey.qml#L11-L67@be34f82120eb0cfb', 'test recovery apps/tracker/tests/window.cpp#L261-L284@e6c086b8a3bb9d4e']
+      }
       search = component 'Search within the tray' {
         metadata {
           interaction 'search' surface 'Recessed search field' gesture 'Ctrl+F or click and type'

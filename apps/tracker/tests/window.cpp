@@ -257,6 +257,31 @@ int main(int argc, char **argv)
     check(clear->hasActiveFocus());
     QTest::keyClick(window,Qt::Key_Space);
     check(!clear->isVisible() && search->hasActiveFocus());
+
+    // A flush key meets both edges of its opening in the same frame.
+    auto bounds = [](QQuickItem *part) { return part->mapRectToScene(part->boundingRect()); };
+    for (const auto *name : {"minimizeButton","maximizeButton","closeButton","newCardButton","menuKey"}) {
+        auto *key = item(name);
+        auto *opening = key->findChild<QQuickItem *>("keyOpening");
+        auto *face = key->findChild<QQuickItem *>("keyFace");
+        auto *shade = key->findChild<QQuickItem *>("keyShade");
+        auto *legend = key->findChild<QQuickItem *>("keyLegend");
+        if (!legend) legend = key->property("contentItem").value<QQuickItem *>();
+        check(opening && face && shade && legend && legend->isVisible());
+        const auto target = bounds(key), seat = bounds(opening);
+        const auto raised = bounds(face), mark = bounds(legend);
+        const auto travel = seat.topLeft() - raised.topLeft();
+        check(travel==QPointF(0,2) && raised.translated(travel)==seat);
+        check(bounds(shade)==raised && target.contains(raised) && target.contains(seat));
+        QTest::mousePress(window,Qt::LeftButton,{},target.center().toPoint());
+        check(key->property("down").toBool() && bounds(key)==target && bounds(opening)==seat);
+        check(bounds(face)==seat && bounds(shade)==seat && bounds(legend)==mark.translated(travel));
+        const auto outside = target.bottomLeft().toPoint()+QPoint(0,12);
+        QTest::mouseMove(window,outside);
+        QTest::mouseRelease(window,Qt::LeftButton,{},outside);
+        check(!key->property("down").toBool() && bounds(key)==target && bounds(opening)==seat);
+        check(bounds(face)==raised && bounds(shade)==raised && bounds(legend)==mark);
+    }
     press("maximizeButton");
     checkState(QWindow::Maximized);
     QTest::keyClick(window,Qt::Key_F11);

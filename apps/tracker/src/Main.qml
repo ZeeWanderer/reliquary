@@ -307,7 +307,7 @@ ApplicationWindow {
                 Layout.preferredWidth: 42; Layout.preferredHeight: 41
                 contentItem: Item {
                     Column {
-                        anchors.centerIn: parent; anchors.verticalCenterOffset: menuKey.down ? 2 : 0
+                        objectName: "keyLegend"; anchors.centerIn: parent
                         spacing: 3
                         Repeater {
                             model: 3

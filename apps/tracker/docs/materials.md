@@ -47,9 +47,13 @@ Use `classic`, `lamplight` or `carbon` as the base and a plain name of 1–80 ch
 
 For a new built-in, extend the named groups in [Materials.js](../src/Materials.js), the accepted bases in [Drawer](../src/drawer.cpp) and the [preview tests](../tests/folders.cpp). Check ink against the actual paper, including a selected row, pressed mark and keyboard focus. Only the affected group needs new values for an override.
 
+## Cabinet keys
+
+[Enamel keys](../src/CabinetKey.qml) and [brass window keys](../src/WindowKeys.qml) rise two logical pixels above their seats. A press lowers the face, lettering and highlights together until both edges sit flush. The lower wall disappears without a strip appearing above the key. The bezel, focus outline and hit area stay fixed. Printed cabinet legends stay flat.
+
 ## Printing an action
 
-Use [CabinetKey](../src/CabinetKey.qml) for mounted keys and cabinet legends. Use [PaperAction](../src/PaperAction.qml) on records, dividers, the clipboard, empty-result slips and dialogs.
+Use [PaperAction](../src/PaperAction.qml) on records, dividers, the clipboard, empty-result slips and dialogs.
 
 | Mark | Use | Example |
 | --- | --- | --- |

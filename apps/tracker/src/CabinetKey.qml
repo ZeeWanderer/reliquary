@@ -8,33 +8,38 @@ Button {
     hoverEnabled: true
     property bool legend: false
     property bool marked: false
+    readonly property int depth: legend ? 0 : 2
+    readonly property int lift: down ? 0 : depth
     property string hint: ""
     property int size: 14
     implicitHeight: 34
-    implicitWidth: Math.max(34, caption.implicitWidth + 22)
+    implicitWidth: Math.max(34, implicitContentWidth + 22)
     padding: 0
+    topPadding: depth - lift
+    bottomPadding: lift
     activeFocusOnTab: true
     CardHint { offered: key.hovered && !key.down; text: key.hint }
     Accessible.name: hint || text
     contentItem: Ink {
-        id: caption
         horizontalAlignment: Text.AlignHCenter
         text: key.text
         font.pixelSize: key.size
         font.bold: true
         color: key.marked ? "#ffda87" : key.legend ? "#fff1cf" : "#fffaec"
         opacity: key.enabled ? 1 : 0.48
-        topPadding: key.down && !key.legend ? 4 : 0
     }
     background: Item {
         Rectangle {
+            id: opening
+            objectName: "keyOpening"
             visible: !key.legend
-            x: 0; y: 2; width: parent.width; height: parent.height
+            y: key.depth; width: parent.width; height: parent.height - key.depth
             radius: 5; color: "#80081614"
         }
         Rectangle {
-            y: key.down ? 2 : 0
-            width: parent.width; height: parent.height
+            id: face
+            objectName: "keyFace"
+            y: opening.y - key.lift; width: opening.width; height: opening.height
             radius: 5
             border.color: key.metalFinish.seat
             gradient: Gradient {
@@ -45,14 +50,19 @@ Button {
             visible: !key.legend
         }
         Rectangle {
-            anchors.fill: parent; radius: 5
+            objectName: "keyShade"
+            anchors.fill: face; radius: 5
             color: key.down ? "#22000000" : key.hovered ? "#21ffffff" : "transparent"
-            border.width: key.visualFocus ? 2 : 0; border.color: "#fba04c"
+        }
+        Rectangle {
+            visible: key.visualFocus
+            anchors.fill: parent; radius: 5; color: "transparent"
+            border.width: 2; border.color: "#fba04c"
         }
         Rectangle {
             visible: key.marked
             anchors.horizontalCenter: parent.horizontalCenter
-            y: parent.height - 6 + (key.down && !key.legend ? 2 : 0)
+            anchors.bottom: face.bottom; anchors.bottomMargin: 4
             width: Math.min(38,parent.width/2); height: 2; color: "#ffda87"
         }
     }

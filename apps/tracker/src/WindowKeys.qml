@@ -21,15 +21,22 @@ Rectangle {
         property bool closeKey: false
         readonly property bool red: closeKey && (hovered || down)
         readonly property color ink: red ? "#fff5db" : "#443521"
-        width: 35; height: 32; padding: 0
+        readonly property int depth: 2
+        readonly property int lift: down ? 0 : depth
+        width: 35; height: 30 + 2 * depth; padding: 0
         Accessible.name: label
         CardHint { offered: button.hovered && !button.down; text: button.label }
-        background: Rectangle {
-            radius: 4; color: button.red ? "#692818" : "#785228"
+        background: Item {
+            // Centre the opening in the bezel. Only the raised cap projects past it.
             Rectangle {
-                anchors.fill: parent
-                anchors.topMargin: button.down ? 2 : 0
-                anchors.bottomMargin: button.down ? 0 : 2
+                id: opening
+                objectName: "keyOpening"
+                y: button.depth; width: parent.width; height: parent.height - 2 * button.depth
+                radius: 4; color: button.red ? "#692818" : "#785228"
+            }
+            Rectangle {
+                objectName: "keyFace"
+                y: opening.y - button.lift; width: opening.width; height: opening.height
                 radius: 4
                 gradient: Gradient {
                     GradientStop { position: 0; color: button.red ? "#ffc39a" : "#fff1c8" }
@@ -38,10 +45,15 @@ Rectangle {
                     GradientStop { position: 1; color: button.red ? "#ce5c36" : "#e3c183" }
                 }
                 Rectangle {
+                    objectName: "keyShade"
                     anchors.fill: parent; radius: 4
                     color: button.down ? "#27000000" : button.hovered && !button.red ? "#30ffffff" : "transparent"
-                    border.width: button.visualFocus ? 2 : 0; border.color: "#fffce1"
                 }
+            }
+            Rectangle {
+                visible: button.visualFocus
+                anchors.fill: parent; radius: 4; color: "transparent"
+                border.width: 2; border.color: "#fffce1"
             }
         }
     }
@@ -55,7 +67,8 @@ Rectangle {
             label: "Minimize"
             onClicked: keys.placement.minimize()
             Rectangle {
-                anchors.centerIn: parent; anchors.verticalCenterOffset: minimize.down ? 3 : 1
+                objectName: "keyLegend"
+                anchors.centerIn: parent; anchors.verticalCenterOffset: 2 - minimize.lift
                 width: 13; height: 2; color: minimize.ink
             }
         }
@@ -65,7 +78,8 @@ Rectangle {
             label: keys.placement.fullscreen ? "Exit full screen" : keys.restore ? "Restore" : "Maximize"
             onClicked: keys.placement.toggleMaximized()
             Item {
-                anchors.centerIn: parent; anchors.verticalCenterOffset: maximize.down ? 1 : -1
+                objectName: "keyLegend"
+                anchors.centerIn: parent; anchors.verticalCenterOffset: -maximize.lift
                 width: 14; height: 12
                 Rectangle {
                     visible: keys.restore; x: 3; width: 11; height: 9
@@ -85,7 +99,8 @@ Rectangle {
             label: "Close"; closeKey: true
             onClicked: keys.host.close()
             CrossMark {
-                anchors.centerIn: parent; anchors.verticalCenterOffset: dismiss.down ? 1 : -1
+                objectName: "keyLegend"
+                anchors.centerIn: parent; anchors.verticalCenterOffset: -dismiss.lift
                 ink: dismiss.ink
             }
         }
