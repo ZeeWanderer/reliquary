@@ -5,7 +5,11 @@ model {
     build = component 'Make, CMake and Ninja' {
       metadata {
         source 'Makefile'
+        editorTasks '.vscode/tasks.json'
+        editorSettings '.vscode/settings.json'
+        kate '.kateproject'
         guard 'tools/build-lock'
+        configure 'tools/configure'
         concurrency 'tests/configure-linux'
         targets 'CMakeLists.txt'
         common 'shared/CMakeLists.txt'
@@ -17,7 +21,7 @@ model {
         presets 'CMakePresets.json'
         selection 'cmake/platform.cmake'
       }
-      description 'Make selects products for the native host. CMake validates the target system and optional subset against the same app list. Build only enabled subdirectories. One Make invocation at a time configures, builds and publishes from each build directory. Ninja schedules the selected targets together. Release and Debug have separate module maps and share Ninja logs. Release the lock before running apps or tests. Scoped tests use each app’s CTest directory. The full suite adds shared checks.'
+      description 'Terminal and editor tasks call root Make. Editors index the selected preset through build/compile_commands.json. CMake validates the target system and selected apps against the same platform list as Make. One shell holds the preset lock through configuration, compilation and publication. A waiting build prints the active command and PID. Ninja schedules the selected targets together. Release and Debug have separate module maps and share Ninja logs. Release the lock before running apps or tests. Scoped tests use each app’s CTest directory. The full suite adds shared checks.'
     }
     linuxProfile = component 'Linux build profile' {
       metadata {

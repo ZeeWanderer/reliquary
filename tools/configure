@@ -1,0 +1,14 @@
+#!/bin/bash
+# Run inside the preset lock, before any build or publication.
+set -euo pipefail
+mkdir -p "$TMPDIR" "$XDG_CACHE_HOME"
+database="$BUILD_DIR/compile_commands.json"
+if [[ ! -f $database ]]; then export FORCE_CONFIGURE=1; fi
+bash "tools/configure-$1" "$PRESET" "$BUILD_DIR"
+
+# clangd discovers build/ automatically. Follow the active preset without
+# copying a database that Ninja may regenerate, or replacing a local file.
+index=build/compile_commands.json
+if [[ -L $index || ! -e $index ]] && [[ ! $index -ef $database ]]; then
+    ln -sfn "$PRESET/compile_commands.json" "$index"
+fi

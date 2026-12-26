@@ -29,6 +29,12 @@ Run Make at the repository root. With no app names, each action covers the apps 
 
 Use `make run refspec` to build and open Refspec. See `make help` for the available apps and actions.
 
+### Editors
+
+Open the repository root in VS Code or VSCodium. **Run Build Task** runs `make`. Under **Terminal → Run Task**, choose **Make: Build app**, **Make: Test app** or **Make: Run app** for one app. Kate exposes Make targets through its Project and Build plugins.
+
+Run `make configure` to prepare `build/compile_commands.json` for indexing. Use Make for builds in every editor so the terminal and editor share outputs and queue writes to the same Ninja files. Direct CMake and Ninja commands bypass the lock.
+
 ### Linux
 
 All four apps target KDE Plasma on Wayland. Start with a bootstrapped vcpkg checkout.

@@ -55,7 +55,7 @@ refspec_products = refspec$(1)
 tracker_products = tracker-http$(1).so tracker-mcp$(1) tracker$(1)
 products = $(foreach app,$(selected_apps),$(call $(app)_products,$(1)))
 
-publish = bash tools/publish-linux "$(BUILD_DIR)/bin" $(call products,$(suffix))
+publish = bash tools/publish-linux "$$BUILD_DIR/bin" $(call products,$(if $(filter Debug,$(config)),d))
 .PHONY: platform-help kwin
 kwin: ; @:
 platform-help:
@@ -64,10 +64,9 @@ platform-help:
 	@echo 'With names, only those items are selected, e.g. make install tracker multitap kwin.'
 	@echo 'Use make uninstall kwin to remove the script.'
 	@echo 'Use make configure for the workspace or make icons library for the shelf artwork.'
-ifeq ($(locked_build),$(BUILD_DIR))
-icons: configure
-	cmake --build --preset "$(PRESET)" --config Release --parallel "$(JOBS)" --target icons
-endif
+icons: configs := Release
+icons: targets := icons
+icons: publish := :
 
 desktop: install
 install update: $(if $(selected_apps),release)

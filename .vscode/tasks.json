@@ -1,0 +1,74 @@
+{
+    "version": "2.0.0",
+    "options": { "cwd": "${workspaceFolder}" },
+    "problemMatcher": {
+        "owner": "clang",
+        "fileLocation": "autoDetect",
+        "pattern": {
+            "regexp": "^(.+):(\\d+):(\\d+): (?:fatal )?(error|warning): (.*)$",
+            "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5
+        }
+    },
+    "tasks": [
+        {
+            "label": "Make: Build",
+            "type": "shell",
+            "command": "make",
+            "group": { "kind": "build", "isDefault": true }
+        },
+        {
+            "label": "Make: Test",
+            "type": "shell",
+            "command": "make",
+            "args": ["test"],
+            "group": { "kind": "test", "isDefault": true }
+        },
+        {
+            "label": "Make: Configure",
+            "type": "shell",
+            "command": "make",
+            "args": ["configure"]
+        },
+        {
+            "label": "Make: Build app",
+            "type": "shell",
+            "command": "make",
+            "args": ["${input:configuration}", "${input:app}"],
+            "osx": { "args": ["${input:configuration}", "refspec"] },
+            "group": "build"
+        },
+        {
+            "label": "Make: Test app",
+            "type": "shell",
+            "command": "make",
+            "args": ["test", "${input:app}"],
+            "osx": { "args": ["test", "refspec"] },
+            "group": "test"
+        },
+        {
+            "label": "Make: Run app",
+            "type": "shell",
+            "command": "make",
+            "args": ["run", "${input:app}"],
+            "osx": { "args": ["run", "refspec"] }
+        }
+    ],
+    "inputs": [
+        {
+            "id": "configuration",
+            "type": "pickString",
+            "description": "Build configuration",
+            "options": [
+                { "value": "build", "label": "Release and Debug" },
+                { "value": "release", "label": "Release" },
+                { "value": "debug", "label": "Debug" }
+            ]
+        },
+        {
+            "id": "app",
+            "type": "pickString",
+            "description": "Application",
+            "options": ["library", "tracker", "multitap", "refspec"]
+        }
+    ]
+}

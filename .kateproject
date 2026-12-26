@@ -1,0 +1,14 @@
+{
+    "name": "Reliquary",
+    "files": [{ "git": 1 }],
+    "build": {
+        "directory": ".",
+        "targets": [
+            { "name": "Build", "build_cmd": "make" },
+            { "name": "Release", "build_cmd": "make release" },
+            { "name": "Debug", "build_cmd": "make debug" },
+            { "name": "Test", "build_cmd": "make test" },
+            { "name": "Configure", "build_cmd": "make configure" }
+        ]
+    }
+}

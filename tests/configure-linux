@@ -17,7 +17,7 @@ mkdir -p tools linux kit/lib/cmake/Qt6 local/lib/cmake pc vcpkg/scripts/buildsys
 mkdir -p "$HOME"
 touch kit/lib/cmake/Qt6/Qt6Config.cmake
 cp "$source_dir/Makefile" .
-cp "$source_dir/tools/build-lock" tools/
+cp "$source_dir"/tools/{build-lock,configure} tools/
 cp "$source_dir"/tools/{configure,publish,qt,kwin,installed}-linux tools/
 cp -R "$source_dir/linux/kwin" linux/
 cp "$source_dir"/linux/{apps.list,build.mk,qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in,refspec.desktop.in} linux/
@@ -50,6 +50,7 @@ JSON
 cat >CMakeLists.txt <<'CMAKE'
 cmake_minimum_required(VERSION 3.24)
 project(Fixture NONE)
+file(WRITE "${CMAKE_BINARY_DIR}/compile_commands.json" "[]")
 file(APPEND "${CMAKE_SOURCE_DIR}/count" "configured\n")
 file(WRITE "${CMAKE_SOURCE_DIR}/selected" "${CMAKE_PREFIX_PATH}")
 foreach(name IN ITEMS library library-render library-mcp library-cover library-http)
@@ -62,6 +63,7 @@ foreach(name IN ITEMS library library-render library-mcp library-cover library-h
     list(APPEND products "${output}")
 endforeach()
 add_custom_target(library ALL DEPENDS ${products})
+add_custom_target(icons COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_SOURCE_DIR}/generated-icons")
 set(tracker_products "")
 foreach(name IN ITEMS tracker tracker-mcp tracker-http)
     set(output "${CMAKE_BINARY_DIR}/bin/${name}$<$<CONFIG:Debug>:d>")
@@ -118,6 +120,10 @@ check_launchers() {
 
 # Reject misspelled selectors before configure or install can have side effects.
 make help
+make -n build tracker >plan
+grep -Fq -- '--config Release' plan
+grep -Fq -- '--config Debug' plan
+test ! -e build
 if make install trackre >failure.log 2>&1; then exit 1; fi
 grep -Fq 'trackre' failure.log
 if make run library tracker >failure.log 2>&1; then exit 1; fi
@@ -161,6 +167,12 @@ test ! -e "$XDG_CONFIG_HOME/kwinrc"
 # even when an unselected app has the same newer input.
 single="$PWD/one app"
 PREFIX="$single" check 1 install cold multitap
+test build/compile_commands.json -ef build/linux/compile_commands.json
+rm build/compile_commands.json
+check 1 icons artwork library
+test -f generated-icons
+test build/compile_commands.json -ef build/linux/compile_commands.json
+test ! -e bin/library
 test -f "$single/share/applications/multitap.desktop"
 test "$(find "$single" -type f | wc -l)" = 1
 cmp sample bin/multitap
@@ -467,6 +479,15 @@ check 22 configure linker-upgrade
 rm mock/ld.lld
 check 23 configure linker-removed
 
+# Recreate missing CMake output but leave a user-supplied index alone.
+rm build/linux/compile_commands.json
+check 24 configure missing-database
+test -f build/compile_commands.json
+rm build/compile_commands.json
+echo custom >build/compile_commands.json
+check 24 configure custom-database
+grep -Fx custom build/compile_commands.json
+
 # Hold the Release build inside its CMake command. A separate Make process
 # targeting another app in Debug must wait before it can write the same tree.
 mkdir probe
@@ -474,7 +495,7 @@ export real_cmake="$(command -v cmake)"
 cat >probe/cmake <<'SH'
 #!/bin/bash
 if [[ $1 == --build ]]; then
-    echo ready >&2
+    echo "$PPID" >&2
     read -rt 15 || exit 1
 fi
 exec "$real_cmake" "$@"
@@ -486,9 +507,10 @@ import os, subprocess
 env = dict(os.environ, PATH=os.path.abspath("probe") + ":" + os.environ["PATH"])
 with subprocess.Popen(["make", "release", "tracker"], env=env, stdin=subprocess.PIPE,
                       stderr=subprocess.PIPE, text=True) as first:
-    assert first.stderr.readline().strip() == "ready"
+    owner = int(first.stderr.readline())
     with subprocess.Popen(["make", "debug", "library"], stderr=subprocess.PIPE, text=True) as second:
-        assert second.stderr.readline().startswith("Waiting for another build in ")
+        message = second.stderr.readline().strip()
+        assert message == f"Waiting for make release tracker (PID {owner}) in {os.getcwd()}/build/linux", message
         a = first.communicate("\n", timeout=20)
         b = second.communicate(timeout=20)
         assert first.returncode == second.returncode == 0, (a, b)

@@ -1,7 +1,7 @@
 PRESET ?= macos
 APPLICATIONS := $(DESTDIR)$(if $(PREFIX),$(PREFIX),$(HOME))/Applications
 bundle = bash tools/bundle-macos
-publish = $(bundle) publish "$(BUILD_DIR)" "$(config)" $(selected_apps)
+publish = $(bundle) publish "$$BUILD_DIR" "$(config)" $(selected_apps)
 
 # The GNU Make shipped with macOS does not provide .SHELLSTATUS.
 ifeq ($(verbs),update)

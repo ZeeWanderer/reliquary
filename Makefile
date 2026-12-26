@@ -51,44 +51,36 @@ help: platform-help
 	@echo 'Available apps are $(apps).'
 	@echo 'Omit app names to build, test or install all apps.'
 
-# .NOTPARALLEL only orders recipes in this Make process. All apps and both
-# configurations of a preset write the same Ninja logs, even in separate shells.
+# All apps and both configurations of a preset share the same Ninja logs.
+# Run one shell under the lock, including configure and publication. Tests
+# and launched programs run in separate recipes after it exits.
 compile_targets := build configure release debug $(filter icons,$(platform_actions))
-ifneq ($(locked_build),$(BUILD_DIR))
-# Enter only the build portion under the lock. Tests and launched apps must
-# not keep the build directory locked for their entire lifetime.
-build_apps := $(if $(filter run update,$(verbs)),$(selected_apps),$(requested))
-# Recursive Make recipes also execute during a dry run.
-ifeq ($(findstring n,$(firstword -$(MAKEFLAGS))),)
-build_guard = python3 tools/build-lock "$(BUILD_DIR)"
-endif
-$(compile_targets):
-	@$(build_guard) "$(MAKE)" --no-print-directory locked_build="$(BUILD_DIR)" \
-		test_build="$(filter test,$(verbs))" $@ $(build_apps)
-else
+build: configs := Release Debug
+release: configs := Release
+debug: configs := Debug
+configure: configs :=
+
+$(compile_targets): export PRESET := $(PRESET)
+$(compile_targets): export BUILD_DIR := $(BUILD_DIR)
+$(compile_targets): export JOBS := $(JOBS)
 $(compile_targets): export TMPDIR := $(BUILD_DIR)/tmp
 $(compile_targets): export XDG_CACHE_HOME := $(CURDIR)/build/cache
 $(compile_targets): export CCACHE_DIR := $(CURDIR)/build/cache/ccache
 
-configure:
-	@mkdir -p "$(TMPDIR)" "$(XDG_CACHE_HOME)"
-	@bash tools/configure-$(platform) "$(PRESET)" "$(BUILD_DIR)"
-
-build: release debug
-release: config := Release
-release: suffix :=
-debug: config := Debug
-debug: suffix := d
 targets := $(selected_apps)
 # Directory targets include the app's nested tests and shared dependencies.
 # Only a repository-wide test builds and runs the cross-app checks.
-ifneq ($(test_build),)
+ifneq ($(filter test,$(verbs)),)
 release: targets := $(if $(requested),$(foreach app,$(requested),apps/$(app)/all),all)
 endif
-release debug: configure
-	cmake --build --preset "$(PRESET)" --config $(config) --parallel "$(JOBS)" --target $(targets)
-	@$(publish)
-endif
+
+$(compile_targets):
+	@python3 tools/build-lock "$(BUILD_DIR)" "make $(or $(MAKECMDGOALS),build)" bash -ec '\
+		bash tools/configure $(platform); \
+		$(foreach config,$(configs), \
+			cmake --build --preset "$$PRESET" --config $(config) --parallel "$$JOBS" --target $(targets); \
+			$(publish);) \
+	'
 
 test: release
 ifneq ($(requested),)
