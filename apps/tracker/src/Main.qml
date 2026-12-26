@@ -133,7 +133,8 @@ ApplicationWindow {
         board.remember()
         if (writing && !hasChanges) board.cancel()
     }
-    function activatedFromDesktop(directory) {
+    function activatedFromDesktop(directory, updated) {
+        if (updated) info("Close and reopen Tracker to use the new version.")
         if (!ready || drawer.busy) {
             if (directory && directory !== drawer.path) info("Finish the current task before switching catalogues.")
             return
@@ -391,7 +392,7 @@ ApplicationWindow {
         visible: toastTimer.running; opacity: toastHover.hovered ? 0 : 1
         color: "#172f2c"; border.color: "#f5d7a1"; radius: 6
         Ink {
-            id: toastText; anchors.centerIn: parent; width: parent.width-30
+            id: toastText; objectName: "noticeText"; anchors.centerIn: parent; width: parent.width-30
             color: "#ffefc7"; font.bold: true; wrapMode: Text.Wrap
         }
         HoverHandler { id: toastHover }

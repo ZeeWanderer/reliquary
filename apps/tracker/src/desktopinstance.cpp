@@ -1,13 +1,26 @@
 #include "desktopinstance.h"
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDBusConnection>
 #include <QDir>
+#include <QFile>
 #include <QStandardPaths>
 #include <QWindow>
+#include <sys/stat.h>
 #include <utility>
 
 namespace {
 const QString endpoint = "/org/tracker/Window";
+
+// Publication atomically replaces the file while the running cabinet keeps
+// its embedded QML. Check only on reactivation, without watching the build.
+bool executableReplaced()
+{
+    const auto path = QFile::encodeName(QCoreApplication::applicationFilePath());
+    struct stat running{}, installed{};
+    return ::stat("/proc/self/exe",&running)==0 && ::stat(path.constData(),&installed)==0 &&
+           (running.st_dev!=installed.st_dev || running.st_ino!=installed.st_ino);
+}
 }
 
 DesktopInstance::Start DesktopInstance::start(const QString &directory, bool demo)
@@ -61,5 +74,6 @@ void DesktopInstance::Activate(const QString &token,const QString &directory)
     }
     reliquary::activateWindow(window, token);
     if (directory.isEmpty() || QDir::isAbsolutePath(directory))
-        QMetaObject::invokeMethod(window,"activatedFromDesktop",Q_ARG(QVariant,directory));
+        QMetaObject::invokeMethod(window,"activatedFromDesktop",Q_ARG(QVariant,directory),
+                                  Q_ARG(QVariant,directory.isEmpty() && executableReplaced()));
 }

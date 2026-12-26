@@ -132,8 +132,15 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     auto *scroll = item("detailScroll");
     check(QTest::qWaitFor([&]{return notes->height()>originalHeight*10 && scroll->property("offset").toDouble()>0;}));
     snapshot("-long-note");
-    check(QMetaObject::invokeMethod(window,"activatedFromDesktop",Q_ARG(QVariant,QString{})));
-    check(notes->property("text").toString()==body && writing());
+    auto reactivate = [&](bool updated) {
+        check(QMetaObject::invokeMethod(window,"activatedFromDesktop",Q_ARG(QVariant,QString{}),Q_ARG(QVariant,updated)));
+        check(notes->property("text").toString()==body && writing());
+    };
+    reactivate(false);
+    auto *notice = item("noticeText");
+    check(!notice->isVisible());
+    reactivate(true);
+    check(notice->isVisible() && notice->property("text").toString().contains("reopen Tracker"));
     clickText("Save card");
     check(scroll->property("offset").toDouble()>0);
     drawer.reload();

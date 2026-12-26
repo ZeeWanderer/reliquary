@@ -12,7 +12,13 @@ model {
       metadata { source 'apps/tracker/src/Main.qml' controls 'apps/tracker/src/WindowKeys.qml' cross 'apps/tracker/src/CrossMark.qml' materials 'apps/tracker/src/materials.cpp' textures 'apps/tracker/src/materials.qrc' tests 'apps/tracker/tests/window.cpp' }
     }
     instances = component 'Cabinet activation' {
-      metadata { source 'apps/tracker/src/desktopinstance.cpp' }
+      metadata {
+        source 'apps/tracker/src/desktopinstance.cpp' tests 'apps/tracker/tests/instance.py'
+        interaction 'reactivate' surface 'Existing cabinet and tray notice' gesture 'Launch Tracker again on the same display'
+        guard 'A running cabinet owns the display name'
+        result 'Raise the cabinet with its draft intact. A plain launch checks whether the executable has been replaced'
+        recovery 'If the running copy is out of date, show a notice to close and reopen Tracker'
+      }
       description 'One cabinet per display. The demo uses its own name. Use a runtime lock if the session bus is unavailable.'
     }
     tray = component 'Card tray and filters' {
