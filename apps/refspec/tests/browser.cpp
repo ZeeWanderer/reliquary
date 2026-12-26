@@ -10,6 +10,7 @@
 #include <QProcess>
 #include <QTest>
 #include <QSettings>
+#include <QSignalSpy>
 
 #define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
 
@@ -127,8 +128,14 @@ int main(int argc,char **argv)
     browser.compare(file("-strange\\nname"));
     ready();
     check(browser.lines().first().toMap()["line"]=="<b>plain</b>");
+    QSignalSpy comparisons(&browser,&Browser::comparisonChanged);
+    const auto previous=browser.file();
+    browser.compare(file("image"));
     browser.compare(file("old → new"));
+    check(browser.file()==previous && browser.pendingFile()==file("old → new"));
+    check(!browser.lines().isEmpty() && comparisons.isEmpty());
     ready();
+    check(comparisons.size()==1 && browser.pendingFile()<0 && browser.file()==file("old → new"));
     check(browser.summary().startsWith("Renamed"));
     browser.compare(file("image"));
     ready();

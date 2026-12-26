@@ -35,7 +35,7 @@ The **Automatic** terminal preset shows the command Refspec will run. On macOS i
 
 Refspec uses KDE Syntax Highlighting. Under `org.kde.syntax-highlighting/` in `$XDG_DATA_HOME` (normally `~/.local/share/`) on Linux or `~/Library/Application Support/` on macOS, put [language definitions](https://docs.kde.org/stable_kf6/en/kate/katepart/highlight.html) in `syntax/` as XML and [color themes](https://docs.kde.org/stable_kf6/en/kate/katepart/color-themes.html) in `themes/` as JSON files ending in `.theme`.
 
-To override a bundled definition or theme, increase its `version` or `revision` respectively. Reopen Settings to refresh the list, then reselect the file in the diff.
+Refspec includes [LikeC4](resources/syntax/likec4.xml) for `.c4`, `.likec4` and `.like-c4`. To [replace a bundled definition](https://api.kde.org/ksyntaxhighlighting-repository.html), keep its language name and give your copy a higher `version`. For themes, raise the `revision`. Reopen Settings to refresh the list, then reselect the file in the diff.
 
 </details>
 

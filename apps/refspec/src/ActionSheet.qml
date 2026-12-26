@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtQuick.Controls.Basic as Controls
 import "Commands.js" as Commands
+import "Actions.js" as Actions
 
 Controls.Popup {
     id: sheet
@@ -79,7 +80,9 @@ Controls.Popup {
         listing=false; caution=false; fields=[]; options=[]; values={}; info=""
         scroll.contentY=0
         const ctx=work.context
-        const entry=work.files[work.file] || {}
+        const fileCommand=["discard","trash","ignore","resolved"].includes(id)
+        const entry=work.files[fileCommand ? Actions.fileIndex(work) : work.file] || {}
+        if (fileCommand) set("file",entry.index)
         const stash=work.stashes[work.stash] || {}
         const prefs=work.prefs
         const actions=(prefs.actions || []).map((a,i)=>({a,i})).filter(({a})=>!a.scope || a.scope==="Repository")
@@ -512,7 +515,7 @@ Controls.Popup {
             if (!definition || work.root!==origin) return
             const selection={custom:definition,id:host.commit.id || browser.head || ""}
             if (definition.args?.includes("{file}") && work.section==="changes")
-                selection.file=work.files[work.file]?.name || ""
+                selection.file=work.files[Actions.fileIndex(work)]?.name || ""
             work.prepare("runAction",selection)
             break
         }
@@ -556,7 +559,7 @@ Controls.Popup {
             break
         case "mergetool": work.run(action,{value:work.prefs.mergetool || "",extra:useGitMerge ? "" : work.prefs.mergeProgram,
                                          message:work.prefs.mergeArgs || "{local} {base} {remote} {merged}"}); break
-        case "resolved": work.run("stage",{option:true}); break
+        case "resolved": work.run("stage",Object.assign(v,{option:true})); break
         case "ours": case "theirs": work.run("chooseSide",v); break
         case "branch": case "tag": case "worktree": v.extra=target; work.run(action,v); break
         case "resetOther": {

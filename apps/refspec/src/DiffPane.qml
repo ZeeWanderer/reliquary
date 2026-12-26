@@ -18,6 +18,7 @@ Panel {
     property bool compactReview: false
     property string fileAction: ""
     signal fileRequested()
+    property bool localControls: false
     property bool stageable: false
     property bool staged: false
     property bool expanded: false
@@ -358,7 +359,9 @@ Panel {
             return body.positionAt(pos.x,pos.y)
         }
         readonly property int gutter: view.paired ? 77 : 122
-        implicitHeight: Math.max(23,body.implicitHeight+6)
+        // Empty sides can retain a previously wrapped TextEdit height
+        // after changing layout. Only the side with text sets the row size.
+        implicitHeight: dataRow ? Math.max(code.minimumRowHeight,body.implicitHeight+6) : code.minimumRowHeight
         color: chosen ? "#69502b" : mark==="+" ? (view.Window.window?.skin?.["Diff.AddedBG"] || "#18382e") :
                mark==="-" ? (view.Window.window?.skin?.["Diff.DeletedBG"] || "#402629") :
                mark==="@" ? "#203342" : dataRow ? "#111719" : "#151d1e"
@@ -432,11 +435,19 @@ Panel {
     ListView {
         id: code
         objectName: "patch"
+        enabled: view.source.pendingFile<0
         anchors { top: banner.bottom; bottom: foot.top; left: parent.left; right: parent.right }
         clip: true; boundsBehavior: Flickable.StopAtBounds
         // Recoloring the same lines must not destroy their delegates.
         readonly property var displayed: view.rows
         model: displayed.length
+        readonly property int minimumRowHeight: 23
+        readonly property real page: height-(sideScroll.visible ? sideScroll.height : 0)
+        // If all logical rows fit on one page, wrapping alone can produce
+        // overflow. Keep that one page of delegates measured for pixel seeks.
+        readonly property bool singlePage: count<=Math.ceil(height/minimumRowHeight)
+        displayMarginBeginning: singlePage ? contentHeight : 0
+        displayMarginEnd: displayMarginBeginning
         TextMetrics { id: metrics; text: " "; font.family: view.work.prefs.codeFont || Materials.codeFont; font.pixelSize: view.work.prefs.fontSize || 13 }
         TextMetrics { id: columnMetric; text: "M"; font: metrics.font }
         readonly property real firstWidth: view.paired ? Math.round(width*view.ratio) : width
@@ -500,10 +511,60 @@ Panel {
             }
         }
     }
+    // The change lanes use logical rows. At fraction p of the scroll run,
+    // put row p*count (including its wrapped fraction) at p of the viewport.
+    // This reaches both endpoints exactly, without using estimated heights.
+    QtObject {
+        id: rowMap
+        readonly property real size: code.page/Math.max(1,code.minimumRowHeight*code.count)
+        property real position: 0
+        function seek(p) {
+            // A release can arrive before the next delegate layout.
+            position=p
+            if (p<=0) { code.positionViewAtBeginning(); return }
+            if (p>=1) { code.positionViewAtEnd(); return }
+            const line=p*code.count
+            const i=Math.floor(line)
+            if (!code.itemAtIndex(i)) code.positionViewAtIndex(i,ListView.Center)
+            const row=code.itemAtIndex(i)
+            if (row) code.contentY=row.y+(line-i)*row.height-p*code.page
+        }
+        function update() {
+            if (code.singlePage || code.page<=0) return
+            if (code.atYBeginning) { position=0; return }
+            if (code.atYEnd) { position=1; return }
+            // Each row is taller than its share of the page, so the
+            // intersection is unique. Search only the visible delegates.
+            const step=code.page/code.count
+            let low=code.indexAt(code.contentX+1,code.contentY+0.1)
+            if (low<0) return
+            let high=Math.min(code.count-1,low+Math.ceil(code.page/code.minimumRowHeight))
+            while (low<=high) {
+                const i=(low+high)>>1
+                const row=code.itemAtIndex(i)
+                if (!row) { high=i-1; continue }
+                const delta=code.contentY+step*i-row.y
+                if (delta<0) high=i-1
+                else if (delta>row.height-step) low=i+1
+                else {
+                    position=(i+delta/(row.height-step))/code.count
+                    return
+                }
+            }
+        }
+    }
+    Connections {
+        target: code
+        function onContentYChanged() { Qt.callLater(rowMap.update) }
+        function onContentHeightChanged() { Qt.callLater(rowMap.update) }
+        function onPageChanged() { Qt.callLater(rowMap.update) }
+        function onCountChanged() { Qt.callLater(rowMap.update) }
+    }
     Rail {
         id: rail
         view: code
         estimatedExtent: true
+        mapping: code.singlePage ? null : rowMap
         objectName: "diffRail"
         overview: Canvas {
             objectName: "diffMap"
@@ -543,10 +604,43 @@ Panel {
         visible: !code.count && !media.active
         text: view.source.summary || view.source.error || (view.source.busy ? "Reading…" : view.title ? "No text changes" : "Choose a file")
     }
+    component PositionDisplay: Readout {
+        id: display
+        required property string title
+        required property int position
+        required property int total
+        property string message: ""
+        readonly property string values: (position+1)+"/"+total
+        readonly property string fullText: message || (total ? title+" "+values : "")
+        // Only a pane resize changes the socket. Reserve the same digits
+        // throughout a comparison, including a jump across a power of ten.
+        readonly property int digits: String(total).length
+        Layout.preferredWidth: view.width>=780 ? 150 : view.width>=630 ? 116 : 94
+        Layout.fillWidth: true; Layout.maximumWidth: Layout.preferredWidth
+        Layout.minimumWidth: 65
+        Layout.preferredHeight: 29
+        illuminated: !!fullText
+        Accessible.role: Accessible.StaticText
+        Accessible.name: fullText
+        Label {
+            objectName: display.objectName+"Text"
+            anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
+            horizontalAlignment: Text.AlignHCenter
+            readonly property bool shortForm: (display.title.length+2+display.digits*2)*7.3>width
+            readonly property bool stacked: shortForm && (display.digits*2+3)*5.7>width
+            text: display.message || (!display.total ? "" : stacked ?
+                  display.title[0]+" "+(display.position+1)+"\n/"+display.total :
+                  (shortForm ? display.title[0] : display.title)+" "+display.values)
+            color: display.ink; mono: true
+            font.pixelSize: stacked ? 10 : 12; font.weight: Font.DemiBold
+            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 9
+        }
+        HoverHandler { id: hover }
+        Tip { shown: hover.hovered && display.illuminated; text: display.fullText }
+    }
     Rectangle {
         id: foot
-        visible: !view.compactReview || view.hunks.length>1 || view.filtered
-        anchors.bottom: parent.bottom; width: parent.width; height: visible ? 45 : 0; color: "#34373e"
+        anchors.bottom: parent.bottom; width: parent.width; height: 45; color: "#34373e"
         RowLayout {
             anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 4
             Key { visible: !view.compactReview; symbol: "prev"; hint: "Previous file"; onClicked: view.stepFile(-1) }
@@ -554,38 +648,54 @@ Panel {
             Key {
                 objectName: "operation-"+view.fileAction
                 Layout.leftMargin: 9
-                visible: !!view.fileAction; blocked: view.loading || view.work.writing
+                visible: view.localControls
+                Layout.preferredWidth: view.width>=720 ? 164 : view.width>=630 ? 122 : view.width>=525 ? 88 : 68
+                available: !!view.fileAction
+                blocked: view.loading || view.work.writing
                 kind: view.fileAction==="discard" ? Key.Danger : Key.Utility
-                text: view.fileAction==="ignore" ? "Ignore file…" : view.width<510 ? "Discard edits…" : "Discard file edits…"
-                hint: view.fileAction==="discard" ? "Discard all unstaged edits to this file" : "Add file to .gitignore"
+                legendLight: kind===Key.Danger ? Readout.Red : Readout.White
+                text: !available ? "" : view.fileAction==="ignore" ? (view.width<630 ? "Ignore…" : "Ignore file…") :
+                      view.width<720 ? "Discard…" : "Discard file edits…"
+                hint: !available ? "" : view.fileAction==="discard" ? "Discard all unstaged edits to this file" : "Add file to .gitignore"
                 hintDetail: view.title
                 KeySeparator { x: -7 }
                 onClicked: view.fileRequested()
             }
-            Label {
-                Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.leftMargin: 5
-                color: "#ffbc61"; font.pixelSize: 12
-                text: view.filtered ? "Filtered · "+(view.options.ignoreSpaces ? "whitespace " : "")+(view.options.ignoreCR ? "CR " : "") :
-                    view.blocks.length && !view.compactReview ? "Change "+(view.block+1)+" / "+view.blocks.length : ""
+            PositionDisplay {
+                objectName: "changePosition"
+                visible: !view.compactReview || view.width>=400 || view.filtered
+                Layout.leftMargin: view.width>=630 ? 5 : 0
+                title: "Change"; position: view.block; total: view.blocks.length
+                backlight: view.filtered ? Readout.Amber : Readout.Mint
+                message: view.filtered ? "Filter "+[view.options.ignoreSpaces ? "spaces" : "",
+                    view.options.ignoreCR ? "CR" : ""].filter(Boolean).join(" + ") : ""
+            }
+            Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
+            Key {
+                symbol: "prev"; available: view.hunks.length>1; blocked: view.loading
+                hint: "Previous hunk   "+Commands.display("Shift+F7"); onClicked: view.jump(-1)
+            }
+            PositionDisplay {
+                objectName: "hunkPosition"
+                title: "Hunk"; position: view.hunk; total: view.hunks.length
             }
             Key {
-                visible: view.filtered; text: "Clear filters"
-                objectName: "clearDiffFilters"
+                symbol: "next"; available: view.hunks.length>1; blocked: view.loading
+                hint: "Next hunk   F7"; onClicked: view.jump(1)
+            }
+            Key {
+                objectName: view.filtered ? "clearDiffFilters" : "applyHunk"
+                Layout.preferredWidth: view.width>=630 ? 146 : view.width>=525 ? 108 : 84
+                visible: view.localControls || view.filtered
+                available: view.filtered || (view.stageable && view.hunks.length>0)
+                legendLight: view.filtered ? Readout.Amber : Readout.Mint
+                kind: Key.Primary
                 blocked: view.loading || view.work.writing
-                onClicked: view.display({ignoreSpaces:false,ignoreCR:false})
-            }
-            Key { symbol: "prev"; visible: view.hunks.length>1; hint: "Previous hunk   "+Commands.display("Shift+F7"); onClicked: view.jump(-1) }
-            Label {
-                visible: view.hunks.length>0; Layout.leftMargin: 5; Layout.rightMargin: 5
-                text: (view.width>=580 ? "Hunk " : "")+(view.hunk+1)+" / "+view.hunks.length; font.pixelSize: 12
-            }
-            Key { symbol: "next"; visible: view.hunks.length>1; hint: "Next hunk   F7"; onClicked: view.jump(1) }
-            Key {
-                objectName: "applyHunk"
-                visible: view.stageable && !view.filtered && view.hunks.length>0; kind: Key.Primary
-                blocked: view.work.busy || view.work.writing
-                text: (view.staged ? "Unstage " : "Stage ")+(view.chosen.length ? view.chosen.length+(view.chosen.length===1 ? " line" : " lines") : "hunk")
-                onClicked: view.work.run(view.staged ? "unstage" : "stage",{hunk:view.hunk,lines:view.chosen})
+                text: !available ? "" : view.filtered ? (view.width<525 ? "Clear" : "Clear filters") :
+                      (view.staged ? "Unstage " : "Stage ")+(view.chosen.length ? view.chosen.length+(view.chosen.length===1 ? " line" : " lines") : "hunk")
+                hint: view.filtered ? "Clear filters" : text
+                onClicked: if (view.filtered) view.display({ignoreSpaces:false,ignoreCR:false})
+                           else view.work.run(view.staged ? "unstage" : "stage",{hunk:view.hunk,lines:view.chosen})
             }
         }
     }

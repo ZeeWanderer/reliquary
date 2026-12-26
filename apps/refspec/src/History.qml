@@ -178,18 +178,9 @@ Panel {
         anchors.fill: parent; anchors.leftMargin: 13; anchors.rightMargin: 7
         Legend { text: "History"; Layout.rightMargin: 4 }
         Key {
-            objectName: "branchFocus"
-            Layout.preferredWidth: 32; Layout.preferredHeight: 32
-            symbol: "branch"; lit: history.browser.branchFocused
-            enabled: !!history.browser.head
-            readonly property string roots: (history.browser.headBranch || "HEAD")+
-                (history.browser.tracking ? " and "+history.browser.upstream : "")
-            hint: history.browser.headBranch ? "Current branch" : "HEAD only"
-            hintDetail: lit ? "Showing "+roots+" · Click for all branches" : "Focus history on "+roots
-            onClicked: history.browser.focusBranch(!lit)
-        }
-        Key {
             visible: history.first>=0 && history.last>history.first
+            Layout.preferredWidth: 132; Layout.preferredHeight: 30
+            legendLight: Readout.White
             text: (history.last-history.first+1)+" selected ×"; hint: "Clear commit range"
             onClicked: history.rangeEnd=-1
         }
@@ -197,15 +188,20 @@ Panel {
 
         Readout {
             id: totalsScreen
-            visible: !!delta.text || total.available
-            Layout.preferredWidth: indicators.implicitWidth+20
-            Layout.preferredHeight: 26
+            visible: history.width>=490 && (!!delta.text || total.available)
+            Layout.preferredWidth: total.visible ? (delta.visible ? 202 : 138) : 100
+            Layout.minimumWidth: 0
+            Layout.preferredHeight: 30
             Layout.rightMargin: 4
             Row {
                 id: indicators
                 anchors.centerIn: parent; spacing: 12
+                readonly property real slot: Math.max(0,totalsScreen.width-18-(total.visible && delta.visible ? spacing : 0))
                 Label {
                     id: delta
+                    width: indicators.slot*(total.visible ? 0.46 : 1)
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 9
+                    horizontalAlignment: Text.AlignHCenter
                     visible: !!text; text: history.browser.divergence
                     color: totalsScreen.ink; font.pixelSize: 12; mono: true
                     HoverHandler { id: deltaHover }
@@ -217,6 +213,9 @@ Panel {
                 }
                 Label {
                     id: total
+                    width: indicators.slot*(delta.visible ? 0.54 : 1)
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 9
+                    horizontalAlignment: Text.AlignHCenter
                     readonly property bool available: history.width>716 && (history.timeline?.total ?? -1)>=0
                     visible: available
                     readonly property int count: history.timeline?.total ?? 0
@@ -225,9 +224,21 @@ Panel {
                 }
             }
         }
+        Key {
+            objectName: "branchFocus"
+            Layout.preferredWidth: 32; Layout.preferredHeight: 30
+            symbol: "branch"; lit: history.browser.branchFocused
+            enabled: !!history.browser.head
+            readonly property string roots: (history.browser.headBranch || "HEAD")+
+                (history.browser.tracking ? " and "+history.browser.upstream : "")
+            hint: history.browser.headBranch ? "Current branch" : "HEAD only"
+            hintDetail: lit ? "Showing "+roots+" · Click for all branches" : "Focus history on "+roots
+            onClicked: history.browser.focusBranch(!lit)
+        }
         Field {
             id: match
             objectName: "search"
+            Layout.preferredHeight: 30
             Layout.preferredWidth: Math.min(280,history.width*0.38); Layout.minimumWidth: 94
             rightPadding: 30
             Accessible.name: "Search history"

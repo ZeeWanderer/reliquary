@@ -23,7 +23,6 @@ Readout {
         return end<0 ? reason : reason.slice(0,end+1)
     }
     backlight: failure || (warning && !progress) ? Readout.Amber : Readout.Mint
-    illuminated: !!progress
     implicitHeight: 46
     Item {
         anchors.fill: parent

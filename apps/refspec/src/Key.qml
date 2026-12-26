@@ -34,7 +34,7 @@ Controls.AbstractButton {
         kind===Key.Command ? Materials.command : Materials.utility
     // Both stops allow one pixel of travel. The fixed lower lip hides
     // more of the recessed cap until release trips the latch.
-    readonly property int lift: latched ? (down ? 2 : 1) : (down || unavailable ? 0 : -1)
+    readonly property int lift: latched ? (down ? 2 : 1) : (down || (unavailable && !programmable) ? 0 : -1)
     readonly property int legendOffset: lift+(pilot ? 2 : 0)
     implicitHeight: 34
     implicitWidth: !text && symbol ? 34 : Math.max(32,caption.implicitWidth+(symbol ? 44 : 24)+legendReserve)
@@ -123,8 +123,15 @@ Controls.AbstractButton {
                 sourceComponent: Readout {
                     objectName: key.objectName+"Display"
                     backlight: key.legendLight
-                    dimmed: !key.enabled
-                    illuminated: !dimmed
+                    illuminated: !!key.text
+                    dimmed: key.unavailable
+                    Label {
+                        anchors.fill: parent; anchors.leftMargin: 3; anchors.rightMargin: 3
+                        horizontalAlignment: Text.AlignHCenter
+                        text: key.text; mono: true; color: parent.ink
+                        font.weight: Font.DemiBold; font.pixelSize: 13
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10
+                    }
                 }
             }
         }
@@ -132,6 +139,7 @@ Controls.AbstractButton {
     contentItem: Item {
         Label {
             id: caption
+            visible: !key.programmable
             anchors.centerIn: parent; anchors.verticalCenterOffset: key.legendOffset
             anchors.horizontalCenterOffset: key.symbol ? 11 : -key.legendReserve/2
             text: key.text; mono: key.programmable

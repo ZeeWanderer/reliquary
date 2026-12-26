@@ -170,6 +170,45 @@ int main(int argc,char **argv)
         check(QFile::exists("other") && work.files().at(0).toMap()["path"]=="review.cpp");
         shot("stable-after-pull");
         QObject::disconnect(&work,nullptr,&checks,nullptr);
+
+        // A file request moves list focus immediately but leaves the previous
+        // comparison intact and non-actionable until the winning read arrives.
+        save("second.txt","second\n");
+        save("third.txt","third\n");
+        work.refresh(); wait(); QTest::qWait(80);
+        check(work.file()==0 && work.files().size()==3);
+        auto *state=ui("operationState"), *selected=ui("selectedRevision");
+        auto *button=ui("operation-discard"), *apply=ui("applyHunk");
+        check(state && selected && button && apply);
+        const auto bounds=[](QQuickItem *item){return item->mapRectToScene(item->boundingRect());};
+        const auto fixed=[&]{return QList<QRectF>{bounds(state),bounds(selected),bounds(button),bounds(apply),
+                                                   bounds(ui("changePosition")),bounds(ui("hunkPosition"))};};
+        const auto initial=fixed();
+        check(state->width()==100 && !selected->property("illuminated").toBool());
+        check(ui("operation-discardDisplay")->property("backlight").toInt()==3);
+        const auto old=work.lines();
+        patches.clear();
+        QSignalSpy moved(button,&QQuickItem::widthChanged);
+        work.choose(1);
+        check(work.pendingFile()==1 && work.file()==0 && work.lines()==old);
+        check(ui("unstaged")->property("currentIndex")==1 && work.patchTarget().isEmpty());
+        check(!button->isEnabled() && !apply->isEnabled() && state->property("text")=="READY");
+        work.choose(2);
+        check(work.pendingFile()==2 && patches.isEmpty());
+        wait(); QTest::qWait(55);
+        check(work.pendingFile()<0 && work.file()==2 && patches.size()==1);
+        check(ui("operation-ignore")==button && ui("operation-ignoreDisplay")->property("backlight").toInt()==2);
+        check(!apply->isEnabled() && !ui("applyHunkDisplay")->property("illuminated").toBool());
+        check(fixed()==initial && moved.isEmpty());
+        shot("stable-ignore");
+        work.choose(0); wait(); QTest::qWait(55);
+        check(ui("operation-discard")==button && fixed()==initial && moved.isEmpty());
+        shot("stable-discard");
+        work.show("dashboard"); wait(); QTest::qWait(80);
+        check(bounds(state)==initial.at(0) && bounds(selected)==initial.at(1));
+        check(selected->property("illuminated").toBool());
+        shot("stable-status");
+        work.show("changes"); wait();
         // The next repository has identical preferences, but must not inherit
         // transient comparison switches from this worktree.
         check(work.diffOptions()["marks"].toBool());
@@ -262,6 +301,69 @@ int main(int argc,char **argv)
             }
             qFatal("File missing from diff");
         };
+        // The same file has long runs of plain lines and tall wrapped lines.
+        // Crossing that boundary must not change the grab point or grip size.
+        for (bool split : {true,false}) for (int count : {180,12}) {
+            QByteArray content;
+            for (int i=0;i<count;++i) {
+                const bool tall=i>=count/3 && i<2*count/3;
+                content+=QByteArray::number(i)+" "+QByteArray("item ").repeated(tall ? (count<20 ? 640 : 130) : 1)+"\n";
+            }
+            save("Mixed.txt",content);
+            work.refresh(); wait(); selectFile("Mixed.txt");
+            auto *diff=visibleChild(window->contentItem(),"workDiff");
+            if (diff->property("paired").toBool()!=split) click("diff-split");
+            auto *list=visibleChild(diff,"patch");
+            auto *grip=visibleChild(diff,"mapGlass");
+            auto *track=visibleChild(diff,"scrollRail");
+            check(list && grip && track);
+            QTest::qWait(70);
+            const auto top=[&]{return grip->mapToScene(QPointF()).y();};
+            const auto start=top(), length=grip->height(), run=track->property("run").toReal();
+            check(run>10 && list->property("atYBeginning").toBool());
+            const auto grab=grip->mapToScene({grip->width()/2,length*0.3}).toPoint();
+            QTest::mouseMove(window,grab);
+            QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,grab);
+            check(track->property("pressed").toBool());
+            auto drag=[&](double fraction) {
+                const int dy=qRound(run*fraction);
+                const auto p=grab+QPoint(0,dy);
+                QTest::mouseMove(window,p);
+                QTest::qWait(35);
+                if (grip->height()!=length || qAbs(top()-start-dy)>1.5)
+                    qFatal("Map at %g, %d rows, split %d: length %g -> %g, moved %g instead of %d",
+                           fraction,count,split,length,grip->height(),top()-start,dy);
+                if (count==180 && fraction>0 && fraction<1) {
+                    const auto progress=dy/run;
+                    const auto index=qFloor(progress*count);
+                    auto *row=visibleChild(diff,"diffCell-"+QString::number(index));
+                    check(row);
+                    const auto anchor=row->mapToItem(list,{0,(progress*count-index)*row->height()});
+                    check(qAbs(anchor.y()-progress*list->height())<=1.5);
+                }
+                return p;
+            };
+            for (double portion : {0.22,0.35,0.36,0.37,0.5,0.7,0.92,1.0}) drag(portion);
+            check(list->property("atYEnd").toBool());
+            drag(0);
+            check(list->property("atYBeginning").toBool());
+            auto p=drag(0.46);
+            QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,p);
+            QTest::qWait(90);
+            check(qAbs(top()-start-(p.y()-grab.y()))<1.5 && grip->height()==length);
+            const auto target=list->mapToScene({list->width()*0.68,list->height()*0.44}).toPoint();
+            const auto released=top();
+            for (int i=0;i<12;++i) {
+                const auto previous=top();
+                QWheelEvent event(target,window->mapToGlobal(target),{0,-68},{},Qt::NoButton,{},Qt::NoScrollPhase,false);
+                QGuiApplication::sendEvent(window,&event);
+                check(event.isAccepted());
+                QTest::qWait(20);
+                check(grip->height()==length && top()>=previous-0.5);
+            }
+            check(top()>released+1);
+            selectFile("short.txt");
+        }
         for (bool split : {true,false}) for (bool wrapped : {false,true}) {
             QByteArray content;
             for (int i=0;i<1100;++i) {
@@ -594,7 +696,7 @@ int main(int argc,char **argv)
 #endif
         const auto syntax=QDir(data).filePath("org.kde.syntax-highlighting/syntax");
         check(QDir().mkpath(syntax));
-        const auto language=[&](int version,QByteArray keyword) {
+        const auto language=[&](int version,QByteArray keyword,bool overrideLikeC4=false) {
             auto xml=QByteArray(R"(<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE language>
 <language name="Refspec Test" version="VERSION" kateversion="5.0" section="Other" extensions="*.rsdemo">
@@ -605,7 +707,8 @@ int main(int argc,char **argv)
   <itemDatas><itemData name="Normal" defStyleNum="dsNormal"/><itemData name="Keyword" defStyleNum="dsKeyword"/></itemDatas>
  </highlighting>
 </language>)");
-            save(syntax+"/test.xml",xml.replace("VERSION",QByteArray::number(version)).replace("TOKEN",keyword));
+            if (overrideLikeC4) xml.replace("Refspec Test","LikeC4").replace("*.rsdemo","*.c4");
+            save(syntax+(overrideLikeC4 ? "/likec4.xml" : "/test.xml"),xml.replace("VERSION",QByteArray::number(version)).replace("TOKEN",keyword));
         };
         const QString source="change.rsdemo";
         save(source,"ALPHA BETA\n");
@@ -619,6 +722,27 @@ int main(int argc,char **argv)
         const auto after=work.lines().first().toMap();
         check(after["rich"].toString().contains(">BETA</font>") && before["line"]==after["line"]);
         check(QFile::remove(source));
+        // A newer user definition replaces the resource without a restart.
+        // Removing it must restore the bundled grammar, including lexer state.
+        const QString model="example.c4";
+        save(model,R"(model {
+  server = component 'API'
+  /*
+  model
+  */
+}
+)");
+        work.refresh(); wait(); choose(model);
+        const auto rich=[&](int line){return work.lines().at(line).toMap()["rich"].toString();};
+        check(rich(0).contains(">model</font>") && !rich(3).contains(">model</font>"));
+        shot("likec4");
+        language(42,"server",true);
+        choose(model);
+        check(!rich(0).contains(">model</font>") && rich(1).contains(">server</font>"));
+        check(QFile::remove(syntax+"/likec4.xml"));
+        choose(model);
+        check(rich(0).contains(">model</font>"));
+        check(QFile::remove(model));
     }
     {
         const QString file="Scope.cpp";
@@ -628,6 +752,11 @@ int main(int argc,char **argv)
         choose(file);
         check(QTest::qWaitFor([&]{return visibleChild(window->contentItem(),"diffMap")!=nullptr;},1500));
         check(visibleChild(window->contentItem(),"operation-ignore"));
+        auto *map=visibleChild(window->contentItem(),"diffMap");
+        auto *left=visibleChild(window->contentItem(),"mapRunner0");
+        auto *right=visibleChild(window->contentItem(),"mapRunner1");
+        check(left && right && map->width()>=8);
+        check(left->mapToItem(map,{left->width(),0}).x()<=0 && right->mapToItem(map,{0,0}).x()>=map->width());
         shot("diff-map");
         const auto comment=work.lines().at(121).toMap()["rich"].toString();
         check(comment.contains("<font") && !comment.contains(">int</font>"));
@@ -673,8 +802,25 @@ int main(int argc,char **argv)
     check(discardFile->mapToItem(diff,{0,0}).y()>diff->height()-50);
     QTest::keyClick(window,Qt::Key_End,Qt::ControlModifier|Qt::AltModifier);
     check(diff->property("block")==1 && diff->property("hunk")==1);
+    auto *changeScreen=visibleChild(diff,"changePosition");
+    auto *hunkScreen=visibleChild(diff,"hunkPosition");
+    check(changeScreen && hunkScreen);
+    const auto positions=[&]{return qMakePair(changeScreen->mapRectToScene(changeScreen->boundingRect()),
+                                              hunkScreen->mapRectToScene(hunkScreen->boundingRect()));};
+    const auto seats=positions();
+    check(changeScreen->property("fullText")=="Change 2/2" && hunkScreen->property("fullText")=="Hunk 2/2");
+    shot("diff-instruments");
+    if (qEnvironmentVariableIsSet("REFSPEC_SHOTS")) {
+        const auto size=window->size();
+        window->resize(860,540);
+        shot("diff-narrow");
+        window->resize(size);
+        QTest::qWait(200);
+    }
     QTest::keyClick(window,Qt::Key_Home,Qt::ControlModifier|Qt::AltModifier);
     check(diff->property("block")==0);
+    check(changeScreen->property("fullText")=="Change 1/2" && hunkScreen->property("fullText")=="Hunk 1/2");
+    check(positions()==seats);
     click("diff-lastChange");
     check(diff->property("block")==1);
     click("diff-firstChange");
@@ -1458,6 +1604,7 @@ int main(int argc,char **argv)
     QTest::keyClick(window,Qt::Key_Comma,Qt::ControlModifier);
     wait();
     check(QTest::qWaitFor([&]{return work.options()["languages"].toStringList().contains("Refspec Test");}));
+    check(work.options()["languages"].toStringList().contains("LikeC4"));
     check(work.options()["themes"].toStringList().contains("Atom One Dark"));
     auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
     check(settings && QTest::qWaitForWindowExposed(settings));

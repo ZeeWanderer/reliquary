@@ -165,7 +165,7 @@ struct Workspace::State {
     refspec::Details saved;
     refspec::Preview preview;
     QVariantList files;
-    int selected = -1, stash = -1;
+    int selected = -1, stash = -1, pendingFile = -1;
     QThreadPool pool;
     std::stop_source stop, transferStop;
     QString transfer;
@@ -378,7 +378,7 @@ struct Workspace::State {
         context.clear();
     }
 
-    void read(Read read,Delivery failed={},bool scan=false,unsigned background=0)
+    void read(Read read,Delivery failed={},bool scan=false,unsigned background=0,int fileRequest=-1)
     {
         cancelRefresh();
         refreshing=background;
@@ -390,6 +390,7 @@ struct Workspace::State {
         stop.request_stop();
         stop = std::stop_source{};
         const auto token = stop.get_token();
+        pendingFile=fileRequest;
         scanning=scan && !background;
         busy=!background;
         if (!background) emit ui.activityChanged();
@@ -574,12 +575,12 @@ struct Workspace::State {
         return qMax(0,fallback);
     }
 
-    void rememberFile()
+    void rememberFile(int index)
     {
-        if (selected<0) return;
-        if (stash>=0) position().stashPath=saved.paths.at(selected).after;
+        if (index<0) return;
+        if (stash>=0) position().stashPath=saved.paths.at(index).after;
         else {
-            const auto &entry=snapshot.entries.at(selected);
+            const auto &entry=snapshot.entries.at(index);
             position().path=entry.path;
             position().staged=entry.staged;
         }
@@ -661,7 +662,7 @@ struct Workspace::State {
                 preview=std::move(next.view);
                 if (!next.problem.isEmpty()) error=next.problem;
                 if (stash>=0) position().stash=snapshot.stashes.at(stash).toMap()["id"].toString();
-                rememberFile();
+                rememberFile(selected);
                 if (page=="changes") {
                     publish(snapshot.tallies);
                 } else if (ui.stashCount()!=snapshot.stashes.size()) {
@@ -756,6 +757,7 @@ int Workspace::stash() const { return d->stash; }
 QString Workspace::sequenceProgress() const { return d->snapshot.info.value("progress").toString(); }
 QString Workspace::operation() const { return d->recoveries.value(root()).toString(); }
 int Workspace::file() const { return d->selected; }
+int Workspace::pendingFile() const { return busy() ? d->pendingFile : -1; }
 QVariantList Workspace::lines() const { return d->preview.patch.rows; }
 QVariantMap Workspace::unifiedLayout() const { return d->preview.patch.unifiedLayout; }
 QVariantMap Workspace::splitLayout() const { return d->preview.patch.splitLayout; }
@@ -882,6 +884,7 @@ bool Workspace::saveSettings(const QString &path,const QVariantMap &expected,
     d->applyPreferences();
     if (previous!=refspec::Preferences(diffOptions()) && !writing()) {
         if (d->scanning) d->reload();
+        else if (pendingFile()>=0) loadPreview(pendingFile(),false);
         else if (file()>=0) loadPreview(file(),true);
     }
     return !d->remember || d->settings.status()==QSettings::NoError;
@@ -904,7 +907,10 @@ void Workspace::setDiffOptions(const QVariantMap &values)
     d->error.clear();
     d->notice.clear();
     emit diffOptionsChanged();
-    if (section()!="dashboard" && file()>=0) loadPreview(file(),true);
+    if (section()!="dashboard") {
+        if (pendingFile()>=0) loadPreview(pendingFile(),false);
+        else if (file()>=0) loadPreview(file(),true);
+    }
 }
 
 QVariantMap Workspace::patchTarget() const
@@ -1174,30 +1180,25 @@ void Workspace::choose(int index)
 void Workspace::loadPreview(int index,bool restyle)
 {
     if (d->scanning || locked(root()) || index<0 || index>=d->files.size()) return;
-    const bool switching=d->selected!=index;
-    d->selected=index;
-    if (switching) {
-        d->preview={};
+    // The file list follows the request immediately. Publish the caption,
+    // patch and action target together only after this read wins its race.
+    d->rememberFile(index);
+    const auto publish=[this,index](refspec::Preview preview) {
+        d->selected=index;
+        d->preview=std::move(preview);
         emit previewChanged();
-        d->rememberFile();
-    }
+    };
     const auto prefs=refspec::Preferences(diffOptions());
     const auto selectedStash=section()=="stashes";
-    d->read([this,index,selectedStash,prefs,state=d->snapshot,saved=d->saved,
+    d->read([publish,index,selectedStash,prefs,state=d->snapshot,saved=d->saved,
              result=restyle ? d->preview : refspec::Preview{}](std::stop_token token) mutable {
         if (!result.patch.restyle(prefs,token)) {
             if (selectedStash)
                 result.patch=refspec::coloredCompare(state.location.path,saved.paths.at(index),prefs,token);
             else result=refspec::preview(state,index,prefs,token);
         }
-        return [this,result=std::move(result)] {
-            d->preview=result;
-            emit previewChanged();
-        };
-    },[this] {
-        d->preview={};
-        emit previewChanged();
-    });
+        return [publish,result=std::move(result)]() mutable { publish(std::move(result)); };
+    },[publish] { publish({}); },false,0,index);
 }
 
 void Workspace::chooseStash(int index)
@@ -1285,7 +1286,9 @@ void Workspace::run(const QString &verb, const QVariantMap &params)
     const bool reviewed=(verb=="amend" || verb=="commit") && params.value("reviewed").toBool();
     const auto state = local && !reviewed ? d->snapshot : d->prepared;
     if (reviewed && !state.info.contains("staged")) return;
-    if (params.contains("expectedPath") && (params.value("expectedPath")!=files().value(file()).toMap()["path"] ||
+    const int targetFile=params.value("file",file()).toInt();
+    if (params.contains("expectedPath") && (targetFile!=(pendingFile()>=0 ? pendingFile() : file()) ||
+        params.value("expectedPath")!=files().value(targetFile).toMap()["path"] ||
         params.value("expectedHead")!=state.location.head)) {
         d->error="The selected file changed. Review the current path first.";
         emit activityChanged();
@@ -1338,12 +1341,12 @@ void Workspace::run(const QString &verb, const QVariantMap &params)
             d->storePreferences(key,defaults);
         }
     }
-    cmd.file = params.value("file",file()).toInt();
+    cmd.file = targetFile;
     cmd.stash = stash();
     cmd.hunk = params.value("hunk",-1).toInt();
     cmd.selection = params.value("lines").toList();
     cmd.paths = params.value("paths").toList();
-    cmd.patch = d->preview.raw;
+    if (targetFile==file()) cmd.patch = d->preview.raw;
     cmd.diff = refspec::Preferences(diffOptions()).diff;
     cmd.arguments = params.value("arguments").toStringList();
     if (verb=="resolve" && !d->preview.editable) return;

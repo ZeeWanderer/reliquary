@@ -11,16 +11,22 @@ Item {
     function restore(y) { files.forceLayout(); rail.seek(y) }
     function focusList() { files.forceActiveFocus() }
     Label {
-        x: 13; height: 35; width: parent.width-24
-        text: "■   CHANGED FILES   " + area.browser.files.length
+        id: heading
+        x: 13; height: 35
+        text: "■   CHANGED FILES"
         font.pixelSize: 11; font.weight: Font.Black; font.letterSpacing: 1; color: "#ffb652"
+    }
+    Meter {
+        anchors.left: heading.right; anchors.leftMargin: 8
+        anchors.verticalCenter: heading.verticalCenter
+        text: String(area.browser.files.length)
     }
     ListView {
         id: files
         objectName: "changes"
         anchors.fill: parent; anchors.topMargin: 35
         clip: true; model: area.browser.files
-        currentIndex: area.browser.file
+        currentIndex: Actions.fileIndex(area.browser)
         keyNavigationEnabled: false
         boundsBehavior: Flickable.StopAtBounds
         function choose(index) {
@@ -35,7 +41,7 @@ Item {
         delegate: PathRow {
             width: rail.rowWidth
             work: area.browser.workspace; committed: true
-            chosen: index===area.browser.file
+            chosen: index===files.currentIndex
             onClicked: files.choose(index)
         }
     }

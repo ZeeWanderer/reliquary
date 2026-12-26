@@ -344,7 +344,7 @@ Panel {
             contentItem: Item {
                 Rectangle {
                     id: hinge
-                    x: row.section ? 7 : 24+(row.modelData.indent-1)*14
+                    x: row.section ? (row.width<197 ? 4 : 7) : (row.width<197 ? 16 : 24)+(row.modelData.indent-1)*14
                     anchors.verticalCenter: parent.verticalCenter
                     visible: row.heading
                     width: 16; height: 16; radius: 3
@@ -360,19 +360,19 @@ Panel {
                 RefMark {
                     id: marker
                     visible: !!row.glyph
-                    x: row.heading ? hinge.x+hinge.width+6 : row.child ? 25+(row.modelData.indent-1)*14 : 9
+                    x: row.heading ? hinge.x+hinge.width+(row.width<197 ? 3 : 6) : row.child ? 25+(row.modelData.indent-1)*14 : 9
                     anchors.verticalCenter: parent.verticalCenter
                     kind: row.glyph; strokeColor: row.ink
                 }
                 Label {
                     id: name
-                    x: marker.x+(marker.visible ? 23 : 0); width: Math.max(0,parent.width-x-amount.width-12)
+                    x: marker.x+(marker.visible ? (row.width<197 ? 19 : 23) : 0); width: Math.max(0,parent.width-x-amount.width-10)
                     height: row.modelData.detail ? 26 : parent.height
                     text: row.section && row.width<211 ? ({"heads":"Local","pins":"Pinned"})[row.modelData.id] || row.modelData.name : row.modelData.name
                     elide: Text.ElideMiddle
                     font.pixelSize: row.section ? (row.width<197 ? 10 : 12) : row.heading ? 13 : 14
                     font.capitalization: row.section ? Font.AllUppercase : Font.MixedCase
-                    font.letterSpacing: row.section ? 0.6 : 0
+                    font.letterSpacing: row.section && row.width>=197 ? 0.6 : 0
                     font.weight: row.section ? Font.Black : row.selected || row.heading ? Font.Bold : Font.Normal
                     color: row.selected || row.modelData.active || row.remote ? row.ink :
                            !row.available ? "#9ba6b3" : row.section ? "#f0ecdf" : "#d4dae1"
@@ -381,19 +381,16 @@ Panel {
                     x: name.x; width: name.width; y: 25; text: row.modelData.detail || ""
                     font.pixelSize: 12; color: "#abb6c3"
                 }
-                Item {
+                Loader {
                     id: amount
-                    anchors.right: parent.right; anchors.rightMargin: 7
+                    active: row.heading && !row.folder
+                    anchors.right: parent.right; anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
-                    width: row.heading && !row.folder ? Math.max(30,digits.implicitWidth+12) : 0
-                    height: 21
-                    Readout { id: countLens; visible: row.section; anchors.fill: parent; dimmed: !row.modelData.count || digits.text==="0" }
-                    Label {
-                        id: digits
-                        objectName: "count-"+row.modelData.id
-                        anchors.centerIn: parent; mono: true; font.pixelSize: 11
-                        text: row.heading && !row.folder ? row.modelData.count || "–" : ""
-                        color: row.section ? countLens.ink : countLens.dimmed ? "#95a1a7" : "#a8cfe8"
+                    width: active ? (row.width<197 ? 30 : 40) : 0; height: 21
+                    sourceComponent: Meter {
+                        objectName: "countLens-"+row.modelData.id
+                        labelName: "count-"+row.modelData.id
+                        text: row.modelData.count || ""
                     }
                 }
             }

@@ -27,6 +27,11 @@ function path(browser,name) {
     ]
 }
 
+// Selection leads the preview so rapid stepping can supersede a slow read.
+function fileIndex(source) {
+    return source.pendingFile>=0 ? source.pendingFile : source.file
+}
+
 function fileKeys() {
     return [["Files","Previous or next file","↑ / ↓"],["Files","Open selected file","Return"]]
 }

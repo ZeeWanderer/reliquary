@@ -94,7 +94,7 @@ Rectangle {
                 option.detail="Repository"+(mode && mode!=="Default" ? (supported ? " · "+mode : " · editor default") : "")
                 entries.push(option)
                 if (item.missing) continue
-                const file=bar.work.section==="changes" ? bar.work.files[bar.work.file]?.name : ""
+                const file=bar.work.section==="changes" ? bar.work.files[Actions.fileIndex(bar.work)]?.name : ""
                 const targets=item.projects.slice()
                 if (file) targets.unshift(file)
                 for (const target of targets) {
@@ -197,20 +197,13 @@ Rectangle {
                     lit: bar.work.section===modelData && !bar.comparing
                     enabled: !bar.work.bare || modelData==="dashboard"
                     onClicked: bar.command(modelData)
-                    Readout {
+                    Meter {
                         visible: page.counted
                         x: parent.width-38; y: 8+page.legendOffset
-                        width: 32; height: 18
-                        illuminated: page.total>0; dimmed: !illuminated
-                        Label {
-                            objectName: page.modelData+"Tally"
-                            anchors.centerIn: parent
-                            width: parent.width-4; horizontalAlignment: Text.AlignHCenter
-                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8
-                            text: page.total<0 ? "" : page.limited ? "500+" : page.total>999 ? "999+" : String(page.total)
-                            color: parent.ink
-                            mono: true; font.pixelSize: 11; font.weight: Font.Bold
-                        }
+                        width: 32; height: 18; inset: 2
+                        objectName: page.modelData+"Counter"
+                        labelName: page.modelData+"Tally"
+                        text: page.total<0 ? "" : page.limited ? "500+" : page.total>999 ? "999+" : String(page.total)
                     }
                 }
             }
@@ -276,14 +269,14 @@ Rectangle {
             Layout.preferredWidth: bar.branchWidth; Layout.preferredHeight: 33
             background: Readout {
                 id: branchScreen
-                backlight: Readout.Amber; illuminated: branch.hovered
-                border.color: branch.visualFocus ? "#ffca70" : "#090b0c"
+                backlight: Readout.Amber
+                border.color: branch.visualFocus ? "#ffca70" : branch.hovered ? "#a88452" : "#090b0c"
+                Label {
+                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 20
+                    mono: true; font.pixelSize: 13; color: branchScreen.ink; text: bar.browser.branch; elide: Text.ElideMiddle
+                }
+                Label { visible: !bar.work.bare; anchors.right: parent.right; anchors.rightMargin: 7; height: parent.height; color: branchScreen.ink; text: "▾" }
             }
-            Label {
-                anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 20
-                mono: true; font.pixelSize: 13; color: branchScreen.ink; text: bar.browser.branch; elide: Text.ElideMiddle
-            }
-            Label { visible: !bar.work.bare; anchors.right: parent.right; anchors.rightMargin: 7; height: parent.height; color: branchScreen.ink; text: "▾" }
         }
     }
 }

@@ -79,10 +79,11 @@ RowLayout {
         HoverHandler { id: overPath }
         Tip { shown: overPath.hovered; text: path.text; detail: bar.pane.source.summary }
     }
-    Label {
-        visible: bar.textDiff && bar.width>=970
-        mono: true; font.pixelSize: 12; color: "#ffbc61"
-        text: bar.pane.source.summary; Layout.rightMargin: 6
+    Meter {
+        visible: bar.width>=970
+        Layout.preferredWidth: 128; Layout.preferredHeight: 29; Layout.rightMargin: 6
+        pixelSize: 12; inset: 6
+        text: bar.textDiff ? bar.pane.source.summary : ""
     }
     component Tool: Key {
         Layout.preferredWidth: 30; Layout.preferredHeight: 31

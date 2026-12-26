@@ -42,14 +42,16 @@ target_link_libraries(refspec_ui PUBLIC refspec_git reliquary_desktopplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent Qt6::Svg)
 set_source_files_properties(tools.cpp browser.cpp historymodel.cpp main.cpp repositories.cpp workspace.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 qt_add_resources(refspec_ui icon PREFIX "/" BASE "../resources" FILES ../resources/refspec.svg)
+qt_add_resources(refspec_ui languages PREFIX "/org.kde.syntax-highlighting/syntax-addons"
+    BASE "../resources/syntax" FILES ../resources/syntax/likec4.xml)
 qt_add_shaders(refspec_ui indicators PREFIX "/" BASE "../resources" GLSL "300 es,330"
-    FILES ../resources/indicator.frag)
+    FILES ../resources/indicator.frag ../resources/phosphor.frag)
 
 reliquary_add_desktop(refspec main.cpp)
 qt_add_qml_module(refspec URI Refspec.App QML_FILES
     Main.qml RefspecWindow.qml Hotkey.qml ReferencePanel.qml ShortcutList.qml SshIdentities.qml Dashboard.qml Changes.qml History.qml HistoryRow.qml AuthorMark.qml RefBadge.qml PathRow.qml Navigation.qml Tip.qml Hint.qml PopupFrame.qml PreferencesWindow.qml GitSettings.qml CollectionSettings.qml ActionInputs.qml Panel.qml Field.qml Revision.qml
     Commands.js Actions.js HistoryActions.js ActionMenu.qml MenuPanel.qml ActionSheet.qml SyncPanel.qml TransferDisplay.qml CommandBar.qml Editor.qml WorkPage.qml Resolve.qml DiffPane.qml MediaReview.qml DiffBar.qml FileGroup.qml
-    Materials.js Indicator.qml IndicatorSettings.qml Rocker.qml Readout.qml RefMark.qml KeySymbol.qml Key.qml KeySeat.qml KeySeparator.qml Picker.qml ChoiceKey.qml Label.qml ScrollWell.qml ScrollGrip.qml Rail.qml Divider.qml Legend.qml ToolbarEditor.qml Repositories.qml WorkspaceSets.qml InspectorWindow.qml)
+    Materials.js Indicator.qml IndicatorSettings.qml Rocker.qml Readout.qml Meter.qml RefMark.qml KeySymbol.qml Key.qml KeySeat.qml KeySeparator.qml Picker.qml ChoiceKey.qml Label.qml ScrollWell.qml ScrollGrip.qml MapGrip.qml Rail.qml Divider.qml Legend.qml ToolbarEditor.qml Repositories.qml WorkspaceSets.qml InspectorWindow.qml)
 target_link_libraries(refspec PRIVATE refspec_ui)
 if(RELIQUARY_PLASMA)
     target_compile_definitions(refspec PRIVATE RELIQUARY_DBUS)

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language>
+<language name="LikeC4" section="Markup" extensions="*.c4;*.likec4;*.like-c4" version="1" kateversion="5.0">
+  <highlighting>
+    <list name="declarations">
+      <item>specification</item><item>model</item><item>views</item><item>deployment</item>
+      <item>element</item><item>relationship</item><item>tag</item><item>color</item>
+      <item>view</item><item>dynamic</item><item>global</item><item>extend</item>
+      <item>node</item><item>instanceOf</item><item>deploymentNode</item>
+    </list>
+    <list name="directives">
+      <item>include</item><item>exclude</item><item>where</item><item>with</item>
+      <item>extends</item><item>of</item><item>as</item><item>group</item>
+      <item>title</item><item>description</item><item>summary</item><item>technology</item>
+      <item>metadata</item><item>style</item><item>notation</item><item>link</item>
+      <item>shape</item><item>icon</item><item>border</item><item>opacity</item>
+      <item>autoLayout</item><item>rankSep</item><item>nodeSep</item><item>navigateTo</item>
+      <item>and</item><item>or</item><item>not</item><item>kind</item><item>is</item>
+    </list>
+    <contexts>
+      <context name="Normal" attribute="Normal" lineEndContext="#stay">
+        <DetectSpaces/>
+        <Detect2Chars char="/" char1="/" attribute="Comment" context="Line"/>
+        <Detect2Chars char="/" char1="*" attribute="Comment" context="Block"/>
+        <StringDetect String="&apos;&apos;&apos;" attribute="String" context="Multiline"/>
+        <DetectChar char="'" attribute="String" context="Single"/>
+        <DetectChar char="&quot;" attribute="String" context="Double"/>
+        <RegExpr String="#[\w-]+" attribute="Tag"/>
+        <RegExpr String="&lt;-{1,2}&gt;?|-{1,2}&gt;|--|=|!=|[.*]+" attribute="Operator"/>
+        <keyword String="declarations" attribute="Declaration"/>
+        <keyword String="directives" attribute="Directive"/>
+        <Int attribute="Number"/>
+        <DetectIdentifier/>
+      </context>
+      <context name="Line" attribute="Comment" lineEndContext="#pop"/>
+      <context name="Block" attribute="Comment" lineEndContext="#stay">
+        <Detect2Chars char="*" char1="/" context="#pop"/>
+      </context>
+      <context name="Single" attribute="String" lineEndContext="#pop">
+        <HlCStringChar/>
+        <DetectChar char="'" context="#pop"/>
+      </context>
+      <context name="Double" attribute="String" lineEndContext="#pop">
+        <HlCStringChar/>
+        <DetectChar char="&quot;" context="#pop"/>
+      </context>
+      <context name="Multiline" attribute="String" lineEndContext="#stay">
+        <StringDetect String="&apos;&apos;&apos;" context="#pop"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal" defStyleNum="dsNormal"/>
+      <itemData name="Declaration" defStyleNum="dsKeyword"/>
+      <itemData name="Directive" defStyleNum="dsAttribute"/>
+      <itemData name="Tag" defStyleNum="dsPreprocessor"/>
+      <itemData name="Operator" defStyleNum="dsOperator"/>
+      <itemData name="Number" defStyleNum="dsDecVal"/>
+      <itemData name="String" defStyleNum="dsString"/>
+      <itemData name="Comment" defStyleNum="dsComment"/>
+    </itemDatas>
+  </highlighting>
+</language>

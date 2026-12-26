@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "Actions.js" as Actions
 import QtQuick.Dialogs
 import QtQuick.Controls.Basic as Controls
 import Reliquary.Desktop
@@ -62,7 +63,7 @@ RefspecWindow {
                     ListView {
                         id: paths
                         anchors.fill: parent; clip: true; model: window.browser.files
-                        currentIndex: window.browser.file
+                        currentIndex: Actions.fileIndex(window.browser)
                         delegate: Controls.AbstractButton {
                             required property var modelData
                             required property int index
@@ -71,7 +72,7 @@ RefspecWindow {
                                 leftPadding: 9; text: parent.modelData.status+"   "+parent.modelData.path
                                 elide: Text.ElideMiddle
                             }
-                            background: Rectangle { color: parent.index===window.browser.file ? "#493824" : parent.hovered ? "#2e363e" : "#181d21" }
+                            background: Rectangle { color: parent.index===paths.currentIndex ? "#493824" : parent.hovered ? "#2e363e" : "#181d21" }
                             onClicked: window.browser.compare(index)
                         }
                     }
@@ -86,7 +87,7 @@ RefspecWindow {
             title: source.files[source.file]?.path || ""
             leftName: window.working ? window.shortId : source.commit.parents?.[source.parentIndex]?.slice(0,10) || "Empty tree"
             rightName: window.working ? "Working tree" : window.shortId
-            onStepFile: by=>{ const n=source.files.length; if (n) source.compare((source.file+by+n)%n) }
+            onStepFile: by=>{ const n=source.files.length; if (n) source.compare((paths.currentIndex+by+n)%n) }
             Label {
                 visible: !diff.title && !window.browser.busy
                 anchors.centerIn: parent; text: window.browser.error || "No changes"

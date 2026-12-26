@@ -34,8 +34,8 @@ Controls.AbstractButton {
         const restore=committed && !work.writing && !work.bare
         function execute(op) {
             if (work.writing || work.files[i]?.path!==target.path || work.files[i].staged!==target.staged) return
-            if (work.file!==i) work.choose(i)
-            if (work.file===i) win.command(op)
+            if (Actions.fileIndex(work)!==i) work.choose(i)
+            if (Actions.fileIndex(work)===i) win.command(op)
         }
         win.showMenu(row,p,target.path,[
             Actions.item("View changes",()=>row.clicked()),

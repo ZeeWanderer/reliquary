@@ -23,7 +23,11 @@ RefspecWindow {
     property var layouts: ({})
     property var undoLayout: ({})
     property string closedPath: ""
-    readonly property bool pending: work.busy || work.writing || browser.busy
+    // Gate only the visual signal. Commands still lock immediately.
+    readonly property bool reading: work.busy || browser.busy
+    readonly property bool pending: work.writing || (reading && !readDelay.running)
+    onReadingChanged: if (reading) readDelay.restart(); else readDelay.stop()
+    Timer { id: readDelay; interval: 160 }
     readonly property var incident: work.incidents[work.root] || ({})
     readonly property string failure: work.error || browser.error || incident.summary || ""
     function tabTitle(path) {
@@ -202,7 +206,7 @@ RefspecWindow {
             for(let i=browser.tabs.length-1;i>=0;--i)
                 if (i>browser.current || (i!==browser.current && action==="closeOthers")) closeTab(i)
         } else if (action==="moveLeft" || action==="moveRight") browser.moveTab(browser.current,browser.current+(action==="moveLeft"?-1:1))
-        else if (["editor","terminal","folder"].includes(action)) work.launch(action,action==="editor" && work.section==="changes" ? work.files[work.file]?.name || "" : "")
+        else if (["editor","terminal","folder"].includes(action)) work.launch(action,action==="editor" && work.section==="changes" ? work.files[Actions.fileIndex(work)]?.name || "" : "")
         else if (action==="tree" || action==="blameFile") {
             if (browser.busy || browser.selected<0) return
             command("dashboard")
@@ -583,7 +587,7 @@ RefspecWindow {
         Key { symbol: "plus"; hint: "Open repository  "+Commands.shortcut("open"); onClicked: chooser.open() }
         Item { Layout.fillWidth: true }
         Readout {
-            backlight: win.pending ? Readout.Amber : Readout.Mint
+            backlight: win.work.writing ? Readout.Amber : Readout.Mint
             Layout.preferredWidth: 170; Layout.preferredHeight: 29
             MouseArea {
                 anchors.fill: parent; enabled: !!win.browser.head
@@ -652,8 +656,12 @@ RefspecWindow {
         height: 29; spacing: 12
         Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: win.failure ? "#f48b70" : win.pending ? "#ffb652" : "#6ac9aa" }
         Label {
-            Layout.fillWidth: true; mono: true; font.pixelSize: 12
-            text: win.failure.split("\n")[0] || (win.work.stale ? "Repository changed · finish this review to refresh" : "") || win.work.notice || (win.opened ? (win.history ? "History   "+win.browser.scope : win.work.section==="stashes" ? "Stashes" : "Local Changes") : "Repositories")
+            id: statusLine
+            Layout.fillWidth: true; Layout.minimumWidth: 0
+            mono: true; font.pixelSize: 12; elide: Text.ElideRight
+            HoverHandler { id: statusHover }
+            Tip { shown: statusHover.hovered && statusLine.truncated; text: statusLine.text }
+            text: win.failure.split("\n")[0] || (!syncBox.showing && win.work.transfer) || (win.work.stale ? "Repository changed · finish this review to refresh" : "") || win.work.notice || (win.opened ? (win.history ? "History   "+win.browser.scope : win.work.section==="stashes" ? "Stashes" : "Local Changes") : "Repositories")
             color: win.failure ? "#ffbdab" : "#bbc2c9"
             MouseArea {
                 anchors.fill: parent
@@ -680,28 +688,18 @@ RefspecWindow {
             text: "Stop"; Layout.preferredHeight: 27
             enabled: win.work.transfer!=="Stopping…"; onClicked: win.work.stopTransfer()
         }
-        Readout {
-            visible: !win.failure
-            backlight: win.pending || win.work.stale ? Readout.Amber : Readout.Mint
-            Layout.preferredHeight: 23
-            Layout.preferredWidth: Math.max(76,signalText.implicitWidth+22)
-            Layout.maximumWidth: win.width*0.32
-            Label {
-                id: signalText
-                anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 9
-                horizontalAlignment: Text.AlignHCenter; mono: true
-                text: (!syncBox.showing && win.work.transfer) || (win.work.writing ? "Working…" : win.pending ? "Reading…" : win.work.stale ? (win.popup ? "UPDATE HELD" : "Changed • F5") : "READY")
-                color: parent.ink; font.pixelSize: 11
-            }
+        Meter {
+            objectName: "operationState"
+            Layout.preferredWidth: 100; Layout.preferredHeight: 23
+            backlight: win.failure ? Readout.Red : win.pending || win.work.stale ? Readout.Amber : Readout.Mint
+            text: win.failure ? "ERROR" : win.work.writing ? (win.work.transfer ? "TRANSFER" : "WORKING") :
+                  win.pending ? "READING" : win.work.stale ? (win.popup ? "UPDATE HELD" : "CHANGED · F5") : "READY"
         }
-        Readout {
-            visible: !win.failure && win.history && win.opened && !!win.commit.id
-            backlight: Readout.Amber
+        Meter {
+            objectName: "selectedRevision"
             Layout.preferredWidth: 162; Layout.preferredHeight: 23
-            Label {
-                anchors.centerIn: parent; text: "SELECTED   "+(win.commit.id || "").slice(0,10)
-                mono: true; font.pixelSize: 11; color: parent.ink
-            }
+            backlight: Readout.Amber
+            text: win.history && win.opened && win.commit.id ? "SELECTED   "+win.commit.id.slice(0,10) : ""
         }
         Key {
             id: operations

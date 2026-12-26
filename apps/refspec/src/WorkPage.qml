@@ -33,7 +33,7 @@ Item {
     signal command(string verb)
     function step(by) {
         const n=work.files.length
-        if (n) work.choose((work.file+by+n)%n)
+        if (n) work.choose((Actions.fileIndex(work)+by+n)%n)
     }
     Panel {
         id: left
@@ -41,17 +41,12 @@ Item {
         height: parent.height; visible: !page.focused
         titleBar: [
             Legend { x: 9; y: 8; text: page.saved ? "Stashes" : page.conflicts ? "Resolve" : "Changes" },
-            Readout {
+            Meter {
                 anchors.right: parent.right; anchors.rightMargin: page.saved ? 93 : 49; anchors.verticalCenter: parent.verticalCenter
                 backlight: page.work.stale ? Readout.Amber : Readout.Mint
-                width: number.implicitWidth+18; height: 24
-                Label {
-                    id: number
-                    anchors.centerIn: parent; mono: true
-                    text: page.saved ? page.work.stashes.length+" saved" :
-                          page.fileCount+(page.fileCount===1 ? " file" : " files")
-                    color: parent.ink; font.pixelSize: 11
-                }
+                width: 98; height: 24
+                text: page.saved ? page.work.stashes.length+" saved" :
+                      page.fileCount+(page.fileCount===1 ? " file" : " files")
             },
             Key {
                 objectName: "assumedPaths"; visible: !page.saved
@@ -163,16 +158,24 @@ Item {
             RowLayout {
                 Layout.fillWidth: true; Layout.leftMargin: 8; Layout.rightMargin: 6
                 Label {
-                Layout.fillWidth: true; text: page.work.recovered ? "HEAD changed · review draft" : "COMMIT     "+staged.count+" staged"
-                font.bold: true; color: page.work.recovered ? "#ffb554" : "#b4c0cc"; font.pixelSize: 12
+                    visible: !page.work.recovered
+                    text: "COMMIT"; font.bold: true; color: "#b4c0cc"; font.pixelSize: 12
                 }
-                Label {
+                Meter {
+                    Layout.preferredWidth: page.work.recovered ? 182 : 92
+                    Layout.minimumWidth: 0
+                    backlight: page.work.recovered ? Readout.Amber : Readout.Mint
+                    text: page.work.recovered ? "HEAD changed · review draft" : staged.count+" staged"
+                }
+                Item { Layout.fillWidth: true }
+                Meter {
                     objectName: "subjectMeter"
                     readonly property int length: page.work.draft.split("\n",1)[0].length
                     readonly property int limit: Number(page.work.prefs.subjectGuide ?? 72)
                     visible: limit>0
-                    text: length+"/"+limit; font.pixelSize: 12
-                    color: length>limit ? "#ffbd86" : "#a1acb6"
+                    Layout.preferredWidth: 66
+                    text: length+"/"+limit
+                    backlight: length>limit ? Readout.Amber : Readout.Mint
                 }
                 Key {
                     id: templates
@@ -302,6 +305,7 @@ Item {
             work: page.work; source: page.work
             title: page.file.path || ""
             staged: !!page.file.staged
+            localControls: !page.saved
             stageable: !page.saved && page.file.status==="M"
             leftName: page.saved ? "Base" : page.file.staged ? "HEAD" : "Index"
             rightName: page.saved ? "Stash" : page.file.staged ? "Index" :
@@ -315,6 +319,7 @@ Item {
             id: resolution
             anchors.fill: parent
             active: page.resolving
+            enabled: page.work.pendingFile<0
             sourceComponent: Resolve {
                 work: page.work; entry: page.file
                 onCommand: action => page.command(action)

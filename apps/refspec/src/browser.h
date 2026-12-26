@@ -43,6 +43,7 @@ class Browser final : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY detailsChanged)
     Q_PROPERTY(bool boundary READ boundary NOTIFY detailsChanged)
     Q_PROPERTY(QVariantList files READ files NOTIFY detailsChanged)
+    Q_PROPERTY(int pendingFile READ pendingFile NOTIFY activityChanged)
     Q_PROPERTY(int file READ file NOTIFY comparisonChanged)
     Q_PROPERTY(QVariantList lines READ lines NOTIFY comparisonChanged)
     Q_PROPERTY(QVariantMap media READ media NOTIFY comparisonChanged)
@@ -116,6 +117,7 @@ public:
     bool boundary() const;
     QVariantList files() const;
     int file() const;
+    int pendingFile() const;
     QVariantList lines() const;
     QVariantMap media() const;
     QString summary() const;

@@ -131,6 +131,7 @@ struct Browser::State {
     std::stop_source stop;
     QStringList dropFailures;
     bool running = false, checking=false;
+    int pendingFile = -1;
     bool attaching = false;
     QMap<QString,std::stop_source> sectionJobs;
     void stopSections()
@@ -168,8 +169,9 @@ struct Browser::State {
         });
         QObject::connect(&workspace,&Workspace::diffOptionsChanged,&ui,[this] {
             if (attaching || active<0) return;
-            refreshDiff=ui.file()>=0;
-            if (refreshDiff && workspace.section()=="dashboard") ui.compare(ui.file());
+            const int target=ui.pendingFile()>=0 ? ui.pendingFile() : ui.file();
+            refreshDiff=target>=0;
+            if (refreshDiff && workspace.section()=="dashboard") ui.compare(target);
         });
         QObject::connect(&ui,&Browser::projectChanged,&ui,[this] {
             const auto paths=ui.tabs();
@@ -218,16 +220,18 @@ struct Browser::State {
         stop.request_stop();
         delay.stop();
         pending = {};
+        pendingFile=-1;
         untrusted.clear();
         error.clear();
     }
 
-    void schedule(Read read, int debounce=0, bool external=false)
+    void schedule(Read read, int debounce=0, bool external=false, int fileRequest=-1)
     {
         // Passive discovery is scheduled only when idle. Preserve any
         // foreground diagnostic until the user initiates another operation.
         if (!external) cancel();
         checking=external;
+        pendingFile=fileRequest;
         pending = std::move(read);
         if (debounce) delay.start(debounce);
         start();
@@ -826,6 +830,7 @@ QString Browser::message() const { return state->details.message; }
 bool Browser::boundary() const { return state->details.boundary; }
 QVariantList Browser::files() const { return state->files; }
 int Browser::file() const { return state->tab().file; }
+int Browser::pendingFile() const { return busy() ? state->pendingFile : -1; }
 QVariantList Browser::lines() const { return state->patch.rows; }
 QVariantMap Browser::media() const { return state->patch.media; }
 QString Browser::summary() const
@@ -1121,33 +1126,31 @@ void Browser::compare(int index)
 {
     if (index<0 || index>=state->details.paths.size()) return;
     const bool same=file()==index;
-    state->tab().file = index;
-    state->tab().before = state->details.paths.at(index).before;
-    state->tab().after = state->details.paths.at(index).after;
-    if (!same) {
-        state->patch={};
+    // The tab remembers the requested path even if switching away cancels
+    // this read. Only completed reads replace the displayed file and patch.
+    state->tab().before=state->details.paths.at(index).before;
+    state->tab().after=state->details.paths.at(index).after;
+    const auto publish=[this,index](refspec::Patch patch) {
+        state->tab().file=index;
+        state->patch=std::move(patch);
         emit comparisonChanged();
-    }
+    };
     const bool restyle=std::exchange(state->refreshDiff,false) && same;
     const auto prefs = refspec::Preferences(state->workspace.diffOptions());
-    state->schedule([this,path=state->tab().repo.path,change=state->details.paths.at(index),prefs,
+    state->schedule([this,publish,path=state->tab().repo.path,change=state->details.paths.at(index),prefs,
                      result=restyle ? state->patch : refspec::Patch{},
                      working=state->working,id=state->fixed.value("id").toString()](std::stop_token token) mutable -> Delivery {
         try {
             if (!result.restyle(prefs,token))
                 result=working ? refspec::workingPatch(path,id,change,prefs,token) : refspec::coloredCompare(path,change,prefs,token);
         } catch (const std::exception &e) {
-            return [this,message=QString::fromUtf8(e.what())] {
-                state->patch={};
+            return [this,publish,message=QString::fromUtf8(e.what())] {
                 state->error=message;
-                emit comparisonChanged();
+                publish({});
             };
         }
-        return [this,result=std::move(result)] {
-            state->patch = result;
-            emit comparisonChanged();
-        };
-    });
+        return [publish,result=std::move(result)]() mutable { publish(std::move(result)); };
+    },0,false,index);
 }
 
 QVariantMap Browser::patchTarget() const
@@ -1201,7 +1204,7 @@ void Browser::openDiff()
 
 void Browser::back()
 {
-    if (file()<0) return;
+    if (file()<0 && pendingFile()<0) return;
     state->cancel();
     state->tab().file = -1;
     state->tab().before.clear();

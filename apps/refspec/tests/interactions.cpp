@@ -593,7 +593,8 @@ int main(int argc,char **argv)
     }
     if (app.arguments().value(2)=="cabinet") {
         check(item("count-tags")->property("text")=="0" && item("count-remotes")->property("text")=="0");
-        check(item("count-worktrees")->property("text")=="–" && browser.sections().isEmpty());
+        check(!item("countLens-worktrees")->property("illuminated").toBool() && browser.sections().isEmpty());
+        check(item("countLens-tags")->property("illuminated").toBool());
         git({"remote","add","origin",home.filePath("origin.git")});
         git({"remote","add","studio",home.filePath("studio.git")});
         git({"branch","render"}); git({"branch","mastering"}); git({"tag","v1.0"});
@@ -609,6 +610,8 @@ int main(int argc,char **argv)
                 return control->mapRectToScene(QRectF(0,0,control->width(),control->height()));
             };
             const auto original=bounds(field), key=bounds(focus);
+            check(key.top()==original.top() && key.bottom()==original.bottom());
+            check(original.left()>=key.right() && original.left()-key.right()<12);
             check(focus->property("symbol")=="branch" && focus->property("text").toString().isEmpty());
             check(!visibleChild(window->contentItem(),"clearHistorySearch"));
             click("branchFocus"); wait();
@@ -696,6 +699,11 @@ int main(int argc,char **argv)
         };
         totals(0,0);
         check(item("changesTally")->property("text")=="0" && item("stashesTally")->property("text")=="0");
+        for (auto name:{"changesCounter","stashesCounter"}) {
+            auto *counter=item(name);
+            check(counter->property("illuminated").toBool() && !counter->property("dimmed").toBool());
+            check(counter->property("ink")==counter->property("mint"));
+        }
         shot("empty-tallies");
         save("engine/audio/mix.cpp","updated\n");
         totals(1,0);
@@ -1450,12 +1458,14 @@ int main(int argc,char **argv)
             check(grip && rail->property("fade").toBool());
             const auto width=rail->width();
             QTest::mouseMove(window,{5,5}); QTest::qWait(1300); check(grip->opacity()<0.1);
-            const auto over=grip->mapToScene(grip->boundingRect().center()).toPoint();
-            QTest::mouseMove(window,over);
-            QTest::qWait(260); check(grip->opacity()>0.95 && rail->width()==width);
+            auto *glass=item("mapGlass");
+            const auto over=glass->mapToScene(glass->boundingRect().center()).toPoint();
+            QTest::mouseMove(window,over); QTest::qWait(260);
+            check(grip->opacity()>0.95 && rail->width()==width);
             QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,over);
             QTest::mouseMove(window,over+QPoint(0,28));
             check(grip->property("pressed").toBool() && rail->property("offset").toReal()>0);
+            check(glass->mapToScene(glass->boundingRect().center()).y()>over.y()+1);
             QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,over+QPoint(0,28));
             check(!grip->property("pressed").toBool() && width==rail->width());
             shot("size-"+QString::number(size));

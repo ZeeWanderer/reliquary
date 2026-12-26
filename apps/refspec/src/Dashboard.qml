@@ -87,13 +87,16 @@ Item {
         height: desk.height-y
         titleBar: RowLayout {
             anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 7; spacing: 4
-            Label {
-                Layout.fillWidth: true; mono: true; font.bold: true; color: "#ffbc61"
-                font.pixelSize: list.compact ? 12 : 14
+            Meter {
+                Layout.preferredWidth: list.compact ? 80 : 108; Layout.preferredHeight: 29
+                Layout.minimumWidth: 0
+                backlight: Readout.Amber
+                pixelSize: list.compact ? 12 : 14
                 text: (desk.selected.id || "").slice(0,list.compact ? 8 : 10)
                 Tip { shown: shaHover.hovered; text: desk.selected.id || "" }
                 HoverHandler { id: shaHover }
             }
+            Item { Layout.fillWidth: true }
             Key {
                 objectName: "detachCommit"; symbol: "external"; hint: "Open separate inspector"
                 enabled: !!desk.selected.id
@@ -274,7 +277,7 @@ Item {
         leftName: desk.base.slice(0,12); rightName: (desk.selected.id || "").slice(0,12)
         onStepFile: by => {
             const n=desk.browser.files.length
-            if (n) desk.browser.compare((desk.browser.file+by+n)%n)
+            if (n) desk.browser.compare((Actions.fileIndex(desk.browser)+by+n)%n)
         }
     }
 }
