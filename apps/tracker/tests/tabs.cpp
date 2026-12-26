@@ -133,7 +133,10 @@ void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, con
     check(drawer.edit({{"title","The Glass Airship"},{"kind","anime"},{"parts",parts},
                        {"progress","S1E2"},{"status","planned"}},true));
     const auto linked = drawer.current()["id"].toString();
-    check(drawer.edit({{"title","Night Ferry"},{"kind","anime"},{"status","active"}},true));
+    QVariantList split{QVariantMap{{"id","20"},{"role","season"},{"total",11},{"watched",0}},
+                       QVariantMap{{"id","2"},{"role","cour"},{"total",12},{"watched",0}}};
+    check(drawer.edit({{"title","Night Ferry"},{"kind","anime"},{"status","active"},{"progress","S1E10"},
+                       {"parts",split},{"partsReviewed",true}},true));
     QTest::qWait(100);
     click("Anime");
     QTest::qWait(150);
@@ -156,6 +159,8 @@ void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, con
     click("Read lists");
     check(QTest::qWaitFor([&]{return list->property("count").toInt()==8;},6000));
     shot("results");
+    const auto second = drawer.differences(account.entries()).at(1).toMap();
+    check(second["remote"]==5 && second["remotePosition"]=="S1E16" && second["localProgress"]=="S1E10");
     check(!account.failed() && !account.running());
     window->resize(window->minimumSize());
     shot("compact");

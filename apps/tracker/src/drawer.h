@@ -57,6 +57,7 @@ public:
     Q_INVOKABLE QVariantMap draftIssue(const QVariantMap &draft, bool create) const;
     Q_INVOKABLE QString aniListId(const QString &input, const QString &kind) const;
     Q_INVOKABLE QVariantList project(const QVariantList &parts, const QString &progress);
+    Q_INVOKABLE QVariantMap previewParts(const QVariantMap &base, const QVariantMap &changes) const;
     Q_INVOKABLE QVariantList previewSites(const QVariantMap &draft) const;
     Q_INVOKABLE bool checkLinks(const QStringList &links);
     Q_INVOKABLE void openLink(const QString &address);

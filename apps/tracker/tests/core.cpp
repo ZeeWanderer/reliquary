@@ -133,6 +133,75 @@ int main(int argc, char **argv)
         {"id":20,"type":"ANIME"},{"id":30,"type":"ANIME"},{"id":40,"type":"ANIME","episodes":null}
     ]}}})").object();
     check(applyMetadata(refreshed,partial)==refreshed);
+    // A single progress mark can span several releases. An announced
+    // continuation has a length, but contributes no aired episodes yet.
+    auto group = Card{{"kind","anime"},{"progress","S02E03"},{"latest","S2E4"},
+                      {"seasons",Card{{"1",12},{"2",12}}},{"parts",releases}};
+    auto observations = QJsonArray{
+        Card{{"id",40},{"type","ANIME"},{"episodes",12},{"status","NOT_YET_RELEASED"}},
+        Card{{"id",20},{"type","ANIME"},{"episodes",12},{"status","FINISHED"}},
+        Card{{"id",30},{"type","ANIME"},{"episodes",12},{"status","FINISHED"}}};
+    const auto response = [&]{return Card{{"data",Card{{"Page",Card{{"media",observations}}}}}};};
+    const auto current = applyMetadata(group,response());
+    check(position(current)=="S02E03" && latest(current)=="S02E12" && hasNew(current));
+    check(current["latest"]=="S2E12" && current["parts"].toArray().last().toObject()["released"]==0);
+    check(applyMetadata(current,response())==current && needsReview(current));
+    auto ordered = current["parts"].toArray();
+    auto tail = ordered.last().toObject();
+    tail["role"]="cour"; ordered[2]=tail;
+    const auto confirmed = editCard(current,{{"parts",ordered},{"partsReviewed",true},{"trackParts",false}});
+    check(!needsReview(confirmed) && confirmed["seasons"].toObject()["2"]==24);
+    // Compare progress against the same numbering as Latest. A local
+    // episode in a continuation is never a season-one mark.
+    auto mappedOffers = compareAccount({Record{confirmed,{}}},{entry});
+    check(mappedOffers.size()==1 && mappedOffers.first().description["remotePosition"]=="S02E13");
+    check(position(mappedOffers.first().change)=="S02E13" && latest(mappedOffers.first().change)=="S02E12");
+    check(compareAccount({Record{mappedOffers.first().change,{}}},{entry}).isEmpty());
+    observations[0]=Card{{"id",40},{"type","ANIME"},{"status","RELEASING"},{"nextAiringEpisode",Card{{"episode",4}}}};
+    const auto running = applyMetadata(confirmed,response());
+    check(latest(running)=="S02E15" && position(running)==position(current));
+    check(applyMetadata(running,partial)==running);
+    observations[0]=Card{{"id",40},{"type","ANIME"},{"nextAiringEpisode",Card{{"episode",1}}}};
+    check(latest(applyMetadata(running,response()))=="S02E12");
+    observations[0]=Card{{"id",40},{"type","ANIME"},{"episodes",12},{"nextAiringEpisode",Card{{"episode",15}}}};
+    rejects([&]{applyMetadata(running,response());});
+    observations[0]=observations.at(1);
+    rejects([&]{applyMetadata(running,response());});
+    auto legacy = running;
+    legacy.remove("partsReviewed");
+    legacy["latest"]="S2E15";
+    legacy["parts"]=current["parts"];
+    check(latest(legacy)=="S02E15");
+    check(latest(group)=="S02E04");
+    auto unobserved = releases;
+    auto secondPart = unobserved.at(1).toObject();
+    secondPart["role"]="cour";
+    unobserved[1]=secondPart;
+    const auto renumbered = editCard(group,{{"parts",unobserved},{"partsReviewed",true}});
+    check(latest(renumbered).isEmpty() && position(renumbered)=="S02E03");
+    auto incomplete = current["parts"].toArray();
+    incomplete[1] = releases.at(1);
+    group["parts"]=incomplete;
+    check(latest(group)=="S02E04");
+    incomplete[2]=Card{{"id","40"},{"role","season"},{"released",1},{"total",12},{"watched",0}};
+    group["parts"]=incomplete;
+    group["partsReviewed"]=true;
+    check(latest(group)=="S03E01");
+    incomplete[2]=Card{{"id","40"},{"role","cour"},{"released",1},{"total",12},{"watched",0}};
+    group["parts"]=incomplete;
+    group.remove("latest");
+    check(latest(group).isEmpty());
+    check(compareAccount({Record{group,{}}},{entry}).first().description.contains("warning"));
+    incomplete[2]=Card{{"id","40"},{"role","extra"},{"released",1},{"total",1},{"watched",0}};
+    group["parts"]=incomplete;
+    check(latest(group)=="S01E12");
+    check(compareAccount({Record{group,{}}},{entry}).first().description.contains("warning"));
+    group["parts"]=QJsonArray{releases.first()};
+    group["latest"]="S1E2";
+    observations=QJsonArray{Card{{"id",20},{"type","ANIME"},{"status","NOT_YET_RELEASED"},{"episodes",13}}};
+    check(latest(applyMetadata(group,response())).isEmpty());
+    const auto untracked = editCard(refreshed,{{"parts",refreshed["parts"]},{"trackParts",false}});
+    check(position(untracked)==position(refreshed) && latest(untracked)==latest(refreshed));
     check(metadataRequest(refreshed,{}).url.host()=="graphql.anilist.co");
     const auto bytes = QJsonDocument(media).toJson();
     auto cancel = std::make_shared<std::atomic_bool>(true);

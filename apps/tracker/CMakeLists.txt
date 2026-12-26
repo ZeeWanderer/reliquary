@@ -1,8 +1,8 @@
-add_library(tracker_core STATIC src/domain.cpp src/store.cpp src/comparison.cpp src/providers.cpp)
+add_library(tracker_core STATIC src/domain.cpp src/releases.cpp src/store.cpp src/comparison.cpp src/providers.cpp)
 target_sources(tracker_core PUBLIC FILE_SET CXX_MODULES FILES
     src/domain.cppm src/store.cppm src/providers.cppm src/comparison.cppm)
 target_link_libraries(tracker_core PUBLIC Qt6::Core)
-set_source_files_properties(src/domain.cpp src/store.cpp src/comparison.cpp src/providers.cpp
+set_source_files_properties(src/domain.cpp src/releases.cpp src/store.cpp src/comparison.cpp src/providers.cpp
     tests/core.cpp tests/window.cpp tests/git.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 add_subdirectory(src)

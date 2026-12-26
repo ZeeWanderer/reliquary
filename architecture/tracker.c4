@@ -59,11 +59,11 @@ model {
     }
     providers = component 'Release requests and comparisons' {
       metadata { source 'apps/tracker/src/providers.cpp' api 'apps/tracker/src/providers.cppm' comparisons 'apps/tracker/src/comparison.cpp' tests 'apps/tracker/tests/refresh.cpp' }
-      description 'Resolve an IMDb title only on a requested refresh. Reuse the linked TMDB TV identity until the source changes. Keep the lookup and details together as one revision-checked card change.'
+      description 'Match AniList replies to each linked ID. Distinguish announced length, aired episodes and missing schedules. Resolve an IMDb title only on a requested refresh. Keep the TMDB lookup and details together as one revision-checked card change.'
     }
     domain = component 'Card validation, progress and release groups' {
-      metadata { source 'apps/tracker/src/domain.cpp' tests 'apps/tracker/tests/core.cpp' }
-      description 'Resolve each address locally. Identify built-in providers by their media URLs. Match AniList releases by ID and number confirmed seasons in part order. Retain full release names for tooltips and accessibility.'
+      metadata { source 'apps/tracker/src/domain.cpp' releases 'apps/tracker/src/releases.cpp' tests 'apps/tracker/tests/core.cpp' }
+      description 'Use one ordered season and cour layout for release availability and progress. Project Latest independently of the choice to track watched counts. Resolve addresses locally and number confirmed seasons on their stamps.'
     }
     store = component 'Revision checked card store' {
       metadata { source 'apps/tracker/src/store.cpp' format 'apps/tracker/docs/format.md' }

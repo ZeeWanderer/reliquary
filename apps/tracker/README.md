@@ -34,7 +34,7 @@ A pencil marks an unfinished card. Switch cards freely and use **Drafts** to ret
 
 **New releases** shows updates from the last check. Use **Refresh** for one card or **Refresh results** for all linked cards matching the current filters.
 
-- **AniList** accepts a link or ID. For multi-part anime, [Review parts](docs/format.md#grouping) lets you add seasons, cours and specials.
+- **AniList** checks the releases linked to the card. Add new seasons in [Parts](docs/format.md#grouping). Choose **cour** to continue a season or **extra** to keep a special outside the numbering. Preview **Latest** before saving.
 - **TV series** accept an IMDb title link or ID. On the first refresh, Tracker asks for a TMDB API key if needed and remembers the matching series. You can also paste a TMDB TV link directly.
 
 <details>

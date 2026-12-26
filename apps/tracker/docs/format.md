@@ -14,13 +14,18 @@ A temporary lock serializes app writes, and the app checks the last loaded file 
 | `imdb`, `tmdb`, `parts` | Provider identifiers as strings. Each part refers to an individual AniList ID |
 | `tmdbFromImdb` | IMDb ID used to resolve a TV series. Changing that source removes the automatic match and its release data. Manually linked TMDB IDs take precedence |
 | `seasons`, `latest` | Group-level episode counts and release position when available |
-| `trackParts` | Use the ordered part projection for main progress and release position |
+| `partsReviewed` | The saved release order and roles have been confirmed. Shared IDs still need review |
+| `trackParts` | Derive personal progress from watched counts on individual anime releases |
 | `archived`, `updated` | Visibility and UTC time of the last personal edit |
 
 ## Grouping
 
 Each part has an `id`, a `role` of `season`, `cour` or `extra`, a `watched` count and a `total` length. Zero length means unknown. Provider responses can supply `name`, `format`, `released` and `providerTotal`. These observations are independent of the chosen order, roles and watched counts.
 
-A card can use one season and episode position across multiple releases. Mapping it to parts is an explicit edit. Once part tracking is enabled, the card projects the furthest watched numbered part plus preceding cour lengths. An unknown offset displays the part number and local episode. Advancing skips extras and crosses known part boundaries without marking gaps watched.
+**Latest** uses the linked releases in order. A season starts at episode 1. A cour continues the same season, so three aired episodes after an 11-episode cour give E14. An extra stays outside the numbering. Refresh checks the IDs already on the card. Add a new release in Parts when AniList gives it a separate ID.
 
-[domain.cpp](../src/domain.cpp) owns the projection and advancement rules. [providers.cppm](../src/providers.cppm) and [comparison.cpp](../src/comparison.cpp) separate release metadata from account progress. [drawer.cpp](../src/drawer.cpp) exposes the filtered catalogue to QML.
+An absent `released` means the schedule is unknown. Zero means no episodes have aired. Tracker preserves the last known value across a missing schedule and keeps imported numbering when the saved lengths indicate a split season. Check the ranges in **Review parts** and save the order to confirm it.
+
+**Progress** can stay a single season and episode mark. To record each part separately, map the mark to watched counts. The furthest watched numbered part sets progress. Advancing skips extras and leaves gaps intact. An unknown offset displays the part number and local episode. Fill in earlier lengths before switching back to one mark.
+
+See [release projection](../src/releases.cpp), [progress and layout](../src/domain.cpp), [provider observations](../src/providers.cpp) and [account comparison](../src/comparison.cpp).

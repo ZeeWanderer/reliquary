@@ -56,7 +56,7 @@ Array tools(bool readOnly)
     const auto fields =
         QStringList{"title",     "kind",       "author",  "year", "status", "archived", "progress",
                     "position",  "label",      "repeat",  "unit", "latest", "fresh",    "review",
-                    "duplicate", "trackParts", "updated", "imdb", "tmdb",   "seasons"} +
+                    "duplicate", "trackParts", "updated", "imdb", "tmdb", "seasons", "partsReviewed"} +
         sections;
     add("describe_catalogue",
         "Count cards by type and status, see review and release totals, skipped files and access mode.",
@@ -141,13 +141,15 @@ Array tools(bool readOnly)
         "watched count, length, role and metadata unless edited. List omitted IDs in removeIds. Anime roles are "
         "season, "
         "cour or extra. mapProgress distributes the saved group mark across numbered parts and enables part "
-        "tracking.",
+        "tracking. Saving confirms the anime layout independently of tracking mode. For layout maintenance "
+        "without changing progress or tracking mode, preserveRecency keeps the personal edit time.",
         object({{"id", id},
                 {"revision", revision},
                 {"parts", list(part, 500, 0)},
                 {"removeIds", list(partId, 500)},
                 {"trackParts", flag},
                 {"mapProgress", flag},
+                {"preserveRecency", flag},
                 {"apply", apply}},
                {"id", "revision", "parts"}),
         true);

@@ -9,6 +9,7 @@ module;
 #include <QUrlQuery>
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 module tracker.providers;
 import tracker.store;
@@ -132,6 +133,21 @@ Request batchRequest(const QList<Record> &batch, const QString &key)
     return metadataRequest(Card{{"parts",parts}},key);
 }
 
+// The announced length is not an airing count. A missing schedule during
+// a run supplies no new observation, while a future premiere is a known 0.
+static std::optional<int> airedEpisodes(const Card &media, int length)
+{
+    const auto status = media["status"].toString();
+    if (status=="NOT_YET_RELEASED") return 0;
+    if (status=="FINISHED" && length) return length;
+    const auto next = media["nextAiringEpisode"];
+    if (next.isNull() || next.isUndefined()) return std::nullopt;
+    const auto episode = next.toObject()["episode"].toInt();
+    if (episode<1 || episode>10000 || (length && episode>length+1))
+        fail("Unexpected AniList airing schedule. No changes made.");
+    return episode-1;
+}
+
 Card applyMetadata(Card card, const QJsonObject &reply)
 {
     if (usesTmdb(card)) {
@@ -155,8 +171,12 @@ Card applyMetadata(Card card, const QJsonObject &reply)
     for (int i = 0; i < parts.size(); ++i) {
         auto part = parts.at(i).toObject();
         Card media;
-        for (const auto &value : results)
-            if (value.toObject()["id"].toInt() == part["id"].toString().toInt()) media = value.toObject();
+        const int id = part["id"].toString().toInt();
+        for (const auto &value : results) {
+            if (value.toObject()["id"].toInt()!=id) continue;
+            if (!media.isEmpty()) fail("AniList returned a duplicate release. No changes made.");
+            media = value.toObject();
+        }
         const bool anime = card["kind"] == "anime";
         if (media.isEmpty() || media["type"] != (anime ? "ANIME" : "MANGA"))
             fail("AniList did not return all matching entries. No changes made.");
@@ -165,19 +185,22 @@ Card applyMetadata(Card card, const QJsonObject &reply)
         const auto name = title["english"].toString(title["romaji"].toString());
         if (!name.isEmpty()) part["name"] = name;
         if (!media["format"].toString().isEmpty()) part["format"] = media["format"];
-        const int next = media["nextAiringEpisode"].toObject()["episode"].toInt();
-        const int length = media["episodes"].toInt();
-        const int released = next ? next-1 : media["status"] == "FINISHED" ? length : 0;
-        if (released>0) part["released"] = released;
-        if (length>0) part["providerTotal"] = length;
-        if (anime && length>0 && !part["total"].toInt() && length >= part["watched"].toInt()) part["total"] = length;
-        if (parts.size() == 1) {
-            if (anime && released) card["latest"] = Episode{1,released}.text();
-            if (!anime && media["chapters"].toInt()) card["latest"] = QString::number(media["chapters"].toInt());
+        if (anime) {
+            const auto episodes = media["episodes"];
+            const int length = episodes.isNull() || episodes.isUndefined() ? 0 : episodes.toInt(-1);
+            if (length<0 || length>9999) fail("Unexpected AniList episode count. No changes made.");
+            if (const auto aired = airedEpisodes(media,length)) part["released"] = *aired;
+            if (length) {
+                part["providerTotal"] = length;
+                if (!part["total"].toInt() && length>=part["watched"].toInt()) part["total"] = length;
+            }
+        } else if (parts.size()==1 && media["chapters"].toInt()>0) {
+            card["latest"] = QString::number(media["chapters"].toInt());
         }
         parts[i] = part;
     }
     card["parts"] = parts;
+    if (card["kind"]=="anime") syncReleases(card);
     return card;
 }
 

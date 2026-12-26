@@ -30,6 +30,7 @@ void validate(const Card &card);
 QString position(const Card &card);
 QString progressLabel(const Card &card);
 QString latest(const Card &card);
+void syncReleases(Card &card);
 bool hasNew(const Card &card);
 QStringList addresses(const Card &card);
 QJsonArray sites(const Card &card);
@@ -52,6 +53,10 @@ struct Slot {
     int index, season;
     int offset; // -1 means an earlier cour has no known length
     int total, watched;
+    Episode episode(int number) const {
+        if (!season || offset<0 || number<=0 || number>9999) return {};
+        return {season,offset+number};
+    }
 };
 QList<Slot> layout(const QJsonArray &parts);
 QJsonArray distribute(const QJsonArray &parts, Episode position);

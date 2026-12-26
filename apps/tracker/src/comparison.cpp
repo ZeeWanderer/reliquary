@@ -18,6 +18,40 @@ QString normal(QString text)
     static const QRegularExpression punctuation(R"([^\p{L}\p{N}])");
     return text.normalized(QString::NormalizationForm_KC).toCaseFolded().remove(punctuation);
 }
+
+QString compareAnime(Offer &offer, const QString &id, int count)
+{
+    auto &card = offer.change;
+    auto &view = offer.description;
+    auto parts = card.value("parts").toArray();
+    for (const auto &slot : layout(parts)) {
+        auto part = parts.at(slot.index).toObject();
+        if (part.value("id")!=id) continue;
+        if (parts.size()>1) view["part"]=slot.index+1;
+        if (count>9999 || (slot.total && count>slot.total)) return "Check part length";
+        if (card.value("trackParts").toBool()) {
+            view["localProgress"]="Ep "+QString::number(slot.watched);
+            if (count>slot.watched) {
+                part["watched"]=count;
+                parts[slot.index]=part;
+                card["parts"]=parts;
+            }
+            return {};
+        }
+        if (!count) return {};
+        if (!slot.season) return "Extra · review manually";
+        if (slot.offset<0) return "Set earlier cour length";
+        const auto text = position(card);
+        const auto mark = parseEpisode(text);
+        if (!text.isEmpty() && (!mark || mark.season==0 || (parts.size()==1 && mark.season!=1)))
+            return "Review season number";
+        const auto remote = slot.episode(count);
+        if (parts.size()>1) view["remotePosition"]=remote.text(text);
+        if (remote>mark) setProgress(card,remote.text(text));
+        return {};
+    }
+    return "Review mapping first";
+}
 }
 
 QJsonArray parseExport(const QJsonObject &data)
@@ -98,33 +132,15 @@ QList<Offer> compareAccount(const QList<Record> &rows, const QJsonArray &entries
             view["localState"]=local["status"].toString();
             if (local["archived"].toBool()) warning = "Already archived";
             else if (local["kind"]!=kind || needsReview(local)) warning = "Review mapping first";
-            else if (local["trackParts"].toBool()) {
-                auto parts = local["parts"].toArray();
-                for (int i = 0; i < parts.size(); ++i) {
-                    auto part = parts[i].toObject();
-                    if (part["id"] != id) continue;
-                    const int watched = part["watched"].toInt();
-                    if (parts.size()>1) view["part"]=i+1;
-                    view["localProgress"]="Ep "+QString::number(watched);
-                    if (part["total"].toInt() && progress > part["total"].toInt()) warning = "Check part length";
-                    else if (progress > watched) {
-                        part["watched"]=progress;
-                        parts[i]=part;
-                        offer.change["parts"]=parts;
-                    }
-                    break;
-                }
-            } else {
+            else if (anime) warning = compareAnime(offer,id,progress);
+            else {
                 const auto text = position(local);
-                const auto mark = parseEpisode(text);
                 bool ok;
                 const auto chapter = text.toInt(&ok);
                 const auto unit = local["unit"].toString().toLower();
-                if (anime && !text.isEmpty() && mark.season != 1) warning = "Review season number";
-                else if (!anime && ((!ok && !text.isEmpty()) || (!unit.isEmpty() && unit != "ch" && unit != "chapter")))
+                if ((!ok && !text.isEmpty()) || (!unit.isEmpty() && unit != "ch" && unit != "chapter"))
                     warning = "Review chapter format";
-                else if (progress > (anime ? mark.episode : chapter))
-                    offer.change["progress"] = anime ? Episode{1,progress}.text() : QString::number(progress);
+                else if (progress > chapter) offer.change["progress"] = QString::number(progress);
             }
             if (offer.change != local) view["action"]="Keep furthest";
             if (local["parts"].toArray().size()==1 && local["status"]!=state)

@@ -26,14 +26,23 @@ views {
 
   dynamic view trackerParts {
     variant sequence
-    title 'Tracker • Map anime progress to releases'
+    title 'Tracker • Review anime releases and choose how to track progress'
     tracker.ui.sheet.parts -> tracker.clipboard 'Open Parts from a saved anime card. Keep the original progress and revision'
-    tracker.clipboard -> tracker.ui.sheet.parts 'Edit the AniList ID, role, length or watched count. Reorder or remove entries'
+    tracker.clipboard -> tracker.ui.sheet.parts 'Follow a release link, edit its ID, role or length, add, reorder or remove a row'
+    tracker.ui.sheet.parts -> tracker.drawer 'Preview the draft locally after each change'
+    tracker.drawer -> tracker.domain 'Validate IDs and roles. Add cour offsets, skip extras and keep the saved position in single-mark mode'
+    tracker.drawer -> tracker.ui.sheet.parts 'Show episode ranges, aired counts, provider length differences and before and after values. Explain invalid input on the sheet'
     alt {
+      when 'Keep one position' {
+        tracker.ui.sheet.parts -> tracker.clipboard 'Keep watched fields hidden. Confirming the order alone resolves a review unless another card shares an ID'
+      }
       when 'Map a saved position' {
         tracker.ui.sheet.parts -> tracker.drawer 'Project the existing position into the proposed order'
         tracker.drawer -> tracker.domain 'Check that earlier lengths and the requested season locate the episode'
         tracker.drawer -> tracker.ui.sheet.parts 'Populate watched counts on success. Leave the proposal available for correction on failure'
+      }
+      when 'Stop tracking counts' {
+        tracker.ui.sheet.parts -> tracker.domain 'Carry the last projected position forward. Request missing earlier lengths if the mark cannot be expressed'
       }
       else 'Switch to another card' {
         tracker.clipboard -> tracker.drafts 'Retain changed parts, progress mode and ledger offset'
@@ -43,7 +52,7 @@ views {
     alt {
       when 'Save parts' {
         tracker.ui.sheet.save -> tracker.drawer 'Check the original revision'
-        tracker.drawer -> tracker.store 'Write the accepted mapping and progress together'
+        tracker.drawer -> tracker.store 'Write the accepted mapping, projected Latest and progress together. Keep the draft on conflict'
       }
       else 'Cancel' {
         tracker.clipboard -> tracker.drafts 'Discard only this mapping'
@@ -57,10 +66,11 @@ views {
     tracker.ui.index -> tracker.ui.slips.compare 'Open Compare AniList from an eligible media tray'
     tracker.ui.slips.compare -> tracker.account 'Read a public name or compare an export. Cancel stops a pending request'
     tracker.account -> tracker.drawer 'Match results against local entries'
-    tracker.drawer -> tracker.ui.slips.compare 'Show AniList and local positions side by side. Keep the headings outside the ledger'
+    tracker.drawer -> tracker.domain 'For a confirmed group with one progress mark, locate the remote episode by ID and apply the cour offset. Compare individual counts when enabled'
+    tracker.drawer -> tracker.ui.slips.compare 'Show comparable AniList and local positions side by side. Keep the headings outside the ledger'
     alt {
       when 'Uncertain match or local draft' {
-        tracker.drawer -> tracker.ui.slips.compare 'Show the warning or mark the open draft. Keep the conflicting action unavailable'
+        tracker.drawer -> tracker.ui.slips.compare 'Block ambiguous matches, unknown offsets, extras outside the group mark and open drafts. Explain the issue in the row'
       }
       else 'Accept a change' {
         tracker.ui.slips.compare -> tracker.drawer 'Apply one suggestion and optionally its status. Guard the next row against a second click'
@@ -273,10 +283,49 @@ views {
     }
   }
 
+  dynamic view trackerAnimeRefresh {
+    variant sequence
+    title 'Tracker • Refresh anime against AniList'
+    description 'Refresh only linked releases. Use trackerParts to add a sequel or correct its numbering. Anime with only a TMDB or IMDb link follows trackerSeriesRefresh.'
+    alt {
+      when 'One card' {
+        tracker.ui.sheet.latest -> tracker.drawer 'Refresh a saved card from its sheet or tray menu'
+        tracker.drawer -> tracker.providers 'Request its linked AniList entries'
+      }
+      when 'Matching cards' {
+        tracker.ui.slips.refresh -> tracker.drawer 'For a bulk check, confirm the scope and skip drafts'
+        tracker.drawer -> tracker.providers 'Batch up to 50 AniList IDs and keep each card together'
+      }
+      else 'MCP' {
+        tracker.server -> tracker.providers 'Check one revision. Preview by default and require apply to save'
+      }
+    }
+    alt {
+      when 'Missing release, duplicate result or invalid schedule' {
+        tracker.providers -> tracker.drawer 'Leave the affected card intact. Report the failure for retry on desktop'
+        tracker.providers -> tracker.server 'Return an error on an MCP request'
+      }
+      else 'Complete card' {
+        tracker.providers -> tracker.domain 'Match by ID. A future premiere means zero aired. Keep an earlier observation when the schedule is missing'
+        tracker.domain -> tracker.providers 'Project the last aired numbered episode. Skip extras. Preserve imported numbering when saved season lengths conflict'
+        alt {
+          when 'Desktop' {
+            tracker.providers -> tracker.store 'Check the original revision before publishing changes. Preserve progress, repeat, order, chosen lengths and Recent'
+            tracker.drawer -> tracker.ui.sheet.latest 'Update Latest and the release filter together. Review ambiguous groupings in Parts'
+          }
+          else 'MCP' {
+            tracker.providers -> tracker.server 'Return before and after positions, Latest and changed fields'
+            tracker.server -> tracker.store 'Only save an applied change at the original revision. Keep the personal edit time'
+          }
+        }
+      }
+    }
+  }
+
   dynamic view trackerSeriesRefresh {
     variant sequence
     title 'Tracker • Refresh a linked series'
-    description 'Offer Refresh on a linked card and in its tray menu. An IMDb title in ordinary links also works. Anime with AniList parts follows its existing AniList path. Both desktop and MCP use the same provider rules.'
+    description 'Offer Refresh on a linked card and in its tray menu. An IMDb title in ordinary links also works. For linked AniList releases see trackerAnimeRefresh. Desktop and MCP use the same provider rules.'
     tracker.editor -> tracker.drawer 'Refresh one saved card, or refresh matching results. Skip cards with unfinished edits'
     alt {
       when 'Missing local API key' {

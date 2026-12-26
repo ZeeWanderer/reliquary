@@ -37,6 +37,12 @@ Set Latest in quieter ink and use red when a release is ahead. Keep **Refresh** 
 
 For links, reserve solid seals for IMDb, TMDB and AniList. Ordinary destinations get outlined domain stamps. Number mapped seasons inside the AniList seal. The status stamp opens a choice, the blue handwriting is editable, and the red rules separate the fixed areas of the form. Keep each meaning distinct.
 
+## Writing and reviewing
+
+On a saved sheet, only the printed span of each alternate title opens the editor. Leave the paper beside it inert. While writing, the full line accepts the caret.
+
+In Parts, keep Progress and Latest above the moving ledger. Show proposed changes with an arrow. Print the episode range and aired count directly below each release name. Reserve the Watched column for individual counts and keep its switch outside the scrolling rows.
+
 ## Where scrolling stops
 
 The first and last clipped pixels should meet an edge the eye can follow. [ScrollPane](../src/ScrollPane.qml) uses the same motion and grip behavior for three frames.

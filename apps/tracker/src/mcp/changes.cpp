@@ -91,7 +91,23 @@ Card arrange(const Card &card, const Object &args)
         if (!mark) fail("No season and episode mark to map.");
         parts = distribute(parts, mark);
     }
-    return editCard(card, {{"parts", parts}, {"trackParts", track}});
+    Card patch{{"parts", parts}, {"partsReviewed", anime && card.contains("id")}};
+    if (track || card.contains("trackParts")) patch["trackParts"] = track;
+    const auto updated = editCard(card, patch);
+    if (args["preserveRecency"].toBool()) {
+        const auto counts = [](const Card &record) {
+            QHash<QString,int> watched;
+            for (const auto &part : record["parts"].toArray()) {
+                const auto p = part.toObject();
+                if (const auto n = p["watched"].toInt()) watched.insert(p["id"].toString(), n);
+            }
+            return watched;
+        };
+        if (track!=card["trackParts"].toBool() || position(updated)!=position(card) ||
+            updated["repeat"]!=card["repeat"] || counts(updated)!=counts(card))
+            fail("Keep progress, watched counts and tracking mode unchanged when preserving recency.");
+    }
+    return updated;
 }
 
 Object receipt(const Store &store, const Record &before, Card after, bool apply, bool personal = true)
@@ -213,10 +229,12 @@ Object Service::mutate(const QList<Record> &rows, const QString &tool, const Obj
                 updated = refresh(row->card);
             else
                 fail("Unknown operation.");
-            auto result = receipt(store, *row, updated, args["apply"].toBool(), tool != "refresh_releases");
+            const bool maintenance = tool=="arrange_parts" && args["preserveRecency"].toBool();
+            auto result = receipt(store, *row, updated, args["apply"].toBool(), tool != "refresh_releases" && !maintenance);
             if (!batch) {
                 result["latest"] = latest(updated);
                 result["trackParts"] = updated.value("trackParts").toBool();
+                result["partsReviewed"] = updated.value("partsReviewed").toBool();
                 Array parts;
                 for (const auto &p : updated.value("parts").toArray()) {
                     Object summary;

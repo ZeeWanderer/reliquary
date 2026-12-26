@@ -157,7 +157,7 @@ PaperDialog {
                                 }
                             }
                             Mark {
-                                position: (entry.offer.kind === "anime" ? "Ep " : "Ch ") + entry.offer.remote
+                                position: entry.offer.remotePosition || (entry.offer.kind === "anime" ? "Ep " : "Ch ") + entry.offer.remote
                                 status: dialog.ui.stateName(entry.offer.state)
                             }
                             Mark {

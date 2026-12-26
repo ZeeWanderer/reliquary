@@ -136,7 +136,8 @@ QJsonArray distribute(const QJsonArray &parts, Episode mark)
 
 bool needsReview(const Card &card)
 {
-    return card["kind"] == "anime" && !card.value("trackParts").toBool() && card["parts"].toArray().size() > 1;
+    return card["kind"] == "anime" && !card["trackParts"].toBool() &&
+           !card["partsReviewed"].toBool() && card["parts"].toArray().size() > 1;
 }
 
 QString position(const Card &card)
@@ -146,7 +147,7 @@ QString position(const Card &card)
     for (auto i = entries.crbegin(); i != entries.crend(); ++i) {
         if (!i->season || !i->watched) continue;
         if (i->offset < 0) return QString("Part %1 · E%2").arg(i->index+1).arg(i->watched);
-        return Episode{i->season, i->offset + i->watched}.text(card["progress"].toString());
+        return i->episode(i->watched).text(card["progress"].toString());
     }
     return {};
 }
@@ -159,36 +160,6 @@ QString progressLabel(const Card &card)
     if (episodic(card) || !value.front().isDigit()) return value;
     const auto unit = card["unit"].toString();
     return (unit.isEmpty() ? "Ch" : unit) + " " + value;
-}
-
-QString latest(const Card &card)
-{
-    if (card.value("trackParts").toBool()) {
-        const auto parts = card["parts"].toArray();
-        const auto entries = layout(parts);
-        for (auto it = entries.crbegin(); it != entries.crend(); ++it) {
-            const int released = parts[it->index].toObject()["released"].toInt();
-            if (it->season && released > 0 && it->offset >= 0)
-                return Episode{it->season, it->offset + released}.text(card["progress"].toString());
-        }
-        return {};
-    }
-    const auto value = card["latest"].toString();
-    if (episodic(card)) {
-        const auto mark = parseEpisode(value);
-        return mark.episode > 0 ? mark.text(card["progress"].toString()) : QString{};
-    }
-    return value;
-}
-
-bool hasNew(const Card &card)
-{
-    const auto value = position(card), release = latest(card);
-    if (release.isEmpty()) return false;
-    if (episodic(card)) return (value.isEmpty() || parseEpisode(value)) && parseEpisode(value) < parseEpisode(release);
-    bool ok = false;
-    const int chapter = value.toInt(&ok);
-    return (value.isEmpty() || ok) && chapter < release.toInt();
 }
 
 QStringList addresses(const Card &card)
@@ -232,7 +203,7 @@ QJsonArray sites(const Card &card)
     const auto parts = card["parts"].toArray();
     QHash<QString,Card> releases;
     if (parts.size()>1) {
-        const bool tracked = card["trackParts"].toBool();
+        const bool tracked = !needsReview(card);
         int season=0, extra=0, cour=1;
         for (const auto &value : parts) {
             const auto part = value.toObject();
@@ -328,6 +299,7 @@ void validate(const Card &card)
     for (const auto alias : card["aliases"].toArray())
         if (!alias.isString()) fail("Aliases must be text.");
     if (card.contains("trackParts") && !card["trackParts"].isBool()) fail("Invalid part tracking mode.");
+    if (card.contains("partsReviewed") && !card["partsReviewed"].isBool()) fail("Invalid parts review flag.");
     for (auto key : {"progress", "repeat"}) {
         const QString value = card[key].toString();
         if (!value.isEmpty() && episodic(card) && !parseEpisode(value))
@@ -431,16 +403,34 @@ Card editCard(Card old, const Card &patch)
         }
     }
     if (!old.isEmpty()) {
-        const auto ids = [](const Card &record) {
+        const auto numbering = [](const Card &record) {
             QStringList result;
-            for (auto p : record["parts"].toArray()) result << p.toObject()["id"].toString();
+            for (const auto &p : record["parts"].toArray()) {
+                const auto part = p.toObject();
+                result << part["id"].toString() << part["role"].toString();
+            }
             return result;
         };
-        if ((linkedId(old,"tmdb")!=linkedId(card,"tmdb") && episodic(card)) ||
-            ids(card)!=ids(old)) {
+        if ((linkedId(old,"tmdb")!=linkedId(card,"tmdb") && episodic(card) &&
+             (kind!="anime" || card["parts"].toArray().isEmpty())) ||
+            (patch.contains("parts") && numbering(card)!=numbering(old))) {
+            card.remove("partsReviewed");
             card.remove("latest");
             card.remove("seasons");
         }
+    }
+    if (kind=="anime" && patch.contains("parts")) {
+        const auto parts = card["parts"].toArray();
+        // Confirming the release order and choosing how to record personal
+        // progress are separate decisions.
+        if (parts.size()>1 && patch["partsReviewed"].toBool()) card["partsReviewed"] = true;
+        if (old.value("trackParts").toBool() && !card.value("trackParts").toBool() && !patch.contains("progress")) {
+            const auto mark = position(old);
+            if (!mark.isEmpty() && !parseEpisode(mark))
+                fail("Set the earlier cour lengths before switching to a single position.");
+            setProgress(card,mark);
+        }
+        if (!parts.isEmpty()) syncReleases(card);
     }
     if (patch.contains("progress")) setProgress(card,patch["progress"].toString());
     if (patch.contains("repeat")) setProgress(card,patch["repeat"].toString(),true);

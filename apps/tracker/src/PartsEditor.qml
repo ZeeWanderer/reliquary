@@ -12,19 +12,28 @@ ColumnLayout {
     signal edited()
     property bool opened: false
     property bool partsChanged: false
+    property var preview: ({})
     readonly property bool modified: opened && (partsChanged || track.checked !== !!card.trackParts)
     visible: opened
-    spacing: 9
+    spacing: 7
+    function updatePreview() {
+        if (opened) preview = drawer.previewParts(card,snapshot().fields)
+    }
+    function changeLabel(before,after) {
+        if (before && before !== after) return before+" → "+(after || "—")
+        return after || "—"
+    }
     ListModel {
         id: parts; dynamicRoles: true
         function checkChanges() {
             if (!editor.opened) return
             editor.edited()
+            Qt.callLater(editor.updatePreview)
             const original = editor.card.parts || []
             editor.partsChanged = count !== original.length || original.some((saved,i) => {
                 const part = get(i)
                 return part.id !== saved.id || part.role !== saved.role ||
-                       part.total !== saved.total || part.watched !== saved.watched
+                       part.total !== saved.total || (track.checked && part.watched !== saved.watched)
             })
         }
         onDataChanged: checkChanges()
@@ -41,16 +50,24 @@ ColumnLayout {
         track.checked = entry ? entry.fields.trackParts : !!card.trackParts
         opened = true
         if (entry) parts.checkChanges()
+        updatePreview()
         releases.positionViewAtBeginning()
     }
     readonly property real offset: partsScroll.offset
     onOffsetChanged: if (opened) edited()
     function seek(value) { releases.forceLayout(); partsScroll.seek(value) }
-    function snapshot() { return {partsEditor:true,fields:{parts:values(),trackParts:track.checked}} }
+    function snapshot() { return {partsEditor:true,fields:{parts:values(),trackParts:track.checked,partsReviewed:true}} }
     function close() { opened = false }
     function values() {
         const result = []
-        for (let i=0; i<parts.count; i++) result.push(JSON.parse(JSON.stringify(parts.get(i))))
+        const original = !track.checked ?
+            new Map((card.parts || []).map(p => [p.id,p.watched])) : null
+        for (let i=0; i<parts.count; i++) {
+            const part = JSON.parse(JSON.stringify(parts.get(i)))
+            if (original) part.watched = original.get(part.id) || 0
+            if (part.released === -1) delete part.released
+            result.push(part)
+        }
         return result
     }
     function save() {
@@ -58,9 +75,17 @@ ColumnLayout {
     }
     Ink { Layout.rightMargin: editor.endMargin; Layout.fillWidth: true; text: editor.card.title || ""; serif: true; font.bold: true; font.pixelSize: 22 }
     Ink {
+        objectName: "partsSummary"
+        Layout.rightMargin: editor.endMargin; Layout.fillWidth: true; wrapMode: Text.Wrap
+        font.pixelSize: 14; font.bold: true; color: editor.preview.error ? "#943c26" : "#245671"
+        text: editor.preview.error || "Progress  "+editor.changeLabel(editor.card.position,editor.preview.position)
+            +"      Latest  "+editor.changeLabel(editor.card.available,editor.preview.latest)
+    }
+    Ink {
         Layout.rightMargin: editor.endMargin; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 13
+        color: editor.card.duplicate ? "#943c26" : "#68593f"
         text: editor.card.duplicate ? "Another card shares an AniList ID. Check the mapping before saving." :
-              "A cour continues a season. Extras are tracked separately. Use 0 for an unknown length."
+              "A cour continues a season. Extras stay separate. Length 0 means unknown."
     }
     ScrollPane {
         id: partsScroll; objectName: "partsScroll"
@@ -74,20 +99,26 @@ ColumnLayout {
                 id: row
                 required property int index
                 required property var model
-                width: releases.width; height: 115; spacing: 4
+                width: releases.width; height: 137; spacing: 3
                 Rectangle { color: row.index ? "#70909b97" : "transparent"; width: parent.width; height: 1 }
                 RowLayout {
                     width: parent.width; spacing: 3
                     PaperAction {
-                        treatment: PaperAction.Label; size: 14; Layout.fillWidth: true; Layout.preferredWidth: 100
+                        treatment: PaperAction.Label; size: 15; Layout.minimumWidth: 0
                         text: "↗  "+(row.model.name || "AniList · "+(row.index+1))
                         enabled: /^[1-9][0-9]*$/.test(row.model.id)
                         hint: text+(row.model.providerTotal ? " · "+row.model.providerTotal+" episodes" : "")
                         onClicked: editor.drawer.openLink("https://anilist.co/anime/"+row.model.id)
                     }
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
                     PaperAction { text: "↑"; treatment: PaperAction.Label; hint: "Move up"; enabled: row.index > 0; onClicked: parts.move(row.index,row.index-1,1) }
                     PaperAction { text: "↓"; treatment: PaperAction.Label; hint: "Move down"; enabled: row.index < parts.count-1; onClicked: parts.move(row.index,row.index+1,1) }
                     PaperAction { text: "×"; treatment: PaperAction.Label; hint: "Remove from draft"; onClicked: parts.remove(row.index) }
+                }
+                Ink {
+                    width: parent.width; height: 18; font.pixelSize: 13; font.bold: true
+                    text: editor.preview.labels?.[row.index] || ""
+                    color: row.model.providerTotal && row.model.providerTotal!==row.model.total ? "#964029" : "#736041"
                 }
                 RowLayout {
                     width: parent.width; spacing: 9
@@ -98,9 +129,10 @@ ColumnLayout {
                             width: parent.width; text: row.model.id || ""; placeholderText: "Link or ID"
                             onTextEdited: {
                                 const id = editor.drawer.aniListId(text,"anime") || text.trim()
-                                if (id !== row.model.id)
-                                    parts.set(row.index,{id:id,role:row.model.role,total:0,watched:row.model.watched,
-                                                         name:"",format:"",released:0,providerTotal:0})
+                                if (id === row.model.id) return
+                                const saved = (editor.card.parts || []).find(p => p.id === id)
+                                parts.set(row.index,Object.assign({id:id,role:row.model.role,total:0,watched:0,
+                                          name:"",format:"",released:-1,providerTotal:0},saved || {}))
                             }
                         }
                     }
@@ -130,6 +162,7 @@ ColumnLayout {
                             onTextEdited: parts.setProperty(row.index,"total",Number(text)) }
                     }
                     Column {
+                        visible: track.checked
                         Layout.preferredWidth: 65; spacing: 6
                         Ink { caps: true; text: "Watched"; font.pixelSize: 10 }
                         PaperField { width: parent.width; text: row.model.watched; validator: IntValidator { bottom: 0; top: 9999 }
@@ -143,17 +176,21 @@ ColumnLayout {
         Layout.rightMargin: editor.endMargin
         PaperAction { text: "+  Release"; onClicked: { parts.append({id:"",role:"season",total:0,watched:0}); releases.positionViewAtEnd() } }
         Item { Layout.fillWidth: true }
-        PaperAction {
-            visible: !!editor.card.progress && !editor.card.trackParts; size: 13
-            text: "Map " + (editor.card.progress || "") + " into draft"
-            onClicked: {
-                let items = editor.drawer.project(editor.values(),editor.card.progress)
-                if (items.length) { editor.populate(items); track.checked = true }
+        PaperCheck {
+            id: track; objectName: "usePartCounts"; font.pixelSize: 13
+            readonly property bool mapSaved: !editor.card.trackParts && !!editor.card.progress
+            text: mapSaved && !checked ? "Map "+editor.card.progress+" to counts" : "Use watched counts"
+            nextCheckState: function() {
+                if (checked) return Qt.Unchecked
+                if (mapSaved) {
+                    const items = editor.drawer.project(editor.values(),editor.card.progress)
+                    if (!items.length) return Qt.Unchecked
+                    editor.populate(items)
+                    parts.checkChanges()
+                }
+                return Qt.Checked
             }
+            onCheckedChanged: if (editor.opened) parts.checkChanges()
         }
-    }
-    PaperCheck {
-        Layout.rightMargin: editor.endMargin; id: track; text: "Use watched counts for progress"
-        onCheckedChanged: if (editor.opened) editor.edited()
     }
 }

@@ -596,7 +596,8 @@ bool Drawer::editSource(int source, const QVariantMap &changes)
         if (!create && card==previous) return true;
         const bool archive = !create && card["archived"].toBool()!=previous["archived"].toBool();
         const bool structural = create || card["kind"]!=previous["kind"] ||
-            card["parts"]!=previous["parts"] || card["trackParts"]!=previous["trackParts"];
+            card["parts"]!=previous["parts"] || needsReview(card)!=needsReview(previous) ||
+            card["trackParts"]!=previous["trackParts"];
         const int row = d->visiblePosition.value(source,-1);
         const auto selection = d->selectedId;
         d->save(source,card);
@@ -625,6 +626,36 @@ QVariantList Drawer::project(const QVariantList &parts, const QString &progress)
         if (!mark) fail("There is no saved season position.");
         return distribute(QJsonArray::fromVariantList(parts),mark).toVariantList();
     } catch (const std::exception &e) { emit notice(e.what()); return {}; }
+}
+
+QVariantMap Drawer::previewParts(const QVariantMap &base, const QVariantMap &changes) const
+{
+    try {
+        const auto card = editCard(Card::fromVariantMap(base),Card::fromVariantMap(changes));
+        validate(card);
+        const auto parts = card["parts"].toArray();
+        QVariantList labels;
+        for (const auto &slot : layout(parts)) {
+            const auto part = parts[slot.index].toObject();
+            QString label;
+            if (!slot.season) label = "Extra";
+            else if (slot.offset<0) label = QString("S%1 · Set earlier length").arg(slot.season);
+            else {
+                label = QString("S%1 E%2").arg(slot.season).arg(slot.offset+1);
+                if (!slot.total) label += "–?";
+                else if (slot.total>1) label += "–"+QString::number(slot.offset+slot.total);
+            }
+            const int aired = part["released"].toInt(-1);
+            const int length = part["providerTotal"].toInt();
+            if (aired>=0) label += QString("   ·   %1 aired").arg(aired);
+            else label += "   ·   Aired count unknown";
+            if (length && length!=slot.total) label += QString("   ·   AniList length %1").arg(length);
+            labels.append(label);
+        }
+        return {{"position",position(card)},{"latest",latest(card)},{"labels",labels}};
+    } catch (const std::exception &e) {
+        return {{"error",QString::fromUtf8(e.what())}};
+    }
 }
 
 QVariantList Drawer::previewSites(const QVariantMap &draft) const

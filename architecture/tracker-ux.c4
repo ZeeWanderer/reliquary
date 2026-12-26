@@ -84,8 +84,8 @@ model {
       metadata { source 'apps/tracker/src/IndexCard.qml' action 'apps/tracker/src/PaperAction.qml' fields 'apps/tracker/src/CardEditor.qml' }
       write = component 'Write directly on the sheet' {
         metadata {
-          interaction 'write' surface 'Ruled fields' gesture 'Click a field or Edit card'
-          evidence ['source gesture apps/tracker/src/CardEditor.qml#L234-L249@49934d9abcb346d4', 'test result apps/tracker/tests/clipboard.cpp#L104-L114@914425f0f3d7a32a']
+          interaction 'write' surface 'Ruled fields' gesture 'Click a field, a printed alternate title or Edit card'
+          evidence ['source gesture apps/tracker/src/CardEditor.qml#L234-L249@49934d9abcb346d4', 'test result apps/tracker/tests/clipboard.cpp#L104-L114@914425f0f3d7a32a', 'source guard apps/tracker/src/CardEditor.qml#L526-L540@c907492166d665eb', 'test gesture apps/tracker/tests/clipboard.cpp#L622-L633@5d7767e15c323fa5']
           guard 'Writable card' result 'Keep text baselines and reveal the caret'
           recovery 'Undoing every change releases the working copy'
           field 'apps/tracker/src/PaperField.qml' multiline 'apps/tracker/src/PaperText.qml'
@@ -111,7 +111,7 @@ model {
       latest = component 'Check one release' {
         metadata {
           interaction 'latest' surface 'Latest and Refresh' gesture 'Click Refresh on the selected sheet'
-          evidence ['source surface apps/tracker/src/CardEditor.qml#L430-L453@2aad57ad01279c59', 'test result apps/tracker/tests/clipboard.cpp#L549-L561@82d505e6465d7ba2']
+          evidence ['source surface apps/tracker/src/CardEditor.qml#L430-L453@2aad57ad01279c59', 'test result apps/tracker/tests/clipboard.cpp#L549-L561@82d505e6465d7ba2', 'source result apps/tracker/src/releases.cpp#L21-L46@7e721fc9b0b22cf0']
           guard 'Saved card with a supported provider and no pending edits'
           result 'Show the latest known release separately from both editable positions'
           recovery 'Ask for a missing key or show the provider error. Leave the positions intact'
@@ -135,10 +135,11 @@ model {
       parts = component 'Arrange releases' {
         metadata {
           interaction 'parts' surface 'Parts ledger' gesture 'Open Parts from an anime card'
-          evidence ['source result apps/tracker/src/PartsEditor.qml#L141-L158@d98f2c0f114c4a43', 'test recovery apps/tracker/tests/clipboard.cpp#L493-L508@4e4dff7eec55e0ee']
+          evidence ['source surface apps/tracker/src/PartsEditor.qml#L77-L90@396e161a20d9f221', 'source choice apps/tracker/src/PartsEditor.qml#L179-L194@720267e9f968e6ed', 'source result apps/tracker/src/drawer.cpp#L631-L659@24a7126496372e10', 'test result apps/tracker/tests/clipboard.cpp#L636-L665@bd5dcfd43358e107', 'test recovery apps/tracker/tests/clipboard.cpp#L493-L508@4e4dff7eec55e0ee']
           guard 'Saved, writable anime card outside edit mode'
-          result 'Reorder seasons, cours and extras or map progress into the draft'
-          recovery 'Save parts, cancel or leave the draft on the card'
+          choice 'Keep a single position or map it to watched counts'
+          result 'Preview numbered ranges, aired episodes, Progress and Latest before saving'
+          recovery 'Correct an invalid ID, role or length in place. Cancel or park the draft on the card'
           source 'apps/tracker/src/PartsEditor.qml' check 'apps/tracker/src/PaperCheck.qml'
         }
       }
@@ -174,8 +175,8 @@ model {
       compare = component 'Review differences' {
         metadata {
           interaction 'compare' surface 'Compare AniList sheet' gesture 'Read lists or choose an export'
-          evidence ['source guard apps/tracker/src/Compare.qml#L174-L198@44b1f77c7010f1bf', 'test result apps/tracker/tests/tabs.cpp#L173-L200@d30634e74c2bd2d8']
-          guard 'Linked media, live cabinet' result 'Review each local change separately'
+          evidence ['source guard apps/tracker/src/Compare.qml#L174-L198@44b1f77c7010f1bf', 'source result apps/tracker/src/Compare.qml#L159-L168@f9bbae26213c1ee4', 'test result apps/tracker/tests/tabs.cpp#L160-L163@8541f8b024300459', 'test result apps/tracker/tests/tabs.cpp#L178-L205@d30634e74c2bd2d8']
+          guard 'Linked media, live cabinet' result 'Review each suggestion using the same season numbering as the local position'
           recovery 'Cancel the request or leave an uncertain match untouched'
           source 'apps/tracker/src/Compare.qml'
         }
@@ -202,7 +203,7 @@ model {
       refresh = component 'Check matching records' {
         metadata {
           interaction 'refresh' surface 'Refresh results confirmation sheet' gesture 'Confirm the current scope'
-          evidence ['source guard apps/tracker/src/drawer.cpp#L657-L674@27df42d569837687', 'test result apps/tracker/tests/refresh.cpp#L179-L187@fdb8a51c6f90d2b6']
+          evidence ['source guard apps/tracker/src/drawer.cpp#L688-L705@27df42d569837687', 'test result apps/tracker/tests/refresh.cpp#L185-L193@fdb8a51c6f90d2b6', 'test result apps/tracker/tests/refresh.cpp#L195-L211@71f56ba72ac212cc']
           guard 'Live catalogue and matching cards' result 'Refresh linked cards and skip unfinished edits'
           recovery 'Stop outstanding requests and review completed updates and failures in the report'
         }

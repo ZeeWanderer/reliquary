@@ -523,6 +523,20 @@ Column {
     Column {
         width: parent.width; visible: form.editing || aliases.length > 0; spacing: 8
         Caption { text: form.editing ? "Alternate titles · one per line" : "Alternate titles" }
-        Writing { id: aliases; ruledLines: form.editing ? 2 : 0; font.pixelSize: 16 }
+        Writing {
+            id: aliases; objectName: "cardAliases"; Accessible.name: "Alternate titles"
+            ruledLines: form.editing ? 2 : 0; font.pixelSize: 16
+            // Keep the full line for wrapping. In reading mode only hit the
+            // printed run on this line, including a small margin at its ends.
+            containmentMask: form.editing ? null : printedTitles
+            QtObject {
+                id: printedTitles
+                function contains(point: point): bool {
+                    const caret = aliases.positionToRectangle(aliases.positionAt(point.x, point.y))
+                    return point.y >= caret.y && point.y < caret.y+caret.height &&
+                           Math.abs(point.x-caret.x) <= aliases.font.pixelSize/2+2
+                }
+            }
+        }
     }
 }

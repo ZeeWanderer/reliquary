@@ -119,7 +119,7 @@ Object project(const Record &r, const Index &index, const Array &fields)
             out[f] = index.review(c);
         else if (f == "duplicate")
             out[f] = index.duplicate(c);
-        else if (f == "archived" || f == "trackParts")
+        else if (f == "archived" || f == "trackParts" || f == "partsReviewed")
             out[f] = c[f].toBool();
         else if (c.contains(f))
             out[f] = c[f];

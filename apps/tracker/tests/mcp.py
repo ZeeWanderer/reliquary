@@ -242,6 +242,24 @@ with tempfile.TemporaryDirectory() as base:
         assert offer["anilistId"] == "1" and offer["cardId"] == anime["id"]
         assert offer["remote"] == 4 and offer["revision"] == anime["revision"]
         assert fixture.one(anime["id"],"position")["position"] == ""
+        series = fixture.call("create_card", card={"kind":"anime","title":"The Signal","progress":"S1E9",
+                              "parts":[{"id":"810"},{"id":"811"}]}, apply=True)
+        stamp = fixture.one(series["id"],"updated")["updated"]
+        refresh = fixture.call("refresh_releases", **ref(series))
+        assert refresh["latest"] == "S2E3" and refresh["position"] == "S1E9"
+        saved = fixture.call("refresh_releases", **ref(series), apply=True)
+        assert fixture.call("refresh_releases", **ref(saved))["outcome"] == "unchanged"
+        layout = dict(**ref(saved), parts=[{"id":"810"},{"id":"811","role":"cour"}], preserveRecency=True)
+        fixture.call("arrange_parts", **layout, mapProgress=True, error=True)
+        fixture.call("arrange_parts", **ref(saved), parts=[{"id":"810","watched":1},{"id":"811"}],
+                     preserveRecency=True, error=True)
+        assert fixture.call("arrange_parts", **layout)["latest"] == "S1E14"
+        assert fixture.one(series["id"],"latest")["latest"] == "S2E3"
+        approved = fixture.call("arrange_parts", **layout, apply=True)
+        assert approved["latest"] == "S1E14" and approved["partsReviewed"] and not approved["trackParts"]
+        state = fixture.one(series["id"],"updated","position","latest","fresh","review")
+        assert state["updated"] == stamp and state["position"] == "S1E9" and not state["review"]
+        assert state["fresh"] and state["latest"] == "S1E14"
         assert "sample-key" not in json.dumps([preview,account,fixture.tools])
     assert sorted(f.name for f in root.iterdir()) == ["cards", "tracker.json"]
 print("MCP catalogue, paging, revisions, edits, part mapping and read-only checks passed")

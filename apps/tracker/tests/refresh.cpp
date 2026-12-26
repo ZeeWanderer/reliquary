@@ -84,6 +84,12 @@ class Provider final : public QNetworkAccessManager {
             return new Reply(request,QJsonDocument(QJsonObject{{"data",data}}).toJson(),this);
         }
         QJsonArray entries;
+        if (args["ids"].toArray()==QJsonArray{810,811}) {
+            return new Reply(request,R"({"data":{"Page":{"media":[
+                {"id":811,"type":"ANIME","episodes":12,"status":"RELEASING","nextAiringEpisode":{"episode":4}},
+                {"id":810,"type":"ANIME","episodes":11,"status":"FINISHED"}
+            ]}}})",this);
+        }
         for (auto id : args["ids"].toArray())
             entries << QJsonObject{{"id",id},{"type","MANGA"},{"chapters",50}};
         check(entries.size()==50);
@@ -185,4 +191,23 @@ void checkRefresh(QQuickWindow *window, Drawer &drawer)
     check(report.contains("53 of 53 checked") && report.contains("Missing") && report.contains("Long group"));
     check(report.contains("Film") && report.contains("No unique TV series"));
     check(drawer.saveTmdbKey("") && !drawer.tmdbConfigured());
+
+    // A bulk check must update the same grouped projection as a single
+    // sheet refresh, with an identical second response producing no write.
+    QVariantList split{QVariantMap{{"id","810"},{"role","season"},{"total",11},{"watched",0}},
+                       QVariantMap{{"id","811"},{"role","cour"},{"total",12},{"watched",0}}};
+    check(drawer.edit({{"title","Northbound"},{"kind","anime"},{"status","active"},{"parts",split},
+                       {"partsReviewed",true},{"progress","S01E09"},{"repeat","S01E02"}},true));
+    drawer.filter("Northbound","","anime","Recent");
+    drawer.selectRow(0);
+    check(drawer.rowCount()==1);
+    const auto before = drawer.current();
+    drawer.refreshVisible();
+    check(QTest::qWaitFor([&]{return !drawer.busy();}));
+    const auto after = drawer.current();
+    check(after["available"]=="S01E14" && after["fresh"].toBool() && !after["review"].toBool());
+    check(after["updated"]==before["updated"] && after["position"]==before["position"] && after["repeat"]==before["repeat"]);
+    drawer.refresh();
+    check(QTest::qWaitFor([&]{return !drawer.busy();}));
+    check(drawer.current()==after);
 }

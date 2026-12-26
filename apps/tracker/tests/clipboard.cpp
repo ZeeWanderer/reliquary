@@ -612,6 +612,57 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     for (auto *field : {mark,again})
         check(field->width()>=field->property("contentWidth").toReal());
     snapshot("-chapters");
+
+    window->resize(1450,1024);
+    const QVariantList split{
+        QVariantMap{{"id","810"},{"role","season"},{"total",11},{"watched",0},{"name","The High Road"}},
+        QVariantMap{{"id","811"},{"role","season"},{"total",12},{"watched",0},{"name","The High Road Part 2"}}};
+    check(drawer.edit({{"title","The High Road"},{"kind","anime"},{"status","active"},{"progress","S1E9"},
+                       {"aliases",QStringList{"Road","Through the high mountain passes"}},{"parts",split}},true));
+    auto *aliases = item("cardAliases");
+    check(QTest::qWaitFor([&]{return aliases->height()>30 && aliases->width()>400;}));
+    auto hitTitle = [&](int x,int y){
+        QTest::mouseClick(window,Qt::LeftButton,{},aliases->mapToScene({qreal(x),qreal(y)}).toPoint());
+    };
+    hitTitle(140,8);
+    hitTitle(aliases->width()-5,28);
+    check(!writing());
+    hitTitle(12,8);
+    check(writing() && aliases->hasActiveFocus());
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(!writing());
+    clickText("Refresh");
+    check(QTest::qWaitFor([&]{return !drawer.busy() && drawer.current()["available"]=="S2E3";}));
+    clickText("Review parts");
+    auto *summary = item("partsSummary");
+    auto *counts = item("usePartCounts");
+    check(summary->property("text").toString().contains("S2E3"));
+    auto *releases = item("partsScroll")->property("view").value<QQuickItem *>();
+    QQuickItem *continuation = nullptr;
+    check(QTest::qWaitFor([&]{
+        return QMetaObject::invokeMethod(releases,"itemAtIndex",Q_RETURN_ARG(QQuickItem *,continuation),
+                                         Q_ARG(int,1)) && continuation;
+    }));
+    click(visibleButton(continuation,"season ▾"));
+    clickText("cour");
+    check(QTest::qWaitFor([&]{return summary->property("text").toString().contains("S1E14");}));
+    check(drawer.current()["available"]=="S2E3" && !counts->property("checked").toBool());
+    snapshot("-parts");
+    clickText("Save parts");
+    check(!writing() && drawer.current()["available"]=="S1E14" && !drawer.current()["review"].toBool());
+    check(drawer.current()["position"]=="S1E9" && !drawer.current()["trackParts"].toBool());
+    clickText("2 parts  ›");
+    click(counts);
+    check(counts->property("checked").toBool());
+    snapshot("-part-counts");
+    click(counts);
+    check(!changed());
+    click(counts);
+    window->resize(window->minimumSize());
+    QTest::qWait(80);
+    snapshot("-small-parts");
+    clickText("Cancel");
+    check(!drawer.current()["trackParts"].toBool() && drawer.current()["position"]=="S1E9");
 }
 
 #include "clipboard.moc"

@@ -73,6 +73,8 @@ A batch validates its input schema before dispatch. Each valid target then saves
 
 ## Grouped anime
 
-`position` is the projected position. `progress` is the saved group mark. In `arrange_parts`, send the complete desired order of AniList IDs. Existing entries keep their provider data and counts by ID. Explicitly name removed entries in `removeIds`. Use `mapProgress` to preview distributing a group mark, or supply individual watched counts. Extras keep their independent counts. Confirm the proposed membership and counts before applying. See [the format guide](format.md).
+`position` is the projected position. `progress` is the saved group mark. In `arrange_parts`, send the complete desired order of AniList IDs. Existing entries keep their provider data and counts by ID. Explicitly name removed entries in `removeIds`.
+
+Saving a multi-release anime layout confirms the numbering (`partsReviewed`). To switch to counts, use `mapProgress` or supply individual watched counts. Check the preview before applying. For catalogue repairs, `preserveRecency` keeps the edit time and rejects changes to progress, repeat, watched counts or tracking mode. See [the grouping rules](format.md#grouping).
 
 `compare_anilist` accepts `username`, `media` (anime or manga, including novels) and an optional `page`. Follow `nextPage` if present. A comparison is advisory. Verify the local card and resolve warnings before applying any change.
