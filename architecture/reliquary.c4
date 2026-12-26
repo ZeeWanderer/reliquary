@@ -83,6 +83,21 @@ model {
       metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
       description 'Attempt an atomic service claim, forward the activation token and directory to an existing owner and retry once if it exits. Restore a minimized window before requesting activation and clear the forwarded token after use.'
     }
+    gitQueries = component 'Repository queries' {
+      metadata { api 'shared/git/queries.cppm' source 'shared/git/queries.cpp' }
+      description 'Resolve repository locations or require an exact checkout root. A status request selects branch and tracking data, stash totals, submodule treatment and which paths to visit. One NUL-delimited porcelain v2 read supplies those fields. Borrow raw path bytes only for the duration of a callback. Count a staged deletion and its untracked replacement once while preserving both records.'
+    }
+    gitMetadata = component 'Git filesystem metadata' {
+      metadata { api 'shared/git/metadata.cppm' source 'shared/git/metadata.cpp' }
+      description 'Inspect a named entry without following its final link. Return kind and identity from one stat call, including device, inode, mode, size and both nanosecond timestamps. Distinguish absence from access failure. Read operation markers in the private Git directory.'
+    }
+    gitCommand = component 'Local Git command reader' {
+      metadata { api 'shared/git/command.cppm' source 'shared/git/command.cpp' }
+      description 'Execute explicit argument lists with bounded output, timeouts and cancellation. Support raw bytes, streaming chunks, line callbacks and input. Default to an isolated absent index with the filesystem monitor disabled. Live status uses the worktree index. Preserve ownership refusal for the caller.'
+    }
+    gitQueries -> gitMetadata 'Check the root marker before exact-root inspection'
+    gitQueries -> gitCommand 'Batch compatible fields into local commands'
+    gitCommand -> gitEnv 'Disable prompts, remote protocols, lazy fetching and optional index writes'
     gitEnv = component 'Git environment' {
       metadata { source 'shared/git/environment.cpp' api 'shared/git/environment.cppm' }
       description 'Clear inherited worktree overrides, disable implicit network access and terminal prompts, and suppress optional index writes. Explicit network operations can use a configured SSH prompt or the KDE helper.'

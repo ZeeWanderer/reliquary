@@ -49,6 +49,7 @@ model {
       description 'Present AniList differences for individual review. Apply one local change, keep the review scroll offset and guard the next suggestion against a second click in the same spot.'
     }
     git = component 'Catalogue and Git' {
+      description 'Request an exact checkout and live branch and path data. Tracker owns catalogue inclusion, staged-file checks, review hashes, remote eligibility and validation under its catalogue lock. Reinspect before committing or pushing.'
       metadata { source 'apps/tracker/src/git.cpp' panel 'apps/tracker/src/gitpanel.cpp' tests 'apps/tracker/tests/git.cpp' }
     }
     server = component 'Tracker MCP tools' {
@@ -113,6 +114,7 @@ model {
   reliquary.build -> tracker.ui 'Bake oak, paper, ink and steel textures into the desktop resources'
   reliquary.build -> tracker.cli 'Publish bin/tracker for desktop launches and validation'
   reliquary.build -> tracker.server 'Publish tracker-mcp with its matching HTTP module'
+  tracker.git -> reliquary.gitQueries 'Require the catalogue root and visit every status path with branch and tracking data'
   tracker.git -> reliquary.gitEnv 'Permit network access only for explicit remote actions'
   tracker.instances -> reliquary.activation 'Forward a second launch to the cabinet'
   tracker.ui -> reliquary.popups 'Open Git and comparison on demand'
@@ -128,6 +130,6 @@ views {
   view trackerDesktop of tracker {
     title 'Tracker cabinet, CLI and card store'
     include tracker.*
-    include reliquary.gitEnv, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+    include reliquary.gitQueries, reliquary.gitEnv, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
   }
 }

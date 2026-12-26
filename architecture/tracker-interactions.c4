@@ -86,6 +86,19 @@ views {
     description 'The live cabinet manages catalogues. The demo offers only a location report.'
     tracker.ui.slips.choices -> tracker.ui.slips.catalogue 'Open Catalogue and Git'
     tracker.ui.slips.catalogue -> tracker.git 'Inspect local history and the working tree. Lock dismissal while a job is running'
+    tracker.git -> reliquary.gitQueries 'Require a local root marker and ask Git to verify the exact checkout'
+    alt {
+      when 'No local marker' {
+        tracker.git -> tracker.ui.slips.catalogue 'Offer initialization without inspecting an enclosing repository'
+      }
+      when 'Link, wrong root or verification failure' {
+        tracker.git -> tracker.ui.slips.catalogue 'Explain the problem and keep commit and push unavailable'
+      }
+      else 'Verified checkout' {
+        tracker.git -> reliquary.gitQueries 'Read branch, tracking and paths together'
+        tracker.git -> tracker.ui.slips.catalogue 'Report catalogue changes and excluded files. Block conflicts and partially staged catalogue paths'
+      }
+    }
     alt {
       when 'Open, create or clone' {
         tracker.ui.slips.catalogue -> tracker.git 'Collect a folder and, for a clone, an address. Back abandons the form'

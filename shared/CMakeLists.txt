@@ -9,8 +9,9 @@ if("library" IN_LIST apps OR "tracker" IN_LIST apps)
 endif()
 
 if("tracker" IN_LIST apps OR "refspec" IN_LIST apps)
-    add_library(reliquary_git STATIC git/environment.cpp)
-    target_sources(reliquary_git PUBLIC FILE_SET CXX_MODULES FILES git/environment.cppm)
+    add_library(reliquary_git STATIC git/environment.cpp git/command.cpp git/metadata.cpp git/queries.cpp)
+    target_sources(reliquary_git PUBLIC FILE_SET CXX_MODULES FILES
+        git/environment.cppm git/command.cppm git/metadata.cppm git/queries.cppm)
     target_link_libraries(reliquary_git PUBLIC Qt6::Core)
     set_target_properties(reliquary_git PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 endif()

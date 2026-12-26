@@ -16,6 +16,7 @@ module;
 #include <stdexcept>
 module tracker.git;
 import reliquary.git;
+import reliquary.git.queries;
 import tracker.store;
 
 namespace tracker::git {
@@ -78,13 +79,7 @@ class Git {
 
     bool ownRepository() const
     {
-        const QFileInfo dot(root + "/.git");
-        if (dot.isSymLink()) fail("The catalogue’s .git entry must not be a symbolic link.");
-        if (!dot.exists()) return false;
-        if (QFileInfo(line({"rev-parse", "--show-toplevel"})).canonicalFilePath() !=
-            QFileInfo(root).canonicalFilePath())
-            fail("The Git working tree must be rooted at this catalogue.");
-        return true;
+        return reliquary::git::ownsWorktree({root});
     }
 };
 
@@ -159,63 +154,53 @@ Review inspect(const Git &git)
         return r;
     }
     view["repository"] = true;
-    const auto raw =
-        git.call({"status", "--porcelain=v2", "--branch", "-z", "--no-renames", "--untracked-files=all"});
     static const QRegularExpression card(R"(^cards/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.json\z)");
     int added = 0, edited = 0, removed = 0, setup = 0, excluded = 0;
     QSet<QByteArray> included;
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    for (const auto &record : raw.split('\0')) {
-        if (record.isEmpty()) continue;
-        if (record.startsWith("# branch.head ")) r.branch = QString::fromUtf8(record.mid(14));
-        if (record.startsWith("# branch.oid ")) r.head = QString::fromLatin1(record.mid(13));
-        if (record.startsWith("# branch.ab ")) {
-            const auto counts = record.split(' ');
-            view["ahead"] = counts.value(2).toInt();
-            view["behind"] = -counts.value(3).toInt();
-        }
-        if (record.startsWith("# ")) continue;
-        if (record.startsWith("u ")) {
+    using namespace reliquary::git;
+    const auto state = status({git.root}, {.paths=Paths::All, .branch=true}, [&](StatusEntry entry) {
+        if (entry.conflict) {
             view["problem"] = "Resolve the merge conflicts in Git before committing.";
-            continue;
+            return;
         }
-        const bool untracked = record.startsWith("? ");
-        if (!untracked && !record.startsWith("1 ")) {
-            ++excluded;
-            continue;
-        }
-        const auto path = untracked ? record.mid(2) : record.mid(record.lastIndexOf(' ') + 1);
+        const auto path = entry.path.toByteArray();
+        const bool untracked = entry.untracked;
         const bool isCard = card.match(QString::fromUtf8(path)).hasMatch();
-        if ((!isCard && path != "folders.json" && path != "tracker.json" && path != ".gitignore" && path != ".gitattributes") ||
-            (!untracked && record.count(' ') != 8)) {
+        if (!isCard && path != "folders.json" && path != "tracker.json" && path != ".gitignore" && path != ".gitattributes") {
             ++excluded;
-            continue;
+            return;
         }
-        const auto xy = record.mid(2, 2);
         // A staged deletion followed by a new file at the same path is
         // reported as two records, unlike a regular partially staged edit.
-        if (included.contains(path) || (!untracked && xy[0] != '.' && xy[1] != '.'))
+        if (included.contains(path) || (!untracked && entry.index != '.' && entry.worktree != '.'))
             view["problem"] =
                 "A catalogue file is partially staged. Finish staging or unstaging it in Git first.";
-        if (included.contains(path)) continue;
+        if (included.contains(path)) return;
         included.insert(path);
         if (path=="folders.json") view["folders"] = true;
         else if (!isCard)
             ++setup;
-        else if (untracked || xy.contains('A'))
+        else if (untracked || entry.index=='A' || entry.worktree=='A')
             ++added;
-        else if (xy.contains('D'))
+        else if (entry.index=='D' || entry.worktree=='D')
             ++removed;
         else
             ++edited;
         r.paths += path + '\0';
         if (untracked) r.untracked += path + '\0';
-        hash.addData(record);
+        hash.addData(entry.record);
         QFile file(git.root + "/" + QString::fromUtf8(path));
         const QFileInfo info(file);
         if (info.isSymLink() ||
             (info.exists() && (!info.isFile() || !file.open(QIODevice::ReadOnly) || !hash.addData(&file))))
             view["problem"] = "Cannot commit a link or unreadable catalogue file.";
+    });
+    r.branch=state.branch;
+    r.head=state.head;
+    if (state.tracking) {
+        view["ahead"]=state.ahead;
+        view["behind"]=state.behind;
     }
     const bool initial = r.head == "(initial)";
     if (r.branch.isEmpty() || r.branch == "(detached)")

@@ -50,6 +50,9 @@ void checkScope(const QString &base)
     check(!tracker::Store(root).created());
     check(success({Action::Inspect, root}).details["canInit"].toBool());
     check(!QFile::exists(root + "/.git"));
+    check(QFile::link(base + "/.git",root + "/.git"));
+    check(run({Action::Inspect,root}).failed);
+    check(QFile::remove(root + "/.git"));
     const auto initial = success({Action::Initialize, root});
     check(initial.details["setup"] == 3 && initial.details["head"].toString().isEmpty());
     check(git(base, {"ls-files"}).isEmpty());
@@ -74,6 +77,15 @@ void checkScope(const QString &base)
     const auto valid = success({Action::Inspect, created});
     success({Action::Commit, created, "initial catalogue", {}, valid.snapshot});
     check(git(created, {"show", "HEAD:folders.json"}) == R"({"version":1,"folders":[]})");
+    // The shared reader must preserve the entire tracked path, even across
+    // spaces and newlines. A matching suffix is outside the catalogue.
+    const auto unrelated=QStringLiteral("unrelated\nfile tracker.json");
+    write(created+"/"+unrelated,"before");
+    git(created, {"add","--",unrelated});
+    git(created, {"commit","-qm","Unrelated path"});
+    write(created+"/"+unrelated,"after");
+    const auto scoped=success({Action::Inspect,created});
+    check(scoped.details["count"]==0 && scoped.details["excluded"]==1);
     write(folders, "{");
     git(created, {"commit", "-qam", "invalid external edit"});
     const auto badClone = base + "/broken-folders";
