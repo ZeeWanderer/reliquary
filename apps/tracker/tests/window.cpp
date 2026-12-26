@@ -23,6 +23,7 @@ void checkTabs(QQuickWindow *window, Drawer &drawer);
 void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, const QString &capture);
 void checkMcpSync(QQuickWindow *window, Drawer &drawer, const QString &executable);
 void checkClipboard(QQuickWindow *window, Drawer &drawer);
+void checkDraftRecovery(const QString &path, const QUrl &source, Account &account);
 void checkGit(QQuickWindow *window, Drawer &drawer, const QString &capture);
 QNetworkAccessManager *testProvider();
 void checkRefresh(QQuickWindow *window, Drawer &drawer);
@@ -69,6 +70,7 @@ int main(int argc, char **argv)
     QTemporaryDir config;
     check(config.isValid());
     qputenv("XDG_CONFIG_HOME",config.path().toUtf8());
+    qputenv("XDG_STATE_HOME",config.path().toUtf8());
     if (argc==2 && QByteArrayView(argv[1])=="--mcp-provider") {
         QCoreApplication app(argc,argv);
         QTemporaryDir catalogue;
@@ -92,6 +94,10 @@ int main(int argc, char **argv)
     std::unique_ptr<QNetworkAccessManager> provider(testProvider());
     Drawer drawer(temp.path(),provider.get());
     Account account(provider.get());
+    if (app.arguments().contains("--draft-recovery")) {
+        checkDraftRecovery(temp.path(),QUrl::fromLocalFile(app.arguments().at(1)),account);
+        return 0;
+    }
     const bool comparing = app.arguments().contains("--comparison");
     const bool testingGit = app.arguments().contains("--git");
     QQmlApplicationEngine engine;
@@ -228,7 +234,7 @@ int main(int argc, char **argv)
     // should never be candidates on a text field or header button.
     auto *surface = qobject_cast<QQuickItem *>(headerDrag->parent());
     check(surface && surface->contains(surface->mapFromScene(QPointF(120,40))));
-    for (auto *control : {search,item("newCardButton"),item("menuKey"),item("maximizeButton")})
+    for (auto *control : {search,item("draftsKey"),item("newCardButton"),item("menuKey"),item("maximizeButton")})
         check(!surface->contains(surface->mapFromItem(control,control->boundingRect().center())));
     auto *clear = item("clearSearchButton");
     auto *highlight = item("clearHighlight");

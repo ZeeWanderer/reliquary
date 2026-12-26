@@ -43,7 +43,7 @@ views {
   dynamic view trackerCardWorkflow {
     variant sequence
     title 'Tracker • Browse, advance and correct a saved card'
-    description 'The clipboard follows the selected tray row until the first unsaved change. Quick actions apply immediately. Editing text or rearranging parts opens a draft on the same paper. Archived cards must be restored before editing.'
+    description 'Selecting a row opens its own editable paper. Quick actions apply immediately. Editing text or rearranging parts opens a draft on the same paper. Archived cards must be restored before editing.'
     tracker.ui -> tracker.tray 'Choose a tab, filter or search. Ctrl+F selects the query'
     tracker.tray -> tracker.drawer 'Resolve a title, alias, site or pasted provider URL. Select by click, arrow keys or right-click'
     tracker.drawer -> tracker.clipboard 'Show progress, repeat, available releases, stamped links and notes'
@@ -57,7 +57,7 @@ views {
         tracker.editor -> tracker.drawer 'Choose a status and apply it immediately'
         tracker.drawer -> tracker.store 'Write the changed card with its original revision'
       }
-      else 'Edit card, click progress or write on the paper' {
+      else 'Edit card or write on the paper' {
         tracker.clipboard -> tracker.editor 'Keep the type, text geometry and scroll position. Reveal the caret only as needed. Open Parts for counted anime and Edit links for provider inputs'
         tracker.editor -> tracker.drawer 'On Save, validate changes against the original card ID and revision. Skip identical writes'
         tracker.drawer -> tracker.store 'Check the original revision and save one card'
@@ -76,23 +76,33 @@ views {
 
   dynamic view trackerDraft {
     variant sequence
-    title 'Tracker • Browse while editing'
-    description 'Keep one draft on the clipboard. Only unsaved values need protection. Search, filters, sorting, archive browsing, links, Settings and AniList comparison stay available.'
-    tracker.ui -> tracker.clipboard 'Begin a new card, edit fields or open Parts. Hold the saved card ID and revision and suspend automatic reloads'
-    tracker.clipboard -> tracker.editor 'Compare current fields with the opening values, including status, provider inputs and part order'
+    title 'Tracker • Switch between unfinished cards'
+    description 'Every card remains editable while another has unfinished changes. One paper editor serves all working copies. Drafts stay outside the catalogue and Git.'
+    tracker.ui -> tracker.clipboard 'Open a card, new entry or Parts. Hold the original card ID and revision or allocate a new draft ID'
     alt {
-      when 'No change or edits undone' {
-        tracker.tray -> tracker.clipboard 'Selecting another entry dismisses the editor immediately. Leave the file and Recent order untouched'
+      when 'Standalone progress or status' {
+        tracker.editor -> tracker.drawer 'Apply a status choice immediately. Commit valid progress on Enter or leaving the field. Escape reverts the input'
+        tracker.drawer -> tracker.store 'Check the original revision. Keep invalid or conflicting input editable'
       }
-      else 'Unsaved values' {
-        tracker.clipboard -> tracker.ui 'Guard closing, replacing the draft, switching catalogues, Git, reload and release jobs'
-        tracker.ui -> tracker.tray 'Mark the draft row. Block direct changes to that card, including shortcuts and AniList updates'
-        tracker.tray -> tracker.drawer 'Filter or step another card without moving the draft. Allow status, archive and restore on other cards'
-        tracker.tray -> tracker.clipboard 'Click another row or use arrow keys to inspect it. Back to draft or Escape returns to the same fields and scroll offset'
-        tracker.ui -> tracker.clipboard 'Dismiss a menu or dialog first. Escape from search or the tray returns focus to the paper. Escape on the paper cancels'
-        tracker.editor -> tracker.drawer 'Save to the original ID even if hidden by a filter. Map Parts using its saved progress'
-        tracker.drawer -> tracker.store 'Check the revision on disk. A conflict keeps the draft open for recovery'
-        tracker.drawer -> tracker.clipboard 'After saving or cancelling, resume the current tray and automatic reloads. A new card opens in the unfiltered catalogue'
+      when 'No changes or all changes undone' {
+        tracker.tray -> tracker.clipboard 'Switch rows immediately without saving or changing Recent'
+      }
+      else 'Full edit or incomplete input' {
+        tracker.clipboard -> tracker.drafts 'Capture raw fields, inactive type values, link controls, part order and paper offset. Flush on close and catalogue change'
+        tracker.drafts -> tracker.tray 'Mark unfinished rows with a pencil. Include new entries and missing originals in the Drafts filter'
+        tracker.tray -> tracker.clipboard 'Selecting another row opens its editable paper. Search, quick actions on other cards and Settings stay available'
+        tracker.drafts -> tracker.clipboard 'Restore unfinished input and scroll position when the card is selected again'
+      }
+    }
+    alt {
+      when 'Cancel' {
+        tracker.clipboard -> tracker.drafts 'Discard only this working copy. Escape dismisses an open menu or dialog first'
+      }
+      else 'Save or Save all' {
+        tracker.clipboard -> tracker.drawer 'Build the same validated changes for one card or every draft, including those outside the filter'
+        tracker.drawer -> tracker.store 'Save each valid card independently. Reject stale revisions and duplicates'
+        tracker.drawer -> tracker.drafts 'Remove successes. Keep invalid and conflicting entries for correction'
+        tracker.drawer -> tracker.ui 'Report remaining issues and refresh the tray after the batch'
       }
     }
   }
@@ -142,7 +152,7 @@ views {
     variant sequence
     title 'Tracker • Refresh a linked series'
     description 'Offer Refresh on a linked card and in its tray menu. An IMDb title in ordinary links also works. Anime with AniList parts follows its existing AniList path. Both desktop and MCP use the same provider rules.'
-    tracker.editor -> tracker.drawer 'Refresh one saved card, or use Refresh results from the cabinet'
+    tracker.editor -> tracker.drawer 'Refresh one saved card, or refresh matching results. Skip cards with unfinished edits'
     alt {
       when 'Missing local API key' {
         tracker.drawer -> tracker.ui 'Pause before sending any request'

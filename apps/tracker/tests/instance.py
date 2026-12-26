@@ -21,7 +21,7 @@ def wait_for_catalogue(process, root):
 
 with tempfile.TemporaryDirectory() as tmp:
     base = Path(tmp)
-    env = dict(os.environ, XDG_CONFIG_HOME=tmp, QT_QPA_PLATFORM="offscreen",
+    env = dict(os.environ, XDG_CONFIG_HOME=tmp, XDG_STATE_HOME=tmp, QT_QPA_PLATFORM="offscreen",
                QT_QUICK_BACKEND="software", WAYLAND_DISPLAY="tracker-test-" + base.name)
     first, second = base/"first", base/"second"
     for run in range(2):

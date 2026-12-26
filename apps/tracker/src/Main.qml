@@ -57,45 +57,66 @@ ApplicationWindow {
     readonly property bool hasChanges: board.modified
     readonly property bool ready: !activeMenu && !gitSheet.showing && !comparison.showing && !prefs.showing && !report.visible && !updateDialog.visible
     Binding { target: win.drawer; property: "suspended"; value: win.writing || !win.ready }
-    function protects(id) { return hasChanges && !!id && id === board.draftId }
-    function releaseUnchanged() {
-        if (writing && !hasChanges) board.cancel()
+    readonly property bool showingDrafts: tray.draftsOnly
+    readonly property string paperKey: board.key
+    readonly property var drafts: drawer.drafts
+    readonly property var draftKeys: {
+        const keys = Array.from(drafts.keys)
+        if (writing && paperKey) {
+            const i = keys.indexOf(paperKey)
+            if (hasChanges && i < 0) keys.unshift(paperKey)
+            if (!hasChanges && i >= 0) keys.splice(i,1)
+        }
+        return keys
     }
-    // Only a deliberate row visit covers the draft. Filtering the tray or
-    // using a quick action must leave the paper and its scroll position alone.
-    property bool inspecting: false
+    function protects(id) { return !!id && draftKeys.includes(id) }
     function inspectRow(row) {
-        if (row < 0 || row >= drawer.count) return
-        releaseUnchanged()
-        drawer.selectRow(row)
-        inspecting = hasChanges && !protects(drawer.current.id)
+        const target = tray.rowKey(row)
+        if (!target) return
+        if (board.key !== target || !board.modified) {
+            board.park()
+            if (showingDrafts) board.showCard(target)
+            else if (drawer.current.id === target) board.showCard()
+            else drawer.selectCard(target) // selectionChanged loads the paper.
+        } else if (!showingDrafts) drawer.selectCard(target)
     }
-    function returnToDraft() {
-        inspecting = false
-        if (board.draftId) drawer.selectCard(board.draftId)
-        board.focusPaper()
+    function afterDraft() {
+        if (showingDrafts) tray.afterDraft()
+        else board.showCard()
     }
-    onWritingChanged: if (!writing) inspecting = false
+    function saveAll() { board.saveAll() }
+    function updateDraft(key) { tray.updateDraft(key) }
+    function refreshDrafts() { tray.listDrafts() }
+    function prepareNavigation() { board.park() }
+    function showSelection() { board.showCard() }
+    function openDrafts() {
+        board.remember()
+        if (showingDrafts) tray.leaveArchive()
+        else if (draftKeys.length) tray.openDrafts()
+    }
     function edit(isNew) {
-        if (drawer.busy || hasChanges) return
-        releaseUnchanged()
+        if (drawer.busy) return
+        if (isNew && showingDrafts) tray.leaveArchive()
         board.edit(isNew,tray.kind)
     }
+    function prepareJob() {
+        board.remember()
+        if (writing && !hasChanges) board.cancel()
+    }
     function activatedFromDesktop(directory) {
-        if (!ready || hasChanges || drawer.busy) {
+        if (!ready || drawer.busy) {
             if (directory && directory !== drawer.path) info("Finish the current task before switching catalogues.")
             return
         }
-        releaseUnchanged()
-        drawer.openCatalogue(directory)
+        if (directory && directory !== drawer.path) drawer.openCatalogue(directory)
     }
     onClosing: event => {
         if (gitSheet.item?.locked) {
             event.accepted = false
             info("Wait for the Git operation to finish.")
-        } else if (hasChanges) {
-            event.accepted = false
-            info("Save or cancel your draft before closing.")
+        } else {
+            board.remember()
+            event.accepted = drafts.flush()
         }
     }
     function showReport(heading, text) {
@@ -117,16 +138,14 @@ ApplicationWindow {
 
     Connections {
         target: win.drawer
-        function onSelectionChanged() {
-            if (win.inspecting && (!win.drawer.current.id || win.protects(win.drawer.current.id)))
-                win.inspecting = false
-        }
+        function onCatalogueChanging() { board.remember() }
         function onTmdbRequired(all) { prefs.get().start(true,all) }
         function onPathChanged() {
             win.account.cancel()
             search.clear()
             debounce.stop()
             tray.clearFilters()
+            board.showCard()
         }
         function onNotice(message) { win.info(message) }
         function onResultsChanged() { toastTimer.stop() }
@@ -135,12 +154,13 @@ ApplicationWindow {
     }
     Shortcut { enabled: win.ready; sequences: [StandardKey.Find]; onActivated: { search.forceActiveFocus(); search.selectAll() } }
     Shortcut { enabled: win.ready && createKey.enabled; sequences: [StandardKey.New]; onActivated: win.edit(true) }
-    Shortcut { enabled: win.ready && !win.hasChanges && !win.drawer.busy; sequences: [StandardKey.Refresh]; onActivated: { win.releaseUnchanged(); win.drawer.reload() } }
+    Shortcut { enabled: win.ready && !win.drawer.busy; sequences: [StandardKey.Refresh]; onActivated: { win.prepareJob(); win.drawer.reload() } }
     Shortcut { enabled: win.ready && !win.drawer.busy; sequence: "Ctrl+,"; onActivated: prefs.get().start(false,false) }
-    Shortcut { enabled: win.ready && win.writing && !win.inspecting; sequences: [StandardKey.Save]; onActivated: board.save() }
+    Shortcut { enabled: win.ready && win.draftKeys.length > 0 && !win.drawer.busy; sequence: "Ctrl+Shift+S"; onActivated: board.saveAll() }
+    Shortcut { enabled: win.ready && win.writing; sequences: [StandardKey.Save]; onActivated: board.save() }
     Shortcut {
         enabled: win.ready && win.writing; sequence: "Esc"
-        onActivated: win.inspecting || !board.activeFocus ? win.returnToDraft() : board.cancel()
+        onActivated: board.activeFocus ? board.cancel() : board.focusPaper()
     }
 
     Item {
@@ -154,7 +174,7 @@ ApplicationWindow {
             containmentMask: QtObject {
                 function contains(point: point): bool {
                     const hit = controls.childAt(point.x-controls.x,point.y-controls.y)
-                    return hit !== search && hit !== createKey && hit !== menuKey && hit !== windowKeys
+                    return hit !== search && hit !== draftsKey && hit !== createKey && hit !== menuKey && hit !== windowKeys
                 }
             }
             TapHandler { onDoubleTapped: windowPlacement.toggleMaximized() }
@@ -177,9 +197,11 @@ ApplicationWindow {
             TextField {
                 id: search
                 objectName: "searchBox"
-                Layout.preferredWidth: Math.min(486,win.width*0.35); Layout.preferredHeight: 41
+                Layout.preferredWidth: Math.min(486,win.width*0.35)
+                Layout.fillWidth: true; Layout.maximumWidth: Layout.preferredWidth
+                Layout.minimumWidth: 176; Layout.preferredHeight: 41
                 leftPadding: 44; rightPadding: 42
-                color: "#fffae9"; placeholderText: "Search titles, authors, links or IDs"
+                color: "#fffae9"; placeholderText: width < 330 ? "Search cards" : "Search titles, authors, links or IDs"
                 placeholderTextColor: "#bac8bb"
                 font.pixelSize: 16; selectByMouse: true
                 onTextChanged: debounce.restart()
@@ -220,7 +242,16 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             ActionKey {
-                id: createKey; objectName: "newCardButton"; enabled: !win.drawer.busy && !win.hasChanges
+                id: draftsKey; objectName: "draftsKey"
+                enabled: win.draftKeys.length > 0 || win.showingDrafts
+                text: "Drafts  "+win.draftKeys.length
+                hint: win.showingDrafts ? "Back to catalogue" : "Show unfinished cards"
+                dark: !win.showingDrafts
+                Layout.preferredWidth: 94; Layout.preferredHeight: 41
+                onClicked: win.openDrafts()
+            }
+            ActionKey {
+                id: createKey; objectName: "newCardButton"; enabled: !win.drawer.busy
                 dark: true; text: "＋  New card"; hint: "New card   Ctrl+N"; size: 16
                 Layout.preferredWidth: 132; Layout.preferredHeight: 41
                 onClicked: win.edit(true)
@@ -243,19 +274,20 @@ ApplicationWindow {
                 PaperMenu {
                     id: commands; objectName: "catalogueMenu"
                     x: menuKey.width-width; y: menuKey.height+6
-                    PaperItem { text: "Refresh results…"; visible: !tray.archived; enabled: !win.hasChanges && !win.drawer.busy && !win.demo && win.drawer.count > 0; onTriggered: { win.releaseUnchanged(); updateDialog.open() } }
-                    PaperItem { text: "Reload from disk"; shortcutText: "F5"; enabled: !win.hasChanges && !win.drawer.busy; onTriggered: { win.releaseUnchanged(); win.drawer.reload() } }
+                    PaperItem { text: "Refresh results…"; visible: !tray.archived && !tray.draftsOnly; enabled: !win.drawer.busy && !win.demo && win.drawer.count > 0; onTriggered: { win.prepareJob(); updateDialog.open() } }
+                    PaperItem { text: "Save all drafts"; shortcutText: "Ctrl+Shift+S"; enabled: !win.drawer.busy && win.draftKeys.length > 0; onTriggered: board.saveAll() }
+                    PaperItem { text: "Reload from disk"; shortcutText: "F5"; enabled: !win.drawer.busy; onTriggered: { win.prepareJob(); win.drawer.reload() } }
                     PaperDivider {}
                     PaperItem {
                         objectName: "catalogueGit"
                         text: win.demo ? "Catalogue location…" : "Catalogue & Git…"
-                        enabled: !win.drawer.busy && (win.demo || !win.hasChanges)
+                        enabled: !win.drawer.busy
                         onTriggered: {
                             if (win.demo) win.showReport("Catalogue location",win.drawer.path)
-                            else { win.releaseUnchanged(); gitSheet.get().start() }
+                            else { win.prepareJob(); gitSheet.get().start() }
                         }
                     }
-                    PaperItem { text: tray.archived ? "Back to catalogue" : "Archived cards"; onTriggered: tray.archived ? tray.leaveArchive() : tray.openArchive() }
+                    PaperItem { text: tray.archived || tray.draftsOnly ? "Back to catalogue" : "Archived cards"; onTriggered: tray.archived || tray.draftsOnly ? tray.leaveArchive() : tray.openArchive() }
                     PaperDivider {}
                     PaperItem { text: "Settings…"; shortcutText: "Ctrl+,"; enabled: !win.drawer.busy; onTriggered: prefs.get().start(false,false) }
                 }
@@ -280,16 +312,9 @@ ApplicationWindow {
             ui: win; query: search.text
             Layout.fillWidth: true; Layout.fillHeight: true
         }
-        Item {
+        IndexCard {
+            id: board; objectName: "clipboard"; ui: win
             Layout.preferredWidth: Math.max(392,win.width*0.362) + board.overhang; Layout.fillHeight: true
-            IndexCard {
-                id: board; objectName: "clipboard"
-                ui: win; anchors.fill: parent; visible: !win.inspecting
-            }
-            Loader {
-                anchors.fill: parent; active: win.inspecting
-                sourceComponent: IndexCard { ui: win; preview: true }
-            }
         }
     }
 

@@ -24,6 +24,10 @@ Check the [build requirements](../../README.md#build-and-run), then run `make in
 | Reread or rewatch | Choose **Repeat** on the card to track a second position. |
 | Restore a card | Open **☰ → Archived cards**, select the card and choose **Restore**. |
 
+Click progress to correct it. **Enter** or leaving the field saves a valid position. **Esc** cancels it.
+
+A pencil marks an unfinished card. Switch cards freely and use **Drafts** to return, even after restarting Tracker. **Ctrl+S** saves the current draft. **Ctrl+Shift+S** saves all valid drafts and leaves any that need attention.
+
 **Recent** keeps the list steady while you update several cards. Choose **Recent** again to see the latest edits first. Checking releases leaves your personal edit times alone.
 
 ## Check releases
@@ -53,6 +57,7 @@ Use **☰ → Catalogue & Git** to open, create or clone a catalogue. With Git i
 | Path | Contents |
 | --- | --- |
 | `~/.tracker/` | Default catalogue. Back up the whole folder. |
+| `~/.local/state/tracker/drafts/` | Private working copies per catalogue, outside Git. |
 | `~/.config/tracker/tracker.conf` | Catalogue location and preferences |
 | `~/.config/tracker/tmdb.key` | Optional API key in plain text, owner access only. Keep it private. |
 

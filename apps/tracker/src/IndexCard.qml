@@ -6,37 +6,131 @@ import QtQuick.Layouts
 FocusScope {
     id: board
     required property var ui
-    property bool preview: false
     readonly property var drawer: ui.drawer
-    // Read the selection and populate the fields together. Keep this
-    // snapshot (including its revision) until the draft has finished.
+    readonly property var drafts: drawer.drafts
     property var card: ({})
+    property string key: ""
+    property bool changing: false
     readonly property bool hasCard: !!card.id
     readonly property bool editing: form.editing || partsEditor.opened
     readonly property bool modified: form.modified || partsEditor.modified
-    readonly property string draftId: editing && !form.creating ? card.id || "" : ""
-    onEditingChanged: if (!editing) showCard()
     Item { id: paperFocus }
     function focusPaper() { paperFocus.forceActiveFocus() }
-    property string displayedId: ""
-    function showCard() {
-        card = drawer.current
-        const id = card.id || ""
-        form.load()
-        if (id !== displayedId) home()
-        displayedId = id
-    }
-    function edit(isNew,kind) { if (!editing && !preview) form.begin(isNew,kind) }
-    function parts() { if (!editing && !preview) partsEditor.start() }
     function home() { detailScroll.home() }
     readonly property bool atTop: detailScroll.offset <= 0
-    function cancel() {
-        if (partsEditor.opened) partsEditor.close()
-        else form.finish()
+
+    // Keep only one set of controls. Inactive drafts hold raw field values,
+    // including invalid input, and the saved card with its original revision.
+    Timer { id: capture; interval: 180; onTriggered: board.remember() }
+    function queueDraft() {
+        if (!changing && editing) capture.restart()
     }
-    function save() {
-        if (partsEditor.opened) partsEditor.save()
-        else form.save()
+    onModifiedChanged: queueDraft()
+    function remember() {
+        capture.stop()
+        if (!editing || changing || !key) return
+        if (!modified) {
+            drafts.remove(key)
+            ui.updateDraft(key)
+            return
+        }
+        const entry = partsEditor.opened ? partsEditor.snapshot() : form.snapshot()
+        entry.card = card
+        entry.key = key
+        entry.title = (entry.fields.title ?? card.title ?? "").trim() || "Untitled card"
+        entry.offset = partsEditor.opened ? partsEditor.offset : detailScroll.offset
+        drafts.put(key,entry)
+        ui.updateDraft(key)
+    }
+    function endEdit(keepFocus = false) {
+        capture.stop()
+        if (partsEditor.opened) partsEditor.close()
+        if (form.editing) form.finish(keepFocus)
+    }
+    function showCard(draftKey = "") {
+        changing = true
+        endEdit()
+        const current = drawer.current
+        const next = draftKey || current.id || ""
+        const entry = next ? drafts.get(next) : {}
+        if (next !== key) home()
+        key = next
+        card = entry.card ?? current
+        if (entry.key) {
+            if (entry.partsEditor) {
+                form.load()
+                partsEditor.start(entry)
+            } else form.restore(entry)
+            Qt.callLater(function() {
+                if (board.key !== next || !board.editing) return
+                if (partsEditor.opened) partsEditor.seek(entry.offset)
+                else detailScroll.seek(entry.offset)
+            })
+        } else form.load()
+        changing = false
+    }
+    function park() {
+        if (!editing) return
+        if (form.quickProgress) save(true)
+        remember()
+        changing = true
+        endEdit()
+        changing = false
+    }
+    function edit(isNew,kind) {
+        if (isNew) {
+            park()
+            key = drafts.createKey()
+            card = {}
+        }
+        if (!editing) form.begin(isNew,kind)
+        else focusPaper()
+    }
+    function parts() { if (!editing) partsEditor.start() }
+    function complete(keepFocus = false) {
+        changing = true
+        drafts.remove(key)
+        endEdit(keepFocus)
+        changing = false
+        drafts.flush()
+        ui.afterDraft()
+    }
+    function cancel() { complete() }
+    function save(quiet = false, keepFocus = false) {
+        if (!editing || changing || drawer.busy) return
+        changing = true
+        const saved = partsEditor.opened ? partsEditor.save() : form.save(quiet)
+        changing = false
+        if (saved) complete(keepFocus)
+        else remember()
+    }
+    function finishProgress(field) {
+        if (changing) return
+        const owner = key
+        Qt.callLater(function() {
+            if (board.key !== owner || !form.quick || field.activeFocus || cancelKey.activeFocus || saveKey.activeFocus) return
+            if (!form.quickProgress) { form.quick = false; return }
+            // Tab can transfer focus directly to another field on the paper.
+            const entered = board.activeFocus && board.ui.activeFocusItem?.cursorRectangle !== undefined
+            board.save(true,entered)
+            if (entered && !board.editing && board.key === owner) form.editing = true
+        })
+    }
+    function saveAll() {
+        if (drawer.busy) return
+        remember()
+        const patches = {}
+        for (const id of drafts.keys) {
+            const entry = drafts.get(id)
+            patches[id] = entry.partsEditor ? entry.fields : form.changes(entry)
+        }
+        changing = true
+        drawer.saveAllDrafts(patches)
+        changing = false
+        if (!drafts.get(key).key) {
+            endEdit()
+            ui.afterDraft()
+        } else if (ui.showingDrafts) ui.refreshDrafts()
     }
     function reveal(field) {
         const cursor = field.cursorRectangle
@@ -48,8 +142,11 @@ FocusScope {
     Connections {
         target: board.drawer
         function onSelectionChanged() {
-            if (!board.editing) board.showCard()
-            else if (!board.modified) board.cancel()
+            if (board.changing || board.ui.showingDrafts) return
+            if (!board.modified) {
+                board.remember()
+                board.showCard()
+            }
         }
     }
     Component.onCompleted: showCard()
@@ -114,6 +211,7 @@ FocusScope {
             ScrollPane {
                 id: detailScroll
                 objectName: "detailScroll"
+                onOffsetChanged: board.queueDraft()
                 paperInset: board.rightInset
                 view: scroll; anchors.fill: parent; visible: !partsEditor.opened
                 Flickable {
@@ -130,7 +228,7 @@ FocusScope {
             PartsEditor {
                 id: partsEditor; ui: board.ui; card: board.card
                 paperInset: board.rightInset
-                onOpenedChanged: if (!opened) board.home()
+                onEdited: board.queueDraft()
                 anchors.fill: parent; anchors.leftMargin: board.inset
             }
         }
@@ -146,8 +244,9 @@ FocusScope {
             anchors { bottom: parent.bottom; bottomMargin: 19; left: parent.left; leftMargin: board.inset; right: parent.right; rightMargin: 25+board.overhang }
             Item { Layout.fillWidth: true }
             ActionKey {
-                text: board.editing ? "Cancel" : board.card.archived ? "Restore" : "Archive"
-                visible: board.editing || board.preview || !board.card.archived
+                id: cancelKey
+                text: board.editing ? "Cancel" : "Archive"
+                visible: board.editing || !board.card.archived
                 enabled: !board.drawer.busy; flatInk: true; size: 13
                 onClicked: {
                     if (board.editing) board.cancel()
@@ -155,12 +254,12 @@ FocusScope {
                 }
             }
             ActionKey {
-                text: board.preview ? "Back to draft" : board.editing ? (partsEditor.opened ? "Save parts" : "Save card") : board.card.archived ? "Restore" : "Edit card"
+                id: saveKey
+                text: board.editing ? (partsEditor.opened ? "Save parts" : "Save card") : board.card.archived ? "Restore" : "Edit card"
                 enabled: !board.drawer.busy
-                dark: true; implicitWidth: board.preview ? 128 : 110; implicitHeight: 37
+                dark: true; implicitWidth: 110; implicitHeight: 37
                 onClicked: {
-                    if (board.preview) board.ui.returnToDraft()
-                    else if (board.editing) board.save()
+                    if (board.editing) board.save()
                     else if (!board.card.archived) board.edit(false,"")
                     else if (board.ui.acceptAction(this,board.card.id)) board.drawer.edit({archived:false},false)
                 }

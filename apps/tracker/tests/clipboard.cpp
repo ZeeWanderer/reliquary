@@ -1,4 +1,6 @@
 #include "drawer.h"
+#include "account.h"
+#include <QQmlApplicationEngine>
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QGuiApplication>
@@ -373,7 +375,8 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     QTest::keyClick(window,Qt::Key_Escape);
 
     auto changed = [window] {return window->property("hasChanges").toBool();};
-    auto visiting = [window] {return window->property("inspecting").toBool();};
+    auto draftsOnly = [window] {return window->property("showingDrafts").toBool();};
+    auto *drafts = item("draftsKey");
     auto currentRow = [&] {
         return list->property("currentItem").value<QQuickItem *>();
     };
@@ -417,7 +420,7 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
 
     click(title);
     title->setProperty("text","Last light");
-    check(changed() && !create->isEnabled() && !currentRow()->findChild<QQuickItem *>("rowStep")->isEnabled());
+    check(changed() && create->isEnabled() && !currentRow()->findChild<QQuickItem *>("rowStep")->isEnabled());
     openRow();
     check(!visibleButton(window->contentItem(),"Archive card")->isEnabled());
     check(!visibleButton(window->contentItem(),"Advance progress")->isEnabled());
@@ -425,12 +428,29 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     QTest::keyClick(window,Qt::Key_Plus);
     check(changed() && drawer.current()["progress"].toString().isEmpty());
     QTest::keyClick(window,Qt::Key_Down);
-    check(visiting() && drawer.selected()==1 && !title->isVisible());
-    snapshot("-visit");
-    clickText("Back to draft");
-    check(!visiting() && changed() && drawer.current()["id"]==origin && title->property("text")=="Last light");
+    check(!writing() && drawer.selected()==1 && title->isVisible());
+    click(title);
+    title->setProperty("text","Another voyage");
+    check(changed() && drafts->property("text")=="Drafts  2");
+    snapshot("-two-edits");
+    click(drafts);
+    check(draftsOnly() && list->property("count").toInt()==2);
+    title->setProperty("text","The Glass Airship");
+    check(QTest::qWaitFor([&]{ return list->property("count").toInt()==1; }));
+    title->setProperty("text","Another voyage");
+    check(QTest::qWaitFor([&]{ return list->property("count").toInt()==2; }));
+    click(drafts);
+    check(!draftsOnly() && title->property("text")=="Another voyage");
+    clickRow(0);
+    check(changed() && drawer.current()["id"]==origin && title->property("text")=="Last light");
+    clickRow(1);
+    check(changed() && title->property("text")=="Another voyage");
+    clickText("Cancel");
+    check(!writing() && drafts->property("text")=="Drafts  1");
+    clickRow(0);
+    check(changed() && title->property("text")=="Last light");
     click(menu);
-    check(!visibleButton(window->contentItem(),"Reload from disk")->isEnabled());
+    check(visibleButton(window->contentItem(),"Reload from disk")->isEnabled());
     clickText("Settings…");
     check(QTest::qWaitFor([&]{return key->hasActiveFocus();}));
     QTest::keyClick(window,Qt::Key_Escape);
@@ -440,13 +460,9 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(search->hasActiveFocus());
     search->setProperty("text","Airship");
     check(QTest::qWaitFor([&]{return drawer.rowCount()==1 && currentRow();}));
-    check(!visiting() && changed() && title->property("text")=="Last light");
+    check(changed() && title->property("text")=="Last light");
     click(currentRow()->findChild<QQuickItem *>("rowStep"));
     check(drawer.current()["position"]=="S2E5" && changed());
-    click(currentRow());
-    check(visiting());
-    QTest::keyClick(window,Qt::Key_Escape);
-    check(!visiting() && changed() && title->property("text")=="Last light");
     snapshot("-filtered-draft");
     QTest::keyClick(window,Qt::Key_S,Qt::ControlModifier);
     check(!writing() && drawer.current()["title"]=="The Glass Airship" && drawer.rowCount()==1);
@@ -466,14 +482,104 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     clickText("Novels");
     check(changed() && drawer.current()["kind"]=="novel");
     click(currentRow());
-    check(visiting());
-    clickText("Back to draft");
-    check(changed() && item("partsScroll")->isVisible());
-    clickText("Cancel");
     check(!writing() && drawer.current()["kind"]=="novel");
+    click(drafts);
+    check(draftsOnly() && changed() && item("partsScroll")->isVisible());
+    clickText("Cancel");
+    check(!draftsOnly() && !writing() && drawer.current()["kind"]=="novel");
+
+    // Leaving a standalone progress field commits the one change.
+    drawer.selectCard(origin);
+    click(item("progressLabel"));
+    mark->setProperty("text","14");
+    click(search);
+    check(QTest::qWaitFor([&]{return !writing() && drawer.current()["progress"]=="14";}));
+    click(item("progressLabel"));
+    mark->setProperty("text","15");
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(!writing() && drawer.current()["progress"]=="14");
+    click(item("progressLabel"));
+    mark->setProperty("text","16");
+    click(title);
+    check(QTest::qWaitFor([&]{return drawer.current()["progress"]=="16";}));
+    check(title->hasActiveFocus() && writing() && !changed());
+    QTest::keyClick(window,Qt::Key_Escape);
+
+    // Invalid input stays in Drafts, even as another new card is saved.
+    const int total = drawer.total();
+    click(create);
+    choose("series");
+    title->setProperty("text","Night train");
+    mark->setProperty("text","S3E");
+    click(create);
+    title->setProperty("text","Stone and sky");
+    click(drafts);
+    check(draftsOnly() && list->property("count").toInt()==2);
+    snapshot("-drafts");
+    clickRow(1);
+    check(title->property("text")=="Night train");
+    click(item("saveAll"));
+    check(drawer.total()==total+1 && draftsOnly() && drafts->property("text")=="Drafts  1"
+          && list->property("count").toInt()==1);
+    QTest::keyClick(window,Qt::Key_Escape);
+    check(title->property("text")=="Night train" && mark->property("text")=="S3E");
+    mark->setProperty("text","S3E5");
+    QTest::keyClick(window,Qt::Key_S,Qt::ControlModifier|Qt::ShiftModifier);
+    check(!draftsOnly() && !writing() && drawer.total()==total+2 && !drafts->isEnabled());
 }
 
 #include "clipboard.moc"
+
+// Recreate the model, controls and QML engine with the same disposable
+// catalogue and XDG state. Only the private file survives the window.
+void checkDraftRecovery(const QString &path, const QUrl &source, Account &account)
+{
+    const auto notes = QString("A long note with an unfinished thought.\n").repeated(70);
+    qreal offset = 0;
+    for (int pass=0; pass<3; ++pass) {
+        Drawer drawer(path);
+        if (!pass) check(drawer.edit({{"title","Original"},{"kind","series"},{"status","active"}},true));
+        drawer.watch();
+        drawer.reload();
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},
+                                     {"demo",false},{"rememberWindow",false}});
+        engine.load(source);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        check(window && QTest::qWaitForWindowActive(window));
+        check(QTest::qWaitFor([&]{return !drawer.busy() && drawer.total()==(pass==2 ? 2 : 1);}));
+        auto *title = window->findChild<QQuickItem *>("cardTitle");
+        auto *body = window->findChild<QQuickItem *>("cardNotes");
+        auto *scroll = window->findChild<QQuickItem *>("detailScroll");
+        auto *drafts = window->findChild<QQuickItem *>("draftsKey");
+        check(title && body && scroll && drafts);
+        if (!pass) {
+            title->forceActiveFocus();
+            title->setProperty("text","Changed");
+            body->forceActiveFocus();
+            body->setProperty("text",notes);
+            body->setProperty("cursorPosition",notes.size());
+            check(QTest::qWaitFor([&]{return scroll->property("offset").toReal()>100;}));
+            offset = scroll->property("offset").toReal();
+            QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+            title->setProperty("text","New entry");
+            check(drafts->property("text")=="Drafts  2" && drawer.current()["title"]=="Original");
+        } else if (pass==1) {
+            check(drafts->property("text")=="Drafts  2" && drawer.current()["title"]=="Original");
+            check(title->property("text")=="Changed" && body->property("text")==notes);
+            check(QTest::qWaitFor([&]{return qAbs(scroll->property("offset").toReal()-offset)<2;}));
+            QTest::keyClick(window,Qt::Key_S,Qt::ControlModifier|Qt::ShiftModifier);
+            check(!drafts->isEnabled() && drawer.total()==2);
+        } else {
+            check(!drafts->isEnabled());
+            drawer.filter("Changed","","","Recent");
+            check(drawer.rowCount()==1 && drawer.current()["notes"]==notes);
+            drawer.filter("New entry","","","Recent");
+            check(drawer.rowCount()==1);
+        }
+        check(window->close());
+    }
+}
 
 // Run the published interface in a separate process while the QML
 // clipboard has a draft. A stale save must leave that draft editable.

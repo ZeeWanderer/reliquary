@@ -9,6 +9,7 @@ ColumnLayout {
     readonly property int endMargin: 14 + partsScroll.overhang
     readonly property var drawer: ui.drawer
     required property var card
+    signal edited()
     property bool opened: false
     property bool partsChanged: false
     readonly property bool modified: opened && (partsChanged || track.checked !== !!card.trackParts)
@@ -18,6 +19,7 @@ ColumnLayout {
         id: parts; dynamicRoles: true
         function checkChanges() {
             if (!editor.opened) return
+            editor.edited()
             const original = editor.card.parts || []
             editor.partsChanged = count !== original.length || original.some((saved,i) => {
                 const part = get(i)
@@ -33,13 +35,18 @@ ColumnLayout {
         parts.clear()
         for (let item of items) parts.append(JSON.parse(JSON.stringify(item)))
     }
-    function start() {
-        populate(card.parts || [])
+    function start(entry = null) {
+        populate(entry ? entry.fields.parts : card.parts || [])
         partsChanged = false
-        track.checked = !!card.trackParts
+        track.checked = entry ? entry.fields.trackParts : !!card.trackParts
         opened = true
+        if (entry) parts.checkChanges()
         releases.positionViewAtBeginning()
     }
+    readonly property real offset: partsScroll.offset
+    onOffsetChanged: if (opened) edited()
+    function seek(value) { releases.forceLayout(); partsScroll.seek(value) }
+    function snapshot() { return {partsEditor:true,fields:{parts:values(),trackParts:track.checked}} }
     function close() { opened = false }
     function values() {
         const result = []
@@ -47,7 +54,7 @@ ColumnLayout {
         return result
     }
     function save() {
-        if (drawer.saveDraft(card.id,card.revision,{parts:values(),trackParts:track.checked})) close()
+        return drawer.saveDraft(card.id,card.revision,snapshot().fields)
     }
     Ink { Layout.rightMargin: editor.endMargin; Layout.fillWidth: true; text: editor.card.title || ""; serif: true; font.bold: true; font.pixelSize: 22 }
     Ink {
@@ -145,5 +152,8 @@ ColumnLayout {
             }
         }
     }
-    PaperCheck { Layout.rightMargin: editor.endMargin; id: track; text: "Use watched counts for progress" }
+    PaperCheck {
+        Layout.rightMargin: editor.endMargin; id: track; text: "Use watched counts for progress"
+        onCheckedChanged: if (editor.opened) editor.edited()
+    }
 }

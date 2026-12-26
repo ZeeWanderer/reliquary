@@ -1,4 +1,6 @@
 #include "drawer.h"
+#include "drafts.h"
+#include <QDir>
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QAbstractItemModelTester>
@@ -12,6 +14,45 @@
 int main(int argc,char **argv)
 {
     QCoreApplication app(argc,argv);
+    QTemporaryDir state;
+    check(state.isValid());
+    qputenv("XDG_STATE_HOME",state.path().toUtf8());
+    {
+        QTemporaryDir root, other;
+        Drafts first, second;
+        first.attach(root.path());
+        const auto key = first.createKey();
+        const QVariantMap entry{{"key",key},{"creating",true},{"fields",QVariantMap{{"progress","S2E"}}},{"offset",72}};
+        first.put(key,entry);
+        check(first.flush());
+        const QDir files(state.filePath("tracker/drafts"));
+        const auto list = files.entryInfoList({"*.json"},QDir::Files);
+        check(list.size()==1 && !(list.first().permissions() & (QFile::ReadGroup|QFile::ReadOther)));
+        check(QDir(root.path()).entryList(QDir::Files).isEmpty());
+        second.attach(other.path());
+        check(second.keys().isEmpty());
+        second.attach(root.path());
+        check(second.keys()==QStringList{key} && second.get(key)==entry);
+        first.remove(key);
+        check(first.flush() && !QFileInfo::exists(list.first().filePath()));
+        second.put(key,{{"title","Stale writer"}});
+        check(!second.flush());
+        second.remove(key);
+        check(second.flush());
+        QFile damaged(list.first().filePath());
+        check(damaged.open(QIODevice::WriteOnly));
+        const QByteArray invalid = R"({"version":1,"drafts":[{"key":"new-a","creating":true,"fields":{}},{}]})";
+        check(damaged.write(invalid)==invalid.size());
+        damaged.close();
+        Drafts recovered;
+        recovered.attach(root.path());
+        check(recovered.keys().isEmpty());
+        recovered.put(key,entry);
+        check(!recovered.flush());
+        recovered.remove(key);
+        check(recovered.flush());
+        check(damaged.open(QIODevice::ReadOnly) && damaged.readAll()==invalid);
+    }
     {
         QTemporaryDir root;
         Drawer recent(root.path());

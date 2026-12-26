@@ -34,9 +34,10 @@ if(BUILD_TESTING)
     add_test(NAME tabs COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --tabs)
     add_test(NAME refresh COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --refresh)
     add_test(NAME clipboard COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --clipboard)
+    add_test(NAME draft-recovery COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --draft-recovery)
     add_test(NAME comparison COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --comparison)
     add_test(NAME catalogue-git COMMAND test-window "${CMAKE_CURRENT_SOURCE_DIR}/src/Main.qml" --git)
-    set_tests_properties(window scroll tabs refresh clipboard comparison mcp-sync catalogue-git PROPERTIES TIMEOUT 30
+    set_tests_properties(window scroll tabs refresh clipboard draft-recovery comparison mcp-sync catalogue-git PROPERTIES TIMEOUT 30
         FAIL_REGULAR_EXPRESSION "ReferenceError|TypeError|Unable to assign|Binding loop|Model size of -|DelegateModel::cancel"
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/display.json;QT_QUICK_BACKEND=software")
     set_property(TEST scroll APPEND PROPERTY ENVIRONMENT "QT_SCALE_FACTOR=1.5")

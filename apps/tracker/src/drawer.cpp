@@ -1,4 +1,5 @@
 #include "drawer.h"
+#include "drafts.h"
 #include "gitpanel.h"
 #include <QSettings>
 #include <QClipboard>
@@ -34,6 +35,7 @@ using namespace tracker;
 struct Drawer::State {
     explicit State(QString path) : store(path) {}
     Store store;
+    Drafts drafts;
     GitPanel history;
     QList<Record> rows;
     QList<int> visible, beforeArchive;
@@ -90,6 +92,7 @@ struct Drawer::State {
 Drawer::Drawer(const QString &root, QNetworkAccessManager *network) : d(std::make_unique<State>(root))
 {
     d->network = network;
+    connect(&d->drafts,&Drafts::warning,this,&Drawer::notice,Qt::QueuedConnection);
     connect(&d->history,&GitPanel::warning,this,&Drawer::notice);
     connect(&d->history,&GitPanel::openRequested,this,[this](const QString &directory) {
         if (!busy()) readCatalogue(directory,Read::Choose);
@@ -193,11 +196,13 @@ void Drawer::reload()
 }
 
 QObject *Drawer::gitPanel() const { return &d->history; }
+QObject *Drawer::drafts() const { return &d->drafts; }
 
 // Watch the directory, because each save atomically replaces a file. A scan
 // that overlaps a local edit must never install its older snapshot.
 void Drawer::watch()
 {
+    d->drafts.attach(path());
     d->history.attach(path(),d->store.created());
     d->watcher = std::make_unique<QFileSystemWatcher>();
     connect(d->watcher.get(),&QFileSystemWatcher::directoryChanged,this,[this] {
@@ -279,10 +284,18 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
         }
         if (!scan.failed) {
             if (switching) {
+                emit catalogueChanging();
+                if (!d->drafts.flush()) {
+                    d->loading = false;
+                    emit busyChanged();
+                    emit activityChanged();
+                    return;
+                }
                 d->store = std::move(scan.store);
                 d->selectedId.clear();
                 d->clearFilters();
                 if (d->watcher) watch();
+                else d->drafts.attach({});
             }
             if (scan.index) {
                 ++d->generation;
@@ -425,6 +438,12 @@ void Drawer::updateSource(int source)
     emit selectionChanged();
 }
 
+QString Drawer::rowId(int row) const
+{
+    if (row<0 || row>=rowCount()) return {};
+    return d->at(row).card["id"].toString();
+}
+
 void Drawer::selectCard(const QString &id)
 {
     selectRow(d->visiblePosition.value(d->catalogue.byId.value(id,-1),-1));
@@ -530,6 +549,43 @@ bool Drawer::saveDraft(const QString &id, const QString &revision, const QVarian
     return editSource(source,changes);
 }
 
+void Drawer::saveAllDrafts(const QVariantMap &patches)
+{
+    if (busy()) return;
+    // Validate independently, then refresh the projection once. A failed
+    // card keeps its raw input and never prevents the next save.
+    const auto selection = d->selectedId;
+    QStringList failures;
+    int saved = 0;
+    for (const auto &key : d->drafts.keys()) {
+        const auto entry = d->drafts.get(key);
+        const auto patch = patches.value(key).toMap();
+        const bool create = entry["creating"].toBool();
+        try {
+            const int source = create ? -1 : d->catalogue.byId.value(key,-1);
+            if (!create && (source<0 || d->rows.at(source).card["archived"].toBool() ||
+                QString::fromLatin1(d->rows.at(source).revision.toHex())!=entry["card"].toMap()["revision"].toString()))
+                fail("The original card changed or is missing.");
+            if (!entry["partsEditor"].toBool()) {
+                const auto issue = draftIssue(patch,create);
+                if (!issue.isEmpty()) fail(issue["message"].toString());
+            }
+            const auto previous = create ? Card{} : d->rows.at(source).card;
+            d->save(source,editCard(previous,Card::fromVariantMap(patch)));
+            d->drafts.remove(key);
+            ++saved;
+        } catch (const std::exception &e) {
+            failures << entry["title"].toString().left(65)+" — "+e.what();
+        }
+    }
+    d->selectedId = selection;
+    if (saved) rebuild();
+    d->drafts.flush();
+    const auto summary = QString("Saved %1. Remaining drafts: %2.").arg(saved).arg(failures.size());
+    if (failures.isEmpty()) emit notice(summary);
+    else emit report(summary+"\n\n"+failures.join('\n'));
+}
+
 bool Drawer::editSource(int source, const QVariantMap &changes)
 {
     if (busy()) return false;
@@ -610,6 +666,7 @@ void Drawer::beginRefresh(bool all, bool skipSeries)
     if (!all) records << d->current();
     else for (int index : std::as_const(d->visible)) {
         const auto &row = d->rows.at(index);
+        if (d->drafts.contains(row.card["id"].toString())) continue;
         if (row.card["archived"].toBool() || (skipSeries && usesTmdb(row.card)) || !canRefresh(row.card)) continue;
         if (!usesTmdb(row.card) && row.card["parts"].toArray().size()>50) {
             skipped << row.card["title"].toString()+" — More than 50 AniList IDs. Skipped this card.";

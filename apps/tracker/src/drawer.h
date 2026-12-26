@@ -15,6 +15,7 @@ class Drawer final : public QAbstractListModel {
     Q_PROPERTY(QVariantMap archivedCounts READ archivedCounts NOTIFY resultsChanged)
     Q_PROPERTY(int reviews READ reviews NOTIFY resultsChanged)
     Q_PROPERTY(QObject *git READ gitPanel CONSTANT)
+    Q_PROPERTY(QObject *drafts READ drafts CONSTANT)
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
     Q_PROPERTY(bool tmdbConfigured READ tmdbConfigured NOTIFY settingsChanged)
     Q_PROPERTY(QString activity READ activity NOTIFY activityChanged)
@@ -40,16 +41,19 @@ public:
     Q_INVOKABLE void openCatalogue(const QString &directory);
     Q_INVOKABLE void reload();
     QObject *gitPanel() const;
+    QObject *drafts() const;
     void watch();
     bool suspended() const;
     void setSuspended(bool value);
     Q_INVOKABLE void filter(const QString &text, const QString &status, const QString &kind, const QString &order, bool reapply = false);
     Q_INVOKABLE void selectCard(const QString &id);
+    Q_INVOKABLE QString rowId(int row) const;
     Q_INVOKABLE void selectRow(int row);
     Q_INVOKABLE void step(int row, bool repeat, bool back = false);
     Q_INVOKABLE bool progress(QString value, bool repeat);
     Q_INVOKABLE bool edit(const QVariantMap &changes, bool create = false);
     Q_INVOKABLE bool saveDraft(const QString &id, const QString &revision, const QVariantMap &changes);
+    Q_INVOKABLE void saveAllDrafts(const QVariantMap &patches);
     Q_INVOKABLE QVariantMap draftIssue(const QVariantMap &draft, bool create) const;
     Q_INVOKABLE QString aniListId(const QString &input, const QString &kind) const;
     Q_INVOKABLE QVariantList project(const QVariantList &parts, const QString &progress);
@@ -64,6 +68,7 @@ public:
     Q_INVOKABLE QVariantList differences(const QVariantList &entries);
     Q_INVOKABLE bool applyEntry(const QVariantList &entries, QString id, bool changeStatus);
 signals:
+    void catalogueChanging();
     void pathChanged();
     void settingsChanged();
     void tmdbRequired(bool all);

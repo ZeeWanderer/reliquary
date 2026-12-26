@@ -12,9 +12,17 @@ Column {
     readonly property var card: creating ? ({}) : paper.card
     property bool editing: false
     property bool creating: false
-    property var original: []
-    readonly property bool modified: editing && (fields().some((value,i) => value !== original[i]) ||
+    property string initialKind
+    property bool quick: false
+    property var original: ({})
+    readonly property var input: editing ? fields() : ({})
+    readonly property bool modified: editing && (Object.keys(input).some(k => input[k] !== original[k]) ||
                                                 (creating && Object.values(drafts).some(Boolean)))
+    readonly property bool quickProgress: quick && modified &&
+        Object.keys(input).every(k => k === "progress" || k === "repeat" || input[k] === original[k])
+    onInputChanged: paper.queueDraft()
+    onEditingLinksChanged: paper.queueDraft()
+    onShowTmdbChanged: paper.queueDraft()
     property bool editingLinks: false
     property bool linksTouched: false
     readonly property bool showingLinks: creating || editingLinks
@@ -35,16 +43,46 @@ Column {
     // Compare values, so undo and opening a field without typing both
     // leave the sheet free to follow the next selection.
     function fields() {
-        return [kind,status,name.text,author.text,year.text,mark.text,again.text,unit.text,
-                aliases.text,links.text,notes.text,imdb.text,tmdb.text,ani.text]
+        return {kind:kind,status:status,title:name.text,author:author.text,year:year.text,
+                progress:mark.text,repeat:again.text,unit:unit.text,aliases:aliases.text,links:links.text,
+                notes:notes.text,imdb:imdb.text,tmdb:tmdb.text,anilist:ani.text}
+    }
+    function restore(entry) {
+        creating = entry.creating
+        initialKind = entry.initialKind
+        load()
+        const f = entry.fields
+        kind = f.kind
+        status = f.status
+        name.text = f.title
+        author.text = f.author
+        year.text = f.year
+        mark.text = f.progress
+        again.text = f.repeat
+        unit.text = f.unit
+        aliases.text = f.aliases
+        links.text = f.links
+        notes.text = f.notes
+        imdb.text = f.imdb
+        tmdb.text = f.tmdb
+        ani.text = f.anilist
+        drafts = entry.hidden
+        showTmdb = entry.showTmdb
+        linksTouched = entry.linksTouched
+        editingLinks = entry.editingLinks
+        editing = true
+    }
+    function snapshot() {
+        return {creating:creating,initialKind:initialKind,fields:fields(),hidden:drafts,
+                showTmdb:showTmdb,linksTouched:linksTouched,editingLinks:editingLinks}
     }
     function load() {
         errorMessage = ""
         linksTouched = false
         showTmdb = !!card.tmdb && !card.tmdbFromImdb
         drafts = {}
-        kind = card.kind || "novel"
-        status = card.status || "planned"
+        kind = creating ? initialKind : card.kind || "novel"
+        status = creating ? "active" : card.status || "planned"
         name.text = card.title || ""
         author.text = card.author || ""
         year.text = card.year || ""
@@ -61,15 +99,11 @@ Column {
     }
     function begin(isNew, initialKind) {
         if (editing || drawer.busy) return
-        editing = true
+        form.initialKind = initialKind || "novel"
         creating = isNew
         load()
-        if (isNew) {
-            kind = initialKind || "novel"
-            status = "active"
-            original = fields()
-            paper.home()
-        }
+        editing = true
+        if (isNew) paper.home()
         if (isNew || paper.atTop) name.forceActiveFocus()
         else paper.focusPaper()
     }
@@ -94,26 +128,28 @@ Column {
         errorMessage = ""
         name.forceActiveFocus()
     }
-    function finish() {
-        if (paper.activeFocus) paper.focusPaper()
+    function finish(keepFocus) {
+        quick = false
+        if (paper.activeFocus && !keepFocus) paper.focusPaper()
         editingLinks = false
         creating = false
         editing = false
     }
     function lines(text) { return text.split("\n").map(s=>s.trim()).filter(Boolean) }
-    function sources() {
-        const patch = {kind:kind,links:lines(links.text)}
-        if (hasImdb && (imdb.text.trim() || card.imdb)) patch.imdb = imdb.text.trim()
-        if (showTmdb && (tmdb.text.trim() || (card.tmdb && !card.tmdbFromImdb))) patch.tmdb = tmdb.text.trim()
-        if (hasAniList) {
-            const id = drawer.aniListId(ani.text,kind) || ani.text.trim()
-            if (id !== (((card.parts || [])[0] || {}).id || ""))
+    function sources(f,base) {
+        const patch = {kind:f.kind,links:lines(f.links)}
+        if ((["anime","series","movie"].includes(f.kind) || base.imdb) && (f.imdb.trim() || base.imdb))
+            patch.imdb = f.imdb.trim()
+        if (f.tmdb.trim() || (base.tmdb && !base.tmdbFromImdb)) patch.tmdb = f.tmdb.trim()
+        if (!base.trackParts && (base.parts || []).length <= 1 && ["novel","manga","anime"].includes(f.kind)) {
+            const id = drawer.aniListId(f.anilist,f.kind) || f.anilist.trim()
+            if (id !== (base.parts?.[0]?.id || ""))
                 patch.parts = id ? [{id:id,role:"season",total:0,watched:0}] : []
         }
         return patch
     }
     function preview() {
-        const draft = sources()
+        const draft = sources(fields(),card)
         if (card.tmdbFromImdb && !showTmdb && imdb.text.trim() === (card.imdb || "") &&
                 links.text === (card.links || []).join("\n"))
             draft.tmdb = card.tmdb
@@ -121,27 +157,41 @@ Column {
         draft.trackParts = !!card.trackParts
         return drawer.previewSites(draft)
     }
-    function save() {
-        if (!editing || !writable) return
-        const patch = Object.assign(sources(), {title:name.text.trim(),status:status,
-            notes:notes.text,aliases:lines(aliases.text)})
-        if (reading || !creating) patch.author = author.text.trim()
-        if (movie || !creating) patch.year = year.text.trim()
-        if (!episode && !movie) patch.unit = unit.text.trim()
-        if (!card.trackParts && !movie && mark.text !== (card.progress || "")) patch.progress = mark.text
-        if (card.repeat && again.text !== card.repeat) patch.repeat = again.text
+    // Both Save and Save all derive changes from the same unparsed input.
+    function changes(entry) {
+        const f = entry.fields, base = entry.card
+        const isMovie = f.kind === "movie"
+        const isReading = f.kind === "novel" || f.kind === "manga"
+        const patch = Object.assign(sources(f,base), {title:f.title.trim(),status:f.status,
+            notes:f.notes,aliases:lines(f.aliases)})
+        if (isReading || !entry.creating) patch.author = f.author.trim()
+        if (isMovie || !entry.creating) patch.year = f.year.trim()
+        if (isReading) patch.unit = f.unit.trim()
+        if (!base.trackParts && !isMovie && f.progress !== (base.progress || "")) patch.progress = f.progress
+        if (base.repeat && f.repeat !== base.repeat) patch.repeat = f.repeat
         for (const key of ["author","year","unit","notes","aliases","links"])
-            if (card[key] === undefined && !patch[key]?.length) delete patch[key]
+            if (base[key] === undefined && !patch[key]?.length) delete patch[key]
+        return patch
+    }
+    function save(quiet = false) {
+        if (!editing || !writable) return false
+        const patch = quickProgress ? {kind:kind,title:card.title} :
+                                     changes({fields:fields(),card:card,creating:creating})
+        if (quickProgress) {
+            if (mark.text !== original.progress) patch.progress = mark.text
+            if (again.text !== original.repeat) patch.repeat = again.text
+        }
+        quick = false
         const issue = drawer.draftIssue(patch,creating)
         if (issue.message) {
             if (!creating && ["links","imdb","tmdb","anilist"].includes(issue.field)) editingLinks = true
             const fields = {title:name,progress:mark,repeat:again,anilist:ani,imdb:imdb,tmdb:tmdb,links:links}
             errorMessage = issue.message
-            write(fields[issue.field])
-            return
+            if (!quiet) write(fields[issue.field])
+            return false
         }
         errorMessage = ""
-        if (creating ? drawer.edit(patch,true) : drawer.saveDraft(card.id,card.revision,patch)) finish()
+        return creating ? drawer.edit(patch,true) : drawer.saveDraft(card.id,card.revision,patch)
     }
     function write(field) {
         if (!writable) return
@@ -183,15 +233,20 @@ Column {
     component Caption: Ink { caps: true; color: "#74664a" }
     component Rule: Rectangle { width: form.width; height: 1; color: "#8199a6" }
     component Line: PaperField {
-        readOnly: form.paper.preview || !form.writable
+        readOnly: !form.writable
         ruled: form.editing
-        onActiveFocusChanged: if (activeFocus && !readOnly) {
-            form.editing = true
-            form.reveal(this)
+        onActiveFocusChanged: {
+            if (activeFocus && !readOnly) {
+                if (!form.editing) form.quick = this === mark || this === again
+                form.editing = true
+                form.reveal(this)
+            } else if (form.quick && (this === mark || this === again)) {
+                form.paper.finishProgress(this)
+            }
         }
         onTextChanged: if (activeFocus) form.errorMessage = ""
         onAccepted: {
-            if (!form.creating) { form.save(); return }
+            if (!form.creating) { form.paper.save(); return }
             if (this === author || this === unit) mark.forceActiveFocus()
             else if (this === mark && ani.visible) ani.forceActiveFocus()
             else if ((this === mark || this === year || this === ani) && imdb.visible) imdb.forceActiveFocus()
@@ -201,7 +256,7 @@ Column {
     }
     component Writing: PaperText {
         width: form.width
-        readOnly: form.paper.preview || !form.writable
+        readOnly: !form.writable
         onActiveFocusChanged: if (activeFocus && !readOnly) {
             form.editing = true
             form.reveal(this)
@@ -254,7 +309,7 @@ Column {
                 visible: form.movie || !!form.card.trackParts
                 text: form.movie ? (form.status==="completed" ? "Watched" : "Unwatched") : form.card.label || ""
                 MouseArea {
-                    anchors.fill: parent; enabled: !!form.card.trackParts && form.writable && !form.editing && !form.paper.preview
+                    anchors.fill: parent; enabled: !!form.card.trackParts && form.writable && !form.editing
                     cursorShape: Qt.PointingHandCursor
                     onClicked: form.paper.parts()
                 }
@@ -283,7 +338,7 @@ Column {
             property int partCount: (form.card.parts || []).length
             text: form.card.review || form.card.duplicate ? "Review parts" :
                   partCount ? partCount + (partCount === 1 ? " part  ›" : " parts  ›") : "+  Add parts"
-            visible: form.kind === "anime" && !form.editing && !form.card.archived && !form.paper.preview
+            visible: form.kind === "anime" && !form.editing && !form.card.archived
             enabled: form.writable; onClicked: form.paper.parts()
         }
         StepKey {
@@ -302,7 +357,7 @@ Column {
         ActionKey {
             text: "Refresh"; size: 13; flatInk: true
             visible: !form.editing && !form.card.archived && !!form.card.canRefresh
-            enabled: form.writable && !form.ui.demo && !form.ui.hasChanges; onClicked: form.drawer.refresh()
+            enabled: form.writable && !form.ui.demo; onClicked: form.drawer.refresh()
         }
         ActionKey {
             text: form.card.repeat ? "Stop repeat" : "Repeat"; size: 13; flatInk: true
@@ -336,7 +391,7 @@ Column {
                 onClicked: { form.showTmdb = true; tmdb.forceActiveFocus() }
             }
             ActionKey {
-                visible: !form.creating && !form.card.archived && !form.paper.preview
+                visible: !form.creating && !form.card.archived
                 text: form.editingLinks ? "Done" : sitePreview.sites.length ? "Edit links" : "+  Add link"
                 flatInk: true; size: 13; enabled: form.writable
                 onClicked: {

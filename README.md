@@ -93,11 +93,11 @@ Linux uses the following directories. See [Refspec’s local files](apps/refspec
 | App | Settings and private state | Rebuildable caches |
 | --- | --- | --- |
 | [Library and Reader](apps/library/README.md#local-files) | `~/.config/library/` | `~/.cache/library/library/` |
-| [Tracker](apps/tracker/README.md#local-files) | `~/.config/tracker/` | `~/.cache/tracker/tracker/` |
+| [Tracker](apps/tracker/README.md#local-files) | `~/.config/tracker/`, `~/.local/state/tracker/` | `~/.cache/tracker/tracker/` |
 | [Multitap](apps/multitap/README.md#local-files) | `~/.config/multitap/` | `~/.cache/multitap/multitap/` |
 | [Refspec](apps/refspec/README.md#local-files) | `~/.config/refspec/` | `~/.cache/refspec/refspec/` |
 
-`XDG_CONFIG_HOME` and `XDG_CACHE_HOME` override `~/.config` and `~/.cache`. Back up your catalogues separately.
+`XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` override `~/.config`, `~/.local/state` and `~/.cache`. Back up your catalogues separately.
 
 ## MCP
 
