@@ -4,6 +4,12 @@
 
 A temporary lock serializes app writes, and the app checks the last loaded file hash before replacement.
 
+## Watch folders
+
+An optional `folders.json` stores version 1 and a `folders` array. Each folder has a UUID `id`, a `title`, a `stock` name (Manila, Primrose, Sage or Sky), an `orders` array and a zero-based active `order`. Each order has a distinct `name` and an ordered `ids` array of card UUIDs. The first order is Release. Every sequence lists the same two or more cards exactly once. A card belongs to at most one folder.
+
+Tracker retains references to missing and archived members. These appear as unavailable and are skipped by **Open next**. Restoring a card restores its place. Membership edits append new cards to each additional order and preserve the relative order of the rest. Ungrouping removes only the folder. The catalogue lock and revision check also protect this file.
+
 ## Card fields
 
 | Fields | Meaning |

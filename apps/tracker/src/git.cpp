@@ -186,7 +186,7 @@ Review inspect(const Git &git)
         }
         const auto path = untracked ? record.mid(2) : record.mid(record.lastIndexOf(' ') + 1);
         const bool isCard = card.match(QString::fromUtf8(path)).hasMatch();
-        if ((!isCard && path != "tracker.json" && path != ".gitignore" && path != ".gitattributes") ||
+        if ((!isCard && path != "folders.json" && path != "tracker.json" && path != ".gitignore" && path != ".gitattributes") ||
             (!untracked && record.count(' ') != 8)) {
             ++excluded;
             continue;
@@ -199,7 +199,8 @@ Review inspect(const Git &git)
                 "A catalogue file is partially staged. Finish staging or unstaging it in Git first.";
         if (included.contains(path)) continue;
         included.insert(path);
-        if (!isCard)
+        if (path=="folders.json") view["folders"] = true;
+        else if (!isCard)
             ++setup;
         else if (untracked || xy.contains('A'))
             ++added;
@@ -228,7 +229,7 @@ Review inspect(const Git &git)
     view["removed"] = removed;
     view["setup"] = setup;
     view["excluded"] = excluded;
-    view["count"] = added + edited + removed + setup;
+    view["count"] = added + edited + removed + setup + int(view.value("folders").toBool());
     const auto cards = [](int count) { return QString::number(count) + (count == 1 ? " card" : " cards"); };
     if (initial) {
         view["title"] = added ? "init(catalogue): track " + cards(added) : "init(catalogue): start tracking";
@@ -237,6 +238,7 @@ Review inspect(const Git &git)
         if (added) actions << "add " + cards(added);
         if (edited) actions << "edit " + cards(edited);
         if (removed) actions << "remove " + cards(removed);
+        if (view.value("folders").toBool()) actions << "update folders";
         view["title"] = actions.isEmpty() ? "chore(catalogue): update setup files"
                                           : "update(catalogue): " + actions.join(", ");
     }
@@ -253,7 +255,9 @@ Review inspect(const Git &git)
 void validateFolder(const QString &path)
 {
     QStringList errors;
-    Store(path, Store::Mode::Existing).load(errors);
+    const Store catalogue(path, Store::Mode::Existing);
+    catalogue.load(errors);
+    catalogue.folders();
     if (!errors.isEmpty())
         fail(QString("Fix %1 unreadable or invalid card files before continuing.").arg(errors.size()));
 }

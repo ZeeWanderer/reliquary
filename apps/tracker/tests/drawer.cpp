@@ -78,15 +78,17 @@ int main(int argc,char **argv)
         resets.clear();
         check(recent.edit({{"archived",true}},false) && resets.isEmpty());
         check(recent.archivedCounts()["novel"]==1 && recent.archivedCounts()[""]==1);
-        check(recent.selected()==1 && recent.current()["title"]=="Two");
+        check(recent.selected()==-1 && recent.current().isEmpty());
+        recent.selectRow(1);
+        check(recent.current()["title"]=="Two");
         const auto draft = recent.current();
         const auto id = draft["id"].toString(), revision = draft["revision"].toString();
         check(!revision.isEmpty());
         recent.filter("One","","","Recent");
-        check(recent.rowCount()==1 && recent.current()["title"]=="One");
+        check(recent.rowCount()==1 && recent.current().isEmpty());
         check(!recent.saveDraft("missing",revision,{{"title","Unexpected"}}));
         check(recent.saveDraft(id,revision,{{"title","Second"}}));
-        check(recent.rowCount()==1 && recent.current()["title"]=="One");
+        check(recent.rowCount()==1 && recent.current().isEmpty());
         check(!recent.saveDraft(id,revision,{{"title","Stale"}}));
         recent.filter("Second","","","Recent");
         check(recent.rowCount()==1 && recent.current()["id"]==id);
@@ -131,6 +133,8 @@ int main(int argc,char **argv)
     drawer.filter("","","","Recent");
     check(drawer.edit({{"archived",true}},false) && !drawer.rowCount());
     drawer.filter("","archive","","Type");
+    check(drawer.selected()==-1);
+    drawer.selectRow(0);
     check(drawer.rowCount()==1 && drawer.current()["position"]=="S2E5");
     drawer.step(0,false);
     check(drawer.current()["position"]=="S2E5");
@@ -143,6 +147,8 @@ int main(int argc,char **argv)
     Drawer other(temp.path());
     other.reload();
     other.filter("Fiction","","","Title");
+    check(other.current().isEmpty());
+    other.selectRow(0);
     check(other.current()["position"]=="7.40");
     other.step(0,false);
     drawer.step(0,false);
@@ -165,13 +171,13 @@ int main(int argc,char **argv)
     check(book.data(Qt::UserRole).toMap()["position"]=="7.42");
     check(resets.isEmpty() && changes.size()==3);
 
-    // Leaving a filter selects the neighbouring card and invalidates
+    // Leaving a filter clears the visible selection and invalidates
     // the edited card's search text, even with the same query.
     drawer.filter("a","","","Title");
     check(drawer.rowCount()==2);
     QSignalSpy removes(&drawer,&Drawer::rowsRemoved);
     check(drawer.edit({{"title","Zinc"}},false));
-    check(removes.size()==1 && drawer.rowCount()==1 && drawer.current()["title"]=="Three seasons");
+    check(removes.size()==1 && drawer.rowCount()==1 && drawer.current().isEmpty());
     drawer.filter("zinc","","","Title");
     check(drawer.rowCount()==1 && drawer.selected()==0);
     drawer.filter("","active","","Recent");
@@ -199,7 +205,9 @@ int main(int argc,char **argv)
     check(other.loading() && other.busy() && other.path()==temp.path());
     check(!other.edit({{"title","Never written"}},false));
     check(QTest::qWaitFor([&]{return !other.busy();}));
-    check(other.path()==destination.path() && other.current()["title"]=="Another catalogue");
+    check(other.path()==destination.path() && other.current().isEmpty());
+    other.selectRow(0);
+    check(other.current()["title"]=="Another catalogue");
     QSignalSpy reports(&other,&Drawer::report);
     other.openCatalogue(destination.filePath("tracker.json"));
     check(QTest::qWaitFor([&]{return !other.busy();}));

@@ -31,6 +31,7 @@ int checkCatalogue(int argc, char **argv)
         tracker::Store store(root,tracker::Store::Mode::Existing);
         QStringList errors;
         const auto rows = store.load(errors);
+        store.folders();
         QHash<QString,int> counts;
         for (const auto &record : rows) ++counts[record.card["kind"].toString()];
         QTextStream out(stdout);

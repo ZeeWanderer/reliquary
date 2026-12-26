@@ -38,7 +38,31 @@ ApplicationWindow {
     function compareLists() { comparison.get().open() }
     function clearSearch() { search.clear() }
     function restoreSearch(value) { search.text = value; debounce.stop() }
+    readonly property var options: drawer.preferences
+    readonly property Filing filing: Filing { id: files; ui: win; tray: tray }
     property QtObject activeMenu: null
+    function deselect() {
+        if (files.picking) files.cancel()
+        else if (files.arranging) files.current.cancel()
+        else if (files.current?.member) files.current.cover()
+        else {
+            files.clearCover()
+            drawer.selectCard("")
+        }
+    }
+    Shortcut {
+        enabled: win.ready && !win.drawer.busy && !tray.archived && !win.showingDrafts
+        sequence: "Ctrl+Shift+N"; onActivated: files.begin()
+    }
+    Shortcut {
+        enabled: win.available && !win.writing && !win.showingDrafts &&
+                 (files.locked || !!files.current || win.drawer.selected>=0)
+        sequence: "Esc"; onActivated: win.deselect()
+    }
+    Shortcut {
+        enabled: win.available && !win.drawer.busy && (files.picking ? files.canSave : files.arranging && files.current.validName)
+        sequences: [StandardKey.Save]; onActivated: files.picking ? files.save() : files.current.save()
+    }
     // A completed action can put a different card under the same button.
     // Allow deliberate repeated steps, but keep a double click on one target.
     property string lastTarget
@@ -55,7 +79,10 @@ ApplicationWindow {
     }
     readonly property bool writing: board.editing
     readonly property bool hasChanges: board.modified
-    readonly property bool ready: !activeMenu && !gitSheet.showing && !comparison.showing && !prefs.showing && !report.visible && !updateDialog.visible
+    readonly property bool ready: available && !files.locked
+    // A transient window can leave both QWindows active. Only the focused
+    // surface owns shared Escape and Save shortcuts.
+    readonly property bool available: !(prefs.item?.visible && prefs.item.active) && !activeMenu && !gitSheet.showing && !comparison.showing && !report.visible && !updateDialog.visible
     Binding { target: win.drawer; property: "suspended"; value: win.writing || !win.ready }
     readonly property bool showingDrafts: tray.draftsOnly
     readonly property string paperKey: board.key
@@ -71,8 +98,10 @@ ApplicationWindow {
     }
     function protects(id) { return !!id && draftKeys.includes(id) }
     function inspectRow(row) {
+        if (files.locked) return
         const target = tray.rowKey(row)
         if (!target) return
+        files.clearCover()
         if (board.key !== target || !board.modified) {
             board.park()
             if (showingDrafts) board.showCard(target)
@@ -95,7 +124,8 @@ ApplicationWindow {
         else if (draftKeys.length) tray.openDrafts()
     }
     function edit(isNew) {
-        if (drawer.busy) return
+        if (drawer.busy || files.locked) return
+        files.clearCover()
         if (isNew && showingDrafts) tray.leaveArchive()
         board.edit(isNew,tray.kind)
     }
@@ -117,6 +147,7 @@ ApplicationWindow {
         } else {
             board.remember()
             event.accepted = drafts.flush()
+            if (event.accepted && prefs.item?.visible) prefs.item.close()
         }
     }
     function showReport(heading, text) {
@@ -144,7 +175,7 @@ ApplicationWindow {
             win.account.cancel()
             search.clear()
             debounce.stop()
-            tray.clearFilters()
+            tray.startup()
             board.showCard()
         }
         function onNotice(message) { win.info(message) }
@@ -152,7 +183,7 @@ ApplicationWindow {
         function onReport(message) { win.showReport("Catalogue report",message) }
         function onLocate(id) { search.clear(); debounce.stop(); tray.clearFilters() }
     }
-    Shortcut { enabled: win.ready; sequences: [StandardKey.Find]; onActivated: { search.forceActiveFocus(); search.selectAll() } }
+    Shortcut { enabled: win.available && !files.arranging; sequences: [StandardKey.Find]; onActivated: { search.forceActiveFocus(); search.selectAll() } }
     Shortcut { enabled: win.ready && createKey.enabled; sequences: [StandardKey.New]; onActivated: win.edit(true) }
     Shortcut { enabled: win.ready && !win.drawer.busy; sequences: [StandardKey.Refresh]; onActivated: { win.prepareJob(); win.drawer.reload() } }
     Shortcut { enabled: win.ready && !win.drawer.busy; sequence: "Ctrl+,"; onActivated: prefs.get().start(false,false) }
@@ -196,6 +227,7 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             TextField {
                 id: search
+                enabled: !files.arranging
                 objectName: "searchBox"
                 Layout.preferredWidth: Math.min(486,win.width*0.35)
                 Layout.fillWidth: true; Layout.maximumWidth: Layout.preferredWidth
@@ -243,7 +275,7 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             CabinetKey {
                 id: draftsKey; objectName: "draftsKey"
-                enabled: win.draftKeys.length > 0 || win.showingDrafts
+                enabled: !files.locked && (win.draftKeys.length > 0 || win.showingDrafts)
                 text: "Drafts  "+win.draftKeys.length
                 hint: win.showingDrafts ? "Back to catalogue" : "Show unfinished cards"
                 marked: win.showingDrafts
@@ -251,13 +283,13 @@ ApplicationWindow {
                 onClicked: win.openDrafts()
             }
             CabinetKey {
-                id: createKey; objectName: "newCardButton"; enabled: !win.drawer.busy
+                id: createKey; objectName: "newCardButton"; enabled: !win.drawer.busy && !files.locked
                 text: "＋  New card"; hint: "New card   Ctrl+N"; size: 16
                 Layout.preferredWidth: 132; Layout.preferredHeight: 41
                 onClicked: win.edit(true)
             }
             CabinetKey {
-                id: menuKey; objectName: "menuKey"
+                id: menuKey; objectName: "menuKey"; enabled: !files.locked
                 hint: "Catalogue menu"
                 Layout.preferredWidth: 42; Layout.preferredHeight: 41
                 contentItem: Item {
@@ -274,6 +306,12 @@ ApplicationWindow {
                 PaperMenu {
                     id: commands; objectName: "catalogueMenu"
                     x: menuKey.width-width; y: menuKey.height+6
+                    PaperItem {
+                        text: "New folder…"; objectName: "menuFolder"; shortcutText: "Ctrl+Shift+N"
+                        visible: !tray.archived && !tray.draftsOnly; enabled: !win.drawer.busy
+                        onTriggered: files.begin()
+                    }
+                    PaperDivider {}
                     PaperItem { text: "Refresh results…"; visible: !tray.archived && !tray.draftsOnly; enabled: !win.drawer.busy && !win.demo && win.drawer.count > 0; onTriggered: { win.prepareJob(); updateDialog.open() } }
                     PaperItem { text: "Save all drafts"; shortcutText: "Ctrl+Shift+S"; enabled: !win.drawer.busy && win.draftKeys.length > 0; onTriggered: board.saveAll() }
                     PaperItem { text: "Reload from disk"; shortcutText: "F5"; enabled: !win.drawer.busy; onTriggered: { win.prepareJob(); win.drawer.reload() } }
@@ -309,7 +347,7 @@ ApplicationWindow {
         spacing: win.width > 1100 ? 30 : 18
         Tray {
             id: tray
-            ui: win; query: search.text
+            ui: win; query: search.text; enabled: !files.arranging
             Layout.fillWidth: true; Layout.fillHeight: true
         }
         IndexCard {
@@ -319,7 +357,11 @@ ApplicationWindow {
     }
 
     PopupLoader { id: gitSheet; sourceComponent: GitSheet { drawer: win.drawer } }
-    PopupLoader { id: prefs; sourceComponent: Preferences { drawer: win.drawer } }
+    Loader {
+        id: prefs; active: false
+        sourceComponent: Preferences { drawer: win.drawer; host: win }
+        function get() { active = true; return item }
+    }
     PopupLoader { id: comparison; sourceComponent: Compare { ui: win } }
     PaperDialog {
         id: report

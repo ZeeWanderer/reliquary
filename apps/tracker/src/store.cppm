@@ -1,6 +1,7 @@
 module;
 #include <QByteArray>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QList>
 #include <QStringList>
 export module tracker.store;
@@ -11,6 +12,11 @@ struct Record {
     Card card;
     QByteArray revision;
 };
+struct Folders {
+    QJsonArray items;
+    QByteArray revision;
+    void validate() const;
+};
 class Store {
 public:
     enum class Mode { Initialize, Existing };
@@ -19,6 +25,8 @@ public:
     bool created() const { return initialized; }
     QString path() const { return root; }
     QList<Record> load(QStringList &issues, const QList<Record> &previous = {}) const;
+    Folders folders() const;
+    void saveFolders(Folders &folders) const;
     Record save(Card card, const QByteArray &expected = {}, int lockTimeoutMs = 2000) const;
 private:
     QString root;

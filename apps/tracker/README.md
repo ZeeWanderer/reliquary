@@ -30,6 +30,14 @@ A pencil marks an unfinished card. Switch cards freely and use **Drafts** to ret
 
 **Recent** keeps the list steady while you update several cards. Choose **Recent** again to see the latest edits first. Checking releases leaves your personal edit times alone.
 
+## Anime folders
+
+Right-click an anime and choose **New folder…** or Ctrl-click the first card. Click more cards or Shift-click a range. Search keeps your picks. Arrange them in release order, name the folder and choose **Create folder**.
+
+Use **+ Order** for a second sequence such as story chronology. Each card keeps its progress in every order. **Edit folder → Ungroup** returns all its cards to the tray. Use **Parts** for seasons and cours that share one progress counter.
+
+**Ctrl+,** opens Settings. Choose the default folder color and card spacing in **Appearance**, or the opening tab and sort in **Startup**.
+
 ## Check releases
 
 **New releases** shows updates from the last check. Use **Refresh** for one card or **Refresh results** for all linked cards matching the current filters.

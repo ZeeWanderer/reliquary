@@ -63,6 +63,23 @@ void checkScope(const QString &base)
     check(success({Action::Open, root, {}, created}).opened == created);
     check(run({Action::Create, root, {}, created}).failed);
 
+    const auto folders = created + "/folders.json";
+    write(folders, R"({"version":1,"folders":[{}]})");
+    const auto invalid = success({Action::Inspect, created});
+    check(invalid.details["folders"].toBool());
+    check(run({Action::Open, root, {}, created}).failed);
+    check(run({Action::Commit, created, "invalid folders", {}, invalid.snapshot}).failed);
+    check(git(created, {"ls-files"}).isEmpty());
+    write(folders, R"({"version":1,"folders":[]})");
+    const auto valid = success({Action::Inspect, created});
+    success({Action::Commit, created, "initial catalogue", {}, valid.snapshot});
+    check(git(created, {"show", "HEAD:folders.json"}) == R"({"version":1,"folders":[]})");
+    write(folders, "{");
+    git(created, {"commit", "-qam", "invalid external edit"});
+    const auto badClone = base + "/broken-folders";
+    check(run({Action::Clone, root, created, badClone}).failed);
+    check(!QFile::exists(badClone));
+
     write(base + "/README", "Not a catalogue");
     git(base, {"add", "README"});
     git(base, {"commit", "-qm", "fixture"});

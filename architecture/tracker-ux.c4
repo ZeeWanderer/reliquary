@@ -47,8 +47,7 @@ model {
       select = component 'Select and resume' {
         metadata {
           interaction 'select' surface 'Record' gesture 'Click a row or use Up and Down'
-          evidence ['source result apps/tracker/src/Main.qml#L72-L82@465b4859835cc382', 'test result apps/tracker/tests/clipboard.cpp#L447-L466@79b5af0f2f0c4514']
-          result 'Open the matching working copy or saved card on the clipboard'
+          result 'Open a chosen working copy or saved card. Restore each tab’s own explicit selection or an empty sheet'
           recovery 'Return to the pencil mark to resume editing'
         }
       }
@@ -191,11 +190,10 @@ model {
           source 'apps/tracker/src/GitSheet.qml'
         }
       }
-      settings = component 'Configure lookups' {
+      settings = component 'Settings window' {
         metadata {
-          interaction 'settings' surface 'Settings sheet' gesture 'Settings, Ctrl+, or a missing-key prompt'
-          evidence ['source result apps/tracker/src/Preferences.qml#L13-L31@ae8d2815651219e7', 'test result apps/tracker/tests/clipboard.cpp#L254-L278@5f8a31e77360238b']
-          result 'Store a key locally and resume a pending refresh when requested'
+          interaction 'settings' surface 'Separate cabinet with Appearance, Startup and Providers dividers' gesture 'Settings, Ctrl+, or a missing-key prompt'
+          result 'Start on Appearance even with a saved key. A missing-key prompt goes straight to Providers. Save local defaults and credentials separately from the catalogue'
           recovery 'Cancel or skip series during a batch refresh'
           source 'apps/tracker/src/Preferences.qml'
         }
@@ -248,7 +246,7 @@ model {
   tracker.ui.sheet.latest -> tracker.drawer 'Check the selected card'
   tracker.ui.slips.compare -> tracker.account 'Read and review'
   tracker.ui.slips.catalogue -> tracker.git 'Inspect and submit'
-  tracker.ui.slips.settings -> tracker.settings 'Manage credentials'
+  tracker.ui.slips.settings -> tracker.settings 'Manage local preferences and credentials'
   tracker.ui.slips.refresh -> tracker.ui.slips.settings 'Ask for a missing key'
   tracker.ui.slips.refresh -> tracker.drawer 'Refresh visible records'
   tracker.ui.index -> tracker.ui.edges.brass 'Expose a fixed rail'
@@ -270,7 +268,7 @@ views {
     autoLayout LeftRight
   }
   view trackerSheets of tracker.ui {
-    title 'Tracker • Menus, modal sheets and their owners'
+    title 'Tracker • Menus, settings and modal sheets'
     include tracker.ui.slips.*, tracker.ui.index, tracker.ui.sheet, tracker.ui.edges.*, tracker.account, tracker.git, tracker.settings, reliquary.motion
     autoLayout LeftRight
   }

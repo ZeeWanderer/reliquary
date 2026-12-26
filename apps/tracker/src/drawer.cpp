@@ -3,6 +3,8 @@
 #include "gitpanel.h"
 #include <QSettings>
 #include <QClipboard>
+#include <QSortFilterProxyModel>
+#include <QUuid>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -32,9 +34,48 @@ import tracker.comparison;
 
 using namespace tracker;
 
+namespace {
+// Only the visual tray folds cards. Refresh, comparison and progress still
+// operate on the full filtered catalogue, in its original order.
+class LooseCards final : public QSortFilterProxyModel {
+public:
+    void exclude(const QJsonArray &folders, const QString &editing)
+    {
+        QSet<QString> hidden;
+        for (const auto entry : folders) {
+            const auto folder = entry.toObject();
+            if (folder["id"].toString()==editing) continue;
+            const auto ids = folder["orders"].toArray().first().toObject()["ids"].toArray();
+            for (const auto id : ids) hidden.insert(id.toString());
+        }
+        if (hidden==excluded) return;
+        beginFilterChange();
+        excluded = std::move(hidden);
+        endFilterChange(Direction::Rows);
+    }
+private:
+    QSet<QString> excluded;
+    bool filterAcceptsRow(int row, const QModelIndex &) const override
+    {
+        if (excluded.isEmpty()) return true;
+        const auto *drawer = static_cast<const Drawer *>(sourceModel());
+        const auto id = drawer->rowId(row);
+        return !excluded.contains(id) || drawer->member(id)["unavailable"].toBool();
+    }
+};
+QString scopeFor(const QString &kind, const QString &status)
+{
+    return status=="archive" ? "archive:"+kind : kind;
+}
+}
+
 struct Drawer::State {
     explicit State(QString path) : store(path) {}
     Store store;
+    Folders folders;
+    LooseCards loose;
+    QString picking;
+    QHash<QString,QString> picks;
     Drafts drafts;
     GitPanel history;
     QList<Record> rows;
@@ -92,6 +133,10 @@ struct Drawer::State {
 Drawer::Drawer(const QString &root, QNetworkAccessManager *network) : d(std::make_unique<State>(root))
 {
     d->network = network;
+    d->loose.setSourceModel(this);
+    connect(&d->loose,&QAbstractItemModel::modelReset,this,&Drawer::looseChanged);
+    connect(&d->loose,&QAbstractItemModel::rowsInserted,this,&Drawer::looseChanged);
+    connect(&d->loose,&QAbstractItemModel::rowsRemoved,this,&Drawer::looseChanged);
     connect(&d->drafts,&Drafts::warning,this,&Drawer::notice,Qt::QueuedConnection);
     connect(&d->history,&GitPanel::warning,this,&Drawer::notice);
     connect(&d->history,&GitPanel::openRequested,this,[this](const QString &directory) {
@@ -110,6 +155,31 @@ Drawer::~Drawer()
 }
 QString Drawer::path() const { return d->store.path(); }
 bool Drawer::tmdbConfigured() const { return !tmdbKey().isEmpty(); }
+
+QVariantMap Drawer::preferences() const
+{
+    QSettings settings("tracker","tracker");
+    const auto valid = [&](const QString &key, const QStringList &values) {
+        const auto value = settings.value(key).toString();
+        return values.contains(value) ? value : values.first();
+    };
+    return {{"stock",valid("appearance/stock",{"Manila","Primrose","Sage","Sky"})},
+            {"compact",settings.value("appearance/compact",false).toBool()},
+            {"tab",valid("startup/tab",QStringList{""}+kinds)},
+            {"order",valid("startup/order",{"Recent","Title","Type"})}};
+}
+
+bool Drawer::savePreferences(const QVariantMap &values)
+{
+    QSettings settings("tracker","tracker");
+    settings.setValue("appearance/stock",values.value("stock"));
+    settings.setValue("appearance/compact",values.value("compact"));
+    settings.setValue("startup/tab",values.value("tab"));
+    settings.setValue("startup/order",values.value("order"));
+    settings.sync();
+    emit settingsChanged();
+    return settings.status()==QSettings::NoError;
+}
 
 bool Drawer::saveTmdbKey(const QString &key)
 {
@@ -178,6 +248,84 @@ QVariant Drawer::data(const QModelIndex &index, int role) const
     }
     return summary;
 }
+QVariantList Drawer::folders() const { return d->folders.items.toVariantList(); }
+QAbstractItemModel *Drawer::loose() const { return &d->loose; }
+int Drawer::looseCount() const { return d->loose.rowCount(); }
+int Drawer::sourceRow(int row) const { return d->loose.mapToSource(d->loose.index(row,0)).row(); }
+int Drawer::looseRow(int row) const { return d->loose.mapFromSource(index(row)).row(); }
+void Drawer::pickingFolder(const QString &id)
+{
+    d->picking = id;
+    d->loose.exclude(d->folders.items,id);
+    emit looseChanged();
+}
+
+QVariantMap Drawer::member(const QString &id) const
+{
+    const int source = d->catalogue.byId.value(id,-1);
+    if (source<0) return {{"id",id},{"title","Missing card"},{"unavailable",true}};
+    auto &summary = d->summaries[source];
+    if (summary.isEmpty()) summary = describe(d->rows.at(source).card,d->catalogue.duplicate(source));
+    auto result = summary;
+    result["unavailable"] = result["archived"].toBool() || result["kind"]!="anime";
+    result["shown"] = d->visiblePosition.at(source)>=0;
+    return result;
+}
+
+QString Drawer::saveFolder(QVariantMap folder, bool remove)
+{
+    if (busy()) return {};
+    try {
+        auto next = d->folders;
+        QString id = folder["id"].toString();
+        int at = -1;
+        for (int i=0; i<next.items.size(); ++i)
+            if (next.items.at(i).toObject()["id"]==id) { at=i; break; }
+        if (at<0 && (remove || !id.isEmpty())) fail("This folder no longer exists.");
+        if (remove) next.items.removeAt(at);
+        else {
+            if (id.isEmpty()) id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            folder["id"] = id;
+            const auto value = QJsonObject::fromVariantMap(folder);
+            const auto ids = value["orders"].toArray().at(0).toObject()["ids"].toArray();
+            const auto prior = next.items.at(at).toObject()["orders"].toArray().at(0).toObject()["ids"].toArray();
+            for (const auto entry : ids)
+                if (!prior.contains(entry) && member(entry.toString())["unavailable"].toBool())
+                    fail("Only available anime cards can be added to a folder.");
+            if (at<0) next.items.prepend(value);
+            else next.items[at] = value;
+        }
+        d->store.saveFolders(next);
+        ++d->generation;
+        d->folders = std::move(next);
+        pickingFolder({});
+        emit foldersChanged();
+        return id;
+    } catch (const std::exception &e) { emit notice(e.what()); return {}; }
+}
+
+bool Drawer::markComplete(const QString &id, bool completed)
+{
+    if (busy()) return false;
+    const auto source = d->catalogue.byId.value(id,-1);
+    if (source<0 || member(id)["unavailable"].toBool()) return false;
+    const auto selection = d->selectedId;
+    try {
+        auto card = d->rows.at(source).card;
+        card["status"] = completed ? "completed" : position(card).isEmpty() ? "planned" : "active";
+        d->save(source,card);
+        d->selectedId = selection;
+        d->summaries[source].clear();
+        d->catalogue.update(source,card);
+        const int row = d->visiblePosition.at(source);
+        if (row>=0 && !d->accepts(source)) removeVisible(row);
+        else if (row>=0) emit dataChanged(index(row),index(row),{Qt::UserRole});
+        else projectRows();
+        if (selection==id) emit selectionChanged();
+        return true;
+    } catch (const std::exception &e) { emit notice(e.what()); return false; }
+}
+
 QVariantMap Drawer::current() const
 {
     if (selected() < 0) return {};
@@ -209,6 +357,7 @@ void Drawer::watch()
         d->dirty = true;
         d->debounce.start();
     });
+    d->watcher->addPath(path());
     if (!d->watcher->addPath(path()+"/cards"))
         QMetaObject::invokeMethod(this,[this] {
             emit notice("Automatic updates unavailable. Use Reload from disk.");
@@ -233,6 +382,7 @@ struct Drawer::Scan {
     Store store;
     QList<Record> rows;
     std::optional<CatalogueIndex> index;
+    Folders folders;
     QStringList errors;
     bool failed = false;
 };
@@ -256,6 +406,8 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
         try {
             if (switching) scan.store = Store(directory);
             scan.rows = scan.store.load(scan.errors,previous);
+            try { scan.folders = scan.store.folders(); }
+            catch (const std::exception &e) { scan.errors << e.what(); }
             const auto differs = [&](const Record &row) {
                 const int i = byId.value(row.card["id"].toString(),-1);
                 return i < 0 || previous.at(i).revision != row.revision;
@@ -293,14 +445,22 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
                 }
                 d->store = std::move(scan.store);
                 d->selectedId.clear();
+                d->picks.clear();
+                d->picking.clear();
                 d->clearFilters();
                 if (d->watcher) watch();
                 else d->drafts.attach({});
             }
+            const bool changed = switching || scan.folders.revision!=d->folders.revision;
+            if (changed) d->folders = std::move(scan.folders);
             if (scan.index) {
                 ++d->generation;
                 rebuild(&scan);
             } else if (reason==Read::Reload && d->order=="Recent") projectRows();
+            if (changed) {
+                pickingFolder(d->picking);
+                emit foldersChanged();
+            }
             if (switching) emit pathChanged();
             if (reason == Read::Choose) {
                 QSettings settings("tracker","tracker");
@@ -331,6 +491,12 @@ void Drawer::filter(const QString &text, const QString &status, const QString &k
     const auto term = text.trimmed().toCaseFolded();
     if (!reapply && d->text == term && d->status == status && d->kind == kind && d->order == order) return;
     if (status=="archive" && d->status!="archive" && d->order=="Recent") d->beforeArchive = d->visible;
+    const auto prior = scopeFor(d->kind,d->status);
+    const auto next = scopeFor(kind,status);
+    if (prior!=next) {
+        d->picks.insert(prior,d->selectedId);
+        d->selectedId = d->picks.value(next);
+    }
     d->text = term;
     d->query = CardQuery(term);
     d->status = status;
@@ -373,6 +539,8 @@ void Drawer::projectRows(bool replaced)
         d->beforeArchive.clear();
     }
     if (!replaced && visible == d->visible) {
+        const int row = d->visiblePosition.value(d->catalogue.byId.value(d->selectedId,-1),-1);
+        if (row!=d->selected) { d->selected=row; emit selectionChanged(); }
         emit resultsChanged();
         return;
     }
@@ -381,8 +549,7 @@ void Drawer::projectRows(bool replaced)
     d->positions();
     const int source = d->catalogue.byId.value(d->selectedId,-1);
     d->selected = d->visiblePosition.value(source,-1);
-    if (d->selected < 0 && rowCount()) d->selected = 0;
-    if (d->selected >= 0) d->selectedId = d->current().card["id"].toString();
+    if (source<0) d->selectedId.clear();
     endResetModel();
     emit resultsChanged();
     emit selectionChanged();
@@ -393,9 +560,10 @@ void Drawer::removeVisible(int row)
     beginRemoveRows({},row,row);
     d->visible.removeAt(row);
     d->positions();
-    d->selected = d->visiblePosition.value(d->catalogue.byId.value(d->selectedId,-1),-1);
-    if (d->selected<0) d->selected = std::min(row,rowCount()-1);
-    if (d->selected>=0) d->selectedId = d->current().card["id"].toString();
+    const int source = d->catalogue.byId.value(d->selectedId,-1);
+    d->selected = d->visiblePosition.value(source,-1);
+    if (source<0 || d->rows.at(source).card["archived"].toBool()!=(d->status=="archive"))
+        d->selectedId.clear();
     endRemoveRows();
     emit resultsChanged();
 }
@@ -446,7 +614,12 @@ QString Drawer::rowId(int row) const
 
 void Drawer::selectCard(const QString &id)
 {
-    selectRow(d->visiblePosition.value(d->catalogue.byId.value(id,-1),-1));
+    if (id.isEmpty()) {
+        d->selectedId.clear();
+        if (d->selected<0) return;
+        d->selected = -1;
+        emit selectionChanged();
+    } else selectRow(d->visiblePosition.value(d->catalogue.byId.value(id,-1),-1));
 }
 
 void Drawer::selectRow(int row)

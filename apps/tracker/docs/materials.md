@@ -14,6 +14,14 @@ Tracker is a card index on an oak worktop. Start with what holds a control in pl
 | Clipboard | Clipped sheets with a red margin and ruled heading and footer | Fields and notes scroll together. The heading, errors and bottom actions stay accessible. Editing preserves the text baseline. |
 | Menu or dialog | A separate slip or stack laid over the worktop | The whole sheet casts a shadow. Choices use ink, ticks and highlighting. Escape dismisses the innermost popup first. |
 
+## Folders and settings
+
+Folder covers sit in the tray. A shaped tab rises above the card edges. The front has a title label, pressed folds and a count of completed cards. Manila is the default. Primrose, Sage and Sky change the stock while keeping the same construction. Use checkboxes in the space normally occupied by the progress controls when filing cards.
+
+The clipboard can be empty. A media tab remembers the last deliberate choice during the session. Search can hide a choice without picking another card. Escape leaves a member for its folder and clears a cover or card after menus and editors close.
+
+Settings has its own enamel cabinet and brass window keys. Paper dividers select Appearance, Startup and Providers. Miniature folder covers show the color choices directly. Keep Save and Cancel on the fixed lower rule of the sheet.
+
 ## Printing an action
 
 Use [CabinetKey](../src/CabinetKey.qml) for mounted keys and cabinet legends. Use [PaperAction](../src/PaperAction.qml) on records, dividers, the clipboard, empty-result slips and dialogs.

@@ -19,6 +19,7 @@ import tracker.mcp;
 #define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
 
 void checkScrolling(QQuickWindow *window, Drawer &drawer);
+void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture);
 void checkTabs(QQuickWindow *window, Drawer &drawer);
 void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, const QString &capture);
 void checkMcpSync(QQuickWindow *window, Drawer &drawer, const QString &executable);
@@ -101,7 +102,8 @@ int main(int argc, char **argv)
     const bool comparing = app.arguments().contains("--comparison");
     const bool testingGit = app.arguments().contains("--git");
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},{"demo",!comparing && !testingGit}});
+    const bool folders = app.arguments().contains("--folders");
+    engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},{"demo",!comparing && !testingGit && !folders}});
     engine.load(QUrl::fromLocalFile(app.arguments().at(1)));
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     check(window && QTest::qWaitForWindowExposed(window));
@@ -123,6 +125,10 @@ int main(int argc, char **argv)
     }
     if (comparing) {
         checkComparison(window,drawer,account,app.arguments().value(3));
+        return 0;
+    }
+    if (folders) {
+        checkFolders(window,drawer,app.arguments().value(3));
         return 0;
     }
     if (app.arguments().contains("--clipboard")) {

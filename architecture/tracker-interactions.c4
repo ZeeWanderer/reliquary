@@ -89,12 +89,12 @@ views {
     alt {
       when 'Open, create or clone' {
         tracker.ui.slips.catalogue -> tracker.git 'Collect a folder and, for a clone, an address. Back abandons the form'
-        tracker.git -> tracker.drawer 'Load the destination before replacing the current catalogue'
+        tracker.git -> tracker.drawer 'Validate cards and optional folders.json before switching catalogues. Discard an invalid temporary clone'
         tracker.drawer -> tracker.drafts 'Flush the old working copies. If persistence fails with pending edits, stay in the current catalogue'
         tracker.drawer -> tracker.ui.index 'After a successful switch, clear filters and show the destination and its own drafts'
       }
       else 'Work in the current catalogue' {
-        tracker.ui.slips.catalogue -> tracker.git 'Initialize history or commit local changes with a title'
+        tracker.ui.slips.catalogue -> tracker.git 'Initialize history or commit reviewed changes after validating cards and folders'
         tracker.git -> tracker.ui.slips.catalogue 'Show branch, local changes and remote status'
         tracker.ui.slips.catalogue -> tracker.git 'Push only on explicit confirmation of the destination'
         tracker.git -> tracker.ui.slips.catalogue 'Report completion or failure and release the action lock'
@@ -171,7 +171,7 @@ views {
   dynamic view trackerCardWorkflow {
     variant sequence
     title 'Tracker • Browse, advance and correct a saved card'
-    description 'Selecting a row opens its own editable paper. Quick actions apply immediately. Editing text or rearranging parts opens a draft on the same paper. Archived cards must be restored before editing.'
+    description 'Selecting a row opens its own editable paper. Quick actions apply immediately. Click a printed alternate title to edit it. Blank paper beside it stays inert. Archived cards must be restored before editing.'
     tracker.ui -> tracker.tray 'Choose a tab, filter or search. Ctrl+F selects the query'
     tracker.tray -> tracker.drawer 'Resolve a title, alias, site or pasted provider URL. Select by click, arrow keys or right-click'
     tracker.drawer -> tracker.clipboard 'Show progress, repeat, available releases, stamped links and notes'
@@ -204,7 +204,7 @@ views {
       }
       else 'Saved' {
         tracker.drawer -> tracker.clipboard 'Show the saved values on paper. Keep the row in Recent until a new query, explicit sort or reload'
-        tracker.tray -> tracker.drawer 'If the row leaves the filter, select its neighbour. Reject a rapid follow-up click in the same spot on a different card'
+        tracker.tray -> tracker.drawer 'If the row leaves the filter, leave the clipboard empty. Reject a rapid follow-up click in the same spot on a different card'
       }
     }
   }
@@ -248,7 +248,7 @@ views {
     description 'Archiving is reversible. Keep the active catalogue available on return, even after changing tabs or searching in the archive.'
     tracker.clipboard -> tracker.drawer 'Archive the selected card from the sheet or row menu'
     tracker.drawer -> tracker.store 'Keep the card, progress, notes and links with the archive flag set'
-    tracker.drawer -> tracker.clipboard 'Remove only this row and show its nearest neighbour, or the empty state. Guard the next card against a second click on Archive or Restore'
+    tracker.drawer -> tracker.clipboard 'Remove only this row and clear its selection. Guard the next card against a second click on Archive or Restore'
     tracker.ui -> tracker.tray 'Open Archived cards. Remember the search, filters, order, selected ID and scroll offset'
     tracker.tray -> tracker.drawer 'Browse only archived cards with their own type counts. Clear filters stays in the archive'
     tracker.drawer -> tracker.clipboard 'Show a read-only card and its links with Restore as the primary action'
@@ -256,7 +256,7 @@ views {
       when 'Restore' {
         tracker.clipboard -> tracker.drawer 'Restore the selected card'
         tracker.drawer -> tracker.store 'Clear the archive flag and return the card to the catalogue'
-        tracker.drawer -> tracker.clipboard 'Stay in the archive for the next card'
+        tracker.drawer -> tracker.clipboard 'Stay in the archive with no forced selection'
       }
       else 'Back to catalogue' {
         tracker.tray -> tracker.drawer 'Resume the previous search, filters, selection and viewport. Keep the visible Recent order, appending restored matches until the next sort'

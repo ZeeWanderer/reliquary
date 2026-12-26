@@ -8,16 +8,34 @@ Item {
     required property var ui
     required property string query
     readonly property var drawer: ui.drawer
+    readonly property var files: ui.filing
+    readonly property bool picking: files.picking
+    readonly property bool folded: files.books.length>0 && !archived && !draftsOnly
+    readonly property real offsetTop: catalogueScroll.offset
+    function restoreOffset(n) { Qt.callLater(function() { list.forceLayout(); catalogueScroll.seek(n) }) }
+    function source(row) { return folded ? drawer.sourceRow(row) : row }
+    function indexOf(id) {
+        for (let i=0; i<count; ++i) if (rowKey(i)===id) return i
+        return -1
+    }
+    function revealCard(id) {
+        Qt.callLater(function() {
+            const row = indexOf(id)
+            if (row<0) return
+            list.forceLayout()
+            list.positionViewAtIndex(row,ListView.Contain)
+        })
+    }
     property string kind: ""
     property string status: ""
     property string order: "Recent"
     readonly property bool archived: status === "archive"
     readonly property bool draftsOnly: status === "drafts"
     ListModel { id: draftRows; dynamicRoles: true }
-    readonly property int count: draftsOnly ? draftRows.count : drawer.count
+    readonly property int count: draftsOnly ? draftRows.count : folded ? drawer.looseCount : drawer.count
     function rowKey(row) {
         if (row < 0 || row >= count) return ""
-        return draftsOnly ? draftRows.get(row).summary.id : drawer.rowId(row)
+        return draftsOnly ? draftRows.get(row).summary.id : drawer.rowId(source(row))
     }
     function draftIndex(key) {
         for (let i=0; i<draftRows.count; ++i)
@@ -83,9 +101,14 @@ Item {
     }
     function clearFilters() { returnTo = null; kind = ""; status = ""; order = "Recent"; apply() }
     function openTab(value) {
+        if (value!==kind && !draftsOnly && !picking) ui.prepareNavigation()
         kind = value
         if (!archived && !draftsOnly) status = ""
         apply()
+        if (!draftsOnly && !picking) {
+            if (!ui.writing) ui.showSelection()
+            if (drawer.selected>=0) revealCard(drawer.current.id)
+        }
     }
     function openArchive() {
         returnTo = {query:query,kind:kind,status:status,order:order,id:drawer.current.id || "",offset:catalogueScroll.offset}
@@ -111,7 +134,14 @@ Item {
         catalogueScroll.seek(saved.offset)
     }
     function toggleFilter(value) { status = status === value ? "" : value; apply() }
-    Component.onCompleted: apply()
+    function startup() {
+        returnTo = null
+        kind = ui.options.tab
+        order = ui.options.order
+        status = ""
+        apply()
+    }
+    Component.onCompleted: startup()
 
     Rectangle {
         x: -2; y: 40; width: parent.width+6; height: parent.height-30
@@ -141,6 +171,8 @@ Item {
                 required property string modelData
                 required property int index
                 id: tab
+                objectName: "tab"+modelData
+                enabled: !tray.picking || modelData==="anime"
                 readonly property bool picked: tray.kind === modelData
                 readonly property real lift: 1 - y / tabs.travel
                 readonly property int count: tray.draftsOnly ? tray.ui.drafts.keys.filter(key => {
@@ -280,11 +312,19 @@ Item {
                 // outlive its index when a search resets the model mid-scroll.
                 reuseItems: true
                 cacheBuffer: 0
-                model: tray.draftsOnly ? draftRows : tray.drawer
-                currentIndex: tray.draftsOnly ? tray.draftIndex(tray.ui.paperKey) : tray.drawer.selected
+                model: tray.draftsOnly ? draftRows : tray.folded ? tray.drawer.loose : tray.drawer
+                header: Column {
+                    width: list.width
+                    Repeater {
+                        model: tray.files.books
+                        FolderPocket { width: list.width; trayList: list }
+                    }
+                }
+                currentIndex: tray.picking ? -1 : tray.draftsOnly ? tray.draftIndex(tray.ui.paperKey) :
+                    tray.folded ? tray.drawer.looseRow(tray.drawer.selected) : tray.drawer.selected
                 keyNavigationEnabled: false
                 function context(row, pos) {
-                    if (row < 0 || tray.draftsOnly) return
+                    if (row < 0 || tray.draftsOnly || tray.picking) return
                     catalogueScroll.stop()
                     tray.ui.inspectRow(row)
                     list.forceActiveFocus()
@@ -293,11 +333,11 @@ Item {
                     rowMenu.popup(pos)
                 }
                 Keys.onDownPressed: { catalogueScroll.stop(); tray.ui.inspectRow(currentIndex+1) }
-                Keys.onUpPressed: { catalogueScroll.stop(); tray.ui.inspectRow(currentIndex-1) }
+                Keys.onUpPressed: { catalogueScroll.stop(); tray.ui.inspectRow(currentIndex<0 ? tray.count-1 : currentIndex-1) }
                 Keys.onPressed: event => {
                     if ((event.key === Qt.Key_Plus || event.key === Qt.Key_Minus) && !tray.drawer.busy && !tray.archived && !tray.draftsOnly) {
                         if (!event.isAutoRepeat && !tray.ui.protects(tray.drawer.current.id))
-                            tray.drawer.step(currentIndex,false,event.key === Qt.Key_Minus)
+                            tray.drawer.step(tray.source(currentIndex),false,event.key === Qt.Key_Minus)
                         event.accepted = true
                     } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier)) {
                         if (currentItem) context(currentIndex,currentItem.mapToItem(list,110,32))
@@ -334,6 +374,12 @@ Item {
                         objectName: "editRow"; symbol: "pencil"; visible: !tray.archived
                         text: "Edit card"; enabled: !tray.drawer.busy
                         onTriggered: tray.ui.edit(false)
+                    }
+                    PaperItem {
+                        text: "New folder…"; objectName: "fromRow"; symbol: "book"
+                        visible: !tray.archived && rowMenu.card.kind==="anime"
+                        enabled: !tray.drawer.busy
+                        onTriggered: tray.files.begin(rowMenu.card)
                     }
                     PaperMenu {
                         objectName: "rowStatus"; title: "Set status"; symbol: "status"; width: 177
@@ -399,13 +445,11 @@ Item {
                     id: row
                     required property var summary
                     required property int index
-                    // Filtering can select a fallback row while the original
-                    // card is still on the paper. Don't highlight a false match.
                     readonly property bool draft: tray.ui.protects(summary.id)
-                    readonly property bool picked: tray.draftsOnly || (tray.ui.hasChanges && !list.activeFocus && !rowMenu.visible)
-                        ? tray.ui.paperKey === summary.id : index === tray.drawer.selected
+                    readonly property bool picked: tray.picking ? tray.files.picked(summary.id) : tray.draftsOnly || (tray.ui.hasChanges && !list.activeFocus && !rowMenu.visible)
+                        ? tray.ui.paperKey === summary.id : index === list.currentIndex
                     property color ink: tray.ui.tint(summary.kind)
-                    width: list.width; height: tray.height > 645 ? 76 : 68
+                    width: list.width; height: tray.ui.options.compact ? 60 : tray.height > 645 ? 76 : 68
 
                     Rectangle {
                         anchors.fill: parent; anchors.bottomMargin: 2
@@ -423,14 +467,19 @@ Item {
                         Rectangle { x: 88; y: parent.height-9; width: parent.width-99; height: 1; color: "#33245666" }
                     }
                     MouseArea {
-                        id: hit; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        id: hit; objectName: "select-"+row.summary.id; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: mouse => {
+                            if (tray.picking || (mouse.button===Qt.LeftButton && (mouse.modifiers & Qt.ControlModifier) &&
+                                    !tray.draftsOnly && !tray.archived && row.summary.kind==="anime")) {
+                                if (mouse.button===Qt.LeftButton) tray.files.fromRow(row.index,mouse.modifiers)
+                                return
+                            }
                             if (mouse.button === Qt.RightButton) { list.context(row.index,row.mapToItem(list,mouse.x,mouse.y)); return }
                             catalogueScroll.stop(); tray.ui.inspectRow(row.index); list.forceActiveFocus()
                         }
                         onDoubleClicked: mouse => {
-                            if (mouse.button === Qt.LeftButton && !row.summary.archived) {
+                            if (!tray.picking && mouse.button === Qt.LeftButton && !row.summary.archived) {
                                 tray.ui.inspectRow(row.index)
                                 tray.ui.edit(false)
                             }
@@ -478,15 +527,21 @@ Item {
                             text: (row.summary.fresh ? "New  " : "Latest  ") + (row.summary.available || "") }
                     }
                     InkMark {
-                        visible: row.draft; symbol: "pencil"; width: 21
+                        visible: row.draft && !tray.picking; symbol: "pencil"; width: 21
                         anchors.centerIn: plus
                         Accessible.name: "Unfinished draft"
                     }
+                    PaperCheck {
+                        visible: tray.picking
+                        anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter
+                        checked: row.picked; Accessible.name: "Include "+row.summary.title
+                        onClicked: tray.files.fromRow(row.index,0)
+                    }
                     StepKey {
-                        id: plus; objectName: "rowStep"; width: visible ? 32 : 0; height: 32
+                        id: plus; objectName: "rowStep"; width: visible || tray.picking ? 32 : 0; height: 32
                         compact: true
-                        visible: !tray.archived; opacity: row.draft ? 0 : enabled && forward ? 1 : 0.45
-                        ui: tray.ui; card: row.summary; rowIndex: row.index
+                        visible: !tray.archived && !tray.picking; opacity: row.draft ? 0 : enabled && forward ? 1 : 0.45
+                        ui: tray.ui; card: row.summary; rowIndex: tray.source(row.index)
                         anchors.right: parent.right; anchors.rightMargin: 13; anchors.verticalCenter: parent.verticalCenter
                         anchors.verticalCenterOffset: -2
                     }
@@ -494,7 +549,7 @@ Item {
             }
         }
         Rectangle {
-            visible: !tray.count
+            visible: !tray.count && !tray.files.hasFolders
             anchors.centerIn: parent; anchors.horizontalCenterOffset: -14
             width: Math.min(parent.width-62,372); height: message.height+46
             radius: 3; color: "#f8edce"; border.color: "#b69d75"
@@ -504,7 +559,7 @@ Item {
                 id: message; anchors.centerIn: parent; spacing: 14
                 Ink {
                     anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 23; serif: true
-                    text: tray.drawer.loading ? "Reading catalogue…" :
+                    text: tray.picking ? "No matching loose cards" : tray.drawer.loading ? "Reading catalogue…" :
                           tray.draftsOnly ? "No matching drafts" :
                           tray.archived ? (tray.query || tray.kind ? "No matching archived cards" : "No archived cards") :
                           tray.drawer.total ? "No matching cards" : "Your first card"
@@ -513,11 +568,11 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter; spacing: 12
                     PaperAction {
                         text: "Clear filters"
-                        visible: !!tray.query || !!tray.kind || (!!tray.status && !tray.archived && !tray.draftsOnly)
-                        onClicked: { tray.ui.restoreSearch(""); tray.openTab("") }
+                        visible: tray.picking ? !!tray.query || !!tray.status : !!tray.query || !!tray.kind || (!!tray.status && !tray.archived && !tray.draftsOnly)
+                        onClicked: { tray.ui.restoreSearch(""); tray.openTab(tray.picking?"anime":"") }
                     }
                     PaperAction {
-                        visible: !tray.archived && !tray.draftsOnly && !tray.drawer.busy
+                        visible: !tray.picking && !tray.archived && !tray.draftsOnly && !tray.drawer.busy
                         text: "＋  New card"; treatment: PaperAction.Primary; onClicked: tray.ui.edit(true)
                     }
                 }
@@ -535,14 +590,15 @@ Item {
                 Rectangle {
                     anchors.fill: parent; anchors.margins: 4; color: "#f5e7c2"; border.color: "#826138"
                     Ink { anchors.centerIn: parent; mono: true; font.bold: true; font.pixelSize: 13
-                        text: tray.draftsOnly ? tray.count + " DRAFTS" : tray.drawer.count + (tray.status === "archive" ? " ARCHIVED" : " / " + tray.drawer.total + " CARDS") }
+                        text: tray.draftsOnly ? tray.count + " DRAFTS" : tray.picking ? tray.files.count+" SELECTED" : tray.drawer.count + (tray.status === "archive" ? " ARCHIVED" : " / " + tray.drawer.total + " CARDS") }
                 }
             }
             Item { Layout.fillWidth: true }
+            Ink { visible: tray.picking; color: "#fff1cb"; text: "Search keeps your selection"; font.pixelSize: 13 }
             Ink { visible: tray.drawer.busy; text: tray.drawer.activity; color: "#fff4ce"; font.bold: true }
             CabinetKey { visible: tray.drawer.busy && !tray.drawer.loading; text: "Stop"; onClicked: tray.drawer.stopRefresh() }
             CabinetKey {
-                visible: !tray.drawer.busy && tray.linkedKind
+                visible: !tray.picking && !tray.drawer.busy && tray.linkedKind
                 text: "Compare AniList…"; size: 13; legend: true
                 enabled: !tray.drawer.busy && !tray.ui.demo
                 onClicked: tray.ui.compareLists()
@@ -554,7 +610,7 @@ Item {
                 onClicked: tray.toggleFilter("review")
             }
             CabinetKey {
-                visible: !tray.drawer.busy
+                visible: !tray.picking && !tray.drawer.busy
                 text: tray.archived || tray.draftsOnly ? "Back to catalogue" : "New releases"
                 size: 13; legend: true; marked: tray.status === "new"
                 onClicked: tray.archived || tray.draftsOnly ? tray.leaveArchive() : tray.toggleFilter("new")

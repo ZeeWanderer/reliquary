@@ -61,11 +61,11 @@ void checkTabs(QQuickWindow *window, Drawer &drawer)
     const int total = drawer.total();
     auto expectKind = [&](QString kind) {
         check(drawer.rowCount()==totals.value(kind).toInt());
-        check(drawer.current()["kind"]==kind);
+        check(drawer.current().isEmpty());
         auto *list = window->findChild<QQuickItem *>("catalogueList");
         check(list && QTest::qWaitFor([&]{
             return list->property("count").toInt()==drawer.rowCount() &&
-                   list->property("currentItem").value<QQuickItem *>()!=nullptr;
+                   list->property("currentIndex").toInt()==-1;
         }));
     };
     check(drawer.rowCount()==total && totals.size()==5);
@@ -84,7 +84,17 @@ void checkTabs(QQuickWindow *window, Drawer &drawer)
     click("Series");
     expectKind("series");
     check(!find("Compare AniList…"));
+    drawer.selectRow(0);
     const auto selected = drawer.current()["id"];
+    click("Anime");
+    check(drawer.selected()==-1);
+    click("Series");
+    check(drawer.current()["id"]==selected);
+    auto *search = window->findChild<QQuickItem *>("searchBox");
+    search->setProperty("text","no such sample 876123");
+    check(QTest::qWaitFor([&]{ return drawer.selected()<0; }));
+    search->setProperty("text","");
+    check(QTest::qWaitFor([&]{ return drawer.current()["id"]==selected; }));
     QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
     check(window->property("writing").toBool());
     check(window->findChild<QQuickItem *>("cardImdb")->isVisible());
@@ -92,6 +102,7 @@ void checkTabs(QQuickWindow *window, Drawer &drawer)
     check(!window->findChild<QQuickItem *>("cardAniList")->isVisible());
     QTest::keyClick(window,Qt::Key_Escape);
     check(!window->property("writing").toBool() && drawer.current()["id"]==selected);
+    QTest::keyClick(window,Qt::Key_Escape);
     expectKind("series");
     click("On hold");
     click("Movies");

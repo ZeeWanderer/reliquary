@@ -115,6 +115,8 @@ void checkRefresh(QQuickWindow *window, Drawer &drawer)
         check(file.write(QJsonDocument(card).toJson())>0);
     }
     drawer.reload();
+    check(drawer.current().isEmpty());
+    drawer.selectRow(0);
     auto *pane = window->findChild<QQuickItem *>("catalogueScroll");
     check(pane && QTest::qWaitFor([&]{return pane->property("travel").toDouble()>80000;}));
     QTest::qWait(120);

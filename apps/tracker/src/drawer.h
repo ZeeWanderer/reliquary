@@ -6,6 +6,10 @@ class QNetworkAccessManager;
 
 class Drawer final : public QAbstractListModel {
     Q_OBJECT
+    Q_PROPERTY(QVariantMap preferences READ preferences NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList folders READ folders NOTIFY foldersChanged)
+    Q_PROPERTY(QAbstractItemModel *loose READ loose CONSTANT)
+    Q_PROPERTY(int looseCount READ looseCount NOTIFY looseChanged)
     Q_PROPERTY(bool suspended READ suspended WRITE setSuspended)
     Q_PROPERTY(QVariantMap current READ current NOTIFY selectionChanged)
     Q_PROPERTY(int selected READ selected NOTIFY selectionChanged)
@@ -36,6 +40,17 @@ public:
     bool busy() const;
     bool loading() const;
     QString path() const;
+    QVariantMap preferences() const;
+    Q_INVOKABLE bool savePreferences(const QVariantMap &values);
+    QVariantList folders() const;
+    Q_INVOKABLE QString saveFolder(QVariantMap folder, bool remove = false);
+    Q_INVOKABLE QVariantMap member(const QString &id) const;
+    Q_INVOKABLE bool markComplete(const QString &id, bool completed);
+    QAbstractItemModel *loose() const;
+    int looseCount() const;
+    Q_INVOKABLE int sourceRow(int row) const;
+    Q_INVOKABLE int looseRow(int row) const;
+    Q_INVOKABLE void pickingFolder(const QString &id);
     bool tmdbConfigured() const;
     Q_INVOKABLE bool saveTmdbKey(const QString &key);
     Q_INVOKABLE void openCatalogue(const QString &directory);
@@ -72,6 +87,8 @@ signals:
     void catalogueChanging();
     void pathChanged();
     void settingsChanged();
+    void foldersChanged();
+    void looseChanged();
     void tmdbRequired(bool all);
     void selectionChanged();
     void resultsChanged();

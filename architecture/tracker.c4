@@ -31,7 +31,7 @@ model {
       metadata { source 'apps/tracker/src/drafts.cpp' api 'apps/tracker/src/drafts.h' tests 'apps/tracker/tests/drawer.cpp' }
       description 'Keep incomplete card and Parts inputs private to the desktop. Store one owner-only file per canonical catalogue in XDG state. Check for competing writers and replace atomically. Demos and captures work in memory.'
     }
-    settings = component 'Local provider key' {
+    settings = component 'Local desktop preferences and provider key' {
       metadata { source 'apps/tracker/src/Preferences.qml' tests 'apps/tracker/tests/refresh.cpp' }
     }
     drawer = component 'Card model, filtering and refresh' {
@@ -85,8 +85,8 @@ model {
     drawer -> drafts 'Open the matching collection and retire successful saves'
     editor -> drawer 'Preview links locally, submit a draft or refresh one saved card'
     drawer -> ui 'Request settings for an explicit refresh without a key'
-    ui -> settings 'Open the key prompt'
-    settings -> drawer 'Save a key and resume the requested check'
+    ui -> settings 'Open or raise the separate settings window'
+    settings -> drawer 'Apply row spacing, creation and startup defaults or resume a requested check'
     ui -> git 'Open, clone or publish a catalogue on request'
     git -> files 'Review and commit local changes'
     ui -> account 'Compare an account or export'
@@ -109,7 +109,7 @@ model {
   reliquary.build -> tracker.server 'Publish tracker-mcp with its matching HTTP module'
   tracker.git -> reliquary.gitEnv 'Permit network access only for explicit remote actions'
   tracker.instances -> reliquary.activation 'Forward a second launch to the cabinet'
-  tracker.ui -> reliquary.popups 'Open Git, settings and comparison on demand'
+  tracker.ui -> reliquary.popups 'Open Git and comparison on demand'
   tracker.ui -> reliquary.placement 'Restore the cabinet and keep its rim stable through minimization'
   tracker.tray -> reliquary.motion 'Scroll the tray and paper with wheel, touchpad or grip'
   tracker.clipboard -> reliquary.motion 'Reveal the focused field on the scrolling sheet'

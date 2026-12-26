@@ -165,7 +165,7 @@ PaperDialog {
             }
             Body {
                 font.pixelSize: 13
-                text: (sheet.repo.count ? (sheet.repo.setup ? "Includes " + sheet.repo.setup + (sheet.repo.setup === 1 ? " setup file" : " setup files") : "Card files only") : "No catalogue changes")
+                text: (sheet.repo.count ? (sheet.repo.setup ? "Includes " + sheet.repo.setup + (sheet.repo.setup === 1 ? " setup file" : " setup files") : sheet.repo.folders ? "Includes watch folders" : "Card files only") : "No catalogue changes")
                     + (sheet.repo.excluded ? "   ·   " + sheet.repo.excluded + (sheet.repo.excluded === 1 ? " other file excluded" : " other files excluded") : "")
             }
             RowLayout {

@@ -257,26 +257,40 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(content && content->mapToScene({0,0}).y()>=menu->mapToScene({0,menu->height()}).y());
     clickText("Settings…");
     QTest::qWait(40);
+    auto *settings = window->findChild<QQuickWindow *>("preferences");
+    check(settings && settings!=window && settings->isVisible() && settings->transientParent()==window);
+    auto setting = [&](QString label) {
+        QTest::qWait(40);
+        auto *button = visibleButton(settings->contentItem(),label);
+        if (!button) qFatal("No setting %s",qPrintable(label));
+        QTest::mouseClick(settings,Qt::LeftButton,{},button->mapToScene(button->boundingRect().center()).toPoint());
+    };
+    setting("Providers");
+    QTest::qWait(50);
     auto *key = item("tmdbKey");
     check(key->hasActiveFocus() && key->property("echoMode").toInt()!=0);
     key->setProperty("text","sample-key");
-    clickText("Save key");
+    setting("Save");
     check(drawer.tmdbConfigured() && key->property("text").toString().isEmpty());
     auto file = QFileInfo(QSettings("tracker","tracker").fileName()).dir().filePath("tmdb.key");
     check(!file.startsWith(drawer.path()) && QFileInfo(file).isFile());
     check(!(QFileInfo(file).permissions() & (QFile::ReadOther|QFile::ReadGroup)));
+    check(QTest::qWaitForWindowActive(window));
     QTest::keyClick(window,Qt::Key_Comma,Qt::ControlModifier);
     QTest::qWait(40);
-    clickText("Remove key");
+    check(QTest::qWaitForWindowActive(settings));
+    setting("Remove key");
+    setting("Save");
     check(!drawer.tmdbConfigured());
     drawer.selectRow(0);
     drawer.refresh();
     QTest::qWait(40);
     check(key->hasActiveFocus());
     key->setProperty("text","sample-key");
-    clickText("Save and refresh");
+    setting("Save and refresh");
     check(QTest::qWaitFor([&]{return !drawer.busy() && drawer.current()["available"]=="S02E04";}));
     check(drawer.current()["tmdb"]=="32");
+    check(QTest::qWaitForWindowActive(window));
     clickText("Edit links");
     check(imdb->isVisible() && !item("cardTmdb")->isVisible());
     imdb->setProperty("text","https://m.imdb.com/title/tt7654321/?ref_=example");
@@ -287,14 +301,16 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
 
     clickText("Archive");
     check(drawer.total()==1 && drawer.archivedCounts()["series"]==1);
-    clickText("Archive");
-    check(drawer.total()==1 && drawer.current()["title"]=="By Lantern Light");
+    check(drawer.current().isEmpty() && !visibleButton(window->contentItem(),"Archive"));
     clickText("Novels");
+    drawer.selectRow(0);
     const auto selected = drawer.current()["id"];
     item("searchBox")->setProperty("text","Lantern");
     QTest::qWait(150);
     click(menu);
     clickText("Archived cards");
+    check(drawer.current().isEmpty());
+    drawer.selectRow(0);
     check(drawer.current()["title"]=="Night Ferry" && !item("cardStep")->isVisible());
     clickText("Novels");
     check(!drawer.rowCount());
@@ -329,7 +345,8 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(drawer.rowCount()==1);
     QTest::qWait(55);
     QTest::mouseClick(window,Qt::LeftButton,{},point);
-    check(drawer.rowCount()==1 && drawer.current()["status"]=="planned");
+    check(drawer.rowCount()==1 && drawer.current().isEmpty());
+    check(drawer.member(drawer.rowId(0))["status"]=="planned");
 
     // A named second season keeps its title for accessibility and its
     // own URL in both menus, regardless of the order of the other links.
@@ -471,14 +488,16 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     click(menu);
     check(visibleButton(window->contentItem(),"Reload from disk")->isEnabled());
     clickText("Settings…");
-    check(QTest::qWaitFor([&]{return key->hasActiveFocus();}));
-    QTest::keyClick(window,Qt::Key_Escape);
-    check(changed() && drawer.suspended());
+    check(QTest::qWaitFor([&]{return QGuiApplication::focusWindow()==settings && key->hasActiveFocus();}));
+    QTest::keyClick(settings,Qt::Key_Escape);
+    check(QTest::qWaitForWindowActive(window));
+    check(changed() && drawer.suspended() && !settings->isVisible());
     QTest::keyClick(window,Qt::Key_F,Qt::ControlModifier);
     auto *search = item("searchBox");
     check(search->hasActiveFocus());
     search->setProperty("text","Airship");
-    check(QTest::qWaitFor([&]{return drawer.rowCount()==1 && currentRow();}));
+    check(QTest::qWaitFor([&]{return drawer.rowCount()==1 && !currentRow();}));
+    drawer.selectRow(0);
     check(changed() && title->property("text")=="Last light");
     click(currentRow()->findChild<QQuickItem *>("rowStep"));
     check(drawer.current()["position"]=="S2E5" && changed());
@@ -491,6 +510,7 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(drawer.current()["title"]=="Last light" && title->property("text")=="Last light");
 
     clickText("Anime");
+    drawer.selectRow(0);
     clickText("2 parts  ›");
     clickText("↓");
     check(changed());
@@ -499,8 +519,8 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     clickText("+  Release");
     check(changed());
     clickText("Novels");
-    check(changed() && drawer.current()["kind"]=="novel");
-    click(currentRow());
+    check(!writing() && drafts->isEnabled());
+    drawer.selectCard(origin);
     check(!writing() && drawer.current()["kind"]=="novel");
     click(drafts);
     check(draftsOnly() && changed() && item("partsScroll")->isVisible());
@@ -702,6 +722,8 @@ void checkDraftRecovery(const QString &path, const QUrl &source, Account &accoun
             title->setProperty("text","New entry");
             check(drafts->property("text")=="Drafts  2" && drawer.current()["title"]=="Original");
         } else if (pass==1) {
+            check(drawer.current().isEmpty());
+            drawer.selectRow(0);
             check(drafts->property("text")=="Drafts  2" && drawer.current()["title"]=="Original");
             check(title->property("text")=="Changed" && body->property("text")==notes);
             check(QTest::qWaitFor([&]{return qAbs(scroll->property("offset").toReal()-offset)<2;}));
@@ -710,6 +732,7 @@ void checkDraftRecovery(const QString &path, const QUrl &source, Account &accoun
         } else {
             check(!drafts->isEnabled());
             drawer.filter("Changed","","","Recent");
+            drawer.selectRow(0);
             check(drawer.rowCount()==1 && drawer.current()["notes"]==notes);
             drawer.filter("New entry","","","Recent");
             check(drawer.rowCount()==1);
@@ -747,7 +770,10 @@ void checkMcpSync(QQuickWindow *window, Drawer &drawer, const QString &executabl
         return r["structuredContent"].toObject();
     };
     const auto created=call("create_card",{{"card",Object{{"title","First"},{"kind","novel"}}}});
-    check(QTest::qWaitFor([&]{return drawer.current()["title"]=="First";}));
+    check(QTest::qWaitFor([&]{return drawer.total()==1;}));
+    check(drawer.current().isEmpty());
+    drawer.selectRow(0);
+    check(drawer.current()["title"]=="First");
     auto *title=window->findChild<QQuickItem *>("cardTitle");
     check(title);
     QTest::mouseClick(window,Qt::LeftButton,{},title->mapToScene(title->boundingRect().center()).toPoint());

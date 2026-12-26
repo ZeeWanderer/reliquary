@@ -114,6 +114,32 @@ QList<Record> Store::load(QStringList &issues, const QList<Record> &previous) co
     return records;
 }
 
+Folders Store::folders() const
+{
+    const auto path = root + "/folders.json";
+    if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink()) return {};
+    const auto bytes = readFile(path);
+    const auto document = QJsonDocument::fromJson(bytes).object();
+    if (document["version"].toInt()!=1 || !document["folders"].isArray())
+        fail("Unrecognized folders.json. Check the file before editing folders.");
+    Folders result{document["folders"].toArray(),revision(bytes)};
+    result.validate();
+    return result;
+}
+
+void Store::saveFolders(Folders &next) const
+{
+    next.validate();
+    QLockFile lock(root + "/.write.lock");
+    guard(root,lock,0);
+    checkCatalogue(root);
+    if (folders().revision!=next.revision)
+        fail("Folders changed on disk. Cancel and reload before editing.");
+    const auto bytes = QJsonDocument(QJsonObject{{"version",1},{"folders",next.items}}).toJson();
+    writeFile(root + "/folders.json",bytes);
+    next.revision = revision(bytes);
+}
+
 Record Store::save(Card card, const QByteArray &expected, int lockTimeoutMs) const
 {
     if (card["id"].toString().isEmpty()) card["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
