@@ -70,13 +70,13 @@ PaperDialog {
                 placeholderText: "Public AniList username"; Accessible.name: placeholderText
                 enabled: !dialog.service.running; onAccepted: dialog.readUser()
             }
-            ActionKey {
-                dark: true; text: "Read lists"
+            PaperAction {
+                treatment: PaperAction.Primary; text: "Read lists"
                 enabled: !!username.text.trim() && !dialog.service.running
                 onClicked: dialog.readUser()
             }
             Ink { serif: true; font.italic: true; font.pixelSize: 17; text: "or"; color: "#816d4a" }
-            ActionKey { text: "Compare export…"; enabled: !dialog.service.running; onClicked: file.open() }
+            PaperAction { text: "Compare export…"; enabled: !dialog.service.running; onClicked: file.open() }
         }
         Ink {
             Layout.fillWidth: true; Layout.rightMargin: dialog.endMargin
@@ -97,7 +97,7 @@ PaperDialog {
                 text: dialog.results.length ? dialog.results.length + " to review" : "Nothing to review"
                 color: "#31594c"
             }
-            ActionKey { visible: dialog.service.running; text: "Cancel"; onClicked: dialog.service.cancel() }
+            PaperAction { visible: dialog.service.running; text: "Cancel"; onClicked: dialog.service.cancel() }
         }
         ColumnLayout {
             visible: dialog.reviewing
@@ -111,10 +111,9 @@ PaperDialog {
                 Label { Layout.preferredWidth: dialog.markWidth; text: "This cabinet" }
                 Label { Layout.preferredWidth: dialog.actionWidth; text: "Action"; horizontalAlignment: Text.AlignHCenter }
             }
-            Rectangle { Layout.fillWidth: true; Layout.rightMargin: dialog.endMargin; implicitHeight: 1; color: "#829792" }
             ScrollPane {
                 id: review; objectName: "comparisonScroll"
-                paperInset: 26; view: list
+                frame: ScrollPane.Ledger; paperInset: 26; view: list
                 Layout.fillHeight: true; Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(5,dialog.results.length)*dialog.preferredRowHeight
                 ListView {
@@ -150,8 +149,8 @@ PaperDialog {
                                         text: entry.offer.kind; color: dialog.ui.tint(entry.offer.kind)
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
-                                    ActionKey {
-                                        text: "№ " + entry.offer.id + "  ↗"; size: 13; flatInk: true
+                                    PaperAction {
+                                        text: "№ " + entry.offer.id + "  ↗"; size: 13; treatment: PaperAction.Label
                                         implicitHeight: 24; hint: "Open " + entry.offer.name + " on AniList"
                                         onClicked: dialog.ui.drawer.openLink(entry.offer.url)
                                     }
@@ -184,8 +183,8 @@ PaperDialog {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         visible: !parent.protectedCard && !!entry.offer.statusChoice
                                     }
-                                    ActionKey {
-                                        text: parent.protectedCard ? "Draft open" : entry.offer.action || "Set status"; dark: true
+                                    PaperAction {
+                                        text: parent.protectedCard ? "Draft open" : entry.offer.action || "Set status"; treatment: PaperAction.Primary
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         implicitWidth: 132; enabled: !!entry.offer.action || adopt.checked
                                         onClicked: {
@@ -202,7 +201,6 @@ PaperDialog {
                 }
             }
         }
-        Rectangle { Layout.fillWidth: true; Layout.rightMargin: dialog.endMargin; implicitHeight: 1; color: "#88879991" }
         Ink {
             Layout.fillWidth: true; Layout.rightMargin: dialog.endMargin
             serif: true; font.italic: true; font.pixelSize: 17; color: "#345c65"; wrapMode: Text.Wrap

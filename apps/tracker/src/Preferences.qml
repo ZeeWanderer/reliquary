@@ -51,15 +51,15 @@ PaperDialog {
         }
         Ink { id: error; color: "#a74025"; Layout.fillWidth: true; visible: !!text; wrapMode: Text.Wrap }
         RowLayout {
-            ActionKey { visible: prefs.drawer.tmdbConfigured; flatInk: true; text: "Remove key"; onClicked: prefs.save(true) }
-            ActionKey {
-                visible: prefs.retry && prefs.batch; flatInk: true; text: "Skip series"
+            PaperAction { visible: prefs.drawer.tmdbConfigured; treatment: PaperAction.Label; text: "Remove key"; onClicked: prefs.save(true) }
+            PaperAction {
+                visible: prefs.retry && prefs.batch; treatment: PaperAction.Label; text: "Skip series"
                 onClicked: { prefs.close(); prefs.drawer.refreshVisible(true) }
             }
             Item { Layout.fillWidth: true }
-            ActionKey { text: "Cancel"; flatInk: true; onClicked: prefs.close() }
-            ActionKey {
-                text: prefs.retry ? "Save and refresh" : "Save key"; dark: true
+            PaperAction { text: "Cancel"; treatment: PaperAction.Label; onClicked: prefs.close() }
+            PaperAction {
+                text: prefs.retry ? "Save and refresh" : "Save key"; treatment: PaperAction.Primary
                 enabled: !!key.text.trim(); onClicked: prefs.save(false)
             }
         }

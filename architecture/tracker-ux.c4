@@ -1,0 +1,276 @@
+// Visible surfaces belong to the running cabinet. The desktop view keeps
+// them collapsed. The named routes below are inspectable in Daedalus.
+model {
+  extend tracker.ui {
+    description 'An enamel cabinet surrounds an oak worktop. The tray on the left selects records. The clipped sheet on the right owns the current edit. See trackerSurfaces and the material guide.'
+    metadata { guide 'apps/tracker/docs/materials.md' render 'apps/tracker/docs/catalogue.png' }
+
+    fascia = component 'Cabinet and header' {
+      description 'Keep search, Drafts, New card, the menu and the window keys mounted while the contents change. Only the outer rim retracts at full size.'
+      metadata { source 'apps/tracker/src/Cabinet.qml' keys 'apps/tracker/src/CabinetKey.qml' window 'apps/tracker/src/WindowKeys.qml' }
+      search = component 'Search within the tray' {
+        metadata {
+          interaction 'search' surface 'Recessed search field' gesture 'Ctrl+F or click and type'
+          evidence ['source surface apps/tracker/src/Main.qml#L197-L239@2614a6f3621d9ea6', 'test recovery apps/tracker/tests/window.cpp#L236-L253@7eb0a32f335402ec']
+          input 'Title, alias, author, link or ID' result 'Filter the active tray after typing stops'
+          recovery 'Clear the field and keep keyboard focus in search'
+        }
+      }
+      drafts = component 'Return to unfinished work' {
+        metadata {
+          interaction 'drafts' surface 'Drafts key' gesture 'Click Drafts'
+          evidence ['source gesture apps/tracker/src/Main.qml#L244-L252@fd72dadf55f302f4', 'test recovery apps/tracker/tests/clipboard.cpp#L455-L462@80fc0f386864441d']
+          guard 'Pending work or already viewing drafts' result 'Mark the key and list existing and new working copies'
+          recovery 'Press the same key to restore the previous filters, selection and offset'
+        }
+      }
+      create = component 'Create a card' {
+        metadata {
+          interaction 'create' surface 'New card key or empty tray slip' gesture 'Click New card or press Ctrl+N'
+          evidence ['source result apps/tracker/src/Main.qml#L96-L101@c171d235d239bfdb', 'test result apps/tracker/tests/clipboard.cpp#L71-L78@fffb5fd47a27b806']
+          guard 'Drawer idle' result 'Keep previous work and focus the new title in the current media type or Novel'
+          recovery 'Cancel just this card'
+        }
+      }
+    }
+
+    index = component 'Dividers, records and tray' {
+      description 'Paper dividers rise out of the filter strip. Records pass behind the dark slot. A brass grip runs on its own rail. Commands below the slot are legends on the cabinet.'
+      metadata { source 'apps/tracker/src/Tray.qml' marks 'apps/tracker/src/InkMark.qml' }
+      filter = component 'Narrow the tray' {
+        metadata {
+          interaction 'filter' surface 'Media dividers and status strip' gesture 'Choose media then status'
+          evidence ['source gesture apps/tracker/src/Tray.qml#L211-L226@5a24d10cf81b9ead', 'test recovery apps/tracker/tests/clipboard.cpp#L297-L304@7191eedb98660a9d']
+          result 'Show matching cards and a raised divider' recovery 'Clear filters on the empty paper slip'
+        }
+      }
+      select = component 'Select and resume' {
+        metadata {
+          interaction 'select' surface 'Record' gesture 'Click a row or use Up and Down'
+          evidence ['source result apps/tracker/src/Main.qml#L72-L82@465b4859835cc382', 'test result apps/tracker/tests/clipboard.cpp#L447-L466@79b5af0f2f0c4514']
+          result 'Open the matching working copy or saved card on the clipboard'
+          recovery 'Return to the pencil mark to resume editing'
+        }
+      }
+      step = component 'Advance or step back' {
+        metadata {
+          interaction 'step' surface 'Circled mark on the record'
+          evidence ['source gesture apps/tracker/src/StepKey.qml#L12-L35@641ffa5c8879d6f7', 'test gesture apps/tracker/tests/clipboard.cpp#L87-L103@677ed832a210b44a', 'test result apps/tracker/tests/scroll.cpp#L154-L169@d29028d5fc921e07', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
+          gesture 'Click to advance or right-click to step back' guard 'Available direction and an unprotected active record'
+          choice 'A tick marks a movie watched' result 'Save the step and keep the row in place in Recent'
+          source 'apps/tracker/src/StepKey.qml'
+        }
+      }
+      sort = component 'Reapply the order' {
+        metadata {
+          interaction 'sort' surface 'Sort label on the filter strip' gesture 'Choose Recent, Title or Type'
+          evidence ['source gesture apps/tracker/src/Tray.qml#L235-L252@53405e3dbe3183a9', 'source recovery apps/tracker/src/PaperMenu.qml#L15-L19@93c1152ac1f76ea2']
+          result 'Reorder the matching rows, including pending changes to Recent order'
+          recovery 'Click the sort label again or dismiss with Escape'
+        }
+      }
+      archive = component 'File or restore a record' {
+        metadata {
+          interaction 'archive' surface 'Row menu or clipboard footer' gesture 'Choose Archive or Restore'
+          evidence ['source gesture apps/tracker/src/IndexCard.qml#L250-L270@9dcc8062f638f496', 'test recovery apps/tracker/tests/clipboard.cpp#L287-L313@2dcfe7da89dcf474']
+          guard 'Idle drawer and no draft on the target' result 'Move one card between the active and archived trays'
+          recovery 'Open Archived cards, restore the record and return to the previous tray position'
+        }
+      }
+    }
+
+    sheet = component 'Clipboard and sign-off' {
+      description 'A brass spring clip holds the stack. The fields move between red rules. The type, identifier, error and action area remain outside the moving region.'
+      metadata { source 'apps/tracker/src/IndexCard.qml' action 'apps/tracker/src/PaperAction.qml' fields 'apps/tracker/src/CardEditor.qml' }
+      write = component 'Write directly on the sheet' {
+        metadata {
+          interaction 'write' surface 'Ruled fields' gesture 'Click a field or Edit card'
+          evidence ['source gesture apps/tracker/src/CardEditor.qml#L234-L249@49934d9abcb346d4', 'test result apps/tracker/tests/clipboard.cpp#L104-L114@914425f0f3d7a32a']
+          guard 'Writable card' result 'Keep text baselines and reveal the caret'
+          recovery 'Undoing every change releases the working copy'
+          field 'apps/tracker/src/PaperField.qml' multiline 'apps/tracker/src/PaperText.qml'
+        }
+      }
+      progress = component 'Advance or correct a position' {
+        description 'Each blue value has its own outlined +1. Keep the two counters together and move the release below them on narrow paper. Keep the writing in place through edits.'
+        metadata {
+          interaction 'progress' surface 'Progress and Repeat on the clipboard' gesture 'Click +1, right-click to step back or type a correction and press Enter or leave the field'
+          evidence ['source surface apps/tracker/src/CardEditor.qml#L302-L316@cebea3edf47cab00', 'source gesture apps/tracker/src/CardEditor.qml#L364-L374@a4919368777b00ce', 'test surface apps/tracker/tests/clipboard.cpp#L570-L583@a23d9a5c8f3d5d76', 'test surface apps/tracker/tests/clipboard.cpp#L596-L613@1e8d647591d399eb', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4', 'source guard apps/tracker/src/CardEditor.qml#L18-L23@766b3dc4e5dccf8a', 'source result apps/tracker/src/IndexCard.qml#L107-L118@4e5e0f842bfb1ef1', 'test recovery apps/tracker/tests/clipboard.cpp#L510-L525@7fb50665b45f3ff3']
+          guard 'Saved writable card for stepping. Only position fields changed for quick entry' result 'Save a valid position without submitting other fields'
+          recovery 'Escape cancels. Incomplete input remains editable'
+        }
+      }
+      repeat = component 'Reread or rewatch' {
+        metadata {
+          interaction 'repeat' surface 'Repeat beside Progress' gesture 'Choose Repeat, then use the second counter'
+          evidence ['source gesture apps/tracker/src/CardEditor.qml#L355-L362@ace9b72885083ef9', 'test result apps/tracker/tests/clipboard.cpp#L562-L569@e19a3a31385c49e5', 'test recovery apps/tracker/tests/clipboard.cpp#L584-L593@2f9c592fb5312174']
+          guard 'Saved progress on a writable card other than a film' result 'Track a separate position until it catches up'
+          recovery 'Stop removes the repeat position and keeps the main one'
+        }
+      }
+      latest = component 'Check one release' {
+        metadata {
+          interaction 'latest' surface 'Latest and Refresh' gesture 'Click Refresh on the selected sheet'
+          evidence ['source surface apps/tracker/src/CardEditor.qml#L430-L453@2aad57ad01279c59', 'test result apps/tracker/tests/clipboard.cpp#L549-L561@82d505e6465d7ba2']
+          guard 'Saved card with a supported provider and no pending edits'
+          result 'Show the latest known release separately from both editable positions'
+          recovery 'Ask for a missing key or show the provider error. Leave the positions intact'
+        }
+      }
+      status = component 'Change status' {
+        metadata {
+          interaction 'status' surface 'Status stamp' gesture 'Choose a status'
+          evidence ['source result apps/tracker/src/CardEditor.qml#L208-L231@2930dd25b671584e', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
+          guard 'Writable card' result 'Apply immediately when reading, or update the working copy when editing'
+        }
+      }
+      links = component 'Visit or copy a destination' {
+        metadata {
+          interaction 'links' surface 'Solid provider seal or outlined site stamp'
+          evidence ['source gesture apps/tracker/src/SiteLinks.qml#L24-L47@f08f705b209dbd63', 'test result apps/tracker/tests/clipboard.cpp#L349-L357@d708e6cc5533acaa', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
+          gesture 'Click to visit or right-click to copy' result 'Use the address of the chosen impression'
+          source 'apps/tracker/src/SiteLinks.qml' seals 'apps/tracker/src/ProviderStamp.qml'
+        }
+      }
+      parts = component 'Arrange releases' {
+        metadata {
+          interaction 'parts' surface 'Parts ledger' gesture 'Open Parts from an anime card'
+          evidence ['source result apps/tracker/src/PartsEditor.qml#L141-L158@d98f2c0f114c4a43', 'test recovery apps/tracker/tests/clipboard.cpp#L493-L508@4e4dff7eec55e0ee']
+          guard 'Saved, writable anime card outside edit mode'
+          result 'Reorder seasons, cours and extras or map progress into the draft'
+          recovery 'Save parts, cancel or leave the draft on the card'
+          source 'apps/tracker/src/PartsEditor.qml' check 'apps/tracker/src/PaperCheck.qml'
+        }
+      }
+      save = component 'Save the visible draft' {
+        metadata {
+          interaction 'save' surface 'Double-rule action below the page' gesture 'Click Save or press Ctrl+S'
+          evidence ['source surface apps/tracker/src/PaperAction.qml#L5-L47@f51e17bb92d6da04', 'source result apps/tracker/src/drawer.cpp#L539-L550@6f8eec8229ed549d', 'test recovery apps/tracker/tests/clipboard.cpp#L190-L194@0fb8aef9d8232c21', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
+          result 'Validate against the original revision and retire the saved draft'
+          recovery 'Keep invalid input and display the issue above the actions'
+        }
+      }
+      batch = component 'Save all drafts' {
+        metadata {
+          interaction 'saveAll' surface 'Drafts strip or catalogue menu' gesture 'Save all or Ctrl+Shift+S'
+          evidence ['source result apps/tracker/src/drawer.cpp#L552-L587@0b85440acf682145', 'test recovery apps/tracker/tests/clipboard.cpp#L528-L547@86e986c2c0d1dfa5']
+          result 'Validate all drafts independently, including filtered entries'
+          recovery 'List failures in a report and retain the affected drafts'
+        }
+      }
+    }
+
+    slips = component 'Menus and modal sheets' {
+      description 'A menu opens beside its trigger and a modal sheet blocks the cabinet. The paper edge can cast a shadow. Its printed commands stay flush.'
+      metadata { menu 'apps/tracker/src/PaperMenu.qml' item 'apps/tracker/src/PaperItem.qml' dialog 'apps/tracker/src/PaperDialog.qml' hint 'apps/tracker/src/CardHint.qml' }
+      choices = component 'Open and dismiss a menu' {
+        metadata {
+          interaction 'menu' surface 'Dropdown trigger or row menu'
+          evidence ['source recovery apps/tracker/src/PaperMenu.qml#L17-L26@bc96d65c4e8cb3de', 'test recovery apps/tracker/tests/clipboard.cpp#L183-L191@c56af80cbd03abc5']
+          gesture 'Press a trigger or right-click the record outside the step mark'
+          result 'Show choices for that target' recovery 'The same trigger closes a dropdown. Escape dismisses the innermost popup first'
+        }
+      }
+      compare = component 'Review differences' {
+        metadata {
+          interaction 'compare' surface 'Compare AniList sheet' gesture 'Read lists or choose an export'
+          evidence ['source guard apps/tracker/src/Compare.qml#L174-L198@44b1f77c7010f1bf', 'test result apps/tracker/tests/tabs.cpp#L173-L200@d30634e74c2bd2d8']
+          guard 'Linked media, live cabinet' result 'Review each local change separately'
+          recovery 'Cancel the request or leave an uncertain match untouched'
+          source 'apps/tracker/src/Compare.qml'
+        }
+      }
+      catalogue = component 'Manage the catalogue' {
+        metadata {
+          interaction 'catalogue' surface 'Catalogue and Git sheet' gesture 'Choose Catalogue and Git from the menu'
+          evidence ['source result apps/tracker/src/GitSheet.qml#L38-L59@02b6f65c787781db', 'test result apps/tracker/tests/git.cpp#L221-L235@ba79e2085beb0133']
+          choice 'Open, create, clone, initialize, commit or push' guard 'Live cabinet, drawer idle'
+          result 'Inspect locally before choosing any remote operation'
+          recovery 'Back leaves an unsubmitted form. The sheet stays open while an operation runs'
+          source 'apps/tracker/src/GitSheet.qml'
+        }
+      }
+      settings = component 'Configure lookups' {
+        metadata {
+          interaction 'settings' surface 'Settings sheet' gesture 'Settings, Ctrl+, or a missing-key prompt'
+          evidence ['source result apps/tracker/src/Preferences.qml#L13-L31@ae8d2815651219e7', 'test result apps/tracker/tests/clipboard.cpp#L254-L278@5f8a31e77360238b']
+          result 'Store a key locally and resume a pending refresh when requested'
+          recovery 'Cancel or skip series during a batch refresh'
+          source 'apps/tracker/src/Preferences.qml'
+        }
+      }
+      refresh = component 'Check matching records' {
+        metadata {
+          interaction 'refresh' surface 'Refresh results confirmation sheet' gesture 'Confirm the current scope'
+          evidence ['source guard apps/tracker/src/drawer.cpp#L657-L674@27df42d569837687', 'test result apps/tracker/tests/refresh.cpp#L179-L187@fdb8a51c6f90d2b6']
+          guard 'Live catalogue and matching cards' result 'Refresh linked cards and skip unfinished edits'
+          recovery 'Stop outstanding requests and review completed updates and failures in the report'
+        }
+      }
+    }
+
+    edges = component 'Scroll boundaries' {
+      description 'The tray lip, red clipboard rules and ledger lines coincide with the clipping planes. A narrow shadow indicates more content on that side.'
+      metadata { source 'apps/tracker/src/ScrollPane.qml' tests 'apps/tracker/tests/scroll.cpp' }
+      brass = component 'Scroll the tray' {
+        metadata {
+          interaction 'scrollTray' surface 'Dark card slot and brass grip' gesture 'Wheel, touchpad, drag or click the rail'
+          evidence ['source surface apps/tracker/src/ScrollPane.qml#L23-L57@11b0ada81062cc58', 'test result apps/tracker/tests/scroll.cpp#L129-L151@6fb4b5f7a32afc59']
+          result 'Move the records only. The rail stays mounted even when its grip is hidden'
+        }
+      }
+      tab = component 'Scroll paper' {
+        metadata {
+          interaction 'scrollPaper' surface 'Clipboard, Parts, comparison or report'
+          evidence ['source surface apps/tracker/src/IndexCard.qml#L211-L239@18bf2a4c3198b991', 'test result apps/tracker/tests/scroll.cpp#L186-L224@58cd6f90d9a96153', 'test result apps/tracker/tests/scroll.cpp#L251-L264@c0c5182f38dcc6f1']
+          gesture 'Wheel, touchpad or drag the folded tab including its exposed lip'
+          result 'Move only the selected writing area. Hide the tab without changing text width when everything fits'
+        }
+      }
+    }
+  }
+  tracker.ui.fascia.search -> tracker.ui.index.filter 'Narrow the current collection'
+  tracker.ui.fascia.drafts -> tracker.ui.index.select 'Choose an unfinished card'
+  tracker.ui.fascia.create -> tracker.ui.sheet.write 'Start a fresh sheet'
+  tracker.ui.index.select -> tracker.ui.sheet.write 'Resume or edit'
+  tracker.ui.index.step -> tracker.drawer 'Save a single step'
+  tracker.ui.index.sort -> tracker.ui.slips.choices 'Choose an order'
+  tracker.ui.index.archive -> tracker.drawer 'Archive or restore'
+  tracker.ui.sheet.parts -> tracker.ui.sheet.save 'Save the mapping'
+  tracker.ui.sheet.write -> tracker.ui.sheet.save 'Validate the current sheet'
+  tracker.ui.sheet.status -> tracker.ui.slips.choices 'Choose a state'
+  tracker.ui.sheet.links -> tracker.ui.slips.choices 'Open or copy'
+  tracker.ui.sheet.batch -> tracker.drafts 'Keep unresolved drafts'
+  tracker.ui.sheet.save -> tracker.drawer 'Check revision and persist'
+  tracker.ui.sheet.progress -> tracker.drawer 'Apply a valid position'
+  tracker.ui.sheet.repeat -> tracker.drawer 'Start or stop a second position'
+  tracker.ui.sheet.latest -> tracker.drawer 'Check the selected card'
+  tracker.ui.slips.compare -> tracker.account 'Read and review'
+  tracker.ui.slips.catalogue -> tracker.git 'Inspect and submit'
+  tracker.ui.slips.settings -> tracker.settings 'Manage credentials'
+  tracker.ui.slips.refresh -> tracker.ui.slips.settings 'Ask for a missing key'
+  tracker.ui.slips.refresh -> tracker.drawer 'Refresh visible records'
+  tracker.ui.index -> tracker.ui.edges.brass 'Expose a fixed rail'
+  tracker.ui.sheet -> tracker.ui.edges.tab 'Keep the footer in place'
+  tracker.ui.slips -> tracker.ui.edges.tab 'Scroll only results or report text'
+  tracker.ui.edges -> reliquary.motion 'Route input to the matching view'
+}
+
+views {
+  view trackerSurfaces of tracker.ui {
+    title 'Tracker • Cabinet, paper and moving regions'
+    description 'Start at the header. Follow the left tray to the right sheet, then inspect its menus and scroll boundaries. See apps/tracker/docs/materials.md.'
+    include tracker.ui.*
+    autoLayout LeftRight
+  }
+  view trackerEntryPoints of tracker.ui {
+    title 'Tracker • Search, select and edit'
+    include tracker.ui.fascia.*, tracker.ui.index.*, tracker.ui.sheet.*, tracker.ui.slips.choices, tracker.drawer, tracker.drafts
+    autoLayout LeftRight
+  }
+  view trackerSheets of tracker.ui {
+    title 'Tracker • Menus, modal sheets and their owners'
+    include tracker.ui.slips.*, tracker.ui.index, tracker.ui.sheet, tracker.ui.edges.*, tracker.account, tracker.git, tracker.settings, reliquary.motion
+    autoLayout LeftRight
+  }
+}

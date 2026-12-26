@@ -1,4 +1,97 @@
 views {
+  dynamic view trackerScroll {
+    variant sequence
+    title 'Tracker • Scroll the surface under the pointer'
+    description 'The fixed edge sits at the clip. Shade only an edge with hidden content. Wheel, touchpad and grip input share the same limits.'
+    alt {
+      when 'Record tray' {
+        tracker.ui.index -> tracker.ui.edges.brass 'Wheel over the slot or drag the grip. Keep the filter strip and foot rail still'
+        tracker.ui.edges.brass -> reliquary.motion 'Track the offset relative to the list origin. Preserve the point grabbed on the slider'
+        reliquary.motion -> tracker.ui.index 'Move records behind the metal lip. Leave an empty rail when every row fits'
+      }
+      else 'Clipboard, Parts, comparison or report' {
+        alt {
+          when 'Clipboard' {
+            tracker.ui.sheet -> tracker.ui.edges.tab 'Keep the type and sign-off visible. Give the Parts rows their own ledger edges'
+          }
+          else 'Modal sheet' {
+            tracker.ui.slips -> tracker.ui.edges.tab 'Scroll only the result rows or report text'
+          }
+        }
+        tracker.ui.edges.tab -> reliquary.motion 'Accept the exposed end of the tab. Clamp movement without changing the writing width'
+        reliquary.motion -> tracker.ui.edges.tab 'Update continuation shadows and hide the tab when all the content fits'
+      }
+    }
+  }
+
+  dynamic view trackerParts {
+    variant sequence
+    title 'Tracker • Map anime progress to releases'
+    tracker.ui.sheet.parts -> tracker.clipboard 'Open Parts from a saved anime card. Keep the original progress and revision'
+    tracker.clipboard -> tracker.ui.sheet.parts 'Edit the AniList ID, role, length or watched count. Reorder or remove entries'
+    alt {
+      when 'Map a saved position' {
+        tracker.ui.sheet.parts -> tracker.drawer 'Project the existing position into the proposed order'
+        tracker.drawer -> tracker.domain 'Check that earlier lengths and the requested season locate the episode'
+        tracker.drawer -> tracker.ui.sheet.parts 'Populate watched counts on success. Leave the proposal available for correction on failure'
+      }
+      else 'Switch to another card' {
+        tracker.clipboard -> tracker.drafts 'Retain changed parts, progress mode and ledger offset'
+        tracker.drafts -> tracker.clipboard 'Restore the ledger when the card is selected again'
+      }
+    }
+    alt {
+      when 'Save parts' {
+        tracker.ui.sheet.save -> tracker.drawer 'Check the original revision'
+        tracker.drawer -> tracker.store 'Write the accepted mapping and progress together'
+      }
+      else 'Cancel' {
+        tracker.clipboard -> tracker.drafts 'Discard only this mapping'
+      }
+    }
+  }
+
+  dynamic view trackerComparison {
+    variant sequence
+    title 'Tracker • Review AniList differences on paper'
+    tracker.ui.index -> tracker.ui.slips.compare 'Open Compare AniList from an eligible media tray'
+    tracker.ui.slips.compare -> tracker.account 'Read a public name or compare an export. Cancel stops a pending request'
+    tracker.account -> tracker.drawer 'Match results against local entries'
+    tracker.drawer -> tracker.ui.slips.compare 'Show AniList and local positions side by side. Keep the headings outside the ledger'
+    alt {
+      when 'Uncertain match or local draft' {
+        tracker.drawer -> tracker.ui.slips.compare 'Show the warning or mark the open draft. Keep the conflicting action unavailable'
+      }
+      else 'Accept a change' {
+        tracker.ui.slips.compare -> tracker.drawer 'Apply one suggestion and optionally its status. Guard the next row against a second click'
+        tracker.drawer -> tracker.store 'Write only the local card'
+        tracker.drawer -> tracker.ui.slips.compare 'Refresh the remaining offers at the same scroll offset'
+      }
+    }
+  }
+
+  dynamic view trackerCatalogueSheet {
+    variant sequence
+    title 'Tracker • Change catalogue or publish local history'
+    description 'The live cabinet manages catalogues. The demo offers only a location report.'
+    tracker.ui.slips.choices -> tracker.ui.slips.catalogue 'Open Catalogue and Git'
+    tracker.ui.slips.catalogue -> tracker.git 'Inspect local history and the working tree. Lock dismissal while a job is running'
+    alt {
+      when 'Open, create or clone' {
+        tracker.ui.slips.catalogue -> tracker.git 'Collect a folder and, for a clone, an address. Back abandons the form'
+        tracker.git -> tracker.drawer 'Load the destination before replacing the current catalogue'
+        tracker.drawer -> tracker.drafts 'Flush the old working copies. If persistence fails with pending edits, stay in the current catalogue'
+        tracker.drawer -> tracker.ui.index 'After a successful switch, clear filters and show the destination and its own drafts'
+      }
+      else 'Work in the current catalogue' {
+        tracker.ui.slips.catalogue -> tracker.git 'Initialize history or commit local changes with a title'
+        tracker.git -> tracker.ui.slips.catalogue 'Show branch, local changes and remote status'
+        tracker.ui.slips.catalogue -> tracker.git 'Push only on explicit confirmation of the destination'
+        tracker.git -> tracker.ui.slips.catalogue 'Report completion or failure and release the action lock'
+      }
+    }
+  }
+
   dynamic view trackerNewCard {
     variant sequence
     title 'Tracker • Create a card on the clipboard'
@@ -40,6 +133,31 @@ views {
     }
   }
 
+  dynamic view trackerProgress {
+    variant sequence
+    title 'Tracker • Progress, repeat and latest release'
+    description 'Keep each step beside its value. Narrow sheets move Latest below both counters. Only long entries need a second writing row.'
+    tracker.drawer -> tracker.ui.sheet.progress 'Open the saved position and any repeat. Keep the release value read-only'
+    alt {
+      when 'Reread or rewatch' {
+        tracker.ui.sheet.repeat -> tracker.drawer 'Start a separate count at zero, or stop it while keeping the main position'
+      }
+      when 'Click a step' {
+        tracker.ui.sheet.progress -> tracker.drawer 'Left advances and right retreats on the chosen counter. Keep the other counter still'
+      }
+      when 'Write a position' {
+        tracker.ui.sheet.progress -> tracker.clipboard 'Enter or leave the field to save just the correction. Keep incomplete input and broader edits in the draft'
+        tracker.clipboard -> tracker.drawer 'Apply a valid quick correction'
+      }
+      else 'Refresh this card' {
+        tracker.ui.sheet.latest -> tracker.drawer 'Request the latest release for this card. Preserve both positions'
+        tracker.drawer -> tracker.ui.sheet.latest 'Show the new release, a missing key prompt or the failure'
+      }
+    }
+    tracker.drawer -> tracker.domain 'Reconcile changed positions. Retire Repeat when it catches up'
+    tracker.drawer -> tracker.ui.sheet.progress 'Show the saved counters on the same sheet'
+  }
+
   dynamic view trackerCardWorkflow {
     variant sequence
     title 'Tracker • Browse, advance and correct a saved card'
@@ -49,7 +167,14 @@ views {
     tracker.drawer -> tracker.clipboard 'Show progress, repeat, available releases, stamped links and notes'
     alt {
       when 'Adjust progress' {
-        tracker.tray -> tracker.drawer 'Click plus to advance or right-click it to step back. The row menu and + and − keys offer the same actions. Movies use Mark watched'
+        alt {
+          when 'Record in the tray' {
+            tracker.tray -> tracker.drawer 'Adjust the main position with the circled plus, row menu or + and − keys. Movies use Mark watched'
+          }
+          else 'Clipboard' {
+            tracker.ui.sheet.progress -> tracker.drawer 'Use the outlined +1 beside the desired position. See trackerProgress'
+          }
+        }
         tracker.drawer -> tracker.domain 'Step the main or repeat position. Preserve episode padding, skip extras and require a known previous season length to cross a boundary'
         tracker.drawer -> tracker.store 'Write the changed card with its original revision'
       }

@@ -299,13 +299,87 @@ Column {
         }
     }
     Rule { visible: !form.creating }
-    RowLayout {
+    // Measure saved positions so typing never rearranges the sheet. Give the
+    // two counters equal space and move release information out of their way.
+    GridLayout {
+        id: ledger
         width: parent.width; visible: !form.creating || !form.movie
-        Column {
-            Layout.fillWidth: true; spacing: 5
-            Caption { text: form.movie ? "Viewing" : "Progress" }
+        columnSpacing: width < 430 ? 22 : 34; rowSpacing: 10
+        readonly property int counters: second.visible ? 2 : 1
+        readonly property int longest: Math.ceil(Math.max(first.advance, second.visible ? second.advance : 0))
+        readonly property int valueSize: first.width < Math.max(180, longest+58) ? 20 : 23
+        readonly property int fieldWidth: Math.max(form.reading ? 116 : 96, longest+4)
+        readonly property int minimum: Math.max(156, first.headingWidth, second.visible ? second.headingWidth : 0,
+                                                Math.ceil(longest*20/23)+58)
+        readonly property int spare: width - (minimum + columnSpacing)*counters
+        readonly property bool inlineLatest: latest.visible && spare >= 140
+        columns: inlineLatest ? counters + 1 : width >= 2*minimum + columnSpacing ? counters : 1
+
+        component Divider: Rectangle {
+            required property bool horizontal
+            color: "#858199a6"; x: horizontal ? 0 : -ledger.columnSpacing/2; y: horizontal ? 0 : 4
+            width: horizontal ? parent.width : 1; height: horizontal ? 1 : parent.height-4
+        }
+
+        component Counter: Item {
+            id: counter
+            default property alias fields: well.data
+            property bool repeat: false
+            readonly property bool parts: !repeat && form.kind === "anime" && !form.card.archived && !form.creating
+            readonly property bool toggle: !form.card.archived && !form.movie &&
+                (repeat || (!second.visible && !!form.card.position && form.card.position !== "0"))
+            required property string savedLabel
+            readonly property real advance: measure.advanceWidth
+            readonly property real headingWidth: heading.implicitWidth + (parts ? mapping.implicitWidth : 0)
+                                                 + (toggle ? switchRepeat.implicitWidth : 0)
+            Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 62
+            Divider { visible: counter.repeat; horizontal: ledger.columns === 1 }
+            TextMetrics {
+                id: measure
+                font.family: "Liberation Mono"; font.pixelSize: 23; font.bold: true
+                text: counter.savedLabel
+            }
+            Row {
+                Caption {
+                    id: heading; height: 24
+                    text: counter.repeat ? "Repeat" : form.movie ? "Viewing" : "Progress"
+                }
+                PaperAction {
+                    id: mapping; height: 24; size: 13; treatment: PaperAction.Label
+                    readonly property int partCount: (form.card.parts || []).length
+                    text: form.card.review || form.card.duplicate ? "Review parts" :
+                          partCount ? partCount + (partCount === 1 ? " part  ›" : " parts  ›") : "+  Add parts"
+                    visible: counter.parts && !form.editing
+                    enabled: form.writable; onClicked: form.paper.parts()
+                }
+                PaperAction {
+                    id: switchRepeat; height: 24; size: 13; treatment: PaperAction.Label
+                    text: counter.repeat ? "Stop" : "Repeat"
+                    hint: counter.repeat ? "Stop repeat" : "Start repeat"
+                    visible: counter.toggle && !form.editing
+                    enabled: form.writable
+                    onClicked: form.drawer.progress(counter.repeat ? "" : form.episode ? "S1E0" : "0",true)
+                }
+            }
+            Item {
+                id: well; y: 24; height: 38
+                width: step.visible ? Math.min(parent.width-step.width-8, ledger.fieldWidth) : parent.width
+            }
+            StepKey {
+                id: step; objectName: counter.repeat ? "repeatStep" : "cardStep"
+                ui: form.ui; card: form.card; rowIndex: form.drawer.selected; repeat: counter.repeat
+                x: well.width + 8; y: 25; height: 36; size: 16
+                width: form.movie ? implicitWidth : 46
+                visible: !form.editing && !form.card.archived
+            }
+        }
+        Counter {
+            id: first
+            savedLabel: form.movie || form.card.position ? form.card.label || "" : ""
+            readonly property bool empty: !form.movie && !form.card.position && !form.editing
             Ink {
-                width: parent.width; mono: true; font.bold: true; font.pixelSize: 23; color: form.paper.pen
+                anchors.fill: parent; mono: !first.empty; font.bold: true; font.pixelSize: first.empty ? 16 : ledger.valueSize
+                color: first.empty ? "#8c7859" : form.paper.pen
                 visible: form.movie || !!form.card.trackParts
                 text: form.movie ? (form.status==="completed" ? "Watched" : "Unwatched") : form.card.label || ""
                 MouseArea {
@@ -316,66 +390,67 @@ Column {
             }
             RowLayout {
                 objectName: "progressLabel"
-                width: parent.width; spacing: 10; visible: !form.movie && !form.card.trackParts
+                anchors.fill: parent; spacing: 8; visible: !form.movie && !form.card.trackParts
                 Line {
                     id: unit
                     visible: !form.episode && (form.creating || /^\d/.test(form.card.progress || ""))
-                    font.family: "Liberation Mono"; font.pixelSize: 23; font.bold: true
+                    font.family: "Liberation Mono"; font.pixelSize: ledger.valueSize; font.bold: true; bottomPadding: 0
                     placeholderText: "Ch"; Accessible.name: "Progress unit"
                     placeholderTextColor: form.paper.pen
-                    Layout.preferredWidth: Math.max(2, Math.min(text.length, 8))*14 + 2
+                    Layout.preferredWidth: Math.max(2, Math.min(text.length, 8))*ledger.valueSize*0.6 + 2
                 }
                 Line {
-                    id: mark; objectName: "cardProgress"; font.family: "Liberation Mono"
-                    font.pixelSize: 23; font.bold: true; Layout.fillWidth: true; Layout.minimumWidth: 0
+                    id: mark; objectName: "cardProgress"; font.family: first.empty ? "Lato" : "Liberation Mono"
+                    font.pixelSize: first.empty ? 16 : ledger.valueSize; font.bold: true; bottomPadding: 0
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
                     placeholderText: !form.editing ? "Not started" : form.episode ? "S01E02" : "Chapter or label"
                     Accessible.name: form.episode ? "Season and episode" : "Progress"
                 }
             }
         }
-        ActionKey {
-            flatInk: true; size: 13
-            property int partCount: (form.card.parts || []).length
-            text: form.card.review || form.card.duplicate ? "Review parts" :
-                  partCount ? partCount + (partCount === 1 ? " part  ›" : " parts  ›") : "+  Add parts"
-            visible: form.kind === "anime" && !form.editing && !form.card.archived
-            enabled: form.writable; onClicked: form.paper.parts()
+        Counter {
+            id: second; repeat: true; visible: !!form.card.repeat
+            readonly property bool hasUnit: form.reading && /^\d/.test(form.card.repeat || "")
+            savedLabel: (hasUnit ? (form.card.unit || "Ch")+" " : "") + (form.card.repeat || "")
+            RowLayout {
+                anchors.fill: parent; spacing: 8
+                Ink {
+                    visible: second.hasUnit
+                    text: unit.text || "Ch"; color: form.paper.pen; mono: true; font.bold: true
+                    font.pixelSize: ledger.valueSize
+                    Layout.maximumWidth: second.width/2
+                }
+                Line {
+                    id: again; objectName: "repeatProgress"; Accessible.name: "Repeat position"
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    font.family: "Liberation Mono"; font.pixelSize: ledger.valueSize; font.bold: true; bottomPadding: 0
+                }
+            }
         }
-        StepKey {
-            objectName: "cardStep"; ui: form.ui; card: form.card; rowIndex: form.drawer.selected
-            dark: true; size: 16; Layout.preferredHeight: 38
-            visible: !form.editing && !form.card.archived
-        }
-    }
-    RowLayout {
-        width: parent.width; visible: !form.movie && !form.creating
-        Ink {
-            Layout.fillWidth: true; Layout.preferredHeight: 34
-            text: form.card.available ? "Latest   "+form.card.available : "No release data"
-            color: form.card.fresh ? "#a9442c" : "#76694e"; font.bold: !!form.card.fresh; font.pixelSize: 14
-        }
-        ActionKey {
-            text: "Refresh"; size: 13; flatInk: true
-            visible: !form.editing && !form.card.archived && !!form.card.canRefresh
-            enabled: form.writable && !form.ui.demo; onClicked: form.drawer.refresh()
-        }
-        ActionKey {
-            text: form.card.repeat ? "Stop repeat" : "Repeat"; size: 13; flatInk: true
-            visible: !form.editing && !form.card.archived && !!form.card.position && form.card.position !== "0"
-            enabled: form.writable
-            onClicked: form.drawer.progress(form.card.repeat ? "" : form.episode ? "S1E0" : "0",true)
-        }
-    }
-    RowLayout {
-        width: parent.width; visible: !!form.card.repeat; enabled: form.writable
-        Caption { text: "Repeat" }
-        Line {
-            id: again; Layout.fillWidth: true; Layout.preferredHeight: 34; placeholderText: "Repeat position"
-            font.family: "Liberation Mono"; font.bold: true
-        }
-        StepKey {
-            ui: form.ui; card: form.card; rowIndex: form.drawer.selected; repeat: true; dark: true
-            visible: !form.editing && !form.card.archived
+        Item {
+            id: latest; objectName: "latestRelease"
+            visible: !form.creating && !form.movie && (!!form.card.available || (!form.card.archived && !!form.card.canRefresh))
+            Layout.columnSpan: ledger.inlineLatest ? 1 : ledger.columns
+            Layout.fillWidth: !ledger.inlineLatest
+            Layout.preferredWidth: ledger.inlineLatest ? Math.min(205, ledger.spare) : 1
+            implicitHeight: ledger.inlineLatest ? first.implicitHeight : 34
+            Divider { horizontal: !ledger.inlineLatest }
+            Caption { id: releaseTitle; text: "Latest"; height: ledger.inlineLatest ? 24 : parent.height }
+            Ink {
+                id: release; mono: true; font.pixelSize: ledger.inlineLatest ? 20 : 17
+                x: ledger.inlineLatest ? 0 : releaseTitle.width+12
+                y: ledger.inlineLatest ? 24 : 0; height: ledger.inlineLatest ? 38 : parent.height
+                width: Math.min(implicitWidth, parent.width-x-(ledger.inlineLatest ? 0 : refresh.width))
+                text: form.card.available || "—"
+                color: form.card.fresh ? "#a9442c" : "#76694e"; font.bold: !!form.card.fresh
+            }
+            PaperAction {
+                id: refresh; text: "Refresh"; size: 13; treatment: PaperAction.Label
+                x: ledger.inlineLatest ? releaseTitle.width : release.x+release.width
+                height: releaseTitle.height
+                visible: !form.editing && !form.card.archived && !!form.card.canRefresh
+                enabled: form.writable && !form.ui.demo; onClicked: form.drawer.refresh()
+            }
         }
     }
     Rule { visible: !form.creating }
@@ -385,15 +460,15 @@ Column {
             width: parent.width; height: 24
             Caption { text: form.editingLinks ? "Links · one per line" : "Links" }
             Item { Layout.fillWidth: true }
-            ActionKey {
+            PaperAction {
                 visible: form.showingLinks && form.hasImdb && !form.showTmdb
-                text: "+ TMDB"; size: 13; flatInk: true; Layout.preferredHeight: 26
+                text: "+ TMDB"; size: 13; treatment: PaperAction.Label; Layout.preferredHeight: 26
                 onClicked: { form.showTmdb = true; tmdb.forceActiveFocus() }
             }
-            ActionKey {
+            PaperAction {
                 visible: !form.creating && !form.card.archived
                 text: form.editingLinks ? "Done" : sitePreview.sites.length ? "Edit links" : "+  Add link"
-                flatInk: true; size: 13; enabled: form.writable
+                treatment: PaperAction.Label; size: 13; enabled: form.writable
                 onClicked: {
                     if (form.editingLinks && !form.drawer.checkLinks(form.lines(links.text))) return
                     form.editingLinks = !form.editingLinks

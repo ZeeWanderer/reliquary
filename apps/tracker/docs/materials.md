@@ -1,0 +1,56 @@
+# Cabinet and paper
+
+Tracker is a card index on an oak worktop. Start with what holds a control in place. A key needs a housing. A mark on a record travels with the record. The clip can cast a shadow on the stack, while the words printed below it stay flush with the paper.
+
+![Tracker’s cabinet and clipboard](catalogue.png)
+
+## What moves
+
+| Surface | Construction | Response |
+| --- | --- | --- |
+| Cabinet | Green enamel over steel, a recessed search field and brass window keys | A key cap and its legend travel together. An unavailable key keeps its seat. An amber mark indicates the selected mode. |
+| Tray | A dark slot, a separate brass grip and a label holder fixed to the lower rail | A raised divider meets the filter strip. Records move behind the lip. Selection warms the stock and widens the colored edge. |
+| Record | Printed title, media stamp, ink progress and a circled action | A plus advances progress, a tick marks a film watched and a pencil identifies unfinished work. The target stays in the same place. |
+| Clipboard | Clipped sheets with a red margin and ruled heading and footer | Fields and notes scroll together. The heading, errors and bottom actions stay accessible. Editing preserves the text baseline. |
+| Menu or dialog | A separate slip or stack laid over the worktop | The whole sheet casts a shadow. Choices use ink, ticks and highlighting. Escape dismisses the innermost popup first. |
+
+## Printing an action
+
+Use [CabinetKey](../src/CabinetKey.qml) for mounted keys and cabinet legends. Use [PaperAction](../src/PaperAction.qml) on records, dividers, the clipboard, empty-result slips and dialogs.
+
+| Mark | Use | Example |
+| --- | --- | --- |
+| Plain label or pen symbol | Secondary or in-line operation | Cancel, Edit links, move a release |
+| Single outline | Discrete operation on this field or row | Mark watched, add a release |
+| Heavy single outline | Make the compact **+1** easy to spot beside a progress value | Advance progress or repeat progress |
+| Double outline | Principal action for the current sheet or group | Save card, Restore, Save all |
+
+Keep the target larger than the drawn mark. Hover and press darken the impression. Keyboard focus adds a contrasting outline. Neither the caption nor the surrounding rows move on a press.
+
+## The progress lines
+
+Each blue position and its outlined **+1** belong together. Give Progress and Repeat the same type and the same space. Put **Stop** beside the Repeat heading, clear of the step. Reserve room for another digit so the button stays under the pointer.
+
+Set Latest in quieter ink and use red when a release is ahead. Keep **Refresh** with Latest. On narrow sheets move that pair below both counters before splitting the counters onto separate lines. Omit the release area when the card has neither a source to check nor a known release.
+
+## Stamps
+
+For links, reserve solid seals for IMDb, TMDB and AniList. Ordinary destinations get outlined domain stamps. Number mapped seasons inside the AniList seal. The status stamp opens a choice, the blue handwriting is editable, and the red rules separate the fixed areas of the form. Keep each meaning distinct.
+
+## Where scrolling stops
+
+The first and last clipped pixels should meet an edge the eye can follow. [ScrollPane](../src/ScrollPane.qml) uses the same motion and grip behavior for three frames.
+
+| Frame | Fixed edge | Position indicator |
+| --- | --- | --- |
+| Tray | Dark metal lip at each end of the slot | Brass slider. The empty rail stays in place. |
+| Clipboard | Double red rules across the full sheet | Folded green tab in the writing margin |
+| Parts, comparison and reports | Fine ledger lines around just the moving rows | The same folded tab beside those rows |
+
+Show a narrow shadow only where material continues under an edge. At the top only the bottom edge casts a shadow. Halfway through, both do. When all content fits, neither does. Keep the grip outside the text column so hiding it cannot rewrap a note. The exposed end of the paper tab must still accept a drag.
+
+## Checking a change
+
+Run `make test tracker` and inspect `bin/tracker --demo`. Check short and overflowing records, the first and last rows, a partially visible row, a validation error and a keyboard-focused action. Repeat at the minimum window size and a fractional display scale.
+
+The [surface map](../../../architecture/tracker-ux.c4) connects the visible controls to their owners. The [interaction flows](../../../architecture/tracker-interactions.c4) describe the outcomes. [Clipboard checks](../tests/clipboard.cpp) exercise the marks and edit baselines. [Scroll checks](../tests/scroll.cpp) cover the moving regions, grip travel and clipping edges.

@@ -21,7 +21,7 @@ Check the [build requirements](../../README.md#build-and-run), then run `make in
 | Open or copy a link | Right-click a card or one of its stamps. Solid stamps identify IMDb, TMDB and AniList. Other sites use outlines. |
 | Adjust progress | Click **+** to advance or right-click it to step back. With the list focused, use **+** or **−**. |
 | Correct an episode | Click progress and enter `S02E04`, `S2E4` or `2x4`. Use `S00E01` for a special. |
-| Reread or rewatch | Choose **Repeat** on the card to track a second position. |
+| Reread or rewatch | **Repeat** starts a second counter. It disappears when you catch up or choose **Stop**. |
 | Restore a card | Open **☰ → Archived cards**, select the card and choose **Restore**. |
 
 Click progress to correct it. **Enter** or leaving the field saves a valid position. **Esc** cancels it.
@@ -63,4 +63,4 @@ Use **☰ → Catalogue & Git** to open, create or clone a catalogue. With Git i
 
 Press **F5** after external edits. Run `bin/tracker --check` to validate the current catalogue or add `--root /path/to/.tracker` to check another.
 
-[XDG overrides and caches](../../README.md#local-files) · [Catalogue format](docs/format.md) · [MCP setup](docs/mcp.md) · [Shared code license](../library/LICENSE)
+[XDG overrides and caches](../../README.md#local-files) · [Catalogue format](docs/format.md) · [Cabinet and paper](docs/materials.md) · [MCP setup](docs/mcp.md) · [Shared code license](../library/LICENSE)

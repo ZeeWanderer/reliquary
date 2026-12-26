@@ -54,7 +54,7 @@ Dialog {
                 Layout.fillWidth: true; serif: true; font.bold: true; font.pixelSize: 29
                 text: sheet.title
             }
-            ActionKey { enabled: !sheet.locked; text: "×"; hint: "Close   Esc"; flatInk: true; size: 24; onClicked: sheet.reject() }
+            PaperAction { enabled: !sheet.locked; text: "×"; hint: "Close   Esc"; treatment: PaperAction.Label; size: 24; onClicked: sheet.reject() }
         }
         Rectangle { x: 1; y: parent.height-5; height: 2; width: parent.width-sheet.tabSpace-2; color: "#99ab4733" }
         Rectangle { x: 1; y: parent.height-1; height: 1; width: parent.width-sheet.tabSpace-2; color: "#77ab4733" }

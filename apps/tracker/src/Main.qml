@@ -241,24 +241,24 @@ ApplicationWindow {
                 }
             }
             Item { Layout.fillWidth: true }
-            ActionKey {
+            CabinetKey {
                 id: draftsKey; objectName: "draftsKey"
                 enabled: win.draftKeys.length > 0 || win.showingDrafts
                 text: "Drafts  "+win.draftKeys.length
                 hint: win.showingDrafts ? "Back to catalogue" : "Show unfinished cards"
-                dark: !win.showingDrafts
+                marked: win.showingDrafts
                 Layout.preferredWidth: 94; Layout.preferredHeight: 41
                 onClicked: win.openDrafts()
             }
-            ActionKey {
+            CabinetKey {
                 id: createKey; objectName: "newCardButton"; enabled: !win.drawer.busy
-                dark: true; text: "＋  New card"; hint: "New card   Ctrl+N"; size: 16
+                text: "＋  New card"; hint: "New card   Ctrl+N"; size: 16
                 Layout.preferredWidth: 132; Layout.preferredHeight: 41
                 onClicked: win.edit(true)
             }
-            ActionKey {
+            CabinetKey {
                 id: menuKey; objectName: "menuKey"
-                dark: true; hint: "Catalogue menu"
+                hint: "Catalogue menu"
                 Layout.preferredWidth: 42; Layout.preferredHeight: 41
                 contentItem: Item {
                     Column {
@@ -326,13 +326,14 @@ ApplicationWindow {
         width: 708; tabSpace: reportScroll.overhang
         onOpened: reportScroll.home()
         contentItem: ScrollPane {
-            id: reportScroll; paperInset: 26; view: reportView
+            id: reportScroll; objectName: "reportScroll"
+            frame: ScrollPane.Ledger; paperInset: 26; view: reportView
             implicitHeight: Math.min(360, Math.max(48,reportText.contentHeight+8))
             Flickable {
                 id: reportView; anchors.fill: parent; clip: true; contentHeight: reportText.contentHeight+8
                 boundsBehavior: Flickable.StopAtBounds; flickableDirection: Flickable.VerticalFlick
                 TextEdit {
-                    id: reportText; width: parent.width; textFormat: TextEdit.PlainText
+                    id: reportText; y: 4; width: parent.width; textFormat: TextEdit.PlainText
                     readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
                     color: "#245671"; font.family: "Liberation Mono"; font.pixelSize: 15
                 }
@@ -367,8 +368,8 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                ActionKey { text: "Cancel"; flatInk: true; onClicked: updateDialog.reject() }
-                ActionKey { text: "Refresh"; dark: true; onClicked: updateDialog.accept() }
+                PaperAction { text: "Cancel"; treatment: PaperAction.Label; onClicked: updateDialog.reject() }
+                PaperAction { text: "Refresh"; treatment: PaperAction.Primary; onClicked: updateDialog.accept() }
             }
         }
     }

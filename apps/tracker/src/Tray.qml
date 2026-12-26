@@ -227,14 +227,14 @@ Item {
                 }
             }
             Item { Layout.fillWidth: true }
-            ActionKey {
+            PaperAction {
                 visible: tray.draftsOnly; text: "Save all"; objectName: "saveAll"
                 enabled: !tray.drawer.busy && tray.ui.draftKeys.length > 0
-                dark: true; onClicked: tray.ui.saveAll()
+                treatment: PaperAction.Primary; onClicked: tray.ui.saveAll()
             }
-            ActionKey {
+            PaperAction {
                 visible: !tray.draftsOnly
-                flatInk: true; text: tray.order + "  ▾"; hint: "Sort cards"; size: 13
+                treatment: PaperAction.Label; text: tray.order + "  ▾"; hint: "Sort cards"; size: 13
                 objectName: "sortKey"
                 onClicked: sortMenu.toggle()
                 PaperMenu {
@@ -263,7 +263,7 @@ Item {
             objectName: "catalogueScroll"
             anchors.fill: parent; anchors.margins: 4
             view: list
-            cabinet: true
+            frame: ScrollPane.Tray
             Connections {
                 target: tray.drawer
                 function onResultsChanged() {
@@ -483,7 +483,8 @@ Item {
                         Accessible.name: "Unfinished draft"
                     }
                     StepKey {
-                        id: plus; objectName: "rowStep"; width: visible ? 33 : 0; height: 32; size: 21
+                        id: plus; objectName: "rowStep"; width: visible ? 32 : 0; height: 32
+                        compact: true
                         visible: !tray.archived; opacity: row.draft ? 0 : enabled && forward ? 1 : 0.45
                         ui: tray.ui; card: row.summary; rowIndex: row.index
                         anchors.right: parent.right; anchors.rightMargin: 13; anchors.verticalCenter: parent.verticalCenter
@@ -492,20 +493,35 @@ Item {
                 }
             }
         }
-        Column {
-            anchors.centerIn: parent; spacing: 14; visible: !tray.count
-            Ink { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 25; serif: true; color: "#ffebbc"
-                text: tray.drawer.loading ? "Reading catalogue…" :
-                      tray.draftsOnly ? "No matching drafts" :
-                      tray.archived ? (tray.query || tray.kind ? "No matching archived cards" : "No archived cards") :
-                      tray.kind || tray.query || tray.status ? "No matching cards" :
-                      tray.drawer.total ? "No matching cards" : "Your first card" }
-            ActionKey {
-                anchors.horizontalCenter: parent.horizontalCenter; text: "Clear filters"; dark: true
-                visible: !!tray.query || !!tray.kind || (!!tray.status && !tray.archived)
-                onClicked: { tray.ui.restoreSearch(""); tray.openTab("") }
+        Rectangle {
+            visible: !tray.count
+            anchors.centerIn: parent; anchors.horizontalCenterOffset: -14
+            width: Math.min(parent.width-62,372); height: message.height+46
+            radius: 3; color: "#f8edce"; border.color: "#b69d75"
+            Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
+            Rectangle { x: 1; y: 12; width: parent.width-2; height: 1; color: "#99ab4733" }
+            Column {
+                id: message; anchors.centerIn: parent; spacing: 14
+                Ink {
+                    anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 23; serif: true
+                    text: tray.drawer.loading ? "Reading catalogue…" :
+                          tray.draftsOnly ? "No matching drafts" :
+                          tray.archived ? (tray.query || tray.kind ? "No matching archived cards" : "No archived cards") :
+                          tray.drawer.total ? "No matching cards" : "Your first card"
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter; spacing: 12
+                    PaperAction {
+                        text: "Clear filters"
+                        visible: !!tray.query || !!tray.kind || (!!tray.status && !tray.archived && !tray.draftsOnly)
+                        onClicked: { tray.ui.restoreSearch(""); tray.openTab("") }
+                    }
+                    PaperAction {
+                        visible: !tray.archived && !tray.draftsOnly && !tray.drawer.busy
+                        text: "＋  New card"; treatment: PaperAction.Primary; onClicked: tray.ui.edit(true)
+                    }
+                }
             }
-            ActionKey { anchors.horizontalCenter: parent.horizontalCenter; visible: !tray.archived && !tray.draftsOnly && !tray.drawer.busy; text: "＋  New card"; onClicked: tray.ui.edit(true) }
         }
     }
 
@@ -524,23 +540,23 @@ Item {
             }
             Item { Layout.fillWidth: true }
             Ink { visible: tray.drawer.busy; text: tray.drawer.activity; color: "#fff4ce"; font.bold: true }
-            ActionKey { visible: tray.drawer.busy && !tray.drawer.loading; text: "Stop"; dark: true; onClicked: tray.drawer.stopRefresh() }
-            ActionKey {
+            CabinetKey { visible: tray.drawer.busy && !tray.drawer.loading; text: "Stop"; onClicked: tray.drawer.stopRefresh() }
+            CabinetKey {
                 visible: !tray.drawer.busy && tray.linkedKind
-                text: "Compare AniList…"; size: 13; dark: true; flatInk: true
+                text: "Compare AniList…"; size: 13; legend: true
                 enabled: !tray.drawer.busy && !tray.ui.demo
                 onClicked: tray.ui.compareLists()
             }
-            ActionKey {
+            CabinetKey {
                 visible: !tray.drawer.busy && tray.linkedKind && (tray.drawer.reviews > 0 || tray.status === "review")
-                text: "Review  " + tray.drawer.reviews; size: 13; dark: true; flatInk: tray.status !== "review"
+                text: "Review  " + tray.drawer.reviews; size: 13; legend: true; marked: tray.status === "review"
                 hint: "Check grouped releases and shared IDs"
                 onClicked: tray.toggleFilter("review")
             }
-            ActionKey {
+            CabinetKey {
                 visible: !tray.drawer.busy
                 text: tray.archived || tray.draftsOnly ? "Back to catalogue" : "New releases"
-                size: 13; dark: true; flatInk: tray.status !== "new" && tray.status !== "archive"
+                size: 13; legend: true; marked: tray.status === "new"
                 onClicked: tray.archived || tray.draftsOnly ? tray.leaveArchive() : tray.toggleFilter("new")
             }
         }

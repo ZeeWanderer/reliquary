@@ -105,9 +105,9 @@ PaperDialog {
             }
             RowLayout {
                 visible: sheet.home; enabled: !sheet.running; spacing: 2
-                ActionKey { text: "Open…"; flatInk: true; onClicked: sheet.choose("open") }
-                ActionKey { text: "New…"; flatInk: true; onClicked: sheet.choose("new") }
-                ActionKey { objectName: "gitClone"; text: "Clone…"; flatInk: true; enabled: !sheet.repo.missingGit; onClicked: sheet.choose("clone") }
+                PaperAction { text: "Open…"; treatment: PaperAction.Label; onClicked: sheet.choose("open") }
+                PaperAction { text: "New…"; treatment: PaperAction.Label; onClicked: sheet.choose("new") }
+                PaperAction { objectName: "gitClone"; text: "Clone…"; treatment: PaperAction.Label; enabled: !sheet.repo.missingGit; onClicked: sheet.choose("clone") }
             }
         }
         Rule {}
@@ -119,8 +119,8 @@ PaperDialog {
             visible: sheet.home && !!sheet.repo.canInit
             spacing: 14
             Body { text: "Start a local Git history for this catalogue. You choose when to commit and when to push." }
-            ActionKey {
-                Layout.alignment: Qt.AlignRight; text: "Initialize Git"; dark: true
+            PaperAction {
+                Layout.alignment: Qt.AlignRight; text: "Initialize Git"; treatment: PaperAction.Primary
                 enabled: !sheet.running
                 onClicked: { sheet.feedback = true; sheet.service.initialize() }
             }
@@ -132,8 +132,8 @@ PaperDialog {
                 Caption { text: "Branch" }
                 Ink { Layout.fillWidth: true; text: sheet.repo.branch || ""; mono: true; font.bold: true; color: "#27594f" }
                 Ink { text: sheet.repo.head || "No commits yet"; mono: true; font.pixelSize: 13 }
-                ActionKey {
-                    text: "Recheck"; size: 13; flatInk: true; enabled: !sheet.running
+                PaperAction {
+                    text: "Recheck"; size: 13; treatment: PaperAction.Label; enabled: !sheet.running
                     hint: "Check local changes without contacting the remote"
                     onClicked: { sheet.feedback = true; sheet.service.inspect() }
                 }
@@ -175,8 +175,8 @@ PaperDialog {
                     id: titleLine; objectName: "gitTitle"; maximumLength: 180
                     placeholderText: "Commit title"; Accessible.name: placeholderText
                 }
-                ActionKey {
-                    objectName: "gitCommit"; text: "Commit locally"; dark: true
+                PaperAction {
+                    objectName: "gitCommit"; text: "Commit locally"; treatment: PaperAction.Primary
                     enabled: !sheet.running && !!titleLine.text.trim()
                     onClicked: { sheet.feedback = true; sheet.service.commit(titleLine.text) }
                 }
@@ -201,11 +201,11 @@ PaperDialog {
                         font.pixelSize: 13; color: "#75634a"
                     }
                 }
-                ActionKey {
+                PaperAction {
                     visible: !!sheet.repo.canAddOrigin; enabled: !sheet.running
                     objectName: "gitOrigin"; text: "Add remote…"; onClicked: sheet.choose("origin")
                 }
-                ActionKey {
+                PaperAction {
                     objectName: "gitPush"; visible: !!sheet.repo.url
                     enabled: !sheet.running && !!sheet.repo.head && !sheet.repo.problem
                     text: "Push…"; onClicked: sheet.choose("push")
@@ -233,7 +233,7 @@ PaperDialog {
             RowLayout {
                 visible: sheet.folderNeeded; spacing: 12
                 Line { id: folder; objectName: "gitFolder"; placeholderText: "/path/to/.tracker"; Accessible.name: "Catalogue folder" }
-                ActionKey { text: "Browse…"; flatInk: true; enabled: !sheet.running; onClicked: picker.open() }
+                PaperAction { text: "Browse…"; treatment: PaperAction.Label; enabled: !sheet.running; onClicked: picker.open() }
             }
             Body {
                 visible: sheet.folderNeeded; font.pixelSize: 13
@@ -241,12 +241,12 @@ PaperDialog {
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight; spacing: 10
-                ActionKey {
-                    text: "Back"; flatInk: true; enabled: !sheet.running
+                PaperAction {
+                    text: "Back"; treatment: PaperAction.Label; enabled: !sheet.running
                     onClicked: { sheet.choose("home"); if (!sheet.repo.repository) sheet.service.inspect() }
                 }
-                ActionKey {
-                    objectName: "gitSubmit"; dark: true
+                PaperAction {
+                    objectName: "gitSubmit"; treatment: PaperAction.Primary
                     text: ({"new":"Create and open","clone":"Clone and open","open":"Open catalogue",
                             "origin":"Add origin","push":"Push branch"})[sheet.page] || ""
                     enabled: !sheet.running && (!sheet.addressNeeded || !!address.text.trim()) && (!sheet.folderNeeded || !!folder.text.trim())

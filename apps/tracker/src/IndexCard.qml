@@ -169,9 +169,15 @@ FocusScope {
             Image { anchors.fill: parent; source: "qrc:/materials/paper.png"; fillMode: Image.Tile }
             Rectangle { x: board.inset-16; height: parent.height; width: 1; color: "#54b7473a" }
             Rectangle { x: board.inset-13; height: parent.height; width: 1; color: "#43b7473a" }
-            Rectangle { y: 70; height: 2; width: parent.width; color: "#99ab4733" }
-            Rectangle { y: 74; height: 1; width: parent.width; color: "#77ab4733" }
         }
+        component Ruling: Item {
+            width: board.paperWidth; height: 5
+            required property bool lower
+            Rectangle { y: parent.lower ? 3 : 0; width: parent.width; height: 2; color: "#99ab4733" }
+            Rectangle { y: parent.lower ? 0 : 4; width: parent.width; height: 1; color: "#77ab4733" }
+        }
+        Ruling { objectName: "headingRule"; anchors.bottom: page.top; lower: false }
+        Ruling { objectName: "footerRule"; anchors.top: page.bottom; lower: true; visible: page.visible }
         RowLayout {
             x: board.inset; width: board.paperWidth-x-board.rightInset; y: 34
             AbstractButton {
@@ -206,23 +212,23 @@ FocusScope {
 
         Item {
             id: page
-            anchors { top: parent.top; topMargin: 79; left: parent.left; right: parent.right; bottom: feedback.visible ? feedback.top : actions.top; bottomMargin: 8 }
+            anchors { top: parent.top; topMargin: 75; left: parent.left; right: parent.right; bottom: feedback.visible ? feedback.top : actions.top; bottomMargin: 15 }
             visible: board.hasCard || form.creating
             ScrollPane {
                 id: detailScroll
                 objectName: "detailScroll"
                 onOffsetChanged: board.queueDraft()
-                paperInset: board.rightInset
+                frame: ScrollPane.Sheet; paperInset: board.rightInset
                 view: scroll; anchors.fill: parent; visible: !partsEditor.opened
                 Flickable {
                     id: scroll
                     anchors.fill: parent; pixelAligned: false; flickableDirection: Flickable.VerticalFlick
-                    clip: true; contentHeight: form.height+30; boundsBehavior: Flickable.StopAtBounds
+                    clip: true; contentHeight: form.height+34; boundsBehavior: Flickable.StopAtBounds
                     onContentHeightChanged: {
                         const field = board.ui.activeFocusItem
                         if (form.editing && board.activeFocus && field && field.cursorRectangle !== undefined) form.reveal(field)
                     }
-                    CardEditor { id: form; paper: board; x: board.inset; width: parent.width-x; y: 13 }
+                    CardEditor { id: form; paper: board; x: board.inset; width: parent.width-x; y: 17 }
                 }
             }
             PartsEditor {
@@ -243,21 +249,21 @@ FocusScope {
             id: actions; visible: board.hasCard || form.creating
             anchors { bottom: parent.bottom; bottomMargin: 19; left: parent.left; leftMargin: board.inset; right: parent.right; rightMargin: 25+board.overhang }
             Item { Layout.fillWidth: true }
-            ActionKey {
+            PaperAction {
                 id: cancelKey
                 text: board.editing ? "Cancel" : "Archive"
                 visible: board.editing || !board.card.archived
-                enabled: !board.drawer.busy; flatInk: true; size: 13
+                enabled: !board.drawer.busy; treatment: PaperAction.Label; size: 13
                 onClicked: {
                     if (board.editing) board.cancel()
                     else if (board.ui.acceptAction(this,board.card.id)) board.drawer.edit({archived:!board.card.archived},false)
                 }
             }
-            ActionKey {
+            PaperAction {
                 id: saveKey
                 text: board.editing ? (partsEditor.opened ? "Save parts" : "Save card") : board.card.archived ? "Restore" : "Edit card"
                 enabled: !board.drawer.busy
-                dark: true; implicitWidth: 110; implicitHeight: 37
+                treatment: PaperAction.Primary; implicitWidth: 110; implicitHeight: 37
                 onClicked: {
                     if (board.editing) board.save()
                     else if (!board.card.archived) board.edit(false,"")

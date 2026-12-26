@@ -64,7 +64,7 @@ ColumnLayout {
     }
     ScrollPane {
         id: partsScroll; objectName: "partsScroll"
-        paperInset: editor.paperInset
+        frame: ScrollPane.Ledger; paperInset: editor.paperInset
         view: releases
         Layout.fillHeight: true; Layout.fillWidth: true
         ListView {
@@ -75,19 +75,19 @@ ColumnLayout {
                 required property int index
                 required property var model
                 width: releases.width; height: 115; spacing: 4
-                Rectangle { color: "#70909b97"; width: parent.width; height: 1 }
+                Rectangle { color: row.index ? "#70909b97" : "transparent"; width: parent.width; height: 1 }
                 RowLayout {
                     width: parent.width; spacing: 3
-                    ActionKey {
-                        flatInk: true; size: 14; Layout.fillWidth: true; Layout.preferredWidth: 100
+                    PaperAction {
+                        treatment: PaperAction.Label; size: 14; Layout.fillWidth: true; Layout.preferredWidth: 100
                         text: "↗  "+(row.model.name || "AniList · "+(row.index+1))
                         enabled: /^[1-9][0-9]*$/.test(row.model.id)
                         hint: text+(row.model.providerTotal ? " · "+row.model.providerTotal+" episodes" : "")
                         onClicked: editor.drawer.openLink("https://anilist.co/anime/"+row.model.id)
                     }
-                    ActionKey { text: "↑"; flatInk: true; hint: "Move up"; enabled: row.index > 0; onClicked: parts.move(row.index,row.index-1,1) }
-                    ActionKey { text: "↓"; flatInk: true; hint: "Move down"; enabled: row.index < parts.count-1; onClicked: parts.move(row.index,row.index+1,1) }
-                    ActionKey { text: "×"; flatInk: true; hint: "Remove from draft"; onClicked: parts.remove(row.index) }
+                    PaperAction { text: "↑"; treatment: PaperAction.Label; hint: "Move up"; enabled: row.index > 0; onClicked: parts.move(row.index,row.index-1,1) }
+                    PaperAction { text: "↓"; treatment: PaperAction.Label; hint: "Move down"; enabled: row.index < parts.count-1; onClicked: parts.move(row.index,row.index+1,1) }
+                    PaperAction { text: "×"; treatment: PaperAction.Label; hint: "Remove from draft"; onClicked: parts.remove(row.index) }
                 }
                 RowLayout {
                     width: parent.width; spacing: 9
@@ -107,8 +107,8 @@ ColumnLayout {
                     Column {
                         Layout.preferredWidth: 82; spacing: 4
                         Ink { caps: true; text: "Role" }
-                        ActionKey {
-                            flatInk: true; size: 14; height: 26; width: parent.width
+                        PaperAction {
+                            treatment: PaperAction.Label; size: 14; height: 26; width: parent.width
                             text: row.model.role+" ▾"; onClicked: roles.toggle()
                             PaperMenu {
                                 id: roles; width: 145; y: parent.height
@@ -141,9 +141,9 @@ ColumnLayout {
     }
     RowLayout {
         Layout.rightMargin: editor.endMargin
-        ActionKey { text: "+  Release"; onClicked: { parts.append({id:"",role:"season",total:0,watched:0}); releases.positionViewAtEnd() } }
+        PaperAction { text: "+  Release"; onClicked: { parts.append({id:"",role:"season",total:0,watched:0}); releases.positionViewAtEnd() } }
         Item { Layout.fillWidth: true }
-        ActionKey {
+        PaperAction {
             visible: !!editor.card.progress && !editor.card.trackParts; size: 13
             text: "Map " + (editor.card.progress || "") + " into draft"
             onClicked: {

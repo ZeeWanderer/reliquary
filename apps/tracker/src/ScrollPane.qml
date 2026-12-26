@@ -6,11 +6,13 @@ ScrollSurface {
     id: pane
     blocked: rail.pressed
     default property alias contents: viewport.data
-    property bool cabinet: false
+    enum Frame { Tray, Sheet, Ledger }
+    required property int frame
+    readonly property bool cabinet: frame === ScrollPane.Tray
     // A sheet already has a writing margin. The tab shares it without
     // allocating an additional column or reflowing the text on overflow.
-    property int paperInset: 0
-    readonly property bool onPaper: paperInset > 0
+    property int paperInset: 24
+    readonly property bool onPaper: !cabinet
     readonly property int overhang: onPaper ? 8 : 0
 
     Item {
@@ -19,6 +21,40 @@ ScrollSurface {
         anchors.rightMargin: pane.onPaper ? pane.paperInset + pane.overhang : rail.width + 4
     }
 
+    // Keep the cut line outside the Flickable. The clipboard supplies its own
+    // red rules across the full sheet, including the stationary Parts controls.
+    component Edge: Item {
+        id: edge
+        required property bool lower
+        readonly property bool continues: lower ? pane.travel - pane.offset > 0.5 : pane.offset > 0.5
+        y: lower ? viewport.height : 0
+        width: pane.frame === ScrollPane.Sheet ? pane.width - pane.overhang : viewport.width
+        Rectangle {
+            visible: pane.frame !== ScrollPane.Sheet
+            y: edge.lower ? 0 : -height
+            width: edge.width; height: pane.cabinet ? 2 : 1
+            color: pane.cabinet ? "#12211d" : "#859993"
+            Rectangle {
+                visible: pane.cabinet
+                width: parent.width; height: 1
+                y: edge.lower ? 2 : -1
+                color: "#698178"
+            }
+        }
+        Rectangle {
+            visible: edge.continues
+            y: edge.lower ? -height : 0
+            width: edge.width; height: pane.cabinet ? 9 : 7
+            rotation: edge.lower ? 180 : 0
+            gradient: Gradient {
+                GradientStop { position: 0; color: pane.cabinet ? "#820c1914" : "#524a341a" }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
+    }
+    Edge { objectName: "upperEdge"; lower: false }
+    Edge { objectName: "lowerEdge"; lower: true }
+
     // The full travel of either grip maps to the first and last visible positions.
     ScrollRail {
         id: rail
@@ -26,7 +62,7 @@ ScrollSurface {
         handle: grip
         inset: 3
         anchors.right: parent.right
-        width: pane.onPaper ? 18 + pane.overhang : pane.cabinet ? 24 : 16
+        width: pane.onPaper ? 18 + pane.overhang : 24
         height: parent.height
         visible: pane.cabinet || pane.travel > 0
         Accessible.name: pane.cabinet ? "Catalogue position" : "Scroll position"
@@ -65,23 +101,22 @@ ScrollSurface {
             id: metalRail
             Rectangle {
                 radius: 5
-                border.color: pane.cabinet ? "#63796d" : "#ab8d5a"
+                border.color: "#63796d"
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: pane.cabinet ? "#0e201e" : "#89734e" }
-                    GradientStop { position: 0.28; color: pane.cabinet ? "#2c4a43" : "#d3bc8c" }
-                    GradientStop { position: 0.8; color: pane.cabinet ? "#32534a" : "#edd6a5" }
-                    GradientStop { position: 1; color: pane.cabinet ? "#517268" : "#f6eac5" }
+                    GradientStop { position: 0; color: "#0e201e" }
+                    GradientStop { position: 0.28; color: "#2c4a43" }
+                    GradientStop { position: 0.8; color: "#32534a" }
+                    GradientStop { position: 1; color: "#517268" }
                 }
                 Image { anchors.fill: parent; anchors.margins: 1; source: "qrc:/materials/steel.png"; fillMode: Image.Tile }
                 Rectangle {
                     anchors.centerIn: parent
-                    height: parent.height - 12; width: pane.cabinet ? 6 : 4; radius: 3
-                    color: pane.cabinet ? "#0c211e" : "#91744a"
-                    border.color: pane.cabinet ? "#0c1815" : "#785f3c"
+                    height: parent.height - 12; width: 6; radius: 3
+                    color: "#0c211e"; border.color: "#0c1815"
                 }
                 Repeater {
-                    model: pane.cabinet ? Math.max(0, Math.floor((rail.height-20)/12)+1) : 0
+                    model: Math.max(0, Math.floor((rail.height-20)/12)+1)
                     Rectangle {
                         required property int index
                         x: 3; y: 10+index*12; height: 1; width: index % 5 ? 3 : 5
@@ -157,7 +192,7 @@ ScrollSurface {
                     Column {
                         anchors.centerIn: parent; spacing: 2
                         Repeater {
-                            model: pane.cabinet ? 5 : 3
+                            model: 5
                             Rectangle {
                                 width: grip.width-6; height: 3; radius: 1; color: "#ffdfa0"
                                 Rectangle { width: parent.width; height: 2; radius: 1; color: "#83572c" }

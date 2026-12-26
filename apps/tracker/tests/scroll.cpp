@@ -30,6 +30,17 @@ QPoint center(QQuickItem *object)
 double offset(QQuickItem *pane) { return pane->property("offset").toDouble(); }
 bool coasting(QQuickItem *pane) { return pane->property("coasting").toBool(); }
 
+void checkEdges(QQuickItem *pane, bool above, bool below)
+{
+    auto *view = pane->property("view").value<QQuickItem *>();
+    auto *upper = item(pane,"upperEdge"), *lower = item(pane,"lowerEdge");
+    check(view && view->clip());
+    check(upper->mapToItem(view,{0,0}).y()==0);
+    check(lower->mapToItem(view,{0,0}).y()==view->height());
+    check(upper->property("continues").toBool()==above);
+    check(lower->property("continues").toBool()==below);
+}
+
 // A new sheet can have positive scroll travel before its focused field
 // and column layout finish positioning the viewport on the first frame.
 void waitForSheet(QQuickWindow *window)
@@ -70,6 +81,7 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     check(QTest::qWaitFor([&]{return pane->property("travel").toDouble()>80000 && grip->isVisible();}));
     check(list->mapToScene({list->width(),0}).x()<rail->mapToScene({0,0}).x());
     check(grip->height()>=48 && grip->width()>=18);
+    checkEdges(pane,false,true);
     const auto point = center(list);
     auto wheel = [&](QPoint pos, int angle, int pixels=0, Qt::ScrollPhase phase=Qt::NoScrollPhase) {
         QWheelEvent event(pos,window->mapToGlobal(pos),{0,pixels},{0,angle},
@@ -87,6 +99,7 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     wheel(list->mapToScene({list->width()-28,35}).toPoint(),-120,-15);
     check(coasting(pane));
     settle(pane,step);
+    checkEdges(pane,true,true);
     for (int i=0; i<8; ++i) wheel(center(rail),-15,-2);
     settle(pane,step*2);
     for (int i=0; i<120; ++i) wheel(point,1);
@@ -124,6 +137,7 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     const double end = pane->property("travel").toDouble();
     settle(pane,end);
     check(list->property("atYEnd").toBool());
+    checkEdges(pane,true,false);
     wheel(point,-120);
     wheel(point,15);
     settle(pane,end-step/8);
@@ -179,6 +193,11 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     auto *edge = item(detail,"scrollRail");
     auto *tab = item(edge,"scrollGrip");
     check(QTest::qWaitFor([&]{return tab->isVisible();}));
+    auto *heading = item(board,"headingRule"), *footer = item(board,"footerRule");
+    check(heading->mapToItem(detail,{0,heading->height()}).y()==0);
+    check(footer->mapToItem(detail,{0,0}).y()==detail->height());
+    check(heading->width()==paper->width() && footer->width()==paper->width());
+    checkEdges(detail,false,true);
     auto lip = [paperRight](QQuickItem *grip) {
         check(grip->isVisible());
         check(grip->mapToScene({0,0}).x() < paperRight);
@@ -187,6 +206,12 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     };
     wheel(lip(tab),-120);
     settle(detail,step);
+    checkEdges(detail,true,true);
+    const auto capture = QCoreApplication::arguments().value(3);
+    if (!capture.isEmpty()) {
+        waitForSheet(window);
+        check(window->grabWindow().save(capture+"-scroll.png"));
+    }
     settle(pane,0);
     QTest::mousePress(window,Qt::LeftButton,{},lip(tab));
     check(edge->property("pressed").toBool());
@@ -195,6 +220,7 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     QTest::mouseMove(window,last);
     QTest::mouseRelease(window,Qt::LeftButton,{},last);
     settle(detail,detail->property("travel").toDouble());
+    checkEdges(detail,true,false);
     QTest::mouseClick(window,Qt::LeftButton,{},edge->mapToScene({edge->width()/2,1}).toPoint());
     settle(detail,0);
     settle(pane,0);
@@ -208,6 +234,7 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     item(window,"searchBox")->setProperty("text","Book 0");
     check(QTest::qWaitFor([&]{return drawer.rowCount()==1 && !grip->isVisible();}));
     settle(pane,0);
+    checkEdges(pane,false,false);
     QTest::mouseDClick(window,Qt::LeftButton,{},list->mapToScene({120,30}).toPoint());
     auto *editor = item(window,"detailScroll");
     check(QTest::qWaitFor([&]{return editor->isVisible() && editor->property("travel").toDouble()>0;}));
@@ -230,4 +257,9 @@ void checkScrolling(QQuickWindow *window, Drawer &drawer)
     check(partRows && std::abs(partRows->width()-writingWidth)<1);
     wheel(lip(partsTab),-120);
     settle(releases,step);
+    checkEdges(releases,true,true);
+    if (!capture.isEmpty()) {
+        waitForSheet(window);
+        check(window->grabWindow().save(capture+"-parts.png"));
+    }
 }

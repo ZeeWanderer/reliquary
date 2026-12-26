@@ -62,8 +62,10 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     auto *create = item("newCardButton");
     auto *list = item("catalogueList");
     check(create->height()==menu->height());
-    for (auto *key : {create,menu})
-        check(key->property("dark").toBool() && !key->property("flatInk").toBool());
+    for (auto *key : {create,menu}) {
+        check(key->property("legend").isValid() && !key->property("legend").toBool());
+        check(!key->findChild<QQuickItem *>("paperImpression"));
+    }
     // On Wayland the first exposed frame can precede keyboard activation.
     check(QTest::qWaitForWindowActive(window));
     drawer.reload();
@@ -85,6 +87,11 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(row);
     auto *plus = row->findChild<QQuickItem *>("rowStep");
     check(plus);
+    check(plus->property("symbol")=="advance");
+    for (auto *key : {plus,item("cardStep"),visibleButton(window->contentItem(),"Edit card")}) {
+        check(key && key->findChild<QQuickItem *>("paperImpression"));
+        check(!key->property("legend").isValid());
+    }
     click(plus);
     check(drawer.current()["progress"]=="12.5");
     click(plus,Qt::RightButton);
@@ -106,7 +113,17 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(notes->mapToScene({0,0})==notesAt && mark->mapToScene({0,0})==markAt);
     check(!item("cardAniList")->isVisible());
     const auto before = drawer.current()["updated"];
-    clickText("Save card");
+    // Pressing printed text must not displace its baseline or its frame.
+    auto *save = visibleButton(window->contentItem(),"Save card");
+    check(save);
+    auto *caption = save->property("contentItem").value<QQuickItem *>();
+    check(caption);
+    const auto baseline = [&]{return caption->mapToScene({0,caption->baselineOffset()});};
+    const auto resting = baseline();
+    const auto savePoint = save->mapToScene(save->boundingRect().center()).toPoint();
+    QTest::mousePress(window,Qt::LeftButton,{},savePoint);
+    check(save->property("down").toBool() && resting==baseline());
+    QTest::mouseRelease(window,Qt::LeftButton,{},savePoint);
     check(!writing() && drawer.current()["updated"]==before);
     click(notes);
     const auto body = QString("A line written on the paper.\n").repeated(60);
@@ -114,6 +131,7 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     notes->setProperty("cursorPosition",body.size());
     auto *scroll = item("detailScroll");
     check(QTest::qWaitFor([&]{return notes->height()>originalHeight*10 && scroll->property("offset").toDouble()>0;}));
+    snapshot("-long-note");
     check(QMetaObject::invokeMethod(window,"activatedFromDesktop",Q_ARG(QVariant,QString{})));
     check(notes->property("text").toString()==body && writing());
     clickText("Save card");
@@ -280,6 +298,7 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     check(drawer.current()["title"]=="Night Ferry" && !item("cardStep")->isVisible());
     clickText("Novels");
     check(!drawer.rowCount());
+    snapshot("-empty");
     clickText("Clear filters");
     check(drawer.current()["archived"].toBool());
     snapshot("-archive");
@@ -526,6 +545,73 @@ void checkClipboard(QQuickWindow *window, Drawer &drawer)
     mark->setProperty("text","S3E5");
     QTest::keyClick(window,Qt::Key_S,Qt::ControlModifier|Qt::ShiftModifier);
     check(!draftsOnly() && !writing() && drawer.total()==total+2 && !drafts->isEnabled());
+
+    // Check both counters and the latest release using the local test provider.
+    window->setProperty("demo",false);
+    check(drawer.saveTmdbKey("sample-key"));
+    check(drawer.edit({{"title","The Lantern Keeper"},{"kind","series"},{"status","active"},
+                       {"tmdb","32"},{"progress","S2E4"}},true));
+    auto *latest = item("latestRelease");
+    auto *primary = item("cardStep");
+    auto *repeat = item("repeatStep");
+    auto *again = item("repeatProgress");
+    auto topLeft = [](QQuickItem *key) {return key->mapToScene({0,0});};
+    clickText("Refresh");
+    check(QTest::qWaitFor([&]{return !drawer.busy() && drawer.current()["available"]=="S2E4";}));
+    check(latest->isVisible() && !repeat->isVisible());
+    clickText("Repeat");
+    check(drawer.current()["repeat"]=="S1E0");
+    click(repeat);
+    click(repeat);
+    check(drawer.current()["repeat"]=="S1E2" && drawer.current()["position"]=="S2E4");
+    click(repeat,Qt::RightButton);
+    check(drawer.current()["repeat"]=="S1E1");
+    click(repeat);
+    for (auto size : {QSize(2560,1100), window->minimumSize()}) {
+        window->resize(size);
+        check(QTest::qWaitFor([&]{
+            return topLeft(primary).y()==topLeft(repeat).y() &&
+                (size.width()==2560 ? topLeft(latest).x()>topLeft(repeat).x() :
+                                      topLeft(latest).y()>=topLeft(repeat).y()+repeat->height());
+        }));
+        check(primary->size()==repeat->size() && topLeft(mark).y()==topLeft(again).y());
+        for (auto [field,step] : {std::pair{mark,primary}, std::pair{again,repeat}}) {
+            const auto gap = topLeft(step).x()-topLeft(field).x()-field->width();
+            check(gap>=0 && gap<=12 && field->width()>=field->property("contentWidth").toReal());
+        }
+        snapshot(size.width()==2560 ? "-wide" : "-narrow");
+    }
+    clickText("Stop");
+    check(!repeat->isVisible() && drawer.current()["position"]=="S2E4");
+    clickText("Repeat");
+    click(again);
+    check(again->hasActiveFocus() && writing());
+    again->setProperty("text","S2E3");
+    QTest::keyClick(window,Qt::Key_Return);
+    check(!writing() && drawer.current()["repeat"]=="S2E3");
+    click(repeat);
+    check(!repeat->isVisible() && drawer.current()["position"]=="S2E4");
+    snapshot("-caught-up");
+
+    // Neither the first entry nor an extra episode digit moves the target.
+    check(drawer.progress("",false));
+    check(QTest::qWaitFor([&]{return mark->property("text")=="" && primary->isEnabled();}));
+    snapshot("-unstarted");
+    const auto firstStep = topLeft(primary);
+    click(primary);
+    check(drawer.current()["position"]=="S1E1" && topLeft(primary)==firstStep);
+    check(drawer.progress("S1E9",false));
+    click(primary);
+    check(drawer.current()["position"]=="S1E10" && topLeft(primary)==firstStep);
+
+    // Long custom units need a second ruled line on the smallest paper.
+    check(drawer.edit({{"title","Clockwork"},{"kind","novel"},{"status","active"},
+                       {"unit","Chapter"},{"progress","12345"},{"repeat","999"}},true));
+    check(QTest::qWaitFor([&]{return topLeft(repeat).y()>topLeft(primary).y();}));
+    check(!latest->isVisible() && topLeft(primary).x()==topLeft(repeat).x());
+    for (auto *field : {mark,again})
+        check(field->width()>=field->property("contentWidth").toReal());
+    snapshot("-chapters");
 }
 
 #include "clipboard.moc"
