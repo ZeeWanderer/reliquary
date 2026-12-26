@@ -226,7 +226,7 @@ views {
         tracker.clipboard -> tracker.drafts 'Capture raw fields, inactive type values, link controls, part order and paper offset. Flush on close and catalogue change'
         tracker.drafts -> tracker.tray 'Mark unfinished rows with a pencil. Include new entries and missing originals in the Drafts filter'
         tracker.tray -> tracker.clipboard 'Selecting another row opens its editable paper. Search, quick actions on other cards and Settings stay available'
-        tracker.drafts -> tracker.clipboard 'Restore unfinished input and scroll position when the card is selected again'
+        tracker.drafts -> tracker.clipboard 'Restore the fields on selection. Apply the offset after the first populated frame and disconnect. A different selection cancels the pending restore'
       }
     }
     alt {

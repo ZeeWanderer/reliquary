@@ -1985,6 +1985,23 @@ private:
         QVERIFY(dragged < end);
         wheel(window, cover, {0, 1200});
         QTRY_COMPARE(offset(grid), 0);
+
+        // The pointer stays still while frames advance. Reverse direction,
+        // then stop scheduling frames at the boundary even before release.
+        auto *edge = grid->findChild<QObject *>("shelfEdgeScroll");
+        QVERIFY(edge);
+        const auto held = grid->mapToScene({90,90}).toPoint();
+        const auto top = grid->mapToScene({90,8}).toPoint();
+        QTest::mousePress(window,Qt::LeftButton,{},held);
+        QTRY_COMPARE_WITH_TIMEOUT(grid->property("grabbed").toInt(),0,1800);
+        QTest::mouseMove(window,grid->mapToScene({90,grid->height()-8}).toPoint());
+        QTRY_VERIFY(offset(grid)>30);
+        QTest::mouseMove(window,top);
+        QTRY_COMPARE(offset(grid),0);
+        QVERIFY(!edge->property("running").toBool());
+        QCOMPARE(grid->property("grabbed").toInt(),0);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTest::mouseRelease(window,Qt::LeftButton,{},top);
     }
 
     static bool hasCover(QQuickItem *item)

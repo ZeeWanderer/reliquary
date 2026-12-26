@@ -222,12 +222,13 @@ Item {
                 retainedOffset = contentY - originY
                 surface.shelf.reorderWork(surface.entries[from].workId, surface.entries[to].workId, snapshot)
             }
-            Timer {
-                interval: 16; repeat: true
-                running: grid.dragging && grid.retainedOffset < 0 && grid.hoveredSlot >= 0 &&
-                         (grid.pointer.y < 32 || grid.pointer.y > grid.height - 32)
-                onTriggered: grid.contentY = Math.max(grid.originY, Math.min(grid.endY,
-                    grid.contentY + (grid.pointer.y < 32 ? -6 : 6)))
+            EdgeScroll {
+                objectName: "shelfEdgeScroll"
+                view: grid
+                dragging: grid.dragging && grid.retainedOffset < 0 && grid.hoveredSlot >= 0
+                pointer: grid.pointer.y
+                edge: 32
+                speed: 375
             }
             property int lastRow: 0
             property bool ascending: false

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import Reliquary.Desktop
 
 ShelfPopover {
     id: picker
@@ -74,12 +75,12 @@ ShelfPopover {
         grabbed = -1
         if (from >= 0) shift(from, dropIndex - from, snapshot)
     }
-    Timer {
-        running: picker.grabbed >= 0 && (picker.grabY < 25 || picker.grabY > list.height - 25)
-        interval: 16; repeat: true
-        onTriggered: list.contentY = Math.max(list.originY,
-            Math.min(list.originY + list.contentHeight - list.height,
-                     list.contentY + (picker.grabY < 25 ? -5 : 5)))
+    EdgeScroll {
+        view: list
+        dragging: picker.grabbed >= 0
+        pointer: picker.grabY
+        edge: 25
+        speed: 312.5
     }
     onOpened: if (!composing) reveal()
     onHeightChanged: if (composing) Qt.callLater(() => {

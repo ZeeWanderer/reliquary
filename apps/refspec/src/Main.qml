@@ -444,14 +444,14 @@ RefspecWindow {
                 else if (x<=0 && atXBeginning) destination=0
                 else if (x>=width && atXEnd) destination=count-1
             }
-            Timer {
-                interval: 35; repeat: true
-                running: !!projects.dragging && (projects.pointer<24 || projects.pointer>projects.width-24)
-                onTriggered: {
-                    const offset=projects.contentX+(projects.pointer<24 ? -21 : 21)
-                    projects.contentX=Math.max(projects.originX,Math.min(offset,projects.originX+projects.contentWidth-projects.width))
-                    projects.track(projects.pointer)
-                }
+            EdgeScroll {
+                view: projects
+                horizontal: true
+                dragging: !!projects.dragging
+                pointer: projects.pointer
+                edge: 24
+                speed: 600
+                onAdvanced: projects.track(projects.pointer)
             }
             function reveal() {
                 if (currentIndex>=0) positionViewAtIndex(currentIndex,ListView.Contain)

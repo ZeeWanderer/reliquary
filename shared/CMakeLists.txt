@@ -22,7 +22,7 @@ if(RELIQUARY_PLASMA)
     set_target_properties(reliquary_activation PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 endif()
 
-set(desktop_qml desktop/ScrollSurface.qml desktop/ScrollRail.qml desktop/WindowFit.qml
+set(desktop_qml desktop/ScrollSurface.qml desktop/ScrollRail.qml desktop/EdgeScroll.qml desktop/WindowFit.qml
     desktop/LightSpill.qml desktop/ResizeHandle.qml desktop/PopupLoader.qml)
 foreach(file IN LISTS desktop_qml)
     get_filename_component(name "${file}" NAME)

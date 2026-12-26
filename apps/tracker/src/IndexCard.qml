@@ -55,8 +55,8 @@ FocusScope {
     // populated layout. Restore the draft after the sheet has been polished.
     property real resumeAt: -1
     Connections {
-        target: board.ui
-        enabled: board.resumeAt>=0
+        // Disconnect from the render thread once the offset has settled.
+        target: board.resumeAt >= 0 ? board.ui : null
         function onFrameSwapped() {
             const offset = board.resumeAt
             board.resumeAt = -1

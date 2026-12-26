@@ -73,10 +73,11 @@ model {
     motion = component 'Scrolling' {
       metadata {
         source 'shared/desktop/ScrollSurface.qml' rail 'shared/desktop/ScrollRail.qml'
+        drag 'shared/desktop/EdgeScroll.qml' dragTest 'apps/library/tests/shelf/main.cpp'
         animation 'shared/desktop/wheelmotion.cpp' registration 'shared/desktop/wheelmotion.h'
         curve 'shared/desktop/wheel.cpp' api 'shared/desktop/wheel.cppm'
       }
-      description 'Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Tracker, Multitap and Refspec share the draggable rail behavior. Each app supplies its own artwork.'
+      description 'Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. Tracker, Multitap and Refspec share the draggable rail behavior. While reordering near an edge, advance by elapsed frame time. Stop at the boundary, on leaving the edge, cancellation or release. Each app owns hit testing and commit.'
     }
     activation = component 'Window activation' {
       metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
@@ -121,6 +122,8 @@ model {
   linuxApp.window -> reliquary.placement 'Remember shelf size and mode'
   linuxApp.bookWindow -> reliquary.placement 'Remember reader geometry without transparent curl margins'
   linuxApp.caseView -> reliquary.motion 'Scroll the shelf and route horizontal wheel input to collections'
+  linuxApp.window -> reliquary.motion 'Scroll a held collection towards the drop row'
+  refspecApp.window -> reliquary.motion 'Keep the drop target under a held tab while scrolling through overflow'
   linuxApp.server -> reliquary.stdio 'Serve one bound library with a 256 KiB limit'
   linuxApp.curation -> reliquary.schema 'Validate the selected schema and reject empty patches'
   linuxApp.server -> reliquary.loader 'Resolve optional media operations'
