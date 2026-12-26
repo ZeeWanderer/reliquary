@@ -18,6 +18,7 @@ export SDKROOT
 mkdir -p tools macos cmake apps/refspec/resources "$HOME" "$QT_ROOT_DIR/lib/cmake/Qt6" "$LLVM_ROOT/bin"
 touch "$QT_ROOT_DIR/lib/cmake/Qt6/Qt6Config.cmake" "$QT_ROOT_DIR/lib/cmake/Qt6/Qt6ConfigVersion.cmake"
 cp "$source_dir/Makefile" .
+cp "$source_dir/tools/build-lock" tools/
 cp "$source_dir/apps/refspec/resources/Info.plist.in" apps/refspec/resources/
 cp "$source_dir"/tools/{configure,bundle}-macos tools/
 cp "$source_dir"/macos/{apps.list,build.mk,platform.cmake,install.cmake,qt.conf} macos/

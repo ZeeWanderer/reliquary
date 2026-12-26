@@ -1,0 +1,18 @@
+"""Serialize writers to one Ninja build tree on Linux and macOS."""
+import fcntl
+import os
+from pathlib import Path
+import sys
+
+directory = Path(sys.argv[1])
+directory.mkdir(parents=True, exist_ok=True)
+# Keep the same inode for waiters. The kernel releases the lock on exit,
+# including a failed or interrupted build.
+with (directory / ".build-lock").open("a") as lock:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(f"Waiting for another build in {directory}", file=sys.stderr, flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    os.set_inheritable(lock.fileno(), True)
+    os.execvp(sys.argv[2], sys.argv[2:])

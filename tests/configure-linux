@@ -17,6 +17,7 @@ mkdir -p tools linux kit/lib/cmake/Qt6 local/lib/cmake pc vcpkg/scripts/buildsys
 mkdir -p "$HOME"
 touch kit/lib/cmake/Qt6/Qt6Config.cmake
 cp "$source_dir/Makefile" .
+cp "$source_dir/tools/build-lock" tools/
 cp "$source_dir"/tools/{configure,publish,qt,kwin,installed}-linux tools/
 cp -R "$source_dir/linux/kwin" linux/
 cp "$source_dir"/linux/{apps.list,build.mk,qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in,refspec.desktop.in} linux/
@@ -465,3 +466,30 @@ printf '#!/bin/bash\necho "LLD 23"\n' >mock/ld.lld
 check 22 configure linker-upgrade
 rm mock/ld.lld
 check 23 configure linker-removed
+
+# Hold the Release build inside its CMake command. A separate Make process
+# targeting another app in Debug must wait before it can write the same tree.
+mkdir probe
+export real_cmake="$(command -v cmake)"
+cat >probe/cmake <<'SH'
+#!/bin/bash
+if [[ $1 == --build ]]; then
+    echo ready >&2
+    read -rt 15 || exit 1
+fi
+exec "$real_cmake" "$@"
+SH
+chmod +x probe/cmake
+python3 - <<'PY'
+import os, subprocess
+
+env = dict(os.environ, PATH=os.path.abspath("probe") + ":" + os.environ["PATH"])
+with subprocess.Popen(["make", "release", "tracker"], env=env, stdin=subprocess.PIPE,
+                      stderr=subprocess.PIPE, text=True) as first:
+    assert first.stderr.readline().strip() == "ready"
+    with subprocess.Popen(["make", "debug", "library"], stderr=subprocess.PIPE, text=True) as second:
+        assert second.stderr.readline().startswith("Waiting for another build in ")
+        a = first.communicate("\n", timeout=20)
+        b = second.communicate(timeout=20)
+        assert first.returncode == second.returncode == 0, (a, b)
+PY

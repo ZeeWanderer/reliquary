@@ -5,6 +5,8 @@ model {
     build = component 'Make, CMake and Ninja' {
       metadata {
         source 'Makefile'
+        guard 'tools/build-lock'
+        concurrency 'tests/configure-linux'
         targets 'CMakeLists.txt'
         common 'shared/CMakeLists.txt'
         library 'apps/library/src/CMakeLists.txt'
@@ -15,7 +17,7 @@ model {
         presets 'CMakePresets.json'
         selection 'cmake/platform.cmake'
       }
-      description 'Make selects products for the native host. CMake validates the target system and optional subset against the same app list. Build only enabled subdirectories. Keep module maps separate per configuration. Scoped tests use each app’s CTest directory. The full suite adds shared checks.'
+      description 'Make selects products for the native host. CMake validates the target system and optional subset against the same app list. Build only enabled subdirectories. One Make invocation at a time configures, builds and publishes from each build directory. Ninja schedules the selected targets together. Release and Debug have separate module maps and share Ninja logs. Release the lock before running apps or tests. Scoped tests use each app’s CTest directory. The full suite adds shared checks.'
     }
     linuxProfile = component 'Linux build profile' {
       metadata {

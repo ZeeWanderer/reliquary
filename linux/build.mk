@@ -64,8 +64,10 @@ platform-help:
 	@echo 'With names, only those items are selected, e.g. make install tracker multitap kwin.'
 	@echo 'Use make uninstall kwin to remove the script.'
 	@echo 'Use make configure for the workspace or make icons library for the shelf artwork.'
+ifeq ($(locked_build),$(BUILD_DIR))
 icons: configure
 	cmake --build --preset "$(PRESET)" --config Release --parallel "$(JOBS)" --target icons
+endif
 
 desktop: install
 install update: $(if $(selected_apps),release)
