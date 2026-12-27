@@ -86,7 +86,8 @@ diff refspec 'Refspec — proposed Git desktop' {
         description 'Explicit endpoints, exact paths and selected hunk. Read-only comparisons share the renderer with staging.'
       }
       reads = component 'Visible reads' {
-        description 'Separate immutable object reads from mutable state. Coalesce invalidations per worktree and ignore late completions.'
+        metadata { implementation 'architecture/refspec-reads.c4' }
+        description 'Views choose the facts and detail they need. Shared queries choose providers. Refspec owns section reuse and active watch coverage. Coalesce invalidations per worktree and ignore late completions.'
       }
       history = component 'Revision walk' {
         description 'Freeze all selected local and remote tips once, independently of sidebar limits. Render the first batch before completing the count. Keep a compact revision order for random access and bound the detailed rows retained for each worktree.'
@@ -173,7 +174,7 @@ diff refspec 'Refspec — proposed Git desktop' {
       objects -> git 'Read immutable objects independently of the live index'
       reads -> working 'Reconcile a visible mutable view'
       working -> git 'Read real worktree and index state without optional writes'
-      reads -> git 'Read requested objects or reconcile affected paths'
+      reads -> git 'Validate repository identity and read bounded local metadata'
       actions -> git 'Run one verified operation'
       actions -> reads 'Invalidate only affected state'
     }
@@ -481,14 +482,14 @@ diff refspec 'Refspec — proposed Git desktop' {
       variant sequence
       title 'Browse sections without changing a checkout'
       refspec.dashboard -> refspec.session 'Restore disclosures for the active worktree. Search temporarily reveals matches'
-      refspec.dashboard -> refspec.reads 'Request each visible section. Cancel obsolete requests and reuse fresh results'
+      refspec.dashboard -> refspec.reads 'Request visible sections for this worktree. Cancel superseded requests'
       alt {
         when 'Collapsed' {
-          refspec.reads -> refspec.objects 'Count primary and linked registrations plus declared submodule paths. Skip absent metadata and avoid visiting target directories'
+          refspec.reads -> refspec.reads 'Count registrations and declared paths without visiting target directories'
           refspec.reads -> refspec.dashboard 'Light known counts including zero. Leave unavailable counts dark. Stop at 512+'
         }
         else 'Expanded or filtering' {
-          refspec.reads -> refspec.objects 'List worktrees and inspect individual submodule paths without initialization'
+          refspec.reads -> refspec.reads 'Reuse current declarations and resolve availability without initializing children'
           refspec.reads -> refspec.dashboard 'Show the rows, availability or error in this tab. F5 retries'
         }
       }
@@ -639,22 +640,24 @@ diff refspec 'Refspec — proposed Git desktop' {
       refspec.frame -> refspec.reads 'Observe only the visible worktree and its shared Git storage. Skip a redundant focus check after discovery. Recheck on return'
       refspec.git -> refspec.reads 'Classify path, index, stash and reference changes. Ignore transient locks'
       refspec.reads -> refspec.reads 'Merge bursts, scale the delay by measured read cost and keep one trailing request. Foreground work wins'
-      opt 'The root .gitmodules changed independently of refs' {
-        refspec.reads -> refspec.dashboard 'Invalidate only the submodule section. Continue normal file reconciliation without a history walk'
+      opt 'The root .gitmodules or worktree registrations changed' {
+        refspec.reads -> refspec.dashboard 'Refresh affected sections at the visible level of detail. Preserve simultaneous file and ref changes'
       }
-      alt {
-        when 'References, configuration or operation markers' {
-          refspec.reads -> refspec.objects 'Discover local tips and upstreams without touching the worktree index'
-          refspec.objects -> refspec.history 'Replace a changed revision snapshot. Keep an unchanged graph'
-          refspec.history -> refspec.dashboard 'Restore the review by object identity and reconcile the checkout'
-        }
-        when 'Files or index, Local Changes visible' {
-          refspec.reads -> refspec.working 'Use one status for both counts and paths. Resolve the selected side and patch'
-          refspec.working -> refspec.changes 'Publish the complete result only for the current request'
-        }
-        else 'Other visible pages' {
-          refspec.reads -> refspec.working 'Request counts only. Refresh an open stash list when its reflog changes'
-          refspec.working -> refspec.frame 'Update changed totals without replacing the visible comparison'
+      opt 'References, configuration or operation markers' {
+        refspec.reads -> refspec.objects 'Discover local tips and upstreams without touching the worktree index'
+        refspec.objects -> refspec.history 'Replace a changed revision snapshot. Keep an unchanged graph'
+        refspec.history -> refspec.dashboard 'Restore the review by object identity and reconcile the checkout'
+      }
+      opt 'Files, index, stash or checked-out revision changed' {
+        alt {
+          when 'Local Changes needs new rows' {
+            refspec.reads -> refspec.working 'Use one status for both counts and paths. Resolve the selected side and patch'
+            refspec.working -> refspec.changes 'Publish the complete result only for the current request'
+          }
+          else 'Only counts or stash data needed' {
+            refspec.reads -> refspec.working 'Request totals. Refresh an open stash list when its reflog changes'
+            refspec.working -> refspec.frame 'Keep exact totals independent of capped lists. Preserve the visible comparison'
+          }
         }
       }
       refspec.changes -> refspec.actions 'Request a reviewed write'

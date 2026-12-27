@@ -10,6 +10,8 @@ module;
 #include <memory>
 
 export module refspec.git;
+import reliquary.git.command;
+namespace refspec { class PathCache; }
 
 export namespace refspec {
 // Reachability flows from each frozen tip to its parents in date order.
@@ -19,23 +21,27 @@ struct Reach {
     bool tracked = false;
 };
 
-struct OwnershipError : std::runtime_error {
-    QString path;
-    explicit OwnershipError(QString root)
-        : std::runtime_error("Git rejected this repository because another account owns it."),path(root) {}
-};
+using OwnershipError = reliquary::git::OwnershipError;
 
 void trustDirectory(const QString &path,std::stop_token token);
 
-struct Repository {
+struct ProjectLocation {
+    bool operator==(const ProjectLocation &) const = default;
+    QString path, gitDir, commonDir, ownerName;
+    bool bare = false;
+};
+
+struct ProjectSummary {
+    QString head, branch, divergence;
+};
+
+struct Repository : ProjectLocation {
     bool operator==(const Repository &) const = default;
-    QString path, gitDir, commonDir, head, branch, operation;
-    QString ownerName;
+    QString head, branch, operation;
     QVariantList refs;
     QStringList tips, remotes;
     QString divergence, upstream, tracking;
     Reach reach;
-    bool bare = false;
     bool truncated = false;
 };
 
@@ -105,8 +111,25 @@ struct Patch {
     bool restyle(const Preferences &prefs,std::stop_token stop);
 };
 
-QVariantMap navigation(const Repository &repo, const QString &section, bool expanded, std::stop_token stop);
-Repository locate(QString directory, std::stop_token stop, bool moduleHint=false);
+enum class Section { Worktrees, Submodules };
+enum class Detail { Count, Rows };
+struct SectionResult {
+    int count = 0;
+    bool truncated = false;
+    QVariantList rows;
+};
+
+class Navigation {
+public:
+    Navigation();
+    SectionResult read(const ProjectLocation &repo,Section section,Detail detail,std::stop_token stop) const;
+    void invalidate(const QString &path) const;
+private:
+    std::shared_ptr<PathCache> declarations;
+};
+
+ProjectSummary projectSummary(const QString &directory,std::stop_token stop);
+ProjectLocation locate(QString directory, std::stop_token stop, bool moduleHint=false);
 Repository discover(QString directory, std::stop_token stop, bool moduleHint=false);
 QPair<QStringList,QString> findRepositories(const QString &path,std::stop_token stop);
 Page history(const QString &path, Cursor cursor, std::stop_token stop, const HistoryBlock &block={});
@@ -144,19 +167,29 @@ struct Tallies {
     int changes = -1, stashes = -1;
 };
 
+class WatchPlans {
+public:
+    WatchPlans();
+    void invalidate(const QString &path) const;
+private:
+    friend class WorktreeEvents;
+    std::shared_ptr<PathCache> plans;
+};
+
 class WorktreeEvents {
 public:
     enum Change : unsigned { Files=1, Stash=2, Refs=4, Modules=8, All=Files|Stash|Refs|Modules };
     // An empty worktree denotes a bare repository.
-    WorktreeEvents(const QString &root, const QString &gitDir, const QString &commonDir, std::stop_token stop);
+    WorktreeEvents(const WatchPlans &plans,const QString &root,const QString &gitDir,const QString &commonDir,std::stop_token stop);
     ~WorktreeEvents();
     WorktreeEvents(const WorktreeEvents &) = delete;
     WorktreeEvents &operator=(const WorktreeEvents &) = delete;
     int descriptor() const { return fd; }
     unsigned drain(std::stop_token stop);
+private:
+    friend Tallies readStatus(const QString &,std::stop_token,QList<Entry> *,WorktreeEvents *);
     void trackParents(QByteArrayView path);
     void reconcileDirectories(std::stop_token stop);
-private:
     int fd=-1;
 #ifdef Q_OS_MACOS
     struct Stream;
@@ -165,7 +198,9 @@ private:
     void watchRefs(std::stop_token stop);
     int local=-1, shared=-1, refs=-1, logs=-1, stashLog=-1, trees=-1, rootWatch=-1;
     QByteArray base;
-    QString common;
+    bool watchParent(const QByteArray &dir);
+    WatchPlans cache;
+    QString root, gitDir, common;
     QSet<int> refDirs;
     QSet<QByteArray> directories;
     QHash<int,QByteArray> watched;
@@ -173,7 +208,7 @@ private:
 #endif
 };
 
-Tallies readStatus(const QString &root, std::stop_token stop, QList<Entry> *entries=nullptr, WorktreeEvents *watch=nullptr);
+Tallies totals(const QString &root,std::stop_token stop,WorktreeEvents *watch);
 
 struct Snapshot {
     Location location;
@@ -235,6 +270,8 @@ QString webDestination(const QString &path,const QVariantMap &bases,const QStrin
                        const QString &source,const QString &base,const QString &local);
 QVariantMap gitSettings(const QString &path,bool local);
 void changeSetting(const QString &path,bool local,const QVariantMap &expected,const QString &value,bool remove);
+enum class WorkPage { Changes, Stashes };
+Snapshot workPage(const QString &path,WorkPage page,std::stop_token stop,WorktreeEvents *watch);
 Snapshot scan(const QString &path, const QString &section, std::stop_token stop,const QVariantMap &target={});
 Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, std::stop_token stop);
 using Progress = std::function<void(const QString &)>;
@@ -254,6 +291,7 @@ ComparisonFiles readSides(const Snapshot &state,int index,std::stop_token stop);
 }
 
 namespace refspec {
+Tallies readStatus(const QString &root,std::stop_token stop,QList<Entry> *entries,WorktreeEvents *watch);
 struct Runner;
 QVariantMap reviewReplay(const Runner &git,const QString &verb,const QString &id);
 QString replay(const Runner &git,const QVariantMap &review,const Command &cmd);

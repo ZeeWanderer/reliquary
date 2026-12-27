@@ -5,6 +5,7 @@ module;
 #include <functional>
 
 module refspec.git:command_p;
+import reliquary.git.metadata;
 
 namespace refspec {
 QString gitProgram();
@@ -33,8 +34,8 @@ struct Flow {
 };
 Flow configuredFlow(const Runner &git);
 QByteArray fetchConfig(const Runner &git);
-QByteArray stamp(const QString &root, const QByteArray &path);
+using reliquary::git::stamp;
 QString localName(const QByteArray &bytes);
-QString interrupted(const QString &gitDir);
+using reliquary::git::interrupted;
 QString cleanMessage(QString message);
 }

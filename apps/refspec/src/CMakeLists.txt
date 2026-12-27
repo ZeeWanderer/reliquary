@@ -9,7 +9,7 @@ else()
     target_sources(refspec_git PRIVATE events.cpp)
 endif()
 target_sources(refspec_git PUBLIC FILE_SET CXX_MODULES FILES git.cppm
-    PRIVATE FILE_SET internals TYPE CXX_MODULES FILES process_p.cppm command_p.cppm)
+    PRIVATE FILE_SET internals TYPE CXX_MODULES FILES process_p.cppm command_p.cppm cache_p.cppm)
 target_link_libraries(refspec_git PUBLIC Qt6::Core PRIVATE reliquary_git KF6::SyntaxHighlighting)
 set_target_properties(refspec_git PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 

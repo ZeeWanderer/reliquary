@@ -1,112 +1,45 @@
 module;
-#include <QElapsedTimer>
-#include <QProcess>
-#include <functional>
-#include <stdexcept>
+#include <QByteArray>
+#include <QFile>
+#include <QVariant>
 #include <stop_token>
 
 module refspec.git;
-import :process_p;
 import :command_p;
-import reliquary.git;
+import :cache_p;
 
 namespace refspec {
-Objects::Objects(const QString &directory, std::stop_token token)
-    : path(directory), stop(token), env(reliquary::git::environment())
-{
-    if (!scratch.isValid()) throw std::runtime_error("Cannot create the temporary index directory.");
-    env.insert("GIT_INDEX_FILE", scratch.filePath("index"));
-    env.insert("GIT_PAGER", "cat");
-    env.remove("GIT_CONFIG_PARAMETERS");
-    env.remove("GIT_CONFIG_COUNT");
-}
+Navigation::Navigation() : declarations(std::make_shared<PathCache>()) {}
+void Navigation::invalidate(const QString &path) const { declarations->invalidate(path); }
+WatchPlans::WatchPlans() : plans(std::make_shared<PathCache>()) {}
+void WatchPlans::invalidate(const QString &path) const { plans->invalidate(path); }
 
-void Objects::check() const
+Snapshot workPage(const QString &path,WorkPage page,std::stop_token stop,WorktreeEvents *watch)
 {
-    if (stop.stop_requested()) throw std::runtime_error("Read cancelled.");
-}
-
-QByteArray Objects::read(QStringList args, int limit, bool allowMissing,
-                         const std::function<void(QByteArrayView)> &consume, const QByteArray &input,bool rawChunks) const
-{
-    check();
-    QProcess child;
-    child.setWorkingDirectory(path);
-    const bool opening=args.contains("--absolute-git-dir") && args.contains("--is-bare-repository");
-    auto environment=env;
-    if (opening) environment.insert("LC_ALL","C");
-    child.setProcessEnvironment(environment);
-    if (input.isEmpty()) child.setStandardInputFile(QProcess::nullDevice());
-    if (!opening) child.setStandardErrorFile(QProcess::nullDevice());
-    child.start(gitProgram(), QStringList{"--no-pager", "-c", "core.fsmonitor=false",
-                "-c", "log.showSignature=false", "-c", "color.ui=false"} + args, input.isEmpty() ? QIODevice::ReadOnly : QIODevice::ReadWrite);
-    if (!child.waitForStarted(3000))
-        throw std::runtime_error("Cannot start Git. Check the directory and Git installation.");
-
-    if (!input.isEmpty()) {
-        child.write(input);
-        child.closeWriteChannel();
-    }
-    QElapsedTimer timer;
-    timer.start();
-    QByteArray data;
-    const int timeout = consume ? 120000 : 15000;
-    auto collect = [&] {
-        data += child.readAllStandardOutput();
-        if (!consume) return;
-        int begin = 0;
-        try {
-            if (rawChunks) {
-                if (!data.isEmpty()) consume(data);
-                data.clear();
-                return;
-            }
-            for (;;) {
-                const auto end = data.indexOf('\n',begin);
-                if (end<0) break;
-                consume(QByteArrayView(data).sliced(begin,end-begin));
-                begin = end+1;
-            }
-            data.remove(0,begin);
-        } catch (...) {
-            child.kill();
-            child.waitForFinished(1000);
-            throw;
-        }
-    };
-    // Bound even a continuous stream. Only the active worker owns the child.
-    while (child.state() != QProcess::NotRunning) {
-        child.waitForReadyRead(25);
-        collect();
-        if (stop.stop_requested() || timer.elapsed() > timeout || data.size() > limit) {
-            child.kill();
-            child.waitForFinished(1000);
-            check();
-            if (timer.elapsed() > timeout) throw std::runtime_error("Git timed out. Retry when storage is available.");
-            throw std::runtime_error("This result is too large to display.");
+    Runner git{path,stop};
+    Snapshot result;
+    result.location = identify(git);
+    if (page==WorkPage::Changes && !result.location.operation.isEmpty()) {
+        QFile todo(result.location.gitDir+"/sequencer/todo");
+        if (todo.open(QIODevice::ReadOnly)) {
+            const auto steps=todo.read(1024*1024).trimmed().split('\n');
+            if (!steps.first().isEmpty()) result.info["progress"]=QString(" · %1 remaining · ").arg(steps.size())+
+                QString::fromUtf8(steps.first()).section(' ',1).left(96);
         }
     }
-    collect();
-    check();
-    if (data.size() > limit) throw std::runtime_error("This result is too large to display.");
-    if (opening && child.exitCode()!=0) {
-        const auto line=child.readAllStandardError().split('\n').first();
-        const QByteArray prefix="fatal: detected dubious ownership in repository at '";
-        if (line.startsWith(prefix) && line.endsWith('\'')) {
-            const auto root=line.sliced(prefix.size(),line.size()-prefix.size()-1);
-            if (root.isValidUtf8()) throw OwnershipError(QString::fromUtf8(root));
+    if (page==WorkPage::Stashes) {
+        const auto log = git.run({"stash","list","--max-count=500","--format=%H%x00%P%x00%gs%x00%cr","-z"});
+        const auto fields = log.split('\0');
+        for (int i=0;i+3<fields.size();i+=4) {
+            auto parents = QString::fromLatin1(fields.at(i+1)).split(' ',Qt::SkipEmptyParts);
+            result.stashes << QVariantMap{{"id",QString::fromLatin1(fields.at(i))},{"parents",parents},
+                {"title",QString::fromUtf8(fields.at(i+2))},{"age",QString::fromUtf8(fields.at(i+3))}};
         }
+        if (result.stashes.size()<500) result.tallies.stashes=int(result.stashes.size());
+    } else {
+        result.tallies = readStatus(path,stop,&result.entries,watch);
     }
-    if (child.exitStatus() != QProcess::NormalExit ||
-        (child.exitCode() && !(allowMissing && child.exitCode() == 1)))
-        throw std::runtime_error("Git could not read this revision. Check local objects and refresh the project.");
-    return data;
-}
-
-QString Objects::line(QStringList args, bool allowMissing) const
-{
-    auto value = read(std::move(args), 65536, allowMissing);
-    if (value.endsWith('\n')) value.chop(1);
-    return QString::fromUtf8(value);
+    checkLocation(git,result.location);
+    return result;
 }
 }

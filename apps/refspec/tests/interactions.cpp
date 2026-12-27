@@ -68,7 +68,8 @@ int main(int argc,char **argv)
     git({"config","user.email","test@example.invalid"});
     save("score.txt","first\n");
     git({"add","score.txt"}); git({"commit","-qm","First"});
-    if (app.arguments().value(2)=="cabinet" || app.arguments().value(2)=="external") {
+    const bool reads=app.arguments().value(2)=="reads";
+    if (app.arguments().value(2)=="cabinet" || app.arguments().value(2)=="external" || reads) {
         check(QDir().mkpath("engine/audio"));
         save("engine/audio/mix.cpp","first\n");
         git({"add","engine/audio/mix.cpp"}); git({"commit","-qm","Nested file"});
@@ -78,6 +79,12 @@ int main(int argc,char **argv)
         git({"remote","add","origin",home.path()+"/origin"});
         git({"push","-qu","origin","master"});
         git({"clone","-q","../origin","../peer"});
+    }
+    if (reads) {
+        git({"worktree","add","-q","--detach","../linked"});
+        git({"branch","upstream"});
+        git({"branch","--set-upstream-to=upstream","master"});
+        save(".gitmodules","[submodule \"one\"]\n path = one\n");
     }
     Browser browser;
     browser.remember(true);
@@ -100,8 +107,93 @@ int main(int argc,char **argv)
     };
     const bool counts=app.arguments().value(2)=="counts";
     const auto countTrace=home.filePath("count-commands");
-    if (counts) qputenv("GIT_TRACE2_EVENT",countTrace.toUtf8());
+    if (counts || reads) qputenv("GIT_TRACE2_EVENT",countTrace.toUtf8());
     browser.open(root); wait();
+    if (reads) {
+        const auto trace=[&] {
+            QFile file(countTrace);
+            check(file.open(QIODevice::ReadOnly));
+            return file.readAll();
+        };
+        const auto until=[&](auto condition) {
+            check(QTest::qWaitFor([&]{return !browser.busy() && !work.busy() && condition();},10000));
+            wait();
+        };
+        const auto reported=[&](int n) {
+            return browser.sections().value("submodules").toMap().value("count",-1).toInt()==n;
+        };
+        until([&]{return work.changeCount()==1 && reported(1);});
+        const auto cold=trace();
+        check(cold.count("\"--no-includes\"")==1);
+        Repositories saved;
+        saved.opened(root,true);
+        saved.refresh(root);
+        until([&]{return !saved.scanning();});
+        check(saved.message().contains("master") && saved.message().contains("↑0  ↓0"));
+        const auto summary=trace().sliced(cold.size());
+        check(!summary.contains("show-ref") && !summary.contains("--sort=refname") &&
+              !summary.contains("--show-stash") && !summary.contains("ls-files"));
+        browser.open("../linked"); wait();
+        until([&]{return work.changeCount()==0 && reported(0);});
+        const auto first=trace();
+        // A hidden tab retains names only. Files can change without touching the index.
+        save("engine/audio/mix.cpp","different\n");
+        browser.activate(0);
+        until([&]{return work.changeCount()==2 && reported(1);});
+        const auto warm=trace().sliced(first.size());
+        check(!warm.contains("ls-files") && !warm.contains("--no-includes") && warm.contains("--show-stash"));
+        save("engine/audio/mix.cpp","first\n");
+        until([&]{return work.changeCount()==1;}); // A fresh native subscription saw the nested save.
+
+        browser.activate(1);
+        until([&]{return work.root()!=root && work.changeCount()==0;});
+        check(QDir().mkpath("new/clean"));
+        save("new/clean/file","initial");
+        git({"add","new/clean/file"});
+        git({"commit","-qm","New subtree"});
+        save(".gitmodules","[submodule \"one\"]\n path = one\n[submodule \"two\"]\n path = two\n");
+        const auto second=trace().size();
+        browser.activate(0);
+        until([&]{return work.root()==root && reported(2) && trace().sliced(second).contains("--show-stash");});
+#ifdef Q_OS_LINUX
+        check(trace().sliced(second).count("\"ls-files\",\"--cached\"")==1);
+#endif
+        save("new/clean/file","modified");
+        until([&]{return work.changeCount()==2;});
+        const auto refreshed=trace().size();
+        browser.refresh();
+        until([&]{return reported(2) && trace().sliced(refreshed).contains("--no-includes");});
+        git({"rm","--cached","-q","new/clean/file"});
+        work.show("changes"); wait();
+        check(work.files().size()==3 && work.changeCount()==2);
+        work.show("dashboard"); wait();
+        git({"add","new/clean/file"});
+        const auto a=git({"stash","create","first"}).trimmed();
+        const auto b=git({"stash","create","second"}).trimmed();
+        check(!a.isEmpty() && !b.isEmpty() && a!=b);
+        QByteArray commands;
+        for (int i=0;i<501;++i)
+            commands+="start\nupdate refs/stash "+(i%2 ? a : b)+"\ncommit\n";
+        QProcess updates;
+        updates.start("git",{"-c","core.fsync=none","update-ref","--stdin","--create-reflog","-m","Fixture"});
+        updates.write(commands);
+        updates.closeWriteChannel();
+        check(updates.waitForFinished(30000) && !updates.exitCode());
+        until([&]{return work.stashCount()==501;});
+        work.show("stashes"); wait();
+        check(work.stashes().size()==500 && work.stashCount()==501);
+        work.show("dashboard"); wait();
+        // A bare repository and paths with ambiguous line boundaries require
+        // separate identity reads. Both must still open correctly.
+        const auto unusual=home.filePath("name\nwith newline");
+        git({"init","-q","-b","master",unusual});
+        browser.open(unusual); wait();
+        check(work.root()==unusual && !work.bare());
+        git({"init","-q","--bare","../empty.git"});
+        browser.open("../empty.git"); wait();
+        check(work.bare() && work.root()==home.filePath("empty.git"));
+        return 0;
+    }
     if (counts) {
         work.checkUpdates(); // First activation before the initial toolbar status.
         const auto trace=[&] {
@@ -136,6 +228,14 @@ int main(int argc,char **argv)
         save("score.txt","another edit\n");
         check(QTest::qWaitFor([&]{return work.changeCount()==2;}));
         check(trace().count("\"--no-includes\"")==calls);
+        const auto permissions=QFile::permissions(".gitmodules");
+        check(QFile::setPermissions(".gitmodules",QFileDevice::WriteOwner));
+        if (!QFileInfo(".gitmodules").isReadable()) {
+            totals("2","");
+            check(browser.sections()["submodules"].toMap().contains("error"));
+        }
+        check(QFile::setPermissions(".gitmodules",permissions));
+        totals("2","1");
         QByteArray many;
         for (int i=0;i<513;++i) many+="[submodule \"m"+QByteArray::number(i)+"\"]\n path = m"+QByteArray::number(i)+"\n";
         save(".gitmodules",many);

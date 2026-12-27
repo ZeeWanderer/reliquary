@@ -99,6 +99,13 @@ int main(int argc,char **argv)
     const auto modules=browser.sections()["submodules"].toMap()["rows"].toList();
     check(modules.size()==3 && modules.first().toMap()["detail"]=="Initialized" &&
           modules.at(1).toMap()["detail"]=="Uninitialized" && modules.at(2).toMap()["detail"]=="Unavailable");
+    if (trace.isOpen()) {
+        check(trace.seek(0));
+        const auto data=trace.readAll();
+        check(data.count("\"--no-includes\"")==1); // Count and rows share the same declarations.
+        check(data.count("\"--is-bare-repository\"")==1);
+        check(data.contains("\"--absolute-git-dir\",\"--path-format=absolute\",\"--git-common-dir\",\"--show-toplevel\""));
+    }
     filter->setProperty("text","");
     check(!hasRow("heads/master") && !hasRow("remotes/up/topic/remote"));
     browser.disclose("heads",true);

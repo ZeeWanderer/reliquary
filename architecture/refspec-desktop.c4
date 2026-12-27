@@ -70,7 +70,7 @@ model {
     }
     workingGit = component 'Worktree Git commands' {
       metadata { source 'apps/refspec/src/work.cpp' status 'apps/refspec/src/status.cpp' partition 'apps/refspec/src/command_p.cppm' configuration 'apps/refspec/src/configuration.cpp' }
-      description 'Use the worktree index for status, stash inspection and working previews. Read both tallies with porcelain v2 and the stash header. Materialize path metadata only for Local Changes. Capture identity and path metadata. Allow transport for explicit remote operations.'
+      description 'Use the worktree index for tracked path enumeration, stash inspection and working previews. Only Local Changes needs file stamps and split rows. Capture identity and path metadata. Allow transport for explicit remote operations.'
     }
     lfs = component 'Git LFS review and execution' {
       metadata { source 'apps/refspec/src/lfs.cpp' test 'apps/refspec/tests/interactions.cpp' locks 'apps/refspec/tests/lfs-locks.py' }
@@ -101,7 +101,7 @@ model {
       description 'Keep toolbar keys mounted while their modes change. Follow the requested file immediately in the list. Hold the last complete comparison with patch actions blocked until the current request publishes its path, content and actions together. Drop superseded deliveries. A failed read shows the new path with its error. Build navigation and overview data for both layouts on the reader thread. Restyle the current patch from bounded syntax inputs. Request a new comparison for changed filters, context or missing input. Keep the wheel target in display pixels across variable row estimates. Share vertical travel across both sides. Compare available gitlink commits locally without lazy fetch. Navigate individual changes within hunks. Keep Change and Hunk in fixed display slots as positions change. Slide a clear cursor above the recessed map. Keep both raised metal runners and their end marks outside the change lanes. Use a single vertical drag target for the map and grip. Size the cursor from the page and row count. Match the same fractional position in the rows and the viewport during dragging and wheel scrolling. Measure short diffs that overflow only through wrapping. Show both sides, line lookup, context, whitespace and rendering controls. Select characters independently of line actions. Export a Git patch from the reviewed endpoints. Show bounded image and byte pairs or local submodule IDs. Provide file snapshots to external comparisons on demand. Load LikeC4 through the KDE syntax add-on path. Allow higher-version definitions of the same name to replace it. Link KDE Syntax Highlighting on the reader workers. Cache line states and displayed spans separately per path, side and language. Invalidate on definition changes. Budget 8 MiB per reader for line state. Fall back to plain text beyond the per-side limits of 1 MiB, 80000 lines, a 16 KiB line or 1.5 seconds. Keep staging bytes separate and refuse partial writes while whitespace is hidden.'
     }
     git = component 'Local Git object reads' {
-      metadata { source 'apps/refspec/src/git.cpp' partition 'apps/refspec/src/process_p.cppm' tests 'apps/refspec/tests/repository.py' }
+      metadata { source 'shared/git/command.cpp' partition 'apps/refspec/src/process_p.cppm' tests 'apps/refspec/tests/repository.py' }
       description 'Run Git off the UI thread. Supply a private absent index. Bound process output and duration. No polling or working tree status scan.'
     }
     launcher -> main 'Open a directory or file'
@@ -110,12 +110,10 @@ model {
     window -> repositories 'Show saved projects at startup or on Ctrl+R'
     window -> browser 'Switch, move or close a project tab'
     repositories -> browser 'Activate the existing tab or open the selected path'
-    repositories -> history 'Validate repository candidates only on an explicit folder scan'
     dashboard -> browser 'Request the visible project and selection'
     dashboard -> navigation 'Show counts on open. Filter and expand sections for details'
     navigation -> browser 'Select a scope or activate a worktree'
     browser -> navigation 'Cancel obsolete section reads. Reuse current rows for collapsed counts'
-    navigation -> git 'Check registration markers and local configuration. Reserve checkout probes for details'
     window -> settings 'Open or raise Settings'
     window -> reference 'Read active bindings before the overlay takes focus'
     settings -> reference 'Offer help for the settings draft'
@@ -134,13 +132,9 @@ model {
     commands -> browser 'Search, compare and inspect revisions'
     commands -> workspace 'Prepare actions or discover external destinations separately'
     browser -> workspace 'Bind visible worktree and branch'
-    workspace -> browser 'Recheck refs independently of status. Refresh the submodule section alone for a .gitmodules edit'
     workPage -> workspace 'Request preview, edit draft or submit a change'
     window -> workspace 'Report visibility, focus and reviews that must stay stable'
     workspace -> tools 'Resolve available actions and launch arguments'
-    workspace -> observation 'Subscribe for the visible worktree. Retire the previous subscription'
-    observation -> workspace 'Merge affected scopes behind a bounded delay'
-    workspace -> workingGit 'Count worktree paths and stashes. Load selected paths on demand'
     workspace -> operations 'Submit one bound operation'
     workspace -> window 'Report progress, cancellation, results or stale state'
     operations -> workingGit 'Recheck and execute'
@@ -150,7 +144,6 @@ model {
     operations -> integration 'Execute the approved order or checkout policy'
     workingGit -> patch 'Parse and decorate a selected file'
     workspace -> patch 'Compare a saved path'
-    browser -> history 'Read refs or inspect a commit'
     browser -> timeline 'Bind the active reference or search'
     dashboard -> timeline 'Report the visible range and scroll position'
     timeline -> history 'Get the first rows, the revision order or a visible batch'
@@ -167,7 +160,7 @@ model {
   refspecApp.dashboard -> reliquary.motion 'Scroll history and file lists'
   refspecApp.workPage -> reliquary.motion 'Scroll file groups and the draft independently'
   refspecApp.patch -> reliquary.motion 'Seek by dragging the change map'
-  refspecApp.git -> reliquary.gitEnv 'Start from the local Git environment'
+  refspecApp.git -> reliquary.gitCommand 'Bind the selected executable and an isolated index for object reads'
   refspecApp.workingGit -> reliquary.gitEnv 'Isolate project selection and SSH prompts'
 }
 views {
@@ -180,10 +173,14 @@ views {
     title 'Refspec · active tab refresh and foreground priority'
     include refspecApp.window, refspecApp.dashboard, refspecApp.workPage, refspecApp.workspace, refspecApp.observation
     include refspecApp.browser, refspecApp.navigation, refspecApp.timeline, refspecApp.history, refspecApp.workingGit, refspecApp.operations
+    include refspecApp.reads, refspecApp.metadataReads, refspecApp.readCache
+    include refspecApp.reads -> refspecApp.git
+    include reliquary.gitQueries, reliquary.gitMetadata
   }
   view refspecDesktop of refspecApp {
     title 'Refspec · history, worktrees and Git commands'
     include refspecApp.*
     include reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.motion, reliquary.gitEnv
+    include reliquary.gitQueries, reliquary.gitCommand, reliquary.gitMetadata
   }
 }

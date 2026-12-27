@@ -9,6 +9,8 @@ module;
 
 module refspec.git;
 import :command_p;
+import :cache_p;
+import reliquary.git.metadata;
 
 namespace refspec {
 namespace {
@@ -21,23 +23,31 @@ int watchDirectory(int fd,const QByteArray &path)
 }
 
 // Installation, topology repair and draining share the serial workspace reader.
+bool WorktreeEvents::watchParent(const QByteArray &dir)
+{
+    if (directories.contains(dir)) return true;
+    if (directories.size()>=directoryLimit) return false;
+    const int wd=watchDirectory(fd,base+'/'+dir);
+    if (wd<0) return false;
+    if (watched.contains(wd)) directories.remove(watched.value(wd));
+    watched[wd]=dir;
+    directories.insert(dir);
+    return true;
+}
+
 void WorktreeEvents::trackParents(QByteArrayView path)
 {
     if (fd<0) return;
-    for (auto slash=path.lastIndexOf('/');slash>0 && directories.size()<directoryLimit;slash=path.lastIndexOf('/',slash-1)) {
+    for (auto slash=path.lastIndexOf('/');slash>0;slash=path.lastIndexOf('/',slash-1)) {
         const auto dir=path.first(slash).toByteArray();
         if (directories.contains(dir)) break;
-        const int wd=watchDirectory(fd,base+'/'+dir);
-        if (wd>=0) {
-            if (watched.contains(wd)) directories.remove(watched.value(wd));
-            watched[wd]=dir;
-            directories.insert(dir);
-        }
+        watchParent(dir);
     }
 }
 
-WorktreeEvents::WorktreeEvents(const QString &root,const QString &gitDir,const QString &commonDir,std::stop_token stop)
-    : base(QFile::encodeName(root)), common(commonDir)
+WorktreeEvents::WorktreeEvents(const WatchPlans &plans,const QString &root,const QString &gitDir,
+                               const QString &commonDir,std::stop_token stop)
+    : base(QFile::encodeName(root)), cache(plans), root(root), gitDir(gitDir), common(commonDir)
 {
     fd=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
     if (fd<0) return; // Focus and explicit refresh still work without inotify.
@@ -56,15 +66,42 @@ void WorktreeEvents::reconcileDirectories(std::stop_token stop)
     if (fd<0 || base.isEmpty() || !newDirectory || !newIndex || directories.size()>=directoryLimit) return;
     newDirectory=newIndex=false;
     try {
-        const auto files=Runner{QFile::decodeName(base),stop}.run({"ls-files","--cached","-z"}, {},false,false,16*1024*1024);
-        for (qsizetype i=0;i<files.size() && directories.size()<directoryLimit && !stop.stop_requested();) {
+        const auto index=reliquary::git::metadata(gitDir,"index");
+        const bool cacheable=index.kind==reliquary::git::Kind::Regular && rootWatch>=0 && local>=0;
+        const auto input=cache.plans->lookup(root,gitDir,common,index.stamp);
+        if (cacheable && input.paths) {
+            bool complete=true;
+            for (const auto &dir : *input.paths) {
+                if (stop.stop_requested()) return;
+                if (!watchParent(dir)) { complete=false; break; }
+            }
+            if (complete && stamp(gitDir,"index")==index.stamp) return;
+            cache.invalidate(root);
+        }
+        // Build this set only from the index. Status can add parents of
+        // untracked files to the live subscription, never to the saved plan.
+        const auto files=Runner{root,stop}.run({"ls-files","--cached","-z"}, {},false,false,16*1024*1024);
+        QSet<QByteArray> tracked;
+        bool complete=cacheable;
+        for (qsizetype i=0;i<files.size();) {
+            if (stop.stop_requested()) return;
             const auto end=files.indexOf('\0',i);
-            if (end<0) break;
-            trackParents(QByteArrayView(files).sliced(i,end-i));
+            if (end<0) return;
+            const auto path=QByteArrayView(files).sliced(i,end-i);
+            for (auto slash=path.lastIndexOf('/');slash>0;slash=path.lastIndexOf('/',slash-1)) {
+                const auto dir=path.first(slash).toByteArray();
+                if (tracked.contains(dir)) break;
+                if (tracked.size()>=directoryLimit) return;
+                tracked.insert(dir);
+                if (!watchParent(dir)) complete=false;
+            }
             i=end+1;
         }
+        if (complete && stamp(gitDir,"index")==index.stamp)
+            cache.plans->store(root,input,tracked.values(),stop);
     } catch (const std::exception &) {
-        // Watch the root and Git metadata even if the directory list exceeds the budget.
+        // Keep root and Git metadata coverage. Focus and F5 still reconcile.
+        cache.invalidate(root);
     }
 }
 
@@ -93,7 +130,7 @@ void WorktreeEvents::watchRefs(std::stop_token stop)
 unsigned WorktreeEvents::drain(std::stop_token stop)
 {
     unsigned dirty=0;
-    bool topology=false;
+    bool topology=false, invalidate=false;
     alignas(inotify_event) char buffer[16384];
     // Limit a single delivery even under a continuous build or checkout.
     for (int batch=0;batch<16 && !stop.stop_requested();++batch) {
@@ -107,14 +144,16 @@ unsigned WorktreeEvents::drain(std::stop_token stop)
             const bool dir=event->mask&IN_ISDIR;
             if (event->mask&IN_Q_OVERFLOW) {
                 dirty=All;
+                invalidate=true;
                 newDirectory=newIndex=true;
                 topology=true;
             } else if (event->mask&IN_IGNORED) {
+                if (wd==local || wd==rootWatch || watched.contains(wd)) invalidate=true;
                 refDirs.remove(wd);
                 directories.remove(watched.take(wd));
             } else if (wd==local || wd==shared) {
                 // For a normal checkout both descriptors are the same.
-                if (wd==local && name=="index") { dirty|=Files; newIndex=true; }
+                if (wd==local && name=="index") { dirty|=Files; newIndex=true; invalidate=true; }
                 if (wd==local && (name=="HEAD" || name=="config.worktree" || name=="MERGE_HEAD" ||
                     name=="CHERRY_PICK_HEAD" || name=="REVERT_HEAD" || name=="rebase-merge" ||
                     name=="rebase-apply" || name=="sequencer")) dirty|=Refs;
@@ -134,6 +173,7 @@ unsigned WorktreeEvents::drain(std::stop_token stop)
                 dirty|=Files;
                 if (wd==rootWatch && name==".gitmodules") dirty|=Modules;
                 if (dir && (event->mask&(IN_CREATE|IN_MOVED_TO))) newDirectory=true;
+                if (event->mask&IN_MOVE_SELF) invalidate=true;
                 if ((event->mask&IN_MOVE_SELF) && watched.contains(wd)) {
                     directories.remove(watched.take(wd));
                     inotify_rm_watch(fd,wd);
@@ -141,6 +181,7 @@ unsigned WorktreeEvents::drain(std::stop_token stop)
             }
         }
     }
+    if (invalidate) cache.invalidate(root);
     if (topology) watchRefs(stop);
     return dirty;
 }

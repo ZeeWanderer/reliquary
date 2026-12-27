@@ -71,6 +71,7 @@ public:
     void setReviewHeld(bool held);
     void setBrowsing(bool active);
     void recheckRefs();
+    void forgetReads(const QString &root);
     void setTallyVisible(bool visible);
     QVariantList stashes() const;
     int stash() const;
@@ -154,6 +155,7 @@ signals:
     void prepared(const QString &action);
     void projectReady(const QString &path,const QString &group);
     void referencesChanged();
+    void declarationsInvalidated(const QString &root);
     void modulesChanged();
     void refreshingPreview();
     void changedHead(const QString &path);

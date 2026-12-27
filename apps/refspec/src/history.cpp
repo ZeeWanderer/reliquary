@@ -14,6 +14,7 @@ module;
 module refspec.git;
 import :process_p;
 import :command_p;
+import reliquary.git.queries;
 
 namespace refspec {
 namespace {
@@ -77,36 +78,20 @@ QPair<QStringList,QString> findRepositories(const QString &path,std::stop_token 
     return {found,limited ? "Scan limit reached" : skipped ? QString("Skipped %1 invalid").arg(skipped) : QString{}};
 }
 
-Repository locate(QString directory, std::stop_token stop, bool moduleHint)
+ProjectLocation locate(QString directory, std::stop_token stop, bool moduleHint)
 {
-    const QFileInfo file(directory);
-    if (!file.exists()) throw std::runtime_error("This folder is missing. Open another worktree or retry.");
-    Objects git(file.isDir() ? file.canonicalFilePath() : file.canonicalPath(),stop);
-    Repository repo;
-    try {
-        // Only split the fixed boolean. A repository directory may contain newlines.
-        const auto identity = git.line({"rev-parse","--is-bare-repository","--absolute-git-dir"});
-        const auto boundary = identity.indexOf('\n');
-        if (boundary<0) throw std::runtime_error("Incomplete repository identity.");
-        repo.bare = identity.left(boundary)=="true";
-        repo.gitDir = identity.mid(boundary+1);
-    } catch (const OwnershipError &) {
-        throw;
-    } catch (const std::exception &) {
-        git.check();
-        throw std::runtime_error("Cannot open a Git repository here. Check the folder, ownership and Git installation.");
-    }
-    repo.path = repo.bare ? repo.gitDir : git.line({"rev-parse","--show-toplevel"});
+    const auto location=reliquary::git::locate({directory,gitProgram(),stop});
+    ProjectLocation repo{location.root,location.gitDir,location.commonDir,{},location.bare};
     // A gitfile can refer to a linked worktree, an absorbed submodule or
     // an independent repository with separate storage. Never infer a parent
     // from the working directory hierarchy or parse a previous tab label.
     if (!repo.bare && (moduleHint || repo.gitDir!=repo.path+"/.git")) {
-        repo.commonDir=git.line({"rev-parse","--path-format=absolute","--git-common-dir"});
         QString owner;
         if (repo.commonDir!=repo.gitDir) {
             owner=repo.commonDir;
             if (owner.endsWith("/.git")) owner.chop(5);
         } else {
+            Objects git(repo.path,stop);
             try {
                 owner=git.line({"rev-parse","--show-superproject-working-tree"});
             } catch (const std::exception &) {
@@ -119,16 +104,48 @@ Repository locate(QString directory, std::stop_token stop, bool moduleHint)
     return repo;
 }
 
-Repository discover(QString directory, std::stop_token stop, bool moduleHint)
+namespace {
+template<typename T>
+void readHead(const Objects &git,T &repo)
 {
-    auto repo=locate(directory,stop,moduleHint);
-    Objects git(repo.path,stop);
-    if (repo.commonDir.isEmpty()) repo.commonDir = git.line({"rev-parse","--path-format=absolute","--git-common-dir"});
-    if (!repo.bare) repo.operation = interrupted(repo.gitDir);
     repo.branch = git.line({"symbolic-ref","-q","HEAD"},true);
     if (repo.branch.startsWith("refs/heads/")) repo.branch.remove(0,11);
     repo.head = git.line({"rev-parse","--verify","--quiet","HEAD^{commit}"},true);
     if (!repo.head.isEmpty() && !objectName(repo.head)) throw std::runtime_error("Invalid HEAD.");
+}
+
+QString divergence(const Objects &git,const QString &head,const QString &tracking)
+{
+    if (tracking.isEmpty() || head.isEmpty()) return "Upstream missing";
+    const auto counts = tracking==head ? QStringList{"0","0"} :
+        git.line({"rev-list","--count","--left-right",head+"..."+tracking,"--"}).split('\t');
+    return "↑"+counts.value(0)+"  ↓"+counts.value(1);
+}
+}
+
+ProjectSummary projectSummary(const QString &directory,std::stop_token stop)
+{
+    const auto location=reliquary::git::locate({directory,gitProgram(),stop});
+    Objects git(location.root,stop);
+    ProjectSummary result;
+    readHead(git,result);
+    if (result.branch.isEmpty() || result.head.isEmpty()) return result;
+    const auto branch="refs/heads/"+result.branch;
+    const auto ref=git.line({"for-each-ref","--count=1","--format=%(refname)%00%(upstream)",branch}).split(QChar(0));
+    if (ref.value(0)==branch && !ref.value(1).isEmpty()) {
+        const auto tip=git.line({"rev-parse","--verify","--quiet",ref[1]+"^{commit}"},true);
+        result.divergence=divergence(git,result.head,tip);
+    }
+    return result;
+}
+
+Repository discover(QString directory, std::stop_token stop, bool moduleHint)
+{
+    Repository repo;
+    static_cast<ProjectLocation &>(repo)=locate(directory,stop,moduleHint);
+    Objects git(repo.path,stop);
+    if (!repo.bare) repo.operation = interrupted(repo.gitDir);
+    readHead(git,repo);
     // The sidebar limit must never bound the immutable history snapshot.
     QSet<QString> seen;
     auto addTip = [&](const QString &id) {
@@ -203,10 +220,8 @@ Repository discover(QString directory, std::stop_token stop, bool moduleHint)
     if (!tracking.isEmpty() && !repo.head.isEmpty()) {
         repo.reach.tracked = true;
         repo.reach.tips[tracking] |= Upstream;
-        const auto counts = tracking==repo.head ? QStringList{"0","0"} :
-            git.line({"rev-list","--count","--left-right",repo.head+"..."+tracking,"--"}).split('\t');
-        repo.divergence = "↑"+counts.value(0)+"  ↓"+counts.value(1);
-    } else if (!upstream.isEmpty()) repo.divergence = "Upstream missing";
+    }
+    if (!upstream.isEmpty()) repo.divergence=divergence(git,repo.head,tracking);
     return repo;
 }
 

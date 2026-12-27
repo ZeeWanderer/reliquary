@@ -175,6 +175,7 @@ struct Workspace::State {
         int statusMs=0;
     };
     std::shared_ptr<Events> events;
+    refspec::WatchPlans plans;
     std::unique_ptr<QSocketNotifier> notifier;
     std::stop_source observation,tallyStop;
     QTimer delay;
@@ -247,6 +248,7 @@ struct Workspace::State {
                         notifier->setEnabled(true);
                         const auto flags=read->result();
                         if (flags) notified=true;
+                        if (flags&Events::Modules) emit ui.declarationsInvalidated(root);
                         requestUpdate(flags);
                     });
                     read->setFuture(QtConcurrent::run(&pool,[watch=events,token] { return watch->drain(token); }));
@@ -254,8 +256,8 @@ struct Workspace::State {
             }
             resume();
         });
-        task->setFuture(QtConcurrent::run(&pool,[path=bare?QString{}:root,git=gitDir,common=commonDir,token] {
-            return std::make_shared<Events>(path,git,common,token);
+        task->setFuture(QtConcurrent::run(&pool,[plans=plans,path=bare?QString{}:root,git=gitDir,common=commonDir,token] {
+            return std::make_shared<Events>(plans,path,git,common,token);
         }));
     }
 
@@ -295,7 +297,8 @@ struct Workspace::State {
         notified=false;
         if (stale) { stale=false; emit ui.activityChanged(); }
         if (pending&Events::Refs) {
-            // Discovery already invalidates both navigation sections.
+            // Discovery reissues visible section requests. A focus check has
+            // no invalidation evidence of its own, so keep verified inputs.
             pending&=~(Events::Refs|Events::Modules);
             emit ui.referencesChanged();
             return; // Resume after discovery. A new HEAD may also replace this page.
@@ -349,8 +352,7 @@ struct Workspace::State {
                 // another read and one-time watch setup should not slow future updates.
                 QElapsedTimer timer;
                 timer.start();
-                if (watch) watch->reconcileDirectories(token);
-                result.totals=refspec::readStatus(path,token,nullptr,watch.get());
+                result.totals=refspec::totals(path,token,watch.get());
                 result.statusMs=int(timer.elapsed());
             } catch (const std::exception &) {
                 // Leave unavailable counters dark. The page owns visible errors.
@@ -520,6 +522,8 @@ struct Workspace::State {
                 const auto mode=prefs.value("modulePolicy").toString();
                 inspectCheckout=mode=="Ask" || mode=="Update";
             }
+            plans.invalidate(path);
+            emit ui.declarationsInvalidated(path);
             emit ui.completed(action,ok);
             emit ui.activityChanged();
             if (action=="gitSetting" || action=="shareIssue") return;
@@ -612,10 +616,8 @@ struct Workspace::State {
         read([this,path=root,prefs,where=position(),page,start,quiet,observed=events,
               reuse,priorEntry=reuse ? snapshot.entries.at(selected) : refspec::Entry{},priorLocation=snapshot.location,
               priorRows=files,shown=preview](std::stop_token token) {
-            if (observed && page=="changes") observed->reconcileDirectories(token);
-            auto data = refspec::scan(path,page,token);
-            if (observed) for (const auto &entry : std::as_const(data.entries))
-                if (entry.status=="?" || entry.status=="A") observed->trackParents(entry.path);
+            const auto section=page=="changes" ? refspec::WorkPage::Changes : refspec::WorkPage::Stashes;
+            auto data=refspec::workPage(path,section,token,observed.get());
             // Resolve the selected path against the new index on the worker.
             // Publish the list, selection and matching patch in one GUI delivery.
             Page next;
@@ -673,8 +675,12 @@ struct Workspace::State {
                 rememberFile(selected);
                 if (page=="changes") {
                     publish(snapshot.tallies);
-                } else if (ui.stashCount()!=snapshot.stashes.size()) {
-                    stashCounts[commonDir]=int(snapshot.stashes.size());
+                } else if (snapshot.tallies.stashes<0) {
+                    // A full page gives only a lower bound. Reuse a current exact
+                    // tally or let the next status resolve a changed stash log.
+                    if (ui.stashCount()<500 || quiet) scheduleCount();
+                } else if (ui.stashCount()!=snapshot.tallies.stashes) {
+                    stashCounts[commonDir]=snapshot.tallies.stashes;
                     emit ui.talliesChanged();
                 }
                 if (snapshot.location.operation.isEmpty()) recoveries.remove(root);
@@ -741,6 +747,7 @@ void Workspace::setBrowsing(bool active)
     d->browsing=active;
     if (!active) d->resume();
 }
+void Workspace::forgetReads(const QString &path) { d->plans.invalidate(path); }
 void Workspace::recheckRefs() { d->requestUpdate(State::Events::Refs); }
 bool Workspace::bare() const { return d->bare; }
 bool Workspace::busy() const { return d->busy; }

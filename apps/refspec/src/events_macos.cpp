@@ -120,7 +120,7 @@ struct WorktreeEvents::Stream {
     }
 };
 
-WorktreeEvents::WorktreeEvents(const QString &root,const QString &gitDir,const QString &commonDir,std::stop_token stop)
+WorktreeEvents::WorktreeEvents(const WatchPlans &,const QString &root,const QString &gitDir,const QString &commonDir,std::stop_token stop)
 {
     if (stop.stop_requested()) return;
     stream=std::make_unique<Stream>();

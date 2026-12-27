@@ -107,6 +107,7 @@ struct Browser::State {
     Browser &ui;
     Workspace workspace;
     Repositories repositories;
+    refspec::Navigation navigation;
     bool remember = false;
     QList<Tab> tabs;
     QVariantMap owners;
@@ -163,6 +164,9 @@ struct Browser::State {
         QObject::connect(&ui,&Browser::activityChanged,&ui,[this] { workspace.setBrowsing(running || bool(pending)); });
         QObject::connect(&workspace,&Workspace::referencesChanged,&ui,[this] {
             if (active>=0) ui.load(tab().repo.path,true,true);
+        });
+        QObject::connect(&workspace,&Workspace::declarationsInvalidated,&ui,[this](const QString &path) {
+            navigation.invalidate(path);
         });
         QObject::connect(&workspace,&Workspace::modulesChanged,&ui,[this] {
             if (active<0) return;
@@ -823,8 +827,16 @@ void Browser::requestSection(const QString &group,bool visible,bool expanded)
             emit sectionsChanged();
         }
     });
-    job->setFuture(QtConcurrent::run([repo=t.repo,group,expanded,token] {
-        try { return refspec::navigation(repo,group,expanded,token); }
+    const auto section=group=="worktrees" ? refspec::Section::Worktrees : refspec::Section::Submodules;
+    const refspec::ProjectLocation location=t.repo;
+    job->setFuture(QtConcurrent::run([reader=state->navigation,location,section,expanded,token] {
+        try {
+            const auto data=reader.read(location,section,expanded ? refspec::Detail::Rows : refspec::Detail::Count,token);
+            QVariantMap result{{"truncated",data.truncated}};
+            if (expanded) result["rows"]=data.rows;
+            else result["count"]=data.count;
+            return result;
+        }
         catch (const std::exception &e) { return QVariantMap{{"error",QString::fromUtf8(e.what())}}; }
     }));
     if (loading) emit sectionsChanged();
@@ -1080,6 +1092,9 @@ void Browser::closeTab(int tab)
     if (tab<0 || tab>=state->tabs.size()) return;
     if (state->workspace.locked(state->tabs.at(tab).repo.path)) return;
     const bool visible = tab==current();
+    const auto root=state->tabs.at(tab).repo.path;
+    state->navigation.invalidate(root);
+    state->workspace.forgetReads(root);
     state->tabs.removeAt(tab);
     if (tab<current()) --state->active;
     if (visible) {
@@ -1096,7 +1111,11 @@ void Browser::closeTab(int tab)
 
 void Browser::refresh()
 {
-    if (current()>=0) load(state->tab().repo.path,true);
+    if (current()<0) return;
+    const auto root=state->tab().repo.path;
+    state->navigation.invalidate(root);
+    state->workspace.forgetReads(root);
+    load(root,true);
 }
 
 void Browser::browse(int ref)

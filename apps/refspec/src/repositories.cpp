@@ -123,7 +123,7 @@ void Repositories::refresh(const QString &path)
     emit progress();
     watcher.setFuture(QtConcurrent::run([path,token=stop.get_token()]() -> QPair<QStringList,QString> {
         try {
-            const auto repo=refspec::discover(path,token);
+            const auto repo=refspec::projectSummary(path,token);
             const auto head=repo.head.isEmpty() ? QString("Unborn") : repo.head.left(10);
             return {{},QStringList{path,repo.branch,head,repo.divergence}.join("   ").trimmed()};
         } catch (const std::exception &e) {

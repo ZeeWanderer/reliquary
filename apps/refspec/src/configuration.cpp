@@ -82,7 +82,7 @@ void trustDirectory(const QString &path,std::stop_token token)
     if (!QDir::isAbsolutePath(path) || path.contains('*') || path.contains(QChar::Null) ||
         path.contains('\n') || path.contains('\r') || QFileInfo(path).canonicalFilePath()!=path)
         throw std::runtime_error("Select a single existing repository folder.");
-    try { discover(path,token); }
+    try { locate(path,token); }
     catch (const OwnershipError &error) {
         if (error.path==path) {
             Runner{QDir::homePath(),token,true}.run({"config","--global","--add","safe.directory",path});

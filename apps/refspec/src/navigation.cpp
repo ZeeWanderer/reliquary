@@ -8,6 +8,8 @@ module;
 
 module refspec.git;
 import :process_p;
+import :cache_p;
+import reliquary.git.metadata;
 
 namespace refspec {
 namespace {
@@ -16,24 +18,24 @@ constexpr int limit = 512;
 // Git also lists the primary checkout (or bare repository). Branch tips
 // miss detached and prunable registrations. Reading the gitdir marker's
 // size avoids touching the linked checkout, which may be on another disk.
-QVariantMap worktreeCount(const QString &common,std::stop_token stop)
+SectionResult worktreeCount(const QString &common,std::stop_token stop)
 {
     const QFileInfo registry(common+"/worktrees");
     if (registry.isSymLink() || (registry.exists() && (!registry.isDir() || !registry.isReadable())))
-        return {{"error","Unavailable worktree registrations"}};
+        throw std::runtime_error("Unavailable worktree registrations");
     int count=1;
     if (registry.exists()) {
         int inspected=0;
         for (const auto &entry : QDirListing(registry.filePath(),QDirListing::IteratorFlag::IncludeHidden)) {
             if (stop.stop_requested()) return {};
-            if (++inspected>2*limit) return {{"error","Too many registration entries"}};
+            if (++inspected>2*limit) throw std::runtime_error("Too many registration entries");
             if (entry.isSymLink() || !entry.isDir()) continue;
             const QFileInfo marker(entry.filePath()+"/gitdir");
             if (marker.isSymLink() || !marker.isFile() || marker.size()<=0) continue;
-            if (++count>limit) return {{"count",limit},{"truncated",true}};
+            if (++count>limit) return {limit,true};
         }
     }
-    return {{"count",count}};
+    return {count};
 }
 
 QVariantMap worktree(const QString &root, const QList<QByteArray> &fields)
@@ -82,12 +84,12 @@ QVariantMap submodule(const QString &root,const QByteArray &raw,std::stop_token 
 }
 }
 
-QVariantMap navigation(const Repository &repo,const QString &section,bool expanded,std::stop_token stop)
+SectionResult Navigation::read(const ProjectLocation &repo,Section section,Detail detail,std::stop_token stop) const
 {
     const auto &path=repo.path;
     QVariantList rows;
-    if (section=="worktrees") {
-        if (!expanded) return worktreeCount(repo.commonDir,stop);
+    if (section==Section::Worktrees) {
+        if (detail==Detail::Count) return worktreeCount(repo.commonDir,stop);
         Objects git(path,stop);
         const auto data = git.read({"worktree","list","--porcelain","-z"},4*1024*1024);
         QList<QByteArray> record;
@@ -100,30 +102,42 @@ QVariantMap navigation(const Repository &repo,const QString &section,bool expand
                 if (rows.size()>limit) break;
             }
         }
-    } else {
-        if (repo.bare) return {{"error","Requires a working tree"}};
-        const QFileInfo config(path+"/.gitmodules");
-        if (config.isSymLink() || (config.exists() && (!config.isFile() || !config.isReadable())))
-            return {{"error","Unavailable .gitmodules"}};
-        int count=0;
-        if (config.exists()) {
-            // Use Git's parser for both views, including uninitialized entries.
-            // Only a deliberate expansion may inspect the configured paths.
-            if (!expanded && config.size()>1024*1024) return {{"error","Large .gitmodules"}};
-            Objects git(path,stop);
-            const auto data = git.read({"config","--no-includes","--null","--file",".gitmodules",
-                                        "--get-regexp","^submodule\\..*\\.path$"},1024*1024,true);
-            for (const auto &entry : data.split('\0')) {
-                git.check();
-                const auto sep = entry.indexOf('\n');
-                if (sep<0) continue;
-                if (++count>limit) break;
-                if (expanded) rows << submodule(path,entry.mid(sep+1),stop);
-            }
-        }
-        if (!expanded) return {{"count",qMin(count,limit)},{"truncated",count>limit}};
-        return {{"rows",rows},{"truncated",count>limit}};
+        return {int(qMin(rows.size(),limit)),rows.size()>limit,rows.mid(0,limit)};
     }
-    return {{"rows",rows.mid(0,limit)},{"truncated",rows.size()>limit}};
+
+    if (repo.bare) throw std::runtime_error("Requires a working tree");
+    using namespace reliquary::git;
+    const auto config=metadata(path,".gitmodules");
+    if (config.kind==Kind::Missing) return {};
+    // Git config exits 1 both for no matching keys and for a denied read.
+    if (config.kind!=Kind::Regular || !QFileInfo(path+"/.gitmodules").isReadable())
+        throw std::runtime_error("Unavailable .gitmodules");
+    if (detail==Detail::Count && config.size>1024*1024) throw std::runtime_error("Large .gitmodules");
+    const auto input=declarations->lookup(path,repo.gitDir,repo.commonDir,config.stamp);
+    QList<QByteArray> paths;
+    if (input.paths) paths=*input.paths;
+    else {
+        Objects git(path,stop);
+        const auto data=git.read({"config","--no-includes","--null","--file",".gitmodules",
+                                  "--get-regexp","^submodule\\..*\\.path$"},1024*1024,true);
+        for (const auto &entry : data.split('\0')) {
+            git.check();
+            const auto sep=entry.indexOf('\n');
+            if (sep<0) continue;
+            paths << entry.mid(sep+1);
+            if (paths.size()>limit) break; // One lookahead distinguishes 512 from 512+.
+        }
+        if (stamp(path,".gitmodules")!=config.stamp)
+            throw std::runtime_error("Submodule declarations changed. Refresh to retry.");
+        declarations->store(path,input,paths,stop);
+    }
+    const int count=qMin(paths.size(),limit);
+    if (detail==Detail::Rows) {
+        for (int i=0;i<count;++i) {
+            if (stop.stop_requested()) return {};
+            rows << submodule(path,paths.at(i),stop);
+        }
+    }
+    return {count,paths.size()>limit,rows};
 }
 }

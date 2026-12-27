@@ -150,6 +150,12 @@ views {
     title 'Four applications built from one checkout'
     include linuxApp, tracker, multitap, refspecApp, steamClient, reliquary.*
   }
+  view repositoryQueries {
+    title 'Shared Git reads and application policy'
+    include tracker.git, refspecApp.reads, refspecApp.git, refspecApp.workingGit, refspecApp.operations
+    include refspecApp.observation, refspecApp.readCache
+    include reliquary.gitQueries, reliquary.gitCommand, reliquary.gitMetadata, reliquary.gitEnv
+  }
   view nativeBuild {
     title 'Native builds and installation'
     include reliquary.build, reliquary.linuxProfile, reliquary.macosProfile, reliquary.install, reliquary.bundles

@@ -10,7 +10,6 @@ module;
 #include <QUrl>
 #include <stdexcept>
 #include <stop_token>
-#include <sys/stat.h>
 #include <csignal>
 #include <functional>
 
@@ -142,43 +141,6 @@ QString localName(const QByteArray &bytes)
     return name;
 }
 
-QByteArray stamp(const QString &root, const QByteArray &path)
-{
-    struct stat info{};
-    const auto name = QFile::encodeName(root)+"/"+path;
-    if (lstat(name.constData(),&info)!=0) {
-        if (errno==ENOENT || errno==ENOTDIR) return {};
-        throw std::runtime_error("Cannot inspect the selected path.");
-    }
-    QByteArray result;
-#ifdef Q_OS_MACOS
-    const auto changed=info.st_ctimespec, modified=info.st_mtimespec;
-#else
-    const auto changed=info.st_ctim, modified=info.st_mtim;
-#endif
-    for (qint64 n : QList<qint64>{qint64(info.st_dev),qint64(info.st_ino),info.st_mode,info.st_size,
-                                   changed.tv_sec,changed.tv_nsec,modified.tv_sec,modified.tv_nsec})
-        result += QByteArray::number(n) + '/';
-    return result;
-}
-
-QString interrupted(const QString &gitDir)
-{
-    QDir dir(gitDir);
-    if (dir.exists("rebase-merge") || dir.exists("rebase-apply/rebasing")) return "rebase";
-    if (dir.exists("rebase-apply")) return "am";
-    if (dir.exists("MERGE_HEAD")) return "merge";
-    if (dir.exists("CHERRY_PICK_HEAD")) return "cherry-pick";
-    if (dir.exists("REVERT_HEAD")) return "revert";
-    QFile todo(dir.filePath("sequencer/todo"));
-    if (todo.open(QIODevice::ReadOnly)) {
-        const auto step=todo.readLine(128);
-        if (step.startsWith("pick ")) return "cherry-pick";
-        if (step.startsWith("revert ")) return "revert";
-    }
-    return {};
-}
-
 Location identify(const Runner &git)
 {
     Location loc;
@@ -207,25 +169,7 @@ Snapshot scan(const QString &path, const QString &section, std::stop_token stop,
     Runner git{path,stop};
     Snapshot result;
     result.location = identify(git);
-    if (section=="changes" && !result.location.operation.isEmpty()) {
-        QFile todo(result.location.gitDir+"/sequencer/todo");
-        if (todo.open(QIODevice::ReadOnly)) {
-            const auto steps=todo.read(1024*1024).trimmed().split('\n');
-            if (!steps.first().isEmpty()) result.info["progress"]=QString(" · %1 remaining · ").arg(steps.size())+
-                QString::fromUtf8(steps.first()).section(' ',1).left(96);
-        }
-    }
-    if (section=="stashes") {
-        const auto log = git.run({"stash","list","--max-count=500","--format=%H%x00%P%x00%gs%x00%cr","-z"});
-        const auto fields = log.split('\0');
-        for (int i=0;i+3<fields.size();i+=4) {
-            auto parents = QString::fromLatin1(fields.at(i+1)).split(' ',Qt::SkipEmptyParts);
-            result.stashes << QVariantMap{{"id",QString::fromLatin1(fields.at(i))},{"parents",parents},
-                {"title",QString::fromUtf8(fields.at(i+2))},{"age",QString::fromUtf8(fields.at(i+3))}};
-        }
-    } else if (section=="changes") {
-        result.tallies = readStatus(path,stop,&result.entries);
-    } else if (section=="identity") {
+    if (section=="identity") {
         for (const auto &field : QStringList{"name","email"}) {
             result.info[field] = git.line({"config","--local","--get","user."+field},true);
             result.info["effective"+field] = git.line({"config","--show-origin","--get","user."+field},true);
