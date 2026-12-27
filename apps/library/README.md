@@ -43,7 +43,7 @@ Library also reads annotations from these locations.
 
 </details>
 
-[XDG overrides and cache locations](../../README.md#local-files) · [Shelf wood and reader paper](docs/materials.md)
+[XDG overrides and cache locations](../../README.md#local-files)
 
 ## Local MCP server
 

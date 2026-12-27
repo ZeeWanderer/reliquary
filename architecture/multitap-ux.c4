@@ -1,6 +1,6 @@
 model {
   extend multitap.ui {
-    metadata { guide 'apps/multitap/docs/materials.md' render 'apps/multitap/docs/controller.png' }
+    metadata { apollo 'multitap:materials' render 'apps/multitap/docs/controller.png' }
     fascia = component 'Case, glass and warning lens' {
       metadata { source 'apps/multitap/src/Main.qml' housing 'apps/multitap/src/Housing.qml' caps 'apps/multitap/src/KeyCap.qml' display 'apps/multitap/src/ConsoleDisplay.qml' }
       frame = component 'Resizable desktop case' {

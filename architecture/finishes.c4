@@ -24,7 +24,7 @@ model {
   extend tracker {
     finish = component 'Tracker cabinet and paper' {
       #observed
-      metadata { source 'apps/tracker/src/Materials.js' presentation 'apps/tracker/src/Main.qml' draft 'apps/tracker/src/Preferences.qml' guide 'apps/tracker/docs/materials.md' }
+      metadata { source 'apps/tracker/src/Materials.js' presentation 'apps/tracker/src/Main.qml' draft 'apps/tracker/src/Preferences.qml' apollo 'tracker:materials' }
       description 'A window owns committed and optional preview values. Derive immutable metal, paper, printing, marks and stock groups. Bind the real controls in place. Keep catalogue identities and drafts intact.'
     }
   }

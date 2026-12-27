@@ -2,8 +2,8 @@
 // them collapsed. The named routes below are inspectable in Daedalus.
 model {
   extend tracker.ui {
-    description 'An enamel cabinet surrounds an oak worktop. The tray on the left selects records. The clipped sheet on the right owns the current edit. See trackerSurfaces and the material guide.'
-    metadata { guide 'apps/tracker/docs/materials.md' render 'apps/tracker/docs/catalogue.png' }
+    description 'An enamel cabinet surrounds an oak worktop. The tray on the left selects records. The clipped sheet on the right owns the current edit. See trackerSurfaces and the tracker:materials record in Apollo.'
+    metadata { apollo 'tracker:materials' render 'apps/tracker/docs/catalogue.png' }
 
     fascia = component 'Cabinet and header' {
       description 'Keep search, Drafts, New card, the menu and the window keys mounted while the contents change. Only the outer rim retracts at full size.'
@@ -265,7 +265,7 @@ model {
 views {
   view trackerSurfaces of tracker.ui {
     title 'Tracker • Cabinet, paper and moving regions'
-    description 'Start at the header. Follow the left tray to the right sheet, then inspect its menus and scroll boundaries. See apps/tracker/docs/materials.md.'
+    description 'Start at the header. Follow the left tray to the right sheet, then inspect its menus and scroll boundaries. See tracker:materials in Apollo.'
     include tracker.ui.*
     autoLayout LeftRight
   }

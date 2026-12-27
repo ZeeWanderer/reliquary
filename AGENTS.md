@@ -6,7 +6,8 @@
 - This repository is public. Review `.context/records/` before committing and remove personal attribution, private paths, account details, catalog contents and session history. Cite files available in a fresh checkout. Apollo's local state stays ignored.
 - Keep durable decisions, evidence and unfinished goals in Apollo. Use a short Codex goal pointing to the owning Apollo record when requested.
 - For desktop interactions, consult Apollo’s `cross-app-ux` tag. Save reusable principles under `ux:*` with that tag, including where each principle applies.
-- Model visible surfaces, gestures, guards, results and recovery in Daedalus alongside the code that handles them. Keep each app’s physical design in its `docs/materials.md`. For Tracker start with `trackerSurfaces` and check the material guide against real Qt frames.
+- Keep each app’s physical design and examples in a shared Apollo record tagged `desktop-materials`. Start with `ux:materials` and read the relevant app record’s body. Keep user instructions in the app README or task guide.
+- Model visible surfaces, gestures, guards, results and recovery in Daedalus alongside the code that handles them. For Tracker start with `trackerSurfaces` and check `tracker:materials` against real Qt frames.
 - Commit only when explicitly requested. Otherwise leave edits in the working tree without asking for a commit.
 - Maintain the shared LikeC4 model in `architecture/` and verify changed views in Daedalus. Start with `applications` and the relevant views from `currentDesktop`, `trackerDesktop`, `multitapDesktop`, `refspecDesktop`, `nativeBuild` and `stdioServers`. Library's `managed` proposal describes intended behavior.
 - Keep standalone guides useful without local tools. Avoid duplicate research journals and task lists.

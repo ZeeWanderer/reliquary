@@ -36,7 +36,33 @@ Right-click an anime and choose **New folder…** or Ctrl-click the first card. 
 
 Use **+ Order** for a second sequence such as story chronology. Each card keeps its progress in every order. **Edit folder → Ungroup** returns all its cards to the tray. Use **Parts** for seasons and cours that share one progress counter.
 
-**Ctrl+,** opens Settings. In **Appearance**, try Classic, Lamplight or Carbon, [import a finish](docs/materials.md#custom-finishes), or set the default folder color and card spacing. **Startup** sets the opening tab and sort order.
+## Settings
+
+**Ctrl+,** opens Settings. In **Appearance**, preview Classic, Lamplight or Carbon and choose the default folder color and card spacing. **Startup** sets the opening tab and sort order.
+
+<details>
+<summary>Import a custom finish</summary>
+
+Choose **Appearance → Import…** and open a UTF-8 JSON file up to 64 KiB. This example changes the handwriting and grain on Carbon.
+
+```json
+{
+  "version": 1,
+  "app": "tracker",
+  "base": "carbon",
+  "name": "Ledger",
+  "overrides": {
+    "sheet.handwriting": "#96D1F4",
+    "paper.grain": 0.3
+  }
+}
+```
+
+Use `classic`, `lamplight` or `carbon` as the base and a name of 1–80 characters. Inside `overrides`, set any of `cabinet.enamel`, `sheet.paper`, `sheet.ink`, `sheet.handwriting` and `sheet.action` to `#RRGGBB`. Set `paper.grain` from 0 to 1.
+
+**Save** keeps a local copy, so you can move or delete the file. **Cancel** restores the saved finish. If an import fails, the previous preview stays visible. Choose a sample or fix the file and import it again. **Defaults** resets the entire Appearance page.
+
+</details>
 
 ## Check releases
 
@@ -71,4 +97,4 @@ Use **☰ → Catalogue & Git** to open, create or clone a catalogue. With Git i
 
 Press **F5** after external edits. Run `bin/tracker --check` to validate the current catalogue or add `--root /path/to/.tracker` to check another.
 
-[XDG overrides and caches](../../README.md#local-files) · [Catalogue format](docs/format.md) · [Cabinet and paper](docs/materials.md) · [MCP setup](docs/mcp.md) · [Shared code license](../library/LICENSE)
+[XDG overrides and caches](../../README.md#local-files) · [Catalogue format](docs/format.md) · [MCP setup](docs/mcp.md) · [Shared code license](../library/LICENSE)
