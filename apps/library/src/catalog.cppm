@@ -10,6 +10,7 @@ module;
 #include <QVariant>
 #include <functional>
 #include <optional>
+#include <stdexcept>
 
 export module library.catalog;
 import library.coverimage;
@@ -41,6 +42,9 @@ export class Catalog final {
 public:
     static QString create(const QString &path);
     enum class Access { Desktop, ReadOnly, Curation };
+    struct Busy final : std::runtime_error {
+        Busy() : std::runtime_error("The library is busy. Try again in a moment.") {}
+    };
     struct Snapshot {
         qint64 generation;
         QList<Collection> sections;

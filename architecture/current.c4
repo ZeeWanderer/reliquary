@@ -52,7 +52,7 @@ model {
     }
     settings = data 'XDG library/library.conf'
     shelf = component 'Shelf model and background changes' {
-      metadata { source 'apps/library/src/shelf.cpp' header 'apps/library/src/shelf.h' tests 'apps/library/tests/shelf' }
+      metadata { source 'apps/library/src/shelf.cpp' header 'apps/library/src/shelf.h' tests 'apps/library/tests/shelf' contention 'apps/library/tests/shelf/chooser.cpp' }
       description 'Start the background catalog read while constructing the desktop window. Restore the selected collection by ID, defaulting to the first populated shelf. Read generation, collections and files in one snapshot. Reuse parent directory checks only for that read and revalidate files on access. Group adjacent variants and show the preferred file for a match on any original path. Search library-wide by title, author, series, tags, original paths or section. A library visit establishes the initial works as known. Later additions show a blue New corner banner until a successful handoff to a reader or a saved locator on any edition. Load artwork asynchronously. Resolve the preferred file in the expected library. Open EPUB, FB2 and MOBI in the book window. Use the KDE chooser for other files. EPUB also offers direct Calibre launch.'
     }
     previews = component 'Asynchronous cover provider' {
@@ -87,7 +87,7 @@ model {
     core -> guidance 'Refresh on creation, desktop open or explicit --refresh-instructions'
     core -> files 'Verify and exchange a staged managed EPUB for a cover edit. Use a shared attachment for protected or unsupported files. Retire only unreferenced old artwork after commit.'
     curation -> core 'Rechecks identity and revisions and commits the edit, generation and receipt in one SQLite transaction. File hashes and EPUB inventories run after the read snapshot closes'
-    db -> shelf 'File changes schedule a coalesced generation check with a five-second fallback. Refresh one consistent snapshot. Retain the current collection by ID and the scroll offset. Rebase drafts only when the edited fields do not conflict. Keep conflicting drafts open and guard saves by revision.'
+    db -> shelf 'File changes schedule a coalesced generation check with a five-second fallback. If SQLite reports BUSY during an automatic read, keep the current shelf usable and retry after one second without a dialog. Report other failures. Never replay explicit actions. Refresh one consistent snapshot. Retain the current collection by ID and the scroll offset. Rebase drafts only when the edited fields do not conflict. Keep conflicting drafts open and guard saves by revision.'
     app -> instances 'Resolve shelf and book launches before creating a window'
     instances -> window 'Restore or focus an existing shelf and queue explicit library paths while busy'
     instances -> bookWindow 'Activate the existing reader even if its launching shelf is gone'

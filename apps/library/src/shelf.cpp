@@ -26,7 +26,6 @@ Shelf::Shelf(Covers *covers) : covers(covers)
     // SQLite uses a rollback journal. Coalesce database writes until the
     // transaction has settled, including changes from a separate MCP client.
     debounce.setSingleShot(true);
-    debounce.setInterval(180);
     connect(&updates,&QFileSystemWatcher::fileChanged,this,&Shelf::requestRefresh);
     connect(&debounce,&QTimer::timeout,this,[this] {
         if (loading || refreshing || folder.isEmpty()) return;
@@ -50,7 +49,7 @@ void Shelf::requestRefresh()
     if (folder.isEmpty()) return;
     refreshPending = true;
     // The first event sets a deadline. Ongoing writes must not postpone it.
-    if (!loading && !refreshing && !debounce.isActive()) debounce.start();
+    if (!loading && !refreshing && !debounce.isActive()) debounce.start(180);
 }
 
 QStringList Shelf::collections() const
@@ -245,6 +244,7 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
         QString isbn;
         std::optional<Catalog::Snapshot> snapshot;
         QStringList errors;
+        bool retryRefresh = false;
     };
     const QString expected = files.isEmpty() && !refresh && !edit ? QString{} : libraryId;
     const auto previous = generation;
@@ -255,6 +255,13 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
         if (serial != loadSerial)
             return;
         refreshing = false;
+        if (result.retryRefresh) {
+            // A progress commit can outlast SQLite's busy timeout. Keep the
+            // last snapshot and coalesce new notifications into one retry.
+            refreshPending = true;
+            debounce.start(1000);
+            return;
+        }
         if (refresh && result.snapshot) emit aboutToRefresh();
         if (result.snapshot) {
             const QString key = "shelf/collection/" + result.id;
@@ -345,6 +352,9 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
             }
             result.id = catalog.id();
             result.snapshot = catalog.snapshot(refresh ? previous : -1);
+        } catch (const Catalog::Busy &e) {
+            if (refresh) result.retryRefresh = true;
+            else result.errors.append(QString::fromUtf8(e.what()));
         } catch (const std::exception &e) {
             result.errors.append(QString::fromUtf8(e.what()));
         }

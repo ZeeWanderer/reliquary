@@ -54,6 +54,63 @@ public slots:
 class ChooserTest final : public QObject {
     Q_OBJECT
 private slots:
+    void busyBackgroundRefresh()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,temp.path());
+        const auto root = temp.filePath("refresh.library");
+        Catalog::create(root);
+        const auto path = temp.filePath("book.epub");
+        writeNovel(path);
+        const auto id = Catalog(root).importFile({path,"Books"});
+        Covers covers;
+        Shelf shelf(&covers);
+        QSignalSpy problems(&shelf,&Shelf::problem);
+        QSignalSpy refreshed(&shelf,&Shelf::refreshed);
+        QSignalSpy requests(&shelf,&Shelf::readerRequested);
+        shelf.open(QUrl::fromLocalFile(root));
+        QTRY_COMPARE(shelf.root(),root);
+        const auto generation = shelf.version();
+        const auto entries = shelf.entries();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE","refresh-writer");
+            db.setDatabaseName(root+"/catalog.sqlite");
+            QVERIFY(db.open());
+            QSqlQuery writer(db);
+            QVERIFY(writer.exec("BEGIN EXCLUSIVE"));
+            QVERIFY(writer.exec("UPDATE library SET generation=generation+1"));
+            shelf.requestRefresh();
+            // Outlast the debounce and SQLite's three-second busy timeout.
+            QTest::qWait(3650);
+            QVERIFY(problems.isEmpty());
+            QVERIFY(refreshed.isEmpty());
+            QVERIFY(!shelf.busy());
+            QCOMPARE(shelf.version(),generation);
+            QCOMPARE(shelf.entries(),entries);
+
+            // An explicit launch must still report failure and must never
+            // be replayed by the automatic retry after the lock clears.
+            shelf.launch(id);
+            QTRY_COMPARE_WITH_TIMEOUT(problems.count(),1,8000);
+            QCOMPARE(problems.first().first().toString(),"The library is busy. Try again in a moment.");
+            QVERIFY(writer.exec("COMMIT"));
+            QTRY_COMPARE(shelf.version(),generation+1);
+            QCOMPARE(refreshed.count(),1);
+            QCOMPARE(problems.count(),1);
+            QVERIFY(requests.isEmpty());
+
+            // Other background errors must remain visible.
+            QVERIFY(writer.exec("PRAGMA user_version=999"));
+            shelf.requestRefresh();
+            QTRY_COMPARE(problems.count(),2);
+            QVERIFY(problems.last().first().toString().contains("unsupported library format"));
+            QCOMPARE(shelf.version(),generation+1);
+        }
+        QSqlDatabase::removeDatabase("refresh-writer");
+    }
+
     void busyCatalog()
     {
         QTemporaryDir temp;

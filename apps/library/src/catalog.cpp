@@ -23,6 +23,17 @@ import library.epub;
 
 using namespace storage;
 
+[[noreturn]] static void failSql(const QSqlError &error)
+{
+    // QSQLITE reports extended SQLite result codes. Only SQLITE_BUSY
+    // indicates contention with another connection. Keep SQLITE_LOCKED
+    // and other failures visible so a local query bug cannot be hidden.
+    constexpr int sqliteBusy = 5;
+    if ((error.nativeErrorCode().toInt() & 0xff) == sqliteBusy)
+        throw Catalog::Busy{};
+    fail(error.text());
+}
+
 Catalog::Connection::Connection(const QString &path, bool initialize, bool readOnly)
 {
     if (!initialize && !QFileInfo(path).isFile())
@@ -36,10 +47,10 @@ Catalog::Connection::Connection(const QString &path, bool initialize, bool readO
                          + (readOnly ? ";QSQLITE_OPEN_READONLY" : ""));
     if (!db.open()) {
         const auto name = db.connectionName();
-        const auto message = db.lastError().text();
+        const auto error = db.lastError();
         db = {};
         QSqlDatabase::removeDatabase(name);
-        fail(message);
+        failSql(error);
     }
 }
 
@@ -55,11 +66,11 @@ QSqlQuery Catalog::query(const QString &sql, const QVariantList &args) const
 {
     QSqlQuery q(connection.db);
     if (!q.prepare(sql))
-        fail(q.lastError().text());
+        failSql(q.lastError());
     for (const auto &arg : args)
         q.addBindValue(arg);
     if (!q.exec())
-        fail(q.lastError().text());
+        failSql(q.lastError());
     return q;
 }
 
