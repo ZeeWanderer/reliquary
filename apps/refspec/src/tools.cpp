@@ -112,7 +112,7 @@ QVariantList editorMenu(const QString &preferred,const QString &root)
     for (const auto &item : known)
         if (!item.project.isEmpty()) patterns<<("*"+item.project);
     patterns.removeDuplicates();
-    const auto projects=QDir(root).entryList(patterns,QDir::Files|QDir::NoSymLinks,QDir::Name).mid(0,12);
+    const auto projects=QDir(root).entryList(patterns,QDir::Files|QDir::NoSymLinks,QDir::Name);
     QVariantList result;
     QSet<QString> seen;
     for (const auto &tool : tools) {
@@ -125,9 +125,13 @@ QVariantList editorMenu(const QString &preferred,const QString &root)
         desktopEntry(item);
 #endif
         QStringList targets;
-        if (!item.project.isEmpty())
-            for (const auto &project : projects)
-                if (project.endsWith(item.project)) targets<<project;
+        if (!item.project.isEmpty()) {
+            for (const auto &project : projects) {
+                if (!project.endsWith(item.project)) continue;
+                targets<<project;
+                if (targets.size()==12) break;
+            }
+        }
         result<<QVariantMap{{"name",item.title},{"icon",item.icon},{"program",tool},{"missing",path.isEmpty()},
                             {"modes",item.modes()},{"projects",targets}};
     }
@@ -163,12 +167,14 @@ QVariantList terminalPresets()
 Terminal terminal(const QString &program,const QString &arguments)
 {
     if (!program.isEmpty()) return {QStandardPaths::findExecutable(program),arguments};
+    // An automatic choice owns its arguments, even if an older preference
+    // or a repository override left arguments from another program.
     for (const auto &preset : terminals) {
         const auto found=QStandardPaths::findExecutable(preset.program);
-        if (!found.isEmpty()) return {found,arguments};
+        if (!found.isEmpty()) return {found,preset.arguments};
     }
 #ifdef Q_OS_MACOS
-    return {"/usr/bin/open",arguments.isEmpty() ? QStringLiteral("-a Terminal {repo}") : arguments};
+    return {"/usr/bin/open","-a Terminal {repo}"};
 #else
     return {};
 #endif

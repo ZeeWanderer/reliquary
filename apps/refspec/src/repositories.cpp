@@ -3,28 +3,28 @@
 #include <QJsonDocument>
 #include <QSet>
 #include <utility>
-#include <QSettings>
-#include <QtConcurrentRun>
 
 import refspec.git;
+import refspec.requests;
+import reliquary.settings;
 
-Repositories::Repositories()
+namespace jobs = reliquary::jobs;
+
+void Repositories::finish(const QPair<QStringList,QString> &result)
 {
-    connect(&watcher,&QFutureWatcherBase::finished,this,[this] {
-        running = false;
-        if (std::exchange(inspecting,false)) {
-            report = stop.stop_requested() ? "Refresh cancelled" : watcher.result().second;
-        } else if (stop.stop_requested()) {
-            report = "Scan cancelled";
-        } else {
-            const auto [paths,note] = watcher.result();
-            const auto added = append(paths);
-            report = QString("Found %1   ·   Added %2").arg(paths.size()).arg(added);
-            if (!note.isEmpty()) report += "   ·   "+note;
-            if (added) save();
-        }
-        emit progress();
-    });
+    running = false;
+    if (std::exchange(inspecting,false)) {
+        report = stop.stop_requested() ? "Refresh cancelled" : result.second;
+    } else if (stop.stop_requested()) {
+        report = "Scan cancelled";
+    } else {
+        const auto [paths,note] = result;
+        const auto added = append(paths);
+        report = QString("Found %1   ·   Added %2").arg(paths.size()).arg(added);
+        if (!note.isEmpty()) report += "   ·   "+note;
+        if (added) save();
+    }
+    emit progress();
 }
 
 Repositories::~Repositories() { stop.request_stop(); }
@@ -32,10 +32,21 @@ Repositories::~Repositories() { stop.request_stop(); }
 void Repositories::restore()
 {
     persistent = true;
-    QSettings settings;
+    reliquary::Settings settings;
     if (settings.contains("repositories")) {
-        rows = QJsonDocument::fromJson(settings.value("repositories").toByteArray()).toVariant().toList();
-        emit changed();
+        auto prior = QJsonDocument::fromJson(settings.value("repositories").toByteArray()).toVariant().toList();
+        if (rows.isEmpty()) {
+            rows=std::move(prior);
+            emit changed();
+        } else {
+            // The shell can already be in use while the first snapshot loads.
+            for (const auto &row : prior) {
+                const auto index=find(row.toMap().value("path").toString());
+                if (index<0) rows.append(row);
+                else rows[index]=row;
+            }
+            save();
+        }
     } else {
         // Import old labels once. Do not stat possibly offline drives at startup.
         append(settings.value("recent").toStringList()+settings.value("session/tabs").toStringList());
@@ -47,7 +58,7 @@ void Repositories::restore()
 void Repositories::save()
 {
     if (persistent)
-        QSettings().setValue("repositories",QJsonDocument::fromVariant(rows).toJson(QJsonDocument::Compact));
+        reliquary::Settings().setValue("repositories",QJsonDocument::fromVariant(rows).toJson(QJsonDocument::Compact));
     emit changed();
 }
 
@@ -121,7 +132,7 @@ void Repositories::refresh(const QString &path)
     inspecting=running=true;
     report="Checking "+path;
     emit progress();
-    watcher.setFuture(QtConcurrent::run([path,token=stop.get_token()]() -> QPair<QStringList,QString> {
+    auto read=[path,token=stop.get_token()]() -> QPair<QStringList,QString> {
         try {
             const auto repo=refspec::projectSummary(path,token);
             const auto head=repo.head.isEmpty() ? QString("Unborn") : repo.head.left(10);
@@ -129,7 +140,13 @@ void Repositories::refresh(const QString &path)
         } catch (const std::exception &e) {
             return {{},path+"   "+QString::fromUtf8(e.what())};
         }
-    }));
+    };
+    if (!refspec::request(this,"refspec.repositories",jobs::Priority::Visible,std::move(read),
+                          [this](const auto &result){ finish(result); },{},stop)) {
+        running=inspecting=false;
+        report="Busy. Try again.";
+        emit progress();
+    }
 }
 
 void Repositories::scan(const QUrl &folder)
@@ -139,9 +156,15 @@ void Repositories::scan(const QUrl &folder)
     running = true;
     report = "Scanning folders…";
     emit progress();
-    watcher.setFuture(QtConcurrent::run([path=folder.toLocalFile(),token=stop.get_token()] {
+    auto read=[path=folder.toLocalFile(),token=stop.get_token()] {
         return refspec::findRepositories(path,token);
-    }));
+    };
+    if (!refspec::request(this,"refspec.repositories",jobs::Priority::Visible,std::move(read),
+                          [this](const auto &result){ finish(result); },{},stop)) {
+        running=inspecting=false;
+        report="Busy. Try again.";
+        emit progress();
+    }
 }
 
 void Repositories::cancel() { stop.request_stop(); }

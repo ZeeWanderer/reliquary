@@ -1,5 +1,4 @@
 #pragma once
-#include <QFutureWatcher>
 #include <QObject>
 #include <QUrl>
 #include <QVariant>
@@ -11,7 +10,7 @@ class Repositories final : public QObject {
     Q_PROPERTY(bool scanning READ scanning NOTIFY progress)
     Q_PROPERTY(QString message READ message NOTIFY progress)
 public:
-    Repositories();
+    Repositories() = default;
     ~Repositories() override;
     void restore();
     void opened(const QString &path, bool newTab);
@@ -40,5 +39,5 @@ private:
     bool inspecting = false;
     QString report;
     std::stop_source stop;
-    QFutureWatcher<QPair<QStringList,QString>> watcher;
+    void finish(const QPair<QStringList,QString> &result);
 };

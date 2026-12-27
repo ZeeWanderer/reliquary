@@ -10,18 +10,19 @@
 #include <QFont>
 #include <QQuickWindow>
 #include <QQuickStyle>
-#include <QFutureWatcher>
 #include <QGuiApplication>
 #include <QPointer>
 #include <QTimer>
-#include <QThreadPool>
 #include <QSettings>
-#include <QtConcurrentRun>
 #include <functional>
 #include <algorithm>
 #include <stop_token>
 
 import refspec.git;
+import refspec.requests;
+import reliquary.settings;
+
+namespace jobs = reliquary::jobs;
 
 namespace {
 const QString allBranches = QStringLiteral("All branches");
@@ -125,13 +126,11 @@ struct Browser::State {
     bool working=false;
     QList<std::shared_ptr<QTemporaryDir>> externalCopies;
     QString error,untrusted;
-    QFutureWatcher<Delivery> watcher;
-    QThreadPool reader;
     QTimer delay;
     Read pending;
     std::stop_source stop;
     QStringList dropFailures;
-    bool running = false, checking=false;
+    bool running = false, checking=false, exporting=false;
     int pendingFile = -1;
     bool attaching = false;
     struct SectionJob {
@@ -149,7 +148,6 @@ struct Browser::State {
 
     explicit State(Browser &owner) : ui(owner)
     {
-        reader.setMaxThreadCount(1);
         QObject::connect(&workspace,&Workspace::sectionChanged,&ui,[this] {
             if (visible) visible->setActive(visible==ui.history() && workspace.section()=="dashboard");
             if (refreshDiff && workspace.section()=="dashboard" && ui.file()>=0) ui.compare(ui.file());
@@ -204,27 +202,32 @@ struct Browser::State {
                 owners=std::move(open);
             }
             if (!remember) return;
-            QSettings settings;
+            reliquary::Settings settings;
             settings.setValue("session/tabs",ui.tabs());
             settings.setValue("session/tabOwners",ui.tabOwners());
             settings.setValue("session/active",active);
         });
         delay.setSingleShot(true);
         QObject::connect(&delay,&QTimer::timeout,&ui,[this]{ start(); });
-        QObject::connect(&watcher,&QFutureWatcher<Delivery>::finished,&ui,[this] {
-            auto result = watcher.result();
-            running = false;
-            const bool external=std::exchange(checking,false);
-            if (!stop.stop_requested()) {
-                if (external && (workspace.reviewHeld() || workspace.busy() || workspace.writing() || !workspace.tallyVisible()))
-                    workspace.recheckRefs();
-                else result();
-            }
-            start();
-            if (!running && !pending && !tab().review.isEmpty())
-                emit ui.restoreReview(std::exchange(tab().review,{}));
-            emit ui.activityChanged();
-        });
+    }
+
+    void finish(Delivery result)
+    {
+        if (!reliquary::settingsLoaded()) {
+            reliquary::settingsReady(&ui,[this,result=std::move(result)]() mutable {finish(std::move(result));});
+            return;
+        }
+        running = false;
+        const bool external=std::exchange(checking,false);
+        if (!stop.stop_requested()) {
+            if (external && (workspace.reviewHeld() || workspace.busy() || workspace.writing() || !workspace.tallyVisible()))
+                workspace.recheckRefs();
+            else if (result) result();
+        }
+        start();
+        if (!running && !pending && !tab().review.isEmpty())
+            emit ui.restoreReview(std::exchange(tab().review,{}));
+        emit ui.activityChanged();
     }
 
     ~State() { stopSections(); stop.request_stop(); }
@@ -253,14 +256,39 @@ struct Browser::State {
         emit ui.activityChanged();
     }
 
+    // File exports own a frozen selection and must survive a tab switch or
+    // detached view. They do not occupy or cancel the active read request.
+    void saveFile(Read write)
+    {
+        exporting=true;
+        error.clear();
+        auto run=[this,write=std::move(write)](std::stop_token token) {
+            Delivery result;
+            try { result=write(token); }
+            catch (const std::exception &e) {
+                result=[this,message=QString::fromUtf8(e.what())]{error=message;};
+            }
+            return [this,result=std::move(result)] {
+                exporting=false;
+                if (result) result();
+                emit ui.activityChanged();
+            };
+        };
+        if (!jobs::submit(&ui,"refspec.export",jobs::Lane::Write,jobs::Priority::Foreground,
+                          std::move(run),{.resource="refspec.export"})) {
+            exporting=false;
+            error="Busy. Retry the export.";
+        }
+        emit ui.activityChanged();
+    }
+
     void start()
     {
         if (running || !pending || delay.isActive()) return;
         running = true;
         stop = std::stop_source{};
         // The worker owns copies of its inputs. Only deliveries run against GUI state.
-        watcher.setFuture(QtConcurrent::run(&reader,[this,token=stop.get_token(),
-                                              read=std::exchange(pending,{})]() -> Delivery {
+        auto run=[this,token=stop.get_token(),read=std::exchange(pending,{})]() -> Delivery {
             try {
                 return read(token);
             } catch (const refspec::OwnershipError &e) {
@@ -272,7 +300,14 @@ struct Browser::State {
             } catch (const std::exception &e) {
                 return [this,reason=QString::fromUtf8(e.what())] { error = reason; };
             }
-        }));
+        };
+        const auto priority=checking ? jobs::Priority::Idle : jobs::Priority::Foreground;
+        if (!refspec::request(&ui,"refspec.browse",priority,std::move(run),
+                              [this](Delivery result){finish(std::move(result));},{},stop)) {
+            running=checking=false;
+            error="Too many requests. Retry after the current operation.";
+            emit ui.activityChanged();
+        }
     }
 
     void attach(bool keepReview=false,bool sameWorktree=false)
@@ -428,7 +463,7 @@ struct Browser::State {
                     t.parent = 0;
                 }
                 if (remember && mode.isEmpty() && (reference==currentBranch)!=ui.branchFocused())
-                    QSettings().setValue(focusKey(t.repo.path),reference==currentBranch);
+                    reliquary::Settings().setValue(focusKey(t.repo.path),reference==currentBranch);
                 t.reference = reference;
                 t.mode = mode;
                 t.query = query;
@@ -469,14 +504,19 @@ void Browser::remember(bool enabled,bool activateLast)
     state->workspace.remember(enabled);
     if (!enabled) return;
     state->repositories.restore();
-    QSettings settings;
-    state->owners=settings.value("session/tabOwners").toMap();
+    reliquary::Settings settings;
+    auto owners=settings.value("session/tabOwners").toMap();
+    owners.insert(state->owners);
+    state->owners=std::move(owners);
+    const auto opened=tabs();
     for (const auto &path : settings.value("session/tabs").toStringList()) {
+        if (opened.contains(path)) continue;
         Tab t;
         t.repo.path = path;
         state->tabs.append(t);
     }
-    if (activateLast && !state->tabs.isEmpty())
+    if (!opened.isEmpty()) emit projectChanged();
+    else if (activateLast && !state->tabs.isEmpty())
         activate(qBound(0,settings.value("session/active").toInt(),int(state->tabs.size())-1));
 }
 QVariantMap Browser::unifiedLayout() const { return state->patch.unifiedLayout; }
@@ -649,7 +689,7 @@ void Browser::savePatches(const QString &root,const QStringList &ids,const QUrl 
         emit activityChanged();
         return;
     }
-    state->schedule([root,ids,url](std::stop_token token) {
+    state->saveFile([root,ids,url](std::stop_token token) {
         refspec::saveCommitPatches(root,ids,url.toLocalFile(),token);
         return [] {};
     });
@@ -662,7 +702,7 @@ void Browser::saveStash(const QString &root,const QString &id,const QUrl &url)
         emit activityChanged();
         return;
     }
-    state->schedule([root,id,url](std::stop_token token) {
+    state->saveFile([root,id,url](std::stop_token token) {
         refspec::saveStashPatch(root,id,url.toLocalFile(),token);
         return [] {};
     });
@@ -675,11 +715,11 @@ void Browser::saveRevision(const QString &root,const QString &id,const QString &
         emit activityChanged();
         return;
     }
-    state->schedule([this,root,id,file,url,external](std::stop_token token) {
+    state->saveFile([this,root,id,file,url,external](std::stop_token token) {
         auto destination=url.toLocalFile();
         std::shared_ptr<QTemporaryDir> temporary;
         if (external) {
-            temporary=std::make_shared<QTemporaryDir>();
+            temporary=refspec::backgroundLifetime<QTemporaryDir>();
             const auto name=QFileInfo(file).fileName();
             if (!temporary->isValid() || name.isEmpty() || name=="." || name==".." ||
                 name.endsWith(".desktop",Qt::CaseInsensitive))
@@ -789,7 +829,7 @@ void Browser::disclose(const QString &group,bool expanded)
     auto &t = state->tab();
     if (!t.loaded) return;
     t.disclosures[group] = expanded;
-    if (state->remember) QSettings().setValue(disclosureKey(t.repo.path),t.disclosures);
+    if (state->remember) reliquary::Settings().setValue(disclosureKey(t.repo.path),t.disclosures);
     emit disclosuresChanged();
 }
 
@@ -812,24 +852,21 @@ void Browser::requestSection(const QString &group,bool visible,bool expanded)
     auto &request=jobs[group];
     request.expanded=expanded;
     const auto token=request.stop.get_token();
-    auto *job = new QFutureWatcher<QVariantMap>(this);
     const bool loading=expanded && !cached.contains("rows");
-    connect(job,&QFutureWatcher<QVariantMap>::finished,this,[this,token,job,group,loading,expanded] {
-        job->deleteLater();
+    auto publish=[this,token,group,loading,expanded](QVariantMap result) {
         if (token.stop_requested()) return;
         state->sectionJobs.remove(group);
         auto &t=state->tab();
         t.staleSections.remove(group);
-        auto result=job->result();
         if (!expanded) result.insert("summary",true);
         if (loading || t.sections.value(group)!=result) {
             t.sections[group]=std::move(result);
             emit sectionsChanged();
         }
-    });
+    };
     const auto section=group=="worktrees" ? refspec::Section::Worktrees : refspec::Section::Submodules;
     const refspec::ProjectLocation location=t.repo;
-    job->setFuture(QtConcurrent::run([reader=state->navigation,location,section,expanded,token] {
+    auto read=[reader=state->navigation,location,section,expanded,token] {
         try {
             const auto data=reader.read(location,section,expanded ? refspec::Detail::Rows : refspec::Detail::Count,token);
             QVariantMap result{{"truncated",data.truncated}};
@@ -838,8 +875,11 @@ void Browser::requestSection(const QString &group,bool visible,bool expanded)
             return result;
         }
         catch (const std::exception &e) { return QVariantMap{{"error",QString::fromUtf8(e.what())}}; }
-    }));
-    if (loading) emit sectionsChanged();
+    };
+    const auto priority=expanded ? jobs::Priority::Visible : jobs::Priority::Prefetch;
+    if (!refspec::request(this,"refspec.section."+group,priority,std::move(read),publish,{},request.stop)) {
+        publish({{"error","Busy. Reopen this section to retry."}});
+    } else if (loading) emit sectionsChanged();
 }
 
 void Browser::saveReview(const QVariantMap &position)
@@ -878,7 +918,7 @@ QString Browser::summary() const
 }
 QString Browser::error() const { return state->error; }
 // User commands may preempt background discovery even during a file dialog.
-bool Browser::busy() const { return !state->checking && (state->running || bool(state->pending)); }
+bool Browser::busy() const { return state->exporting || (!state->checking && (state->running || bool(state->pending))); }
 
 QStringList Browser::dropFailures() const { return state->dropFailures; }
 
@@ -961,13 +1001,15 @@ void Browser::load(const QString &path,bool preserve,bool external)
         !state->refreshDiff && !state->details.boundary && state->patch.media.value("type")!="gitlink";
     const auto oid = preserve ? commit()["id"].toString() : QString{};
     const auto offset = history() ? history()->offset() : 0;
-    const bool restoreFocus = state->remember && (!preserve || !old.history);
+    const bool cold = !reliquary::settingsLoaded();
+    const bool restoreFocus = (state->remember || cold) && (!preserve || !old.history);
+    const bool focused=restoreFocus && !cold && reliquary::Settings().value(focusKey(path)).toBool();
     // Old-form submodules have a real .git directory. Git's superproject
     // query reads the enclosing index, so only request it with evidence.
     const bool moduleHint=state->owners.contains(path) || std::ranges::any_of(
         old.sections.value("submodules").toMap().value("rows").toList(),
         [&path](const QVariant &row){ return row.toMap().value("path")==path; });
-    state->schedule([this,path,t=std::move(pending),oid,offset,restoreFocus,moduleHint,settled,automatic,external,
+    state->schedule([this,path,t=std::move(pending),oid,offset,restoreFocus,focused,cold,moduleHint,settled,automatic,external,
                      previousRepo=old.repo,previous=selected()](std::stop_token token) mutable -> Delivery {
         t.repo = refspec::discover(path,token,moduleHint);
         t.loaded = true;
@@ -985,7 +1027,8 @@ void Browser::load(const QString &path,bool preserve,bool external)
                 if (!external) state->workspace.attach(r.path,r.branch,r.head,r.bare,true,r.operation,r.gitDir,r.commonDir);
             };
         }
-        if (restoreFocus && QSettings().value(focusKey(t.repo.path)).toBool()) t.reference=currentBranch;
+        if (restoreFocus && (!cold && path==t.repo.path ? focused : QSettings().value(focusKey(t.repo.path)).toBool()))
+            t.reference=currentBranch;
         auto tips = t.mode=="follow" ? QStringList{t.reference} : starts(t.repo,t.reference,t.filters);
         if (tips.isEmpty() && t.reference!="HEAD") {
             t.reference = allBranches;
@@ -1011,7 +1054,7 @@ void Browser::load(const QString &path,bool preserve,bool external)
                 t.selected=t.history->find(t.repo.head);
                 if (t.selected>0) t.history->restoreOffset((t.selected-3)*32.);
             }
-            if (state->remember) t.disclosures = QSettings().value(disclosureKey(t.repo.path)).toMap();
+            if (state->remember) t.disclosures = reliquary::Settings().value(disclosureKey(t.repo.path)).toMap();
             auto index = tabs().indexOf(t.repo.path);
             const bool same=index>=0 && index==current();
             const auto &prior=state->tab();
@@ -1227,7 +1270,7 @@ void Browser::exportPatch(const QVariantMap &expected,const QUrl &url)
         return;
     }
     const auto change=state->details.paths.at(file());
-    state->schedule([expected,change,url](std::stop_token token) {
+    state->saveFile([expected,change,url](std::stop_token token) {
         const auto patch=refspec::revisionPatch(expected["root"].toString(),expected["base"].toString(),
                                                  expected["id"].toString(),change,token);
         QSaveFile output(url.toLocalFile());

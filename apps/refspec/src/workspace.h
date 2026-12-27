@@ -57,6 +57,8 @@ public:
     bool writing() const;
     QString transfer() const;
     Q_INVOKABLE void stopTransfer();
+    Q_INVOKABLE bool needsSave() const;
+    Q_INVOKABLE void flushForClose(int ticket);
     bool stale() const;
     QString error() const;
     QString notice() const;
@@ -108,7 +110,7 @@ public:
     Q_INVOKABLE QVariantMap patchTarget() const;
     Q_INVOKABLE void exportPatch(const QVariantMap &expected,const QUrl &url,int hunk=-1,const QVariantList &lines={});
     Q_INVOKABLE void copyPatch(int hunk=-1,const QVariantList &lines={});
-    Q_INVOKABLE void savePrefs(const QVariantMap &values);
+    void savePrefs(const QVariantMap &values);
     Q_INVOKABLE void show(const QString &section);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void choose(int index);
@@ -127,11 +129,9 @@ public:
     Q_INVOKABLE void launch(const QString &tool, const QString &target = {},const QString &editor = {});
     Q_INVOKABLE void clearNotice();
     Q_INVOKABLE QString newActionId() const;
-    Q_INVOKABLE QString resolvedProgram(const QString &tool,const QString &program={}) const;
+    Q_INVOKABLE int inspectPrograms(const QVariantMap &values);
     Q_INVOKABLE QStringList editorModes(const QString &program) const;
     Q_INVOKABLE QVariantList terminalPresets() const;
-    Q_INVOKABLE QVariantMap terminalCommand(const QString &program,const QString &arguments) const;
-    Q_INVOKABLE bool executable(const QString &path) const;
     Q_INVOKABLE QStringList messages() const;
     Q_INVOKABLE void clearMessages();
     Q_INVOKABLE void forgetOperation(int index,const QString &expected);
@@ -147,6 +147,9 @@ signals:
     void draftChanged();
     void contextChanged();
     void preferencesChanged();
+    void settingsSaved(bool stale,const QString &problem);
+    void closeReady(int ticket,bool saved);
+    void programsReady(int ticket,const QVariantMap &data);
     void diffOptionsChanged();
     void optionsChanged();
     void gitSettingsReady(int ticket,const QVariantMap &data,const QString &error);
@@ -161,6 +164,7 @@ signals:
     void changedHead(const QString &path);
     void completed(const QString &action,bool success);
 private:
+    void applySettings();
     void loadPreview(int index,bool restyle);
     struct State;
     std::unique_ptr<State> d;

@@ -20,6 +20,8 @@
 import reliquary.activation;
 #endif
 import reliquary.application;
+import reliquary.jobs;
+import reliquary.settings;
 
 class Instance : public QObject {
     Q_OBJECT
@@ -77,14 +79,16 @@ int main(int argc,char **argv)
         : QDir(parser.positionalArguments().first()).absolutePath();
     const bool capture = parser.isSet("capture");
 
-    // The QML Settings object also writes defaults on destruction. Native
-    // preferences on macOS are shared even when a fixture sets HOME.
+    // Isolate the capture's settings projection. Native preferences on
+    // macOS are shared even when a fixture sets HOME.
     std::optional<QTemporaryDir> captureSettings;
     if (capture) {
         if (!captureSettings.emplace().isValid()) return 1;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,captureSettings->path());
     }
+    reliquary::jobs::DrainOnExit drain;
+    reliquary::startSettings();
     Instance instance;
 #ifdef RELIQUARY_DBUS
     auto bus = QDBusConnection::sessionBus();
@@ -102,9 +106,17 @@ int main(int argc,char **argv)
     if (!capture) app.installEventFilter(&instance);
 #endif
     auto &browser = instance.browser;
-    browser.remember(!capture,path.isEmpty());
-    if (!path.isEmpty()) browser.open(path);
+    // Explicit opens can discover Git and check ownership while the shell
+    // and session snapshot load. Publish the result only after saved tabs.
+    reliquary::settingsReady(&browser,[&] {
+        browser.remember(!capture,path.isEmpty() && !browser.busy() && browser.tabs().isEmpty());
+    });
+    if (!path.isEmpty()) {
+        browser.open(path);
+        reliquary::jobs::dispatch();
+    }
     QQmlApplicationEngine engine;
+    if (reliquary::primeSettings(0)) reliquary::jobs::dispatch();
     engine.setInitialProperties({{"browser",QVariant::fromValue(&browser)},{"rememberWindow",!capture}});
     engine.loadFromModule("Refspec.App","Main");
     instance.window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));

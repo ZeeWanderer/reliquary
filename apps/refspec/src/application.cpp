@@ -3,15 +3,17 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
-#include <QFutureWatcher>
-#include <QSettings>
 #include <QStandardPaths>
-#include <QtConcurrentRun>
 #include <QtEndian>
+#include <stop_token>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+import reliquary.jobs;
+import reliquary.settings;
+
+namespace jobs = reliquary::jobs;
 namespace {
 struct PublicKeys {
     QVariantList rows;
@@ -68,19 +70,28 @@ void Browser::loadPublicKeys()
 {
     if (loadingKeys) return;
     loadingKeys = true;
-    auto *job = new QFutureWatcher<PublicKeys>(this);
-    connect(job, &QFutureWatcher<PublicKeys>::finished, this, [this,job] {
-        const auto result = job->result();
+    if (!jobs::submit(this,"refspec.ssh",jobs::Lane::Io,jobs::Priority::Visible,[this](std::stop_token) {
+            auto result = readKeys();
+            return [this,result=std::move(result)] {
+                loadingKeys = false;
+                emit publicKeysReady(result.rows, result.warning);
+            };
+        })) {
         loadingKeys = false;
-        job->deleteLater();
-        emit publicKeysReady(result.rows, result.warning);
-    });
-    job->setFuture(QtConcurrent::run(readKeys));
+        emit publicKeysReady({}, "Busy. Reopen SSH identities to retry.");
+    }
 }
 
-bool Browser::openAppFolder(bool cache)
+void Browser::openAppFolder(bool cache)
 {
-    const QString path = cache ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
-                               : QFileInfo(QSettings().fileName()).absolutePath();
-    return !path.isEmpty() && QDir().mkpath(path) && QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    const auto file=reliquary::Settings().fileName();
+    if (!jobs::submit(this,"refspec.folder",jobs::Lane::Io,jobs::Priority::Foreground,
+        [this,cache,file](std::stop_token) {
+            const auto path=cache ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+                                  : QFileInfo(file).absolutePath();
+            const bool ready=!path.isEmpty() && QDir().mkpath(path);
+            return [this,cache,path,ready] {
+                if (!ready || !QDesktopServices::openUrl(QUrl::fromLocalFile(path))) emit folderFailed(cache);
+            };
+        })) emit folderFailed(cache);
 }

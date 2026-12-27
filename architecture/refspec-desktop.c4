@@ -61,8 +61,8 @@ model {
       description 'Load the visible worktree page on demand. Keep the last complete view during a same-page scan. Publish paths, selection and patch together. Clear the old review on a different page, unrelated worktree or failed read. While visible, combine external events into a pending set. Back off based on measured read cost. Run a quiet page refresh or a count, yielding to foreground actions. Protect forms, line selections and resolution drafts. Indicate a deferred change on the status display and resume on release. Recheck on focus and reactivation. Preserve drafts by branch and path. Attribute progress and the last failure to the originating worktree. Read recovery state from Git on reopen. Serialize writes across tabs and reconcile results against their original target.'
     }
     tools = component 'Editors and terminals' {
-      metadata { api 'apps/refspec/src/tools.cppm' source 'apps/refspec/src/tools.cpp' tests 'apps/refspec/tests/workspace.cpp' }
-      description 'Use refspec.tools to discover launchers and resolve commands. Read desktop entries on Linux and check bundled launchers on macOS. Keep project file types and window flags with each editor. Settings and the command bar use the same capabilities as the launch path.'
+      metadata { api 'apps/refspec/src/tools.cppm' source 'apps/refspec/src/tools.cpp' tests 'apps/refspec/tests/workspace.cpp' interactions 'apps/refspec/tests/interactions.cpp' }
+      description 'Use refspec.tools to discover launchers and resolve commands. Read desktop entries on Linux and check bundled launchers on macOS. List up to 12 matching projects per editor. Automatic terminal selection resolves the executable and its arguments together. Only an explicitly chosen executable uses custom arguments. Settings and the command bar use the same capabilities as the launch path.'
     }
     observation = component 'Local repository events' {
       metadata { source 'apps/refspec/src/events.cpp' macos 'apps/refspec/src/events_macos.cpp' interface 'apps/refspec/src/git.cppm' verification 'apps/refspec/tests/interactions.cpp' }
@@ -109,6 +109,7 @@ model {
     window -> dashboard 'Show the active review'
     window -> repositories 'Show saved projects at startup or on Ctrl+R'
     window -> browser 'Switch, move or close a project tab'
+    browser -> window 'Show the active tab’s selected History ID on Dashboard, Local Changes and Stashes. Restore the selection on tab return. Keep the fixed display dark when there is no selection'
     repositories -> browser 'Activate the existing tab or open the selected path'
     dashboard -> browser 'Request the visible project and selection'
     dashboard -> navigation 'Show counts on open. Filter and expand sections for details'

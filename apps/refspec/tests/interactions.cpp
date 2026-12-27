@@ -25,6 +25,11 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
+#include <QSemaphore>
+#include <QTimer>
+
+import reliquary.jobs;
+import reliquary.settings;
 
 #define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
 
@@ -86,11 +91,19 @@ int main(int argc,char **argv)
         git({"branch","--set-upstream-to=upstream","master"});
         save(".gitmodules","[submodule \"one\"]\n path = one\n");
     }
+    reliquary::jobs::DrainOnExit drain;
+    const bool pressure=app.arguments().value(2)=="responsiveness";
+    if (pressure) {
+        reliquary::startSettings();
+        bool ready=false;
+        reliquary::settingsReady(&app,[&]{ready=true;});
+        check(QTest::qWaitFor([&]{return ready;}));
+    }
     Browser browser;
     browser.remember(true);
     auto &work=*qobject_cast<Workspace *>(browser.workspace());
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"browser",QVariant::fromValue(&browser)},{"rememberWindow",false}});
+    engine.setInitialProperties({{"browser",QVariant::fromValue(&browser)},{"rememberWindow",pressure}});
     engine.load(QUrl::fromLocalFile(app.arguments().at(1)));
     auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     check(window && QTest::qWaitForWindowExposed(window));
@@ -109,6 +122,58 @@ int main(int argc,char **argv)
     const auto countTrace=home.filePath("count-commands");
     if (counts || reads) qputenv("GIT_TRACE2_EVENT",countTrace.toUtf8());
     browser.open(root); wait();
+    if (pressure) {
+        // Gate the same lane as the real session writer. A watchdog turns a
+        // synchronous wait into a deterministic failure, even on fast SSDs.
+        namespace jobs=reliquary::jobs;
+        struct Gate { QSemaphore entered,release; };
+        const auto gate=std::make_shared<Gate>();
+        check(jobs::submit(&app,"test.settings",jobs::Lane::Settings,jobs::Priority::Control,
+                           [gate](std::stop_token) -> jobs::Delivery {
+            gate->entered.release();
+            check(gate->release.tryAcquire(1,10000));
+            return {};
+        }));
+        check(QTest::qWaitFor([&]{return gate->entered.available()>0;}));
+        check(!work.needsSave());
+        work.setDraft("first");
+        check(work.needsSave());
+        window->close();
+        check(window->isVisible() && window->property("closingSoon").toBool());
+        bool posted=false;
+        QTimer::singleShot(0,&app,[&]{work.setDraft("latest"); posted=true;});
+        check(QTest::qWaitFor([&]{return posted && !window->property("closingSoon").toBool();}));
+        work.show("changes"); wait();
+        check(work.section()=="changes" && work.draft()=="latest");
+        work.show("dashboard"); wait();
+        QSignalSpy saved(&work,&Workspace::settingsSaved);
+        check(work.saveSettings(root,work.preferenceSnapshot(root),{{"tabWidth",7}},{}));
+        window->close();
+        QTest::qWait(100);
+        check(window->isVisible() && saved.isEmpty() && window->property("closingSoon").toBool());
+        gate->release.release();
+        check(QTest::qWaitFor([&]{return !window->isVisible() && saved.count()==1;}));
+        check(work.prefs()["tabWidth"]==7 && !work.needsSave());
+        window->show();
+        check(QTest::qWaitForWindowExposed(window));
+        check(jobs::submit(&app,"test.unrelated",jobs::Lane::Settings,jobs::Priority::Control,
+            [gate](std::stop_token) -> jobs::Delivery {
+                gate->entered.release();
+                check(gate->release.tryAcquire(1,10000));
+                return {};
+            },{.resource="settings"}));
+        check(QTest::qWaitFor([&]{return gate->entered.available()==2;}));
+        reliquary::Settings{}.setValue("layout/local",0.24);
+        window->close();
+        check(!window->isVisible() && !window->property("closingSoon").toBool());
+        gate->release.release();
+        QSettings persisted;
+        bool found=false;
+        for (const auto &key:persisted.allKeys())
+            if (key.endsWith("/message") && persisted.value(key)=="latest") found=true;
+        check(found);
+        return 0;
+    }
     if (reads) {
         const auto trace=[&] {
             QFile file(countTrace);
@@ -428,6 +493,10 @@ int main(int argc,char **argv)
     const auto closeSettings=[&](bool save=true) {
         if (save) click("saveSettings");
         else click("cancelSettings");
+        // A disk receipt can outlast the button transition under load.
+        // Wait only while the request is still outstanding.
+        if (save && !QTest::qWaitFor([&]{return !active->property("saving").toBool();},10000))
+            qFatal("Settings write did not finish");
         if (!QTest::qWaitFor([&]{return !active->isVisible();},1200))
             qFatal("Settings: %s",qPrintable(active->property("invalid").toString()));
         active=window;
@@ -1069,7 +1138,16 @@ int main(int argc,char **argv)
         check(item("preference-terminalArgs")->property("text")=="--workdir {repo}");
         browse("browse-terminal",{});
         check(item("preference-terminal")->property("text")=="konsole");
+        click("preference-terminal");
+        QTest::keyClick(active,Qt::Key_A,Qt::ControlModifier);
+        QTest::keyClick(active,Qt::Key_Backspace);
+        check(item("choose-terminalPreset")->property("value")=="Automatic");
+        check(item("preference-terminalArgs")->property("readOnly").toBool());
+        check(item("preference-terminalArgs")->property("text").toString().isEmpty());
+        if (qEnvironmentVariableIsSet("REFSPEC_SHOTS"))
+            active->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/automatic-terminal.png");
         browse("browse-terminal",helper);
+        check(item("preference-terminalArgs")->property("text").toString().isEmpty());
         type("preference-terminalArgs","--path {repo} \"a b\"");
         browse("browse-difftool",helper);
         type("preference-diffArgs","--right {right} --left {left}");
@@ -1137,6 +1215,29 @@ int main(int argc,char **argv)
         check(work.prefs()["actions"].toList()==original);
         settings(); click("settings-Actions"); click("remove-actions"); closeSettings();
         check(work.prefs()["actions"].toList().size()==1);
+        // Project files for one editor cannot exhaust another editor's menu.
+        check(QFile::copy(helper,home.filePath("code")));
+        check(QFile::copy(helper,home.filePath("kdevelop")));
+        const auto oldPath=qgetenv("PATH");
+        qputenv("PATH",home.path().toUtf8()+":"+oldPath);
+        QStringList codeProjects;
+        for (int i=0;i<13;++i) {
+            const auto name=QString("audio-%1.code-workspace").arg(i,2,10,QChar('0'));
+            save(name,"{}");
+            codeProjects<<name;
+        }
+        save("z.kdev4","");
+        QSignalSpy destinations(&work,&Workspace::destinationsReady);
+        work.loadDestinations(false);
+        check(QTest::qWaitFor([&]{return !destinations.isEmpty();}));
+        qputenv("PATH",oldPath);
+        QMap<QString,QStringList> projects;
+        for (const auto &entry : destinations.first().first().toMap()["editors"].toList()) {
+            const auto tool=entry.toMap();
+            projects[tool["program"].toString()]=tool["projects"].toStringList();
+        }
+        check(projects["code"]==codeProjects.first(12));
+        check(projects["kdevelop"]==QStringList{"z.kdev4"});
         window->close();
         return 0;
     }

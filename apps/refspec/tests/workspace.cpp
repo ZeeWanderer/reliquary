@@ -124,6 +124,8 @@ int main(int argc,char **argv)
     };
     if (app.arguments().value(2)=="stability") {
         const auto ui=[&](const QString &name){return visibleChild(window->contentItem(),name);};
+        auto *selected=ui("selectedRevision");
+        check(selected && !selected->property("illuminated").toBool());
         save("review.cpp","int oldValue;\n");
         git({"add","."}); git({"commit","-qm","Base"});
         git({"init","-q","--bare","-b","master","../remote"});
@@ -170,6 +172,7 @@ int main(int argc,char **argv)
         check(QFile::exists("other") && work.files().at(0).toMap()["path"]=="review.cpp");
         shot("stable-after-pull");
         QObject::disconnect(&work,nullptr,&checks,nullptr);
+        QObject::disconnect(pull,nullptr,&checks,nullptr);
 
         // A file request moves list focus immediately but leaves the previous
         // comparison intact and non-actionable until the winning read arrives.
@@ -177,14 +180,14 @@ int main(int argc,char **argv)
         save("third.txt","third\n");
         work.refresh(); wait(); QTest::qWait(80);
         check(work.file()==0 && work.files().size()==3);
-        auto *state=ui("operationState"), *selected=ui("selectedRevision");
+        auto *state=ui("operationState");
         auto *button=ui("operation-discard"), *apply=ui("applyHunk");
         check(state && selected && button && apply);
         const auto bounds=[](QQuickItem *item){return item->mapRectToScene(item->boundingRect());};
         const auto fixed=[&]{return QList<QRectF>{bounds(state),bounds(selected),bounds(button),bounds(apply),
                                                    bounds(ui("changePosition")),bounds(ui("hunkPosition"))};};
         const auto initial=fixed();
-        check(state->width()==100 && !selected->property("illuminated").toBool());
+        check(state->width()==100 && selected->property("illuminated").toBool());
         check(ui("operation-discardDisplay")->property("backlight").toInt()==3);
         const auto old=work.lines();
         patches.clear();
@@ -204,17 +207,32 @@ int main(int argc,char **argv)
         work.choose(0); wait(); QTest::qWait(55);
         check(ui("operation-discard")==button && fixed()==initial && moved.isEmpty());
         shot("stable-discard");
-        work.show("dashboard"); wait(); QTest::qWait(80);
-        check(bounds(state)==initial.at(0) && bounds(selected)==initial.at(1));
-        check(selected->property("illuminated").toBool());
+        click("dashboardPage"); wait();
+        // The readout follows this tab's History selection, even away from
+        // Dashboard. Use a commit other than HEAD to catch accidental resets.
+        browser.select(1); wait();
+        const auto parent=QString::fromLatin1(git({"rev-parse","HEAD^"}).trimmed());
+        const auto reading=[&](const QString &id) {
+            check(bounds(state)==initial.at(0) && bounds(selected)==initial.at(1));
+            check(selected->property("text").toString()=="SELECTED   "+id.left(10));
+        };
+        reading(parent);
         shot("stable-status");
-        work.show("changes"); wait();
+        click("changesPage"); wait(); reading(parent);
+        shot("stable-changes");
+        click("stashesPage"); wait(); reading(parent);
+        shot("stable-stashes");
         // The next repository has identical preferences, but must not inherit
         // transient comparison switches from this worktree.
         check(work.diffOptions()["marks"].toBool());
         QSignalSpy options(&work,&Workspace::diffOptionsChanged);
         browser.open(home.filePath("peer")); wait();
         check(options.size()==1 && !work.diffOptions()["marks"].toBool());
+        reading(browser.head());
+        browser.closeTab(browser.current()); wait();
+        reading(parent);
+        browser.closeTab(browser.current()); wait();
+        check(!selected->property("illuminated").toBool());
         window->close();
         return 0;
     }
@@ -487,9 +505,9 @@ int main(int argc,char **argv)
     FileHandler files;
     QDesktopServices::setUrlHandler("file",&files,"opened");
     click("applicationMenu"); click("menu-Open configuration folder");
-    check(files.last.toLocalFile()==QFileInfo(QSettings().fileName()).absolutePath());
+    check(QTest::qWaitFor([&]{return files.last.toLocalFile()==QFileInfo(QSettings().fileName()).absolutePath();}));
     click("applicationMenu"); click("menu-Open cache folder");
-    check(files.last.toLocalFile()==QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
+    check(QTest::qWaitFor([&]{return files.last.toLocalFile()==QStandardPaths::writableLocation(QStandardPaths::CacheLocation);}));
     QDesktopServices::unsetUrlHandler("file");
     QSignalSpy identities(&browser,&Browser::publicKeysReady);
     click("applicationMenu"); click("menu-SSH identities");
@@ -528,6 +546,15 @@ int main(int argc,char **argv)
     check(QFile::setPermissions(welcomeTerminal,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
     qputenv("PATH",home.path().toUtf8()+":"+savedPath);
     check(QStandardPaths::findExecutable("konsole")==welcomeTerminal);
+    const auto terminalCommand=[&](const QString &program,const QString &args) {
+        QSignalSpy results(&work,&Workspace::programsReady);
+        const auto ticket=work.inspectPrograms({{"terminal",program},{"terminalArgs",args}});
+        check(QTest::qWaitFor([&]{return !results.isEmpty() && results.last()[0].toInt()==ticket;}));
+        return results.last()[1].toMap()["terminal"].toMap();
+    };
+    const auto detected=terminalCommand({},"--directory {repo}");
+    check(detected["program"]==welcomeTerminal && detected["arguments"]=="--workdir {repo}");
+    check(terminalCommand(welcomeTerminal,{})["arguments"].toString().isEmpty());
     click("welcomeTerminal");
     QFile welcomeDir(home.filePath("welcome-dir"));
     check(QTest::qWaitFor([&]{return welcomeDir.size()>0;}));
@@ -1391,9 +1418,10 @@ int main(int argc,char **argv)
     save(bundled,"#!/bin/sh\nprintf '%s' \"$1\" > \"$HOME/bundled-project\"\n");
     check(QFile::setPermissions(bundled,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
     qputenv("PATH",home.path().toUtf8()+":/usr/bin:/bin:/usr/sbin:/sbin");
-    const auto automatic=work.terminalCommand({},{});
+    const auto automatic=terminalCommand({},{});
     check(automatic["program"]=="/usr/bin/open" && automatic["arguments"]=="-a Terminal {repo}");
-    check(work.terminalCommand("/usr/bin/open",{})["arguments"].toString().isEmpty());
+    check(terminalCommand({},"--workdir {repo}")==automatic);
+    check(terminalCommand("/usr/bin/open",{})["arguments"].toString().isEmpty());
 #endif
     const auto preferences=work.prefs();
     QSignalSpy destinations(&work,&Workspace::destinationsReady);
@@ -1484,7 +1512,9 @@ int main(int argc,char **argv)
     click("projectTools"); click("menu-Open terminal");
     check(QTest::qWaitFor([&]{return launched.size()>0;}));
     check(launched.open(QIODevice::ReadOnly) && launched.readAll()==root.toUtf8()+"|one argument");
-    check(work.saveSettings(root,work.preferenceSnapshot(root),preferences,{})); wait();
+    QSignalSpy saved(&work,&Workspace::settingsSaved);
+    check(work.saveSettings(root,work.preferenceSnapshot(root),preferences,{}));
+    check(saved.wait() && !saved.last()[0].toBool() && saved.last()[1].toString().isEmpty()); wait();
     click("operations");
     check(QTest::qWaitFor([&]{return visibleChild(window->contentItem(),"sheet-log");}));
     const auto operations=work.log();
@@ -1851,6 +1881,7 @@ int main(int argc,char **argv)
     check(settings->property("overrides").toMap()["stackedPaths"].toBool());
     check(window->findChildren<QQuickWindow *>("settingsWindow").size()==1);
     preference("saveSettings");
+    check(QTest::qWaitFor([&]{return !settings->isVisible();}));
     wait();
     check(!settings->isVisible() && work.prefs()["stackedPaths"].toBool());
     check(work.prefs()["hideRails"].toBool());
@@ -2172,6 +2203,7 @@ int main(int argc,char **argv)
     browser.activate(0); wait();
     check(settings->property("project")==review && !browser.disclosures().contains("tags"));
     preference("saveSettings");
+    check(QTest::qWaitFor([&]{return !settings->isVisible();}));
     wait();
     check(!work.prefs()["stackedPaths"].toBool());
     browser.visitProject(review); wait();
@@ -2780,7 +2812,8 @@ int main(int argc,char **argv)
         auto local=before["overrides"].toMap();
         local["modulePolicy"]=mode;
         local["nestedModules"]=true;
-        check(work.saveSettings(review,before,before["defaults"].toMap(),local)); wait();
+        check(work.saveSettings(review,before,before["defaults"].toMap(),local));
+        check(saved.wait() && !saved.last()[0].toBool() && saved.last()[1].toString().isEmpty()); wait();
         check(work.prefs()["modulePolicy"]==mode);
     };
     policy("Ask");

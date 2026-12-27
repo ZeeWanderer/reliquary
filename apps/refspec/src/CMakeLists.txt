@@ -15,7 +15,7 @@ set_target_properties(refspec_git PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FO
 
 add_library(refspec_ui OBJECT tools.cpp application.cpp browser.cpp browser.h historymodel.cpp historymodel.h
     repositories.cpp repositories.h workspace.cpp workspace.h)
-target_sources(refspec_ui PRIVATE FILE_SET CXX_MODULES FILES tools.cppm)
+target_sources(refspec_ui PRIVATE FILE_SET CXX_MODULES FILES tools.cppm requests.cppm)
 # Source archives need neither Git nor an enclosing checkout.
 set(refspec_version "${PROJECT_VERSION}")
 if(EXISTS "${PROJECT_SOURCE_DIR}/.git")
@@ -38,9 +38,9 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/.git")
 endif()
 target_compile_definitions(refspec_ui PRIVATE REFSPEC_VERSION="${refspec_version}")
 target_include_directories(refspec_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(refspec_ui PUBLIC refspec_git reliquary_desktopplugin
-    Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent Qt6::Svg)
-set_source_files_properties(tools.cpp browser.cpp historymodel.cpp main.cpp repositories.cpp workspace.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
+target_link_libraries(refspec_ui PUBLIC refspec_git reliquary_jobs reliquary_desktopplugin
+    Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
+set_source_files_properties(tools.cpp application.cpp browser.cpp historymodel.cpp main.cpp repositories.cpp workspace.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 qt_add_resources(refspec_ui icon PREFIX "/" BASE "../resources" FILES ../resources/refspec.svg)
 qt_add_resources(refspec_ui languages PREFIX "/org.kde.syntax-highlighting/syntax-addons"
     BASE "../resources/syntax" FILES ../resources/syntax/likec4.xml)

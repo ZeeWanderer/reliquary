@@ -1,11 +1,12 @@
 #include "historymodel.h"
-#include <QFutureWatcher>
 #include <QTimer>
-#include <QtConcurrentRun>
 #include <algorithm>
 #include <stdexcept>
 
 import refspec.git;
+import refspec.requests;
+
+namespace jobs = reliquary::jobs;
 
 using refspec::batchSize;
 
@@ -93,12 +94,9 @@ struct HistoryModel::State {
         countStop = {};
         const auto token = countStop.get_token();
         using Blocks = QList<refspec::HistoryBlock>;
-        auto *job = new QFutureWatcher<Blocks>(&model);
-        QObject::connect(job,&QFutureWatcher<Blocks>::finished,&model,[this,job,token] {
-            job->deleteLater();
+        auto publish=[this,token](Blocks result) {
             if (token.stop_requested()) return;
             counting = false;
-            auto result = job->result();
             const int size = result.isEmpty() ? 0 :
                 (result.size()-1)*batchSize+result.constLast().ids.size()*2/start.start.size();
             if (size<count || result.isEmpty()) {
@@ -112,11 +110,13 @@ struct HistoryModel::State {
             extend(total);
             emit model.extentChanged();
             plan();
-        });
-        job->setFuture(QtConcurrent::run([path=path,cursor=start,token]() -> Blocks {
+        };
+        auto read=[path=path,cursor=start,token]() -> Blocks {
             try { return refspec::historyIndex(path,cursor,token); }
             catch (const std::exception &) { return {}; }
-        }));
+        };
+        if (!refspec::request(&model,"refspec.history.index",jobs::Priority::Prefetch,std::move(read),publish,{},countStop))
+            publish({});
     }
 
     int wanted() const
@@ -133,11 +133,22 @@ struct HistoryModel::State {
         return -1;
     }
 
+    jobs::Priority pagePriority(int batch) const
+    {
+        if (opening>=0 && opening/batchSize==batch) return jobs::Priority::Foreground;
+        if (first/batchSize<=batch && batch<=last/batchSize) return jobs::Priority::Visible;
+        return jobs::Priority::Prefetch;
+    }
+
     void plan()
     {
         const int next = wanted();
-        if (next==fetching) return;
+        if (next==fetching) {
+            if (next>=0) jobs::prioritize(&model,"refspec.history.page",pagePriority(next));
+            return;
+        }
         readStop.request_stop();
+        jobs::cancel(&model,"refspec.history.page");
         fetching = -1;
         delay.stop();
         if (next>=0) {
@@ -153,12 +164,10 @@ struct HistoryModel::State {
         readStop = {};
         const auto token = readStop.get_token();
         using Answer = std::pair<refspec::Page,QString>;
-        auto *job = new QFutureWatcher<Answer>(&model);
-        QObject::connect(job,&QFutureWatcher<Answer>::finished,&model,[this,job,token,batch] {
-            job->deleteLater();
+        auto publish=[this,token,batch](Answer result) {
             if (token.stop_requested()) return;
             fetching = -1;
-            auto [page,reason] = job->result();
+            auto [page,reason] = std::move(result);
             if (page.rows.isEmpty() || (total>=0 && page.rows.size()!=qMin(batchSize,total-batch*batchSize))) {
                 error = reason.isEmpty() ? "History changed. Refresh the project." : reason;
                 emit model.extentChanged();
@@ -166,13 +175,15 @@ struct HistoryModel::State {
             }
             install(batch,std::move(page));
             plan();
-        });
+        };
         const auto cursor = blocks.isEmpty() ? cursors.at(batch) : start;
         const auto block = blocks.value(batch);
-        job->setFuture(QtConcurrent::run([path=path,cursor,block,token]() -> Answer {
+        auto read=[path=path,cursor,block,token]() -> Answer {
             try { return {refspec::history(path,cursor,token,block),{}}; }
             catch (const std::exception &e) { return {{},QString::fromUtf8(e.what())}; }
-        }));
+        };
+        if (!refspec::request(&model,"refspec.history.page",pagePriority(batch),std::move(read),publish,{},readStop))
+            publish({{},"Busy. Retry loading this page."});
     }
 
     void install(int batch,refspec::Page page)
@@ -300,6 +311,7 @@ void HistoryModel::setActive(bool active)
     if (active) d->countHistory();
     else {
         d->countStop.request_stop();
+        jobs::cancel(this,"refspec.history.index");
         d->counting = false;
     }
     d->plan();

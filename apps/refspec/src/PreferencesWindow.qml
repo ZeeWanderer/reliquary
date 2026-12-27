@@ -18,6 +18,27 @@ RefspecWindow {
     property var defaults: ({})
     property var overrides: ({})
     property bool stale: false
+    property bool saving: false
+    property int inspection: -1
+    property var programs: ({})
+    function refreshPrograms() {
+        if (!toolCheck) return
+        inspection=-1
+        programs={}
+        if (visible && section==="Tools") toolCheck.restart()
+        else toolCheck.stop()
+    }
+    // Program resolution may traverse remote PATH entries. Debounce edits
+    // and never let a previous lookup describe a different draft.
+    Timer {
+        id: toolCheck; interval: 100
+        onTriggered: panel.inspection=panel.work.inspectPrograms(panel.values)
+    }
+    onValuesChanged: refreshPrograms()
+    onVisibleChanged: {
+        if (!visible) saving=false
+        refreshPrograms()
+    }
     FinishPreview { id: audit }
     property alias profileRequest: audit.request
     property string imported: ""
@@ -52,6 +73,16 @@ RefspecWindow {
     }
     Connections {
         target: panel.work
+        function onProgramsReady(ticket,data) {
+            if (panel.inspection===ticket) panel.programs=data
+        }
+        function onSettingsSaved(stale,problem) {
+            if (!panel.saving) return
+            panel.saving=false
+            panel.invalid=problem
+            panel.stale=stale
+            if (!stale && !problem) panel.close()
+        }
         function onProfileReady(ticket,data) {
             if (!panel.visible || !audit.take(ticket)) return
             if (data.error) { panel.invalid=data.error; return }
@@ -64,7 +95,7 @@ RefspecWindow {
     }
     onLocalChanged: { profileRequest=-1; imported=""; invalid="" }
     property bool picking: false
-    readonly property bool reviewing: !!git.item?.saving || !!git.item?.review || !!collection.item?.sharing
+    readonly property bool reviewing: saving || !!git.item?.saving || !!git.item?.review || !!collection.item?.sharing
     readonly property var values: local ? Object.assign({},defaults,overrides) : defaults
     property string section: "Comparison"
     readonly property var sections: ["General","Appearance","Comparison","Git","Tools","Templates","Issue links","Actions","Toolbar"]
@@ -84,8 +115,10 @@ RefspecWindow {
     readonly property string terminalPreset: terminals.find(t=>t.program===values.terminal &&
         t.arguments===(values.terminalArgs || ""))?.name || (values.terminal ? "Custom" : "Automatic")
     readonly property string mergeMode: values.mergeMode || (values.mergeProgram ? "Custom" : "Git")
-    function editorModes() { return work.editorModes(values.editor || "") }
-    function terminalCommand() { return work.terminalCommand(values.terminal || "",values.terminalArgs || "") }
+    function editorModes() { return work.editorModes(values.editor || work.options.editors?.[0] || "") }
+    function terminalCommand() {
+        return programs.terminal || {program:values.terminal || "",arguments:values.terminalArgs || ""}
+    }
     function chooseTool(key,value) {
         if (key==="terminalPreset") {
             if (value==="Custom") {
@@ -99,6 +132,7 @@ RefspecWindow {
             change("terminalArgs",preset?.arguments || "")
             return
         }
+        if (key==="terminal" && (!value || !values.terminal)) change("terminalArgs","")
         change(key,key==="pullMethod" ? Commands.pullId(value) : value)
         if (key==="editor" && !editorModes().includes(values.editorMode)) change("editorMode","Default")
     }
@@ -219,16 +253,18 @@ RefspecWindow {
         if (key==="mergeMode") return mergeMode==="Git" ?
             "Git mergetool may stage a successful resolution." : "Review the merged file before staging it."
         if (key==="gitProgram") {
-            const current=work.resolvedProgram(key,"") || "Unavailable"
-            return (values.gitProgram && !work.executable(values.gitProgram) ? "Missing override. Reset to use PATH.\n" : "")+
+            if (programs.gitProgram===undefined) return "Checking Git…"
+            const current=programs.gitProgram || "Unavailable"
+            return (programs.gitMissing ? "Missing override. Reset to use PATH.\n" : "")+
                 "Running  "+current+(values.gitProgram && values.gitProgram!==current ? "\nAfter restart  "+values.gitProgram : "")
         }
         if (key==="editorMode" && editorModes().length===1) return "This editor handles its own windows."
         if (key==="mergetool" && mergeMode==="Git") return "git mergetool "+(values.mergetool ? "--tool="+values.mergetool : "· Git configuration")
         if (key==="mergeProgram" && mergeMode!=="Custom") return ""
         if (!["editor","difftool","mergeProgram","terminal"].includes(key)) return ""
+        if (programs[key]===undefined) return "Checking…"
         const terminal=key==="terminal" ? terminalCommand() : null
-        const executable=terminal ? terminal.program : work.resolvedProgram(key,values[key] || "")
+        const executable=terminal ? terminal.program : programs[key]
         const args=({terminal:terminal?.arguments,difftool:values.diffArgs || "{left} {right}",
                      mergeProgram:values.mergeArgs || "{local} {base} {remote} {merged}"})[key] || ""
         return executable ? executable+"  "+args : (values[key] ? "Not found" : "No program selected")
@@ -247,7 +283,7 @@ RefspecWindow {
     function save() {
         if (profileRequest>=0 || stale || reviewing) return
         if (contrast) { invalid=contrast; return }
-        if (mergeMode==="Custom" && !work.executable(values.mergeProgram || "")) {
+        if (mergeMode==="Custom" && !values.mergeProgram) {
             invalid="Select a custom merge program or use Git."; return
         }
         for (const data of [defaults,overrides]) {
@@ -256,14 +292,8 @@ RefspecWindow {
                     invalid="Use #RRGGBB for indicator lights in Appearance.";return
                 }
             }
-            if (data.mergeMode!=="Git" && data.mergeProgram && !work.executable(data.mergeProgram)) {
-                invalid="Choose an executable merge program by absolute path."; return
-            }
             if (data.mergeArgs && !["{local}","{remote}","{merged}"].every(token=>data.mergeArgs.includes(token))) {
                 invalid="Include {local}, {remote} and {merged}. The common ancestor is {base}."; return
-            }
-            if (data.gitProgram && !work.executable(data.gitProgram)) {
-                invalid="Choose an executable Git file by absolute path."; return
             }
             if (data.diffArgs && (!data.diffArgs.includes("{left}") || !data.diffArgs.includes("{right}"))) {
                 invalid="Include both {left} and {right} in the diff arguments."; return
@@ -299,8 +329,8 @@ RefspecWindow {
             }
             return result
         }
-        stale=!work.saveSettings(project,baseline,normalized(defaults),normalized(overrides))
-        if (!stale) close()
+        saving=work.saveSettings(project,baseline,normalized(defaults),normalized(overrides))
+        stale=!saving
     }
     blockHelp: picking || menuVisible || referenceVisible
     component SettingKey: Hotkey { host: panel; scope: "Settings"; available: !panel.blockHelp }
@@ -330,7 +360,7 @@ RefspecWindow {
         id: pickFolder; objectName: "settingsFolder"
         onAccepted: panel.change(panel.browseKey,panel.work.localFile(selectedFolder))
     }
-    onSectionChanged: { if (scroll) scroll.contentY=0; profileRequest=-1; imported=""; invalid="" }
+    onSectionChanged: { refreshPrograms(); if (scroll) scroll.contentY=0; profileRequest=-1; imported=""; invalid="" }
     onActiveFocusItemChanged: {
         const item=activeFocusItem
         if (!item || !scroll || !item.activeFocus) return
@@ -388,6 +418,7 @@ RefspecWindow {
                 contentHeight: form.implicitHeight; boundsBehavior: Flickable.StopAtBounds
                 Column {
                     id: form
+                    enabled: !panel.saving
                     width: scroll.width-settingsRail.trackWidth-4; spacing: 7
                     Label {
                         width: parent.width; height: 28
@@ -438,8 +469,10 @@ RefspecWindow {
                                 Field {
                                     visible: !row.toggle && !row.modelData.options; Layout.fillWidth: true; Layout.preferredHeight: 33
                                     objectName: "preference-"+row.key
-                                    search: false; placeholderText: "Automatic"
-                                    text: String(row.value)
+                                    search: false
+                                    readOnly: row.key==="terminalArgs" && !panel.values.terminal
+                                    placeholderText: readOnly ? "Choose a terminal to edit arguments" : "Automatic"
+                                    text: readOnly ? "" : String(row.value)
                                     onTextEdited: panel.chooseTool(row.key,text)
                                 }
                                 ChoiceKey {
@@ -616,7 +649,7 @@ RefspecWindow {
             Key { visible: panel.section!=="Git"; text: "Reset section"; onClicked: panel.reset() }
             Item { Layout.fillWidth: true }
             Key { objectName: "cancelSettings"; text: "Cancel"; onClicked: panel.close() }
-            Key { objectName: "saveSettings"; kind: Key.Primary; enabled: !panel.stale; text: "Save"; onClicked: panel.save() }
+            Key { objectName: "saveSettings"; kind: Key.Primary; enabled: !panel.stale; text: panel.saving ? "Saving…" : "Save"; onClicked: panel.save() }
         }
     }
 }

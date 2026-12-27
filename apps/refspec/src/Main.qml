@@ -20,7 +20,16 @@ RefspecWindow {
     property bool diffPrompt: false
     blockHelp: popup
     readonly property bool popup: sets.showing || referenceVisible || diffPrompt || menuVisible || syncBox.showing || sheet.showing || viewer.showing || chooser.showing || collection.showing || switcher.showing
-    property var layouts: ({})
+    // Keep this binding live through cold startup. Saving a layout before
+    // disk responds adds it to the on-disk catalogue once that arrives.
+    property var savedLayouts: ({})
+    readonly property var layouts: {
+        let previous = {}
+        if (rememberWindow) {
+            try { previous = JSON.parse(layout.copies || "{}") } catch (_) {}
+        }
+        return Object.assign({}, previous, savedLayouts)
+    }
     property var undoLayout: ({})
     property string closedPath: ""
     // Gate only the visual signal. Commands still lock immediately.
@@ -51,7 +60,7 @@ RefspecWindow {
         if (data.page) command(data.page)
     }
     function layoutAction(op,name) {
-        if (op==="saveLayout" && name.trim()) layouts=Object.assign({},layouts,{[name.trim()]:ratios()})
+        if (op==="saveLayout" && name.trim()) savedLayouts=Object.assign({},savedLayouts,{[name.trim()]:ratios()})
         if (op==="loadLayout") applyLayout(layouts[name])
         if (op==="resetLayout" || op==="resetPages") {
             undoLayout=ratios()
@@ -129,7 +138,6 @@ RefspecWindow {
         for (const group of Commands.application) {
             for (const id of group) {
                 const option=Actions.item(Commands.label(id),()=>win.command(id),Commands.key(id),id===group[0])
-                if (id==="quit" && work.writing) option.reason="Wait for the current operation"
                 entries.push(option)
             }
         }
@@ -172,7 +180,7 @@ RefspecWindow {
             return
         }
         if (action==="configFolder" || action==="cacheFolder") {
-            if (!browser.openAppFolder(action==="cacheFolder")) showReference(action)
+            browser.openAppFolder(action==="cacheFolder")
             return
         }
         if (action==="settings" || action==="repoSettings") {
@@ -224,6 +232,7 @@ RefspecWindow {
     }
     Connections {
         target: win.browser
+        function onFolderFailed(cache) { win.showReference(cache ? "cacheFolder" : "configFolder") }
         function onOwnershipReview(path) { sheet.get().form("trust",{path}) }
         function onProjectChanged() {
             win.treeTarget=""
@@ -245,7 +254,21 @@ RefspecWindow {
     }
     Connections {
         target: win.work
+        function onCloseReady(ticket,saved) {
+            if (ticket!==win.closeTicket || !win.closingSoon) return
+            if (!saved) { win.cancelClose(); return }
+            if (win.work.writing || preferences.item?.saving) return
+            win.closingConfirmed=true
+            win.close()
+        }
+        function onDraftChanged() { if (win.closingSoon && win.work.draft) win.cancelClose() }
+        function onSettingsSaved(stale,problem) {
+            if (stale || problem) win.cancelClose()
+            else Qt.callLater(win.finishClose)
+        }
         function onCompleted(action,ok) {
+            if (!ok) win.cancelClose()
+            else Qt.callLater(win.finishClose)
             // Completion can also come through a shortcut on the same page.
             if (sheet.showing && sheet.item.action===action) sheet.item.close()
             if (!ok || action!=="commit") win.publishing=""
@@ -289,10 +312,9 @@ RefspecWindow {
     minimumWidth: 860; minimumHeight: 540
     title: opened ? browser.tabs[browser.current] + " — Refspec" : "Refspec"
     Component.onCompleted: {
-        if (rememberWindow) layouts=JSON.parse(layout.copies || "{}")
         placement.open(win,rememberWindow ? "workspace" : "",WindowFit.opening(win,1360,840))
     }
-    Settings {
+    SessionSettings {
         id: layout
         category: "layout"
         property real references: 0.18
@@ -305,8 +327,28 @@ RefspecWindow {
         property string copies: "{}"
         property string workspaces: "[]"
     }
+    property bool closingSoon: false
+    property bool closingConfirmed: false
+    property int closeTicket: 0
+    function cancelClose() {
+        ++closeTicket
+        closingSoon=false
+    }
+    function finishClose() {
+        if (closingSoon && !work.writing && !preferences.item?.saving)
+            work.flushForClose(++closeTicket)
+    }
     onClosing: event => {
-        if (work.writing) { event.accepted=false; return }
+        if (!closingConfirmed && (work.needsSave() || work.writing || preferences.item?.saving)) {
+            event.accepted=false
+            if (!closingSoon) {
+                closingSoon=true
+                finishClose()
+            }
+            return
+        }
+        closingSoon=false
+        closingConfirmed=false
         if (preferences.active) preferences.item.close()
         if (rememberWindow) {
             layout.references = dashboard.leftRatio
@@ -373,7 +415,7 @@ RefspecWindow {
     AppKey { command: "open" }
     AppKey { command: "palette" }
     AppKey { command: "settings" }
-    AppKey { command: "quit"; available: !win.work.writing && !win.popup }
+    AppKey { command: "quit"; available: !win.popup }
     AppKey { command: "reopen"; available: !win.popup && !!win.closedPath }
     Hotkey { host: win; label: "Application menu"; sequence: "F10"; available: !win.popup; onActivated: win.applicationMenu() }
     Hotkey { host: win; label: "Next control"; sequence: "F6"; onActivated: win.activeFocusItem?.nextItemInFocusChain().forceActiveFocus() }
@@ -661,13 +703,18 @@ RefspecWindow {
             mono: true; font.pixelSize: 12; elide: Text.ElideRight
             HoverHandler { id: statusHover }
             Tip { shown: statusHover.hovered && statusLine.truncated; text: statusLine.text }
-            text: win.failure.split("\n")[0] || (!syncBox.showing && win.work.transfer) || (win.work.stale ? "Repository changed · finish this review to refresh" : "") || win.work.notice || (win.opened ? (win.history ? "History   "+win.browser.scope : win.work.section==="stashes" ? "Stashes" : "Local Changes") : "Repositories")
+            text: (win.closingSoon ? (win.work.writing ? "Closing after the current operation…" : "Saving before close…") : "") || win.failure.split("\n")[0] || (!syncBox.showing && win.work.transfer) || (win.work.stale ? "Repository changed · finish this review to refresh" : "") || win.work.notice || (win.opened ? (win.history ? "History   "+win.browser.scope : win.work.section==="stashes" ? "Stashes" : "Local Changes") : "Repositories")
             color: win.failure ? "#ffbdab" : "#bbc2c9"
             MouseArea {
                 anchors.fill: parent
                 enabled: !!win.failure || !!win.work.notice
                 onClicked: win.command("log")
             }
+        }
+        Key {
+            objectName: "keepOpen"; Layout.preferredHeight: 27
+            visible: win.closingSoon; text: "Keep open"
+            onClicked: win.cancelClose()
         }
         Key {
             objectName: "dropProblems"; Layout.preferredHeight: 27
@@ -699,7 +746,7 @@ RefspecWindow {
             objectName: "selectedRevision"
             Layout.preferredWidth: 162; Layout.preferredHeight: 23
             backlight: Readout.Amber
-            text: win.history && win.opened && win.commit.id ? "SELECTED   "+win.commit.id.slice(0,10) : ""
+            text: win.opened && win.commit.id ? "SELECTED   "+win.commit.id.slice(0,10) : ""
         }
         Key {
             id: operations

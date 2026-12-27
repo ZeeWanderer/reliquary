@@ -1,6 +1,7 @@
 #include "workspace.h"
 #include <QClipboard>
 #include <QIcon>
+#include <QImageReader>
 #include <QBuffer>
 #include <QFontDatabase>
 #include <QCache>
@@ -25,9 +26,7 @@
 #include <QSocketNotifier>
 #include <QSaveFile>
 #include <QStandardPaths>
-#include <QThreadPool>
 #include <QTimer>
-#include <QtConcurrentRun>
 #include <algorithm>
 #include <functional>
 #include <stop_token>
@@ -35,6 +34,10 @@
 
 import refspec.git;
 import refspec.tools;
+import refspec.requests;
+import reliquary.settings;
+
+namespace jobs = reliquary::jobs;
 
 namespace {
 using Delivery = std::function<void()>;
@@ -57,18 +60,40 @@ QString key(const QString &path, const QString &branch)
     return "drafts/"+QString::fromLatin1(QCryptographicHash::hash(path.toUtf8()+'\0'+branch.toUtf8(),
                                                                  QCryptographicHash::Sha256).toHex());
 }
-QString menuIcon(const QString &name)
+QString iconData(const QImage &image)
 {
-    static QCache<QString,QString> icons(32);
-    if (const auto *saved=icons.object(name)) return *saved;
-    const auto icon=QDir::isAbsolutePath(name)?QIcon(name):QIcon::fromTheme(name);
     QBuffer buffer;
     buffer.open(QIODevice::WriteOnly);
-    QString value;
-    if (!icon.isNull() && icon.pixmap(40,40).save(&buffer,"PNG"))
-        value="data:image/png;base64,"+QString::fromLatin1(buffer.data().toBase64());
+    if (!image.isNull() && image.save(&buffer,"PNG"))
+        return "data:image/png;base64,"+QString::fromLatin1(buffer.data().toBase64());
+    return {};
+}
+
+QString themeIcon(const QString &name)
+{
+    // The platform theme and pixmap cache belong to the GUI thread.
+    static QCache<QString,QString> icons(32);
+    if (const auto *saved=icons.object(name)) return *saved;
+    const auto icon=QIcon::fromTheme(name);
+    const auto value=icon.isNull()?QString{}:iconData(icon.pixmap(40,40).toImage());
     icons.insert(name,new QString(value));
     return value;
+}
+
+QVariantList editorIcons(const QString &preferred,const QString &path)
+{
+    auto tools=refspec::editorMenu(preferred,path);
+    for (auto &value : tools) {
+        auto item=value.toMap();
+        const auto icon=item.value("icon").toString();
+        if (!QDir::isAbsolutePath(icon)) continue;
+        QImageReader reader(icon);
+        const auto size=reader.size();
+        if (size.isValid()) reader.setScaledSize(size.scaled(40,40,Qt::KeepAspectRatio));
+        item["image"]=iconData(reader.read());
+        value=item;
+    }
+    return tools;
 }
 
 QString projectKey(const QString &path)
@@ -96,7 +121,7 @@ QVariantList fileRows(const refspec::Details &details)
 
 struct Workspace::State {
     Workspace &ui;
-    QSettings settings;
+    reliquary::Settings settings;
     bool remember = false, bare = false, busy = false, writing = false, stale = false, recovered = false;
     QString root, branch, head, owner, error, notice, draft;
     bool scanning=false;
@@ -117,13 +142,17 @@ struct Workspace::State {
     QStringList log;
     QString projectGroup,initializeAfterOpen;
     QVariantMap prefs, context, options, diff;
-    bool loadingOptions = false;
+    bool loadingOptions = false, saving=false;
     int request = 0;
     QHash<QString,QVariantMap> temporary;
     QVariantMap readPreferences(const QString &key) const
     {
         auto result=remember ? QJsonDocument::fromJson(settings.value(key).toByteArray()).toVariant().toMap()
                              : temporary.value(key);
+        return normalized(key,std::move(result));
+    }
+    static QVariantMap normalized(const QString &key,QVariantMap result)
+    {
         for (const auto collection : {"actions","templates"}) {
             if (!result.contains(collection)) continue;
             auto actions=result.value(collection).toList();
@@ -166,7 +195,9 @@ struct Workspace::State {
     refspec::Preview preview;
     QVariantList files;
     int selected = -1, stash = -1, pendingFile = -1;
-    QThreadPool pool;
+    // The native watch plan, event drain and private status cache are a
+    // single mutable resource. Serialize access without a window-owned pool.
+    const jobs::Options reader{.resource="refspec.worktree."+QUuid::createUuid().toString()};
     std::stop_source stop, transferStop;
     QString transfer;
     using Events=refspec::WorktreeEvents;
@@ -178,7 +209,8 @@ struct Workspace::State {
     refspec::WatchPlans plans;
     std::unique_ptr<QSocketNotifier> notifier;
     std::stop_source observation,tallyStop;
-    QTimer delay;
+    QTimer delay, draftReceipt;
+    quint64 draftRevision=0, confirmedDraft=0;
     QElapsedTimer burst;
     static constexpr unsigned Totals=16;
     unsigned pending=0, refreshing=0;
@@ -189,8 +221,12 @@ struct Workspace::State {
 
     explicit State(Workspace &w) : ui(w)
     {
-        pool.setMaxThreadCount(1);
-        pool.setExpiryTimeout(10000);
+        draftReceipt.setSingleShot(true);
+        QObject::connect(&draftReceipt,&QTimer::timeout,&ui,[this] {
+            reliquary::saveSettings(&ui,[this,revision=draftRevision](bool saved) {
+                if (saved) confirmedDraft=qMax(confirmedDraft,revision);
+            });
+        });
         delay.setSingleShot(true);
         QObject::connect(&delay,&QTimer::timeout,&ui,[this] { reconcile(); });
     }
@@ -224,41 +260,50 @@ struct Workspace::State {
         }
     }
 
+    void drainEvents(std::stop_token token)
+    {
+        notifier->setEnabled(false);
+        auto read=[watch=events,token]{return watch->drain(token);};
+        auto publish=[this,token](unsigned flags) {
+            if (token.stop_requested()) return;
+            notifier->setEnabled(true);
+            if (flags) notified=true;
+            if (flags&Events::Modules) emit ui.declarationsInvalidated(root);
+            requestUpdate(flags);
+        };
+        if (!refspec::request(&ui,"refspec.events",jobs::Priority::Visible,std::move(read),publish,reader,observation)) {
+            // Keep the descriptor disabled until there is capacity. Repeated
+            // level-triggered wakes would otherwise spin the GUI thread.
+            QTimer::singleShot(250,&ui,[this,token]{if (!token.stop_requested()) drainEvents(token);});
+        }
+    }
+
     void monitor()
     {
         if (!tallyVisible || events || installing || gitDir.isEmpty()) return;
         installing=true;
         observation=std::stop_source{};
         const auto token=observation.get_token();
-        auto *task=new QFutureWatcher<std::shared_ptr<Events>>(&ui);
-        QObject::connect(task,&QFutureWatcherBase::finished,&ui,[this,task,token] {
-            task->deleteLater();
+        auto install=[plans=plans,path=bare?QString{}:root,git=gitDir,common=commonDir,token] {
+            return refspec::backgroundLifetime<Events>(plans,path,git,common,token);
+        };
+        auto publish=[this,token](std::shared_ptr<Events> watch) {
             if (token.stop_requested()) return;
             installing=false;
-            events=task->result();
+            events=std::move(watch);
             if (events->descriptor()>=0) {
                 notifier=std::make_unique<QSocketNotifier>(events->descriptor(),QSocketNotifier::Read);
-                QObject::connect(notifier.get(),&QSocketNotifier::activated,&ui,[this,token] {
-                    // Only the serial worker mutates watch sets, including new ref directories.
-                    notifier->setEnabled(false);
-                    auto *read=new QFutureWatcher<unsigned>(&ui);
-                    QObject::connect(read,&QFutureWatcherBase::finished,&ui,[this,read,token] {
-                        read->deleteLater();
-                        if (token.stop_requested()) return;
-                        notifier->setEnabled(true);
-                        const auto flags=read->result();
-                        if (flags) notified=true;
-                        if (flags&Events::Modules) emit ui.declarationsInvalidated(root);
-                        requestUpdate(flags);
-                    });
-                    read->setFuture(QtConcurrent::run(&pool,[watch=events,token] { return watch->drain(token); }));
-                });
+                QObject::connect(notifier.get(),&QSocketNotifier::activated,&ui,[this,token] {drainEvents(token);});
             }
             resume();
-        });
-        task->setFuture(QtConcurrent::run(&pool,[plans=plans,path=bare?QString{}:root,git=gitDir,common=commonDir,token] {
-            return std::make_shared<Events>(plans,path,git,common,token);
-        }));
+        };
+        if (!refspec::request(&ui,"refspec.monitor",jobs::Priority::Visible,std::move(install),publish,reader,observation)) {
+            QTimer::singleShot(250,&ui,[this,token] {
+                if (token.stop_requested()) return;
+                installing=false;
+                monitor();
+            });
+        }
     }
 
     void requestUpdate(unsigned flags)
@@ -334,17 +379,14 @@ struct Workspace::State {
         counting=true;
         tallyStop=std::stop_source{};
         const auto token=tallyStop.get_token();
-        auto *task=new QFutureWatcher<TallyResult>(&ui);
-        QObject::connect(task,&QFutureWatcher<TallyResult>::finished,&ui,[this,task,token] {
-            task->deleteLater();
+        auto deliver=[this,token](const TallyResult &result) {
             if (token.stop_requested()) return;
             counting=false;
-            const auto result=task->result();
             countMs=result.statusMs;
             publish(result.totals);
             resume();
-        });
-        task->setFuture(QtConcurrent::run(&pool,[path=root,watch=events,token] {
+        };
+        auto tally=[path=root,watch=events,token] {
             TallyResult result;
             if (token.stop_requested()) return result;
             try {
@@ -358,18 +400,28 @@ struct Workspace::State {
                 // Leave unavailable counters dark. The page owns visible errors.
             }
             return result;
-        }));
+        };
+        if (!refspec::request(&ui,"refspec.tally",jobs::Priority::Idle,std::move(tally),deliver,reader,tallyStop)) {
+            counting=false;
+            scheduleCount();
+        }
     }
 
     void saveDraft()
     {
         if (!remember || root.isEmpty() || recovered) return;
         const auto name = key(root,branch);
+        if (settings.value(name+"/message").toString()==draft &&
+            (draft.isEmpty() || settings.value(name+"/head").toString()==head)) return;
         if (draft.isEmpty()) settings.remove(name);
         else {
             settings.setValue(name+"/message",draft);
             settings.setValue(name+"/head",head);
         }
+        // One generation spans all tabs. Acknowledging a previous branch
+        // must never mark a more recent draft as durable.
+        ++draftRevision;
+        draftReceipt.start(300);
     }
 
     void reset()
@@ -404,25 +456,34 @@ struct Workspace::State {
         scanning=scan && !background;
         busy=!background;
         if (!background) emit ui.activityChanged();
-        auto *task = new QFutureWatcher<Delivery>(&ui);
-        QObject::connect(task,&QFutureWatcher<Delivery>::finished,&ui,[this,task,token] {
-            task->deleteLater();
+        auto publish=[this,token](Delivery deliver) {
             if (token.stop_requested()) return;
             scanning=busy=false;
             const auto quiet=std::exchange(refreshing,0u);
-            auto deliver = task->result();
             if (deliver) deliver();
             if (!quiet || stale || !error.isEmpty()) emit ui.activityChanged();
             resume();
-        });
-        task->setFuture(QtConcurrent::run(&pool,[this,read=std::move(read),failed=std::move(failed),token]() -> Delivery {
+        };
+        auto run=[this,read=std::move(read),failed,token]() -> Delivery {
             if (token.stop_requested()) return {};
             try {
                 return read(token);
             } catch (const std::exception &e) {
                 return [this,reason=QString::fromUtf8(e.what()),failed] { error=reason; if (failed) failed(); };
             }
-        }));
+        };
+        const auto priority=background ? jobs::Priority::Idle : jobs::Priority::Foreground;
+        if (!refspec::request(&ui,"refspec.review",priority,std::move(run),publish,reader,stop)) {
+            if (background) {
+                refreshing=0;
+                requestUpdate(background);
+            } else {
+                publish([this,failed] {
+                    error="Busy. Retry the operation.";
+                    if (failed) failed();
+                });
+            }
+        }
     }
 
     static QString display(const QString &text) { return refspec::safeOutput(text); }
@@ -543,16 +604,28 @@ struct Workspace::State {
                 else if (action=="apply" || action=="pop") ui.show("changes");
             } else emit ui.changedHead(path);
         });
-        job->setFuture(QtConcurrent::run([run=std::move(run),token,network](QPromise<Result> &promise) {
+        // Keep Qt's throttled progress delivery. Only the shared command
+        // lane runs the mutation, independently of replaceable reads.
+        auto promise=std::make_shared<QPromise<Result>>();
+        promise->start();
+        job->setFuture(promise->future());
+        auto command=[run=std::move(run),token,network,promise](std::stop_token) -> Delivery {
             refspec::Progress progress;
             int sequence=0;
             if (network) {
-                promise.setProgressRange(0,1000000);
-                progress=[&](const QString &text){ promise.setProgressValueAndText(++sequence,text); };
+                promise->setProgressRange(0,1000000);
+                progress=[&](const QString &text){ promise->setProgressValueAndText(++sequence,text); };
             }
-            try { promise.addResult(Result{run(token,std::move(progress)),{}}); }
-            catch (const std::exception &e) { promise.addResult(Result{{},QString::fromUtf8(e.what())}); }
-        }));
+            try { promise->addResult(Result{run(token,std::move(progress)),{}}); }
+            catch (const std::exception &e) { promise->addResult(Result{{},QString::fromUtf8(e.what())}); }
+            promise->finish();
+            return {};
+        };
+        if (!jobs::submit(&ui,"refspec.git",jobs::Lane::Write,jobs::Priority::Foreground,
+                          std::move(command),{.resource="refspec.git"})) {
+            promise->addResult(Result{{},"Busy. Retry the operation."});
+            promise->finish();
+        }
     }
 
     struct Page {
@@ -801,35 +874,15 @@ void Workspace::editResolution(const QString &text)
 }
 QString Workspace::newActionId() const { return QUuid::createUuid().toString(); }
 
-QString Workspace::resolvedProgram(const QString &tool,const QString &program) const
-{
-    if (tool=="editor") return refspec::editorProgram(program);
-    if (!program.isEmpty()) return QStandardPaths::findExecutable(program);
-    if (tool=="gitProgram") return QStandardPaths::findExecutable(refspec::effectiveGit());
-    if (tool=="terminal") return refspec::terminal({},{}).program;
-    return {};
-}
-
 QStringList Workspace::editorModes(const QString &program) const
 {
-    return refspec::editorModes(program);
+    const auto name=program.isEmpty() ? d->options.value("editors").toStringList().value(0) : program;
+    return name.isEmpty() ? QStringList{"Default"} : refspec::editorModes(name);
 }
 
 QVariantList Workspace::terminalPresets() const
 {
     return refspec::terminalPresets();
-}
-
-QVariantMap Workspace::terminalCommand(const QString &program,const QString &arguments) const
-{
-    const auto command=refspec::terminal(program,arguments);
-    return {{"program",command.program},{"arguments",command.arguments}};
-}
-
-bool Workspace::executable(const QString &path) const
-{
-    const QFileInfo file(path);
-    return file.isAbsolute() && file.isFile() && file.isExecutable();
 }
 
 QStringList Workspace::messages() const
@@ -860,41 +913,150 @@ void Workspace::loadOptions()
 {
     if (d->loadingOptions) return;
     d->loadingOptions = true;
-    auto *job = new QFutureWatcher<QVariantMap>(this);
-    connect(job,&QFutureWatcher<QVariantMap>::finished,this,[this,job] {
-        d->loadingOptions = false;
-        d->options = job->result();
-        d->options["fonts"]=QFontDatabase::families();
-        QStringList locales;
-        const auto supported=QLocale::matchingLocales(QLocale::AnyLanguage,QLocale::AnyScript,QLocale::AnyTerritory);
-        for (const auto &locale : supported) locales<<locale.name();
-        locales.removeDuplicates();
-        locales.sort();
-        d->options["locales"]=locales;
-        job->deleteLater();
-        emit optionsChanged();
-    });
-    job->setFuture(QtConcurrent::run([] {
-        auto result = refspec::syntaxOptions();
-        result["editors"] = refspec::editors();
-        return result;
-    }));
+    // Independent sources, each with its own output. Publish the complete
+    // options map once, without a worker waiting for another worker.
+    struct Sources { QVariantMap syntax; QStringList editors,fonts; };
+    auto sources=std::make_shared<Sources>();
+    if (!jobs::submitGraph(this,"refspec.options",jobs::Priority::Visible,{
+        {"syntax",jobs::Lane::Io,{},[sources](std::stop_token) -> Delivery {
+            sources->syntax=refspec::syntaxOptions();
+            return {};
+        }},
+        {"editors",jobs::Lane::Io,{},[sources](std::stop_token) -> Delivery {
+            sources->editors=refspec::editors();
+            return {};
+        }},
+        {"fonts",jobs::Lane::Io,{},[sources](std::stop_token) -> Delivery {
+            sources->fonts=QFontDatabase::families();
+            return {};
+        }},
+        {"assemble",jobs::Lane::Cpu,{0,1,2},[this,sources](std::stop_token) {
+            auto result=std::move(sources->syntax);
+            result["editors"]=sources->editors;
+            result["fonts"]=sources->fonts;
+            QStringList locales;
+            const auto supported=QLocale::matchingLocales(QLocale::AnyLanguage,QLocale::AnyScript,QLocale::AnyTerritory);
+            for (const auto &locale : supported) locales<<locale.name();
+            locales.removeDuplicates();
+            locales.sort();
+            result["locales"]=locales;
+            return [this,result=std::move(result)] {
+                d->loadingOptions=false;
+                d->options=result;
+                emit optionsChanged();
+            };
+        }}
+    })) {
+        d->loadingOptions=false;
+        d->error="Busy. Reopen Settings to load options.";
+        emit activityChanged();
+    }
 }
 
 QVariantMap Workspace::preferenceSnapshot(const QString &path)
 {
-    if (d->remember) d->settings.sync();
     return {{"path",path},{"defaults",d->readPreferences("preferences")},
             {"overrides",path.isEmpty()?QVariantMap{}:d->readPreferences(projectKey(path))}};
+}
+
+namespace {
+bool executable(const QString &path)
+{
+    const QFileInfo file(path);
+    return file.isAbsolute() && file.isFile() && file.isExecutable();
+}
+
+QString checkPrograms(const QVariantMap &defaults,const QVariantMap &overrides)
+{
+    for (const auto *values : {&defaults,&overrides}) {
+        const auto merge=values->value("mergeProgram").toString();
+        if (values->value("mergeMode")!="Git" && !merge.isEmpty() && !executable(merge))
+            return "Choose an executable merge program by absolute path.";
+        const auto git=values->value("gitProgram").toString();
+        if (!git.isEmpty() && !executable(git)) return "Choose an executable Git file by absolute path.";
+    }
+    return {};
+}
+}
+
+int Workspace::inspectPrograms(const QVariantMap &values)
+{
+    const int ticket=++d->request;
+    auto read=[values] {
+        const auto command=refspec::terminal(values.value("terminal").toString(),values.value("terminalArgs").toString());
+        const auto git=values.value("gitProgram").toString();
+        return QVariantMap{{"gitProgram",QStandardPaths::findExecutable(refspec::effectiveGit())},
+                           {"gitMissing",!git.isEmpty() && !executable(git)},
+                           {"editor",refspec::editorProgram(values.value("editor").toString())},
+                           {"difftool",QStandardPaths::findExecutable(values.value("difftool").toString())},
+                           {"mergeProgram",QStandardPaths::findExecutable(values.value("mergeProgram").toString())},
+                           {"terminal",QVariantMap{{"program",command.program},{"arguments",command.arguments}}}};
+    };
+    if (!refspec::request(this,"refspec.tools",jobs::Priority::Visible,std::move(read),
+            [this,ticket](const QVariantMap &data) {emit programsReady(ticket,data);})) return -1;
+    return ticket;
 }
 
 bool Workspace::saveSettings(const QString &path,const QVariantMap &expected,
                              const QVariantMap &defaults,const QVariantMap &overrides)
 {
-    if (preferenceSnapshot(path)!=expected) return false;
-    d->storePreferences("preferences",defaults);
-    if (!path.isEmpty()) d->storePreferences(projectKey(path),overrides);
-    if (d->remember) d->settings.sync();
+    if (d->saving || preferenceSnapshot(path)!=expected) return false;
+    // Explicit preferences require a conflict check and an acknowledged
+    // sync. Serialize the entire transaction with draft and session writes.
+    auto run=[this,path,expected,defaults,overrides,remember=d->remember](std::stop_token) -> Delivery {
+        const auto validation=checkPrograms(defaults,overrides);
+        if (!validation.isEmpty()) return [this,validation] {
+            d->saving=false;
+            emit settingsSaved(false,validation);
+        };
+        const auto project=projectKey(path);
+        bool stale=false;
+        QString problem;
+        QVariantMap snapshot;
+        if (remember) {
+            QSettings disk;
+            disk.sync();
+            const auto current=[&](const QString &key) {
+                return State::normalized(key,QJsonDocument::fromJson(disk.value(key).toByteArray()).toVariant().toMap());
+            };
+            stale=current("preferences")!=expected.value("defaults").toMap() ||
+                  (!path.isEmpty() && current(project)!=expected.value("overrides").toMap());
+            if (!stale && disk.status()==QSettings::NoError) {
+                const auto save=[&](const QString &key,const QVariantMap &values) {
+                    if (values.isEmpty()) disk.remove(key);
+                    else disk.setValue(key,QJsonDocument::fromVariant(values).toJson(QJsonDocument::Compact));
+                };
+                save("preferences",defaults);
+                if (!path.isEmpty()) save(project,overrides);
+                disk.sync();
+            }
+            if (disk.status()!=QSettings::NoError) problem="Unable to save settings. Check the configuration folder.";
+            else {
+                snapshot["preferences"]=disk.value("preferences");
+                if (!path.isEmpty()) snapshot[project]=disk.value(project);
+            }
+        }
+        return [this,path,project,remember,stale,problem,snapshot,defaults,overrides] {
+            d->saving=false;
+            if (problem.isEmpty()) {
+                if (remember) {
+                    for (auto it=snapshot.cbegin();it!=snapshot.cend();++it) d->settings.adopt(it.key(),it.value());
+                } else {
+                    d->storePreferences("preferences",defaults);
+                    if (!path.isEmpty()) d->storePreferences(project,overrides);
+                }
+                applySettings();
+            }
+            emit settingsSaved(stale,problem);
+        };
+    };
+    d->saving=jobs::submit(this,"refspec.preferences",jobs::Lane::Settings,jobs::Priority::Control,
+                           std::move(run),{.resource="settings"});
+    return d->saving;
+}
+
+void Workspace::applySettings()
+{
     const auto previous=refspec::Preferences(diffOptions());
     d->applyPreferences();
     if (previous!=refspec::Preferences(diffOptions()) && !writing()) {
@@ -902,7 +1064,6 @@ bool Workspace::saveSettings(const QString &path,const QVariantMap &expected,
         else if (pendingFile()>=0) loadPreview(pendingFile(),false);
         else if (file()>=0) loadPreview(file(),true);
     }
-    return !d->remember || d->settings.status()==QSettings::NoError;
 }
 
 QVariantMap Workspace::diffOptions() const
@@ -937,16 +1098,29 @@ QVariantMap Workspace::patchTarget() const
 
 void Workspace::exportPatch(const QVariantMap &expected,const QUrl &url,int hunk,const QVariantList &lines)
 {
-    try {
-        if (expected.isEmpty() || expected!=patchTarget() || !url.isLocalFile())
-            throw std::runtime_error("The comparison changed. Review the file again.");
-        const auto &raw=d->preview.raw;
-        const auto patch=hunk<0 && lines.isEmpty() ? raw : refspec::copySelection(raw,hunk,lines);
-        QSaveFile output(url.toLocalFile());
-        if (!output.open(QIODevice::WriteOnly) || output.write(patch)!=patch.size() || !output.commit())
-            throw std::runtime_error("Could not save the patch.");
-    } catch (const std::exception &e) {
-        d->error=QString::fromUtf8(e.what());
+    if (expected.isEmpty() || expected!=patchTarget() || !url.isLocalFile()) {
+        d->error="The comparison changed. Review the file again.";
+        emit activityChanged();
+        return;
+    }
+    auto exportFile=[this,path=root(),raw=d->preview.raw,url,hunk,lines](std::stop_token) -> Delivery {
+        try {
+            const auto patch=hunk<0 && lines.isEmpty() ? raw : refspec::copySelection(raw,hunk,lines);
+            QSaveFile output(url.toLocalFile());
+            if (!output.open(QIODevice::WriteOnly) || output.write(patch)!=patch.size() || !output.commit())
+                throw std::runtime_error("Could not save the patch.");
+            return {};
+        } catch (const std::exception &e) {
+            return [this,path,reason=QString::fromUtf8(e.what())] {
+                d->record("export",path,{{},reason});
+                if (path==root()) d->error=reason;
+                emit activityChanged();
+            };
+        }
+    };
+    if (!jobs::submit(this,"refspec.export",jobs::Lane::Write,jobs::Priority::Foreground,
+                      std::move(exportFile),{.resource="refspec.export",.bytes=d->preview.raw.size()})) {
+        d->error="Busy. Retry saving the patch.";
         emit activityChanged();
     }
 }
@@ -997,7 +1171,7 @@ void Workspace::compareObjects(const QString &before,const QString &after,const 
         change.id=after;
         change.status=before.isEmpty() ? "A" : after.isEmpty() ? "D" : "M";
         const auto sides=local ? refspec::readSides(state,index,token) : refspec::readSides(path,change,token);
-        auto files=std::make_shared<QTemporaryDir>();
+        auto files=refspec::backgroundLifetime<QTemporaryDir>();
         if (!files->isValid()) throw std::runtime_error("Cannot create comparison directory.");
         const auto snapshot=[&](const QString &prefix,const QByteArray &bytes) {
             QFile target(files->filePath(prefix+QFileInfo(name).fileName().right(120)));
@@ -1018,7 +1192,7 @@ void Workspace::compareObjects(const QString &before,const QString &after,const 
             // available until the viewer exits or this application shuts down.
             auto *process=new QProcess;
             process->setWorkingDirectory(files->path());
-            connect(qApp,&QCoreApplication::aboutToQuit,process,[files]{ files->remove(); });
+            connect(qApp,&QCoreApplication::aboutToQuit,process,[owned=files]() mutable { owned.reset(); });
             connect(process,&QProcess::finished,process,&QObject::deleteLater);
             connect(process,&QProcess::errorOccurred,process,[process](QProcess::ProcessError error) {
                 if (error==QProcess::FailedToStart) process->deleteLater();
@@ -1041,7 +1215,9 @@ void Workspace::savePrefs(const QVariantMap &values)
     auto overrides = before["overrides"].toMap();
     for (auto it=values.begin();it!=values.end();++it)
         (overrides.contains(it.key()) ? overrides : defaults)[it.key()] = it.value();
-    saveSettings(root(),before,defaults,overrides);
+    d->storePreferences("preferences",defaults);
+    if (!root().isEmpty()) d->storePreferences(projectKey(root()),overrides);
+    applySettings();
 }
 
 void Workspace::attach(const QString &path, const QString &branch, const QString &head, bool bare,
@@ -1118,6 +1294,29 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
             if (d->modulesDue && !d->busy) emit activityChanged();
         }
     }
+}
+
+bool Workspace::needsSave() const
+{
+    return d->saving || d->confirmedDraft!=d->draftRevision;
+}
+
+void Workspace::flushForClose(int ticket)
+{
+    if (d->saving) return; // settingsSaved resumes the close request
+    if (!needsSave()) {
+        QTimer::singleShot(0,this,[this,ticket] {emit closeReady(ticket,!needsSave());});
+        return;
+    }
+    d->draftReceipt.stop();
+    reliquary::saveSettings(this,[this,ticket,revision=d->draftRevision](bool saved) {
+        if (saved) d->confirmedDraft=qMax(d->confirmedDraft,revision);
+        if (!saved) {
+            d->error="Unable to save the session. Check the configuration folder and retry closing.";
+            emit activityChanged();
+        }
+        emit closeReady(ticket,saved && revision==d->draftRevision);
+    });
 }
 
 void Workspace::setDraft(const QString &text)
@@ -1263,6 +1462,8 @@ void Workspace::prepare(const QString &action,const QVariantMap &target)
         }
         auto info = state.info;
         if (action=="patchReview") info.remove("bytes");
+        if (action=="runAction")
+            info["executable"]=QStandardPaths::findExecutable(target.value("custom").toMap().value("program").toString());
         return [this,state=std::move(state),info=std::move(info),action] {
             if (state.location.head!=d->head ||
                 state.location.branch!=(d->branch.isEmpty()?QString{}:"refs/heads/"+d->branch)) {
@@ -1441,15 +1642,14 @@ bool Workspace::shareIssue(const QString &path,const QString &expected,const QVa
 int Workspace::loadProfile(const QString &kind,const QString &file)
 {
     const int ticket=++d->request;
-    auto *job=new QFutureWatcher<QVariantMap>(this);
-    connect(job,&QFutureWatcherBase::finished,this,[=,this] {
-        job->deleteLater();
-        emit profileReady(ticket,job->result());
-    });
-    job->setFuture(QtConcurrent::run([=]() -> QVariantMap {
+    auto read=[kind,file]() -> QVariantMap {
         try { return kind=="issues" ? refspec::sharedIssues(file) : refspec::loadProfile(kind,file); }
         catch (const std::exception &e) { return {{"error",QString::fromUtf8(e.what())}}; }
-    }));
+    };
+    const auto key=kind=="issues" ? "refspec.issues" : "refspec.profile";
+    if (!refspec::request(this,key,jobs::Priority::Visible,std::move(read),
+                          [this,ticket](const QVariantMap &data){emit profileReady(ticket,data);}))
+        QTimer::singleShot(0,this,[this,ticket]{emit profileReady(ticket,{{"error","Busy. Retry loading the file."}});});
     return ticket;
 }
 
@@ -1464,16 +1664,13 @@ void Workspace::visitThemes()
 int Workspace::readGitSettings(const QString &path,bool local)
 {
     const auto id=++d->request;
-    auto *job=new QFutureWatcher<QVariantMap>(this);
-    connect(job,&QFutureWatcher<QVariantMap>::finished,this,[=,this] {
-        const auto data=job->result();
-        job->deleteLater();
-        emit gitSettingsReady(id,data,data.value("error").toString());
-    });
-    job->setFuture(QtConcurrent::run([=]() -> QVariantMap {
+    auto read=[path,local]() -> QVariantMap {
         try { return refspec::gitSettings(path,local); }
         catch (const std::exception &error) { return {{"error",QString::fromUtf8(error.what())}}; }
-    }));
+    };
+    if (!refspec::request(this,"refspec.git-settings",jobs::Priority::Visible,std::move(read),
+                          [this,id](const QVariantMap &data){emit gitSettingsReady(id,data,data.value("error").toString());}))
+        QTimer::singleShot(0,this,[this,id]{emit gitSettingsReady(id,{},"Busy. Retry loading Git settings.");});
     return id;
 }
 
@@ -1493,29 +1690,28 @@ int Workspace::loadDestinations(bool includeRemotes,const QString &only)
     if (path.isEmpty()) return ticket;
     const auto bases=prefs().value("webBases").toMap();
     const auto preferred=prefs().value("editor").toString();
-    auto *job=new QFutureWatcher<QVariantMap>(this);
-    connect(job,&QFutureWatcher<QVariantMap>::finished,this,[=,this] {
-        job->deleteLater();
+    auto publish=[this,path](QVariantMap result) {
         if (path!=root()) return;
-        auto result=job->result();
         QVariantList tools;
         for (const auto &value : result.value("editors").toList()) {
             auto item=value.toMap();
-            item["image"]=menuIcon(item.value("icon").toString());
+            if (!item.contains("image")) item["image"]=themeIcon(item.value("icon").toString());
             tools<<item;
         }
         result["editors"]=tools;
         emit destinationsReady(result);
-    });
-    job->setFuture(QtConcurrent::run([=] {
+    };
+    auto read=[=] {
         QVariantMap result{{"ticket",ticket},{"only",only}};
-        if (only.isEmpty()) result["editors"]=refspec::editorMenu(preferred,path);
+        if (only.isEmpty()) result["editors"]=editorIcons(preferred,path);
         if (includeRemotes) {
             try { result.insert(refspec::webRemotes(path,bases)); }
             catch (const std::exception &) { result["failure"]="Unable to read remotes"; }
         }
         return result;
-    }));
+    };
+    if (!refspec::request(this,"refspec.destinations",jobs::Priority::Foreground,std::move(read),publish))
+        QTimer::singleShot(0,this,[=]{publish({{"ticket",ticket},{"only",only},{"failure","Busy. Retry opening the menu."}});});
     return ticket;
 }
 
@@ -1524,22 +1720,24 @@ void Workspace::visitRemote(const QString &name,const QString &expected,const QS
     const auto path=root();
     if (path.isEmpty() || expected.isEmpty()) return;
     const auto bases=prefs().value("webBases").toMap();
-    auto *job=new QFutureWatcher<QString>(this);
-    connect(job,&QFutureWatcher<QString>::finished,this,[=,this] {
-        job->deleteLater();
+    auto publish=[=,this](const QString &target) {
         if (path!=root()) return;
-        const auto url=QUrl::fromEncoded(job->result().toUtf8(),QUrl::StrictMode);
+        const auto url=QUrl::fromEncoded(target.toUtf8(),QUrl::StrictMode);
         if (url.isEmpty() || !url.isValid() || prefs().value("webBases").toMap()!=bases)
             d->error=source.isEmpty() ? "Remote changed. Reopen the menu to review its web address." :
                                        "The remote or branch changed. Refresh and review the comparison.";
         else if (!QDesktopServices::openUrl(url)) d->error="Cannot open the browser.";
         else d->error.clear();
         emit activityChanged();
-    });
-    job->setFuture(QtConcurrent::run([=] {
+    };
+    auto read=[=] {
         try { return refspec::webDestination(path,bases,name,expected,source,base,local); }
         catch (const std::exception &) { return QString{}; }
-    }));
+    };
+    if (!refspec::request(this,"refspec.visit",jobs::Priority::Foreground,std::move(read),publish)) {
+        d->error="Busy. Retry opening this remote.";
+        emit activityChanged();
+    }
 }
 
 void Workspace::launch(const QString &tool, const QString &target,const QString &editor)
@@ -1552,16 +1750,28 @@ void Workspace::launch(const QString &tool, const QString &target,const QString 
         const QUrl url(target,QUrl::StrictMode);
         if (url.isValid() && url.scheme()=="https" && !url.host().isEmpty() && url.userInfo().isEmpty())
             started=QDesktopServices::openUrl(url);
-    } else if (tool=="terminal") {
-        const auto command=refspec::terminal(d->prefs.value(tool).toString(),d->prefs.value("terminalArgs").toString());
-        const auto directory=root().isEmpty()?QDir::homePath():root();
-        auto args=QProcess::splitCommand(command.arguments);
-        for (auto &arg : args) arg.replace("{repo}",directory);
-        if (!command.program.isEmpty()) started=QProcess::startDetached(command.program,args,directory);
-    } else if (tool=="editor") {
-        const auto program=resolvedProgram(tool,editor.isEmpty()?d->prefs.value(tool).toString():editor);
-        const auto args=refspec::editorArguments(program,d->prefs.value("editorMode").toString(),path);
-        if (!program.isEmpty()) started=QProcess::startDetached(program,args,root());
+    } else if (tool=="terminal" || tool=="editor") {
+        auto launch=[this,tool,editor,path,project=root(),prefs=d->prefs](std::stop_token) -> Delivery {
+            bool ok=false;
+            if (tool=="terminal") {
+                const auto command=refspec::terminal(prefs.value(tool).toString(),prefs.value("terminalArgs").toString());
+                const auto directory=project.isEmpty()?QDir::homePath():project;
+                auto args=QProcess::splitCommand(command.arguments);
+                for (auto &arg : args) arg.replace("{repo}",directory);
+                if (!command.program.isEmpty()) ok=QProcess::startDetached(command.program,args,directory);
+            } else {
+                const auto program=refspec::editorProgram(editor.isEmpty()?prefs.value(tool).toString():editor);
+                const auto args=refspec::editorArguments(program,prefs.value("editorMode").toString(),path);
+                if (!program.isEmpty()) ok=QProcess::startDetached(program,args,project);
+            }
+            if (ok) return {};
+            return [this,project] {
+                if (project!=root()) return;
+                d->error="Cannot launch the selected tool. Check the path in Settings.";
+                emit activityChanged();
+            };
+        };
+        started=jobs::submit(this,"refspec.launch",jobs::Lane::Write,jobs::Priority::Foreground,std::move(launch));
     }
     if (!started) {
         d->error = "Cannot launch the selected tool. Check the path in Settings.";

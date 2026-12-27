@@ -196,7 +196,7 @@ Controls.Popup {
             bound=Object.assign({branch:browser.branch,id:browser.head || "",file:"",ref:"",remote:"",tag:""},selection)
             delete bound.custom
             info=custom.label+"   ·   "+(prefs.localActions ? "Repository" : "Application")+
-                 "\n"+(work.resolvedProgram("",custom.program) || custom.program)+"\n"+origin+
+                 "\n"+(ctx.executable || custom.program)+"\n"+origin+
                  (bound.ref ? "\n"+bound.ref : "")+(bound.id ? "  "+bound.id.slice(0,12) : "")+
                  (bound.file || bound.remote ? "\n"+(bound.file || bound.remote) : "")+
                  (custom.wait===false ? "\nStarts independently. Output will not be captured." : "")

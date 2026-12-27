@@ -144,11 +144,12 @@ public:
     Q_INVOKABLE QVariantMap patchTarget() const;
     Q_INVOKABLE void copyPatch();
     Q_INVOKABLE void exportPatch(const QVariantMap &expected,const QUrl &url);
-    Q_INVOKABLE bool openAppFolder(bool cache);
+    Q_INVOKABLE void openAppFolder(bool cache);
     Q_INVOKABLE void loadPublicKeys();
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void reveal(const QString &id,const QString &base={});
 signals:
+    void folderFailed(bool cache);
     void publicKeysReady(const QVariantList &keys, const QString &warning);
     void revealRow(int row);
     void leavingReview();
