@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Inspect a RELIQUARY_JOB_TRACE file after closing the application.
+
+RELIQUARY_JOB_TRACE="$PWD/build/history.jsonl" bin/refspec
+tools/jobs build/history.jsonl
+tools/jobs build/history.jsonl --dot | dot -Tsvg >build/history.svg
+tools/jobs build/history.jsonl --timeline >build/history.json
+
+The trace covers scheduled operations, UI delivery, an 8 ms Qt timer and
+frameSwapped notifications. A swap is not proof of the presented contents.
+Each line is one bounded recording, appended at shutdown. Use a separate
+file per process. No trace or periodic probe is installed by default.
+"""
+import argparse
+import collections
+import json
+import math
+import sys
+
+LANES = ("read", "cpu", "write", "settings")
+RANKS = ("control", "foreground", "visible", "prefetch", "idle")
+
+
+def nodes(events):
+    grouped = collections.defaultdict(dict)
+    for event in events:
+        if "job" in event:
+            grouped[event["job"], event["node"]][event["event"]] = event
+    return grouped
+
+
+def graph(events):
+    print("digraph jobs {")
+    for (job, index), record in nodes(events).items():
+        event = record.get("request")
+        if not event:
+            continue
+        uid = f"j{job}_{index}"
+        rank = record.get("admit", event)["priority"]
+        state = next((k for k in ("apply", "discard", "error", "finish", "start", "admit") if k in record), "waiting")
+        label = f"{job} {event['name']}\n{LANES[event['lane']]} / {RANKS[rank]} / {state}"
+        print(f"  {uid} [label={json.dumps(label)}]")
+        for parent in event["after"]:
+            print(f"  j{job}_{parent} -> {uid}")
+    print("}")
+
+
+def spans(events):
+    for (job, index), record in nodes(events).items():
+        for start, stop, kind in (("request", "admit", "demand"), ("admit", "start", "queue"),
+                                  ("start", "error" if "error" in record else "finish", "worker"),
+                                  ("finish", "deliver", "reply"), ("deliver", "apply", "ui")):
+            if start not in record or stop not in record:
+                continue
+            begin, end = record[start], record[stop]
+            yield dict(name=begin["name"], cat=kind, ph="X", ts=begin["us"],
+                       dur=end["us"]-begin["us"], pid=1, tid="UI" if kind == "ui" else f"{job}.{index}",
+                       args=dict(job=job, lane=LANES[begin["lane"]], priority=RANKS[begin["priority"]],
+                                 bytes=begin["bytes"]))
+
+
+def timeline(events):
+    rows = list(spans(events))
+    for event in events:
+        if event["event"] in ("frame", "cancel", "discard", "rank"):
+            rows.append(dict(name=event["event"], ph="i", s="t", ts=event["us"], pid=1,
+                             tid="UI" if "job" not in event else f"{event['job']}.{event['node']}"))
+        if event["event"] == "pulse":
+            rows.append(dict(name="Qt timer gap (ms)", ph="C", ts=event["us"], pid=1, tid="UI",
+                             args=dict(gap=event["gap"]/1000)))
+    json.dump(dict(traceEvents=rows), sys.stdout)
+
+
+def summary(events):
+    counts = collections.Counter(e["event"] for e in events)
+    requests = {e["job"] for e in events if e["event"] == "request"}
+    print(f"jobs {len(requests)}  nodes {counts['request']}  " +
+          "  ".join(f"{key} {counts[key]}" for key in ("cancel", "discard", "apply", "error", "frame")))
+    if len(events) >= 32768:
+        print("Event limit reached. Later events may be missing.")
+    groups = collections.defaultdict(list)
+    first = min((e["us"] for e in events if e["event"] == "frame"), default=None)
+    if first is not None:
+        print(f"First swap notification {first/1000:.3f} ms after runtime creation")
+    for event in events:
+        if event["event"] == "pulse":
+            groups["Qt timer"].append((event["gap"], "8 ms target"))
+            if first is not None and event["us"]-event["gap"] >= first:
+                groups["post-swap"].append((event["gap"], "8 ms target"))
+    for span in spans(events):
+        groups[span["cat"]].append((span["dur"], span["name"]))
+    print(f"{'ms':10} {'n':>6} {'p50':>9} {'p95':>9} {'p99':>9} {'max':>9}   longest")
+    for name, values in groups.items():
+        values.sort()
+        stats = (values[math.ceil(len(values)*p/100)-1][0]/1000 for p in (50,95,99,100))
+        print(f"{name:10} {len(values):6}", *(f"{ms:9.3f}" for ms in stats), " ", values[-1][1])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("trace", type=argparse.FileType("r", encoding="utf-8"))
+    parser.add_argument("--run", type=int, default=-1, help="zero-based line number, default last")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dot", action="store_true", help="Graphviz dependency graph")
+    mode.add_argument("--timeline", action="store_true", help="Perfetto-compatible trace events")
+    args = parser.parse_args()
+    if args.run < -1:
+        parser.error("invalid run number")
+    line = None
+    for index, entry in enumerate(args.trace):
+        if args.run in (-1, index):
+            line = entry
+        if args.run == index:
+            break
+    if not line:
+        parser.error("no such recording")
+    try:
+        events = json.loads(line)
+        (graph if args.dot else timeline if args.timeline else summary)(events)
+    except (KeyError, ValueError, TypeError, IndexError) as error:
+        parser.error(f"invalid recording ({error})")
+
+
+if __name__ == "__main__":
+    main()

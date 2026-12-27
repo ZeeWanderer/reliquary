@@ -1,14 +1,16 @@
 module;
 #include <QGuiApplication>
-#include <QLockFile>
 #include <QQuickWindow>
 #include <QScreen>
-#include <QSettings>
-#include <QStandardPaths>
+#include <QScopeGuard>
 #include <QTimer>
 #include <memory>
 #include <utility>
 #ifdef RELIQUARY_PLASMA
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#include <cstring>
 #include <QPlatformSurfaceEvent>
 #include <QtGui/private/qguiapplication_p.h>
 #include <QtGui/private/qsessionmanager_p.h>
@@ -19,6 +21,7 @@ module;
 #endif
 
 module reliquary.placement;
+import reliquary.settings;
 
 #ifdef RELIQUARY_PLASMA
 // KWin snapshots the requested bounds when Qt destroys the xdg_toplevel.
@@ -52,7 +55,7 @@ private:
 
 bool reliquary::restorePlacement(QWindow *window, const QString &group, bool resumeSession)
 {
-    QSettings settings;
+    reliquary::Settings settings;
     settings.beginGroup(group);
     if (!QGuiApplication::platformName().startsWith("wayland")) {
         const auto position = settings.value("position");
@@ -65,15 +68,24 @@ bool reliquary::restorePlacement(QWindow *window, const QString &group, bool res
     // mapping the surface. A second reader must never replace the first
     // reader's live compositor session.
     const auto role = QGuiApplication::desktopFileName();
-    const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-    if (role.isEmpty() || runtime.isEmpty() || qGuiApp->sessionId().isEmpty()) return false;
-    auto lock = std::make_shared<QLockFile>(runtime + "/" + role + "-placement.lock");
-    lock->setStaleLockTime(0);
-    if (!lock->tryLock()) return false;
+    if (role.isEmpty() || qGuiApp->sessionId().isEmpty() || !settingsLoaded()) return false;
+    // A Linux abstract socket is a process lease with no filesystem lookup,
+    // sync or stale lock cleanup during first map or last window destruction.
+    const auto name = "reliquary.placement." + QByteArray::number(getuid()) + "." + role.toUtf8();
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    if (size_t(name.size()) >= sizeof(address.sun_path)) return false;
+    std::memcpy(address.sun_path+1, name.constData(), name.size());
+    const auto fd = ::socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return false;
+    auto lease = qScopeGuard([fd] { ::close(fd); });
+    if (::bind(fd, reinterpret_cast<sockaddr *>(&address),
+               offsetof(sockaddr_un, sun_path) + 1 + name.size()) < 0) return false;
     window->create();
     auto *native = window->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
     if (!native) return false;
-    QObject::connect(window, &QObject::destroyed, [lock] { lock->unlock(); });
+    QObject::connect(window, &QObject::destroyed, [fd] { ::close(fd); });
+    lease.dismiss();
 
     // The pinned Qt kit accepts -session only at application startup. Wait
     // until activation has selected the primary instance, before the first

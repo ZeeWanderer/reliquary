@@ -1,4 +1,5 @@
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS vcpkg.json vcpkg-configuration.json)
+find_path(reliquary_taskflow_headers NAMES taskflow/taskflow.hpp REQUIRED)
 option(RELIQUARY_PLASMA "Use Wayland session placement, portal defaults and D-Bus activation" ON)
 # Qt always bakes SPIR-V. The Linux scene graph uses Vulkan.
 set(reliquary_shader_targets NOGLSL NOHLSL NOMSL)

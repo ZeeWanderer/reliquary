@@ -3,6 +3,14 @@
 set(RELIQUARY_PLASMA OFF)
 set(reliquary_shader_targets NOGLSL NOHLSL) # Keep Metal source for the Cocoa scene graph.
 set(qt_requirement 6.10)
+# Headers only, pinned to the same release as the Linux manifest.
+include(FetchContent)
+FetchContent_Declare(reliquary_taskflow
+    URL https://github.com/taskflow/taskflow/archive/refs/tags/v4.1.0.tar.gz
+    URL_HASH SHA512=c24a67cea14faa7b22049751eda6a058da81ea6a1d8bb3d753b36472dcb0a8a3a5ec9bfe4a87af1bb62253672a729b1de18d0b63fb7ee1a231baf297387b13ef
+    SOURCE_SUBDIR headers-only)
+FetchContent_MakeAvailable(reliquary_taskflow)
+set(reliquary_taskflow_headers "${reliquary_taskflow_SOURCE_DIR}")
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_VERSION VERSION_LESS 18)
     message(FATAL_ERROR "Use LLVM Clang 18+ with clang-scan-deps. Run make configure with Homebrew llvm installed.")
 endif()

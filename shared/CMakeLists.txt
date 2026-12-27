@@ -1,3 +1,11 @@
+add_library(reliquary_jobs STATIC jobs/jobs.cpp jobs/compute.cpp jobs/settings.cpp)
+target_sources(reliquary_jobs PUBLIC FILE_SET CXX_MODULES FILES jobs/jobs.cppm jobs/settings.cppm
+    PRIVATE FILE_SET internals TYPE CXX_MODULES FILES jobs/compute_p.cppm)
+set_target_properties(reliquary_jobs PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+target_link_libraries(reliquary_jobs PUBLIC Qt6::Core)
+target_include_directories(reliquary_jobs SYSTEM PRIVATE "${reliquary_taskflow_headers}")
+set_source_files_properties(jobs/compute.cpp PROPERTIES COMPILE_DEFINITIONS QT_NO_KEYWORDS)
+
 # A headless process must never inherit the desktop's link interface.
 if("library" IN_LIST apps OR "tracker" IN_LIST apps)
     add_library(reliquary_mcp STATIC mcp/entry.cpp mcp/stdio.cpp mcp/schema.cpp mcp/sibling.cpp)
@@ -36,13 +44,14 @@ qt_add_qml_module(reliquary_desktop STATIC
     QML_FILES ${desktop_qml}
     SOURCES desktop/finishpreview.h desktop/shortcuttext.h desktop/wheelmotion.cpp desktop/wheelmotion.h
             desktop/resizedrag.cpp desktop/resizedrag.h
+            desktop/sessionsettings.cpp desktop/sessionsettings.h
             desktop/windowplacement.cpp desktop/windowplacement.h)
 target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/finish.cppm desktop/wheel.cppm desktop/application.cppm
     PRIVATE FILE_SET placement TYPE CXX_MODULES FILES desktop/placement.cppm
     PRIVATE desktop/finish.cpp desktop/wheel.cpp desktop/placement.cpp desktop/application.cpp)
 # Scan native module consumers and generated units that include wheelmotion.h.
 set_source_files_properties(desktop/finish.cpp desktop/application.cpp desktop/wheel.cpp desktop/wheelmotion.cpp
-    desktop/placement.cpp desktop/windowplacement.cpp
+    desktop/placement.cpp desktop/windowplacement.cpp desktop/sessionsettings.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_qmltyperegistrations.cpp"
     PROPERTIES CXX_SCAN_FOR_MODULES ON)
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
@@ -50,7 +59,7 @@ foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
         "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_autogen/mocs_compilation_${config}.cpp"
         PROPERTIES CXX_SCAN_FOR_MODULES ON)
 endforeach()
-target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick)
+target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick reliquary_jobs)
 if(RELIQUARY_PLASMA)
     target_compile_definitions(reliquary_desktop PRIVATE RELIQUARY_PLASMA)
     target_link_libraries(reliquary_desktop PRIVATE Qt6::GuiPrivate Qt6::DBus)
@@ -65,6 +74,13 @@ function(reliquary_light_spill target)
 endfunction()
 
 if(BUILD_TESTING)
+    add_executable(test-jobs tests/jobs.cpp)
+    set_source_files_properties(tests/jobs.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    target_include_directories(test-jobs PRIVATE desktop)
+    target_link_libraries(test-jobs PRIVATE reliquary_desktop Qt6::Test)
+    add_test(NAME jobs COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/jobs.py"
+        $<TARGET_FILE:test-jobs> "${PROJECT_SOURCE_DIR}/tools/jobs")
+    set_tests_properties(jobs PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(test-placement tests/placement.cpp)
     target_include_directories(test-placement PRIVATE desktop)
     target_link_libraries(test-placement PRIVATE reliquary_desktop Qt6::Test)

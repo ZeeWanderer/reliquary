@@ -39,6 +39,9 @@ private:
     QString normalPosition;
     QSize normal;
     QWindow::Visibility mode = QWindow::Windowed;
+    bool provisional = false;
+    bool normalEdited = false;
+    bool modeEdited = false;
     bool awaitingNormal = false;
     bool fromMaximized = false;
     bool manual = true;

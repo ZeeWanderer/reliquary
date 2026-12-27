@@ -5,6 +5,7 @@
   "dependencies": [
     "libmupdf",
     "zydis",
+    "taskflow",
     { "name": "libzip", "default-features": false }
   ]
 }

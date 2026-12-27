@@ -4,16 +4,51 @@
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QDBusServiceWatcher>
+#include <QFile>
+#include <QFileInfo>
+#include <QQuickGraphicsConfiguration>
+#include <QStandardPaths>
+#include <linux/magic.h>
+#include <sys/vfs.h>
 #endif
 #include <QEvent>
 #include <QGuiApplication>
+#include <QQuickWindow>
 #include <QScreen>
-#include <QSettings>
 #include <QTimer>
 
 import reliquary.placement;
+import reliquary.settings;
+import reliquary.jobs;
 
 #ifdef RELIQUARY_PLASMA
+// Qt saves its automatic pipeline cache with QSaveFile::commit on the render
+// thread while the window tears down. Keep it warm across launches without
+// letting a disk flush hold the scene graph. Respect explicit cache choices.
+static void sessionPipelineCache(QQuickWindow *scene, QString role)
+{
+    auto config = scene->graphicsConfiguration();
+    if (!config.isAutomaticPipelineCacheEnabled() || !config.pipelineCacheLoadFile().isEmpty()
+        || !config.pipelineCacheSaveFile().isEmpty()
+        || QQuickWindow::graphicsApi() != QSGRendererInterface::Vulkan)
+        return;
+    config.setAutomaticPipelineCache(false);
+    const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    struct statfs fs{};
+    if (!runtime.isEmpty() && ::statfs(QFile::encodeName(runtime).constData(), &fs)==0
+        && fs.f_type==TMPFS_MAGIC) {
+        auto app = QGuiApplication::desktopFileName();
+        if (app.isEmpty()) app = QCoreApplication::applicationName();
+        if (role.isEmpty()) role = "preview";
+        const auto path = runtime + "/reliquary-" + app.replace('/', '-') + "-"
+                          + role.replace('/', '-') + ".qpc";
+        if (QFileInfo::exists(path)) config.setPipelineCacheLoadFile(path);
+        config.setPipelineCacheSaveFile(path);
+    }
+    scene->setGraphicsConfiguration(config);
+}
+
 // KWin owns global coordinates on Wayland. Only its script can exchange
 // the normal rectangle, and only with the primary window in this process.
 class PlacementBridge final : public QObject {
@@ -24,6 +59,11 @@ public:
         : QObject(parent), position(position), size(size)
     {
         auto bus = QDBusConnection::sessionBus();
+        auto *watcher = new QDBusServiceWatcher("org.kde.KWin", bus,
+                                              QDBusServiceWatcher::WatchForOwnerChange, this);
+        connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
+                [this](const QString &, const QString &, const QString &id) { compositor = id; });
+        if (bus.interface()) compositor = bus.interface()->serviceOwner("org.kde.KWin").value();
         if (bus.registerObject("/org/reliquary/Placement", this, QDBusConnection::ExportScriptableSlots))
             bus.registerService("org.reliquary.Placement.p" + QString::number(QCoreApplication::applicationPid()));
     }
@@ -45,12 +85,12 @@ public slots:
     }
 
 private:
-    static bool fromKWin(const QDBusMessage &call)
+    bool fromKWin(const QDBusMessage &call) const
     {
-        auto *bus = QDBusConnection::sessionBus().interface();
-        return bus && !call.service().isEmpty() && call.service() == bus->serviceOwner("org.kde.KWin").value();
+        return !compositor.isEmpty() && call.service() == compositor;
     }
 
+    QString compositor;
     QString &position;
     const QSize size;
 };
@@ -61,11 +101,18 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
 {
     if (!host || window) return;
     window = host;
+    if (auto *scene=qobject_cast<QQuickWindow *>(host)) {
+#ifdef RELIQUARY_PLASMA
+        sessionPipelineCache(scene,role);
+#endif
+        if (qEnvironmentVariableIsSet("RELIQUARY_JOB_TRACE"))
+            connect(scene,&QQuickWindow::frameSwapped,this,reliquary::jobs::frameSwapped,Qt::QueuedConnection);
+    }
     normal = opening;
     bool resumeSession = true;
     if (!role.isEmpty()) {
         group = "windows/" + role;
-        QSettings settings;
+        reliquary::Settings settings;
         settings.beginGroup(group);
         auto size = settings.value("normalSize").toSize();
         if (size.isEmpty()) {
@@ -94,6 +141,12 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
     }
 
     window->resize(normalSurfaceSize());
+    if (!reliquary::settingsLoaded()) {
+        // The applied opening can be clamped to the available screen.
+        // Use that actual normal size as the baseline for later edits.
+        provisional = true;
+        normal = window->size() - QSize(0, verticalMargins);
+    }
     if (!group.isEmpty()) {
         if (awaitingNormal && QGuiApplication::platformName().startsWith("wayland"))
             host->installEventFilter(this);
@@ -129,6 +182,7 @@ void WindowPlacement::observeMode(QWindow::Visibility visibility)
     // the last presented scene. Keep its frame and insets exactly as drawn.
     if (visibility == QWindow::Hidden || visibility == QWindow::Minimized || visibility == mode)
         return;
+    modeEdited = true;
     fromMaximized = mode == QWindow::Maximized;
     mode = visibility;
     emit modeChanged();
@@ -192,23 +246,35 @@ void WindowPlacement::rememberSize()
 {
     if (!window || !framed() || window->windowState() != Qt::WindowNoState) return;
     const auto size = window->size() - QSize(0, verticalMargins);
-    if (!size.isEmpty()) normal = size;
+    if (size.isEmpty()) return;
+    if (manual && size != normal) normalEdited = true;
+    normal = size;
 }
 
 void WindowPlacement::save()
 {
     if (!window || group.isEmpty()) return;
     rememberSize();
-    QSettings settings;
+    // A cold window can be maximized or fullscreened before settings arrive.
+    // Its mode is an independent edit. Keep the previous normal bounds until
+    // the user resizes, even if the settings read completed before close.
+    const bool saveNormal = !provisional || normalEdited;
+    if (!saveNormal && !modeEdited) return;
+    reliquary::Settings settings;
     settings.beginGroup(group);
-    settings.remove("size");
-    if (!manual) settings.remove("normalSize");
-    else settings.setValue("normalSize", normal);
+    if (saveNormal) {
+        settings.remove("size");
+        if (!manual) settings.remove("normalSize");
+        else settings.setValue("normalSize", normal);
+    }
     settings.setValue("maximized", maximized());
-    if (maximized() && !normalPosition.isEmpty()) settings.setValue("normalPosition", normalPosition);
-    else settings.remove("normalPosition");
+    // A provisional map skipped the KWin bridge and has no position sample.
+    if (!provisional) {
+        if (maximized() && !normalPosition.isEmpty()) settings.setValue("normalPosition", normalPosition);
+        else settings.remove("normalPosition");
+    }
     settings.setValue("fullscreen", fullscreen());
-    if (framed() && !QGuiApplication::platformName().startsWith("wayland"))
+    if (saveNormal && framed() && !QGuiApplication::platformName().startsWith("wayland"))
         settings.setValue("position", window->position());
 }
 
