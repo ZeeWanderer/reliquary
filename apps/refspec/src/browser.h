@@ -48,6 +48,8 @@ class Browser final : public QObject {
     Q_PROPERTY(QVariantList lines READ lines NOTIFY comparisonChanged)
     Q_PROPERTY(QVariantMap media READ media NOTIFY comparisonChanged)
     Q_PROPERTY(QString summary READ summary NOTIFY comparisonChanged)
+    Q_PROPERTY(bool snapshotLimited READ snapshotLimited NOTIFY comparisonChanged)
+    Q_PROPERTY(QString previewLimit READ previewLimit NOTIFY comparisonChanged)
     Q_PROPERTY(QString error READ error NOTIFY activityChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY activityChanged)
 public:
@@ -121,6 +123,8 @@ public:
     QVariantList lines() const;
     QVariantMap media() const;
     QString summary() const;
+    bool snapshotLimited() const;
+    QString previewLimit() const;
     QString error() const;
     bool busy() const;
 

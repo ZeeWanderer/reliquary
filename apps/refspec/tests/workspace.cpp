@@ -201,11 +201,11 @@ int main(int argc,char **argv)
         wait(); QTest::qWait(55);
         check(work.pendingFile()<0 && work.file()==2 && patches.size()==1);
         check(ui("operation-ignore")==button && ui("operation-ignoreDisplay")->property("backlight").toInt()==2);
-        check(!apply->isEnabled() && !ui("applyHunkDisplay")->property("illuminated").toBool());
+        check(apply==ui("applyFile") && apply->isEnabled() && apply->property("text")=="Stage file");
         check(fixed()==initial && moved.isEmpty());
         shot("stable-ignore");
         work.choose(0); wait(); QTest::qWait(55);
-        check(ui("operation-discard")==button && fixed()==initial && moved.isEmpty());
+        check(ui("operation-discard")==button && ui("applyHunk")==apply && fixed()==initial && moved.isEmpty());
         shot("stable-discard");
         click("dashboardPage"); wait();
         // The readout follows this tab's History selection, even away from
@@ -2062,8 +2062,15 @@ int main(int argc,char **argv)
         work.refresh(); wait();
         choose(file);
         check(work.lines().last().toMap()["line"]=="int count = 2;");
+        check(work.previewLimit().isEmpty());
         work.run("stage",{{"hunk",0}}); wait();
         check(git({"show",":"+file})==body+"int count = 2;\n");
+        save(file,QByteArray(4*1024*1024+1,'x'));
+        work.refresh(); wait();
+        choose(file);
+        check(work.lines().isEmpty() && work.previewLimit().contains("4 MiB"));
+        check(work.snapshotLimited() && work.error().isEmpty() && work.patchTarget().isEmpty());
+        git({"restore","--worktree","--",file});
         work.show("dashboard"); wait();
     }
     click("showRepositories"); click("cloneRepository");

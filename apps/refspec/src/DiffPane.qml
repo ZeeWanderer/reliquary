@@ -28,6 +28,16 @@ Panel {
     readonly property var options: work.diffOptions
     readonly property int contextLines: options.contextLines || 3
     readonly property bool mediaPreview: !!source.media?.type
+    readonly property var entry: source.files[source.file] || ({})
+    readonly property string fileKind: ({"?":"Untracked",A:"Added",D:"Deleted",M:"Modified",
+                                         R:"Renamed",T:"Type change",C:"Copied"})[entry.status] || ""
+    readonly property string readError: source===work ? work.previewError : source.error
+    readonly property bool limited: !!source.previewLimit
+    readonly property bool editOriginal: limited && localControls && !staged && !!entry.name && entry.status!=="D"
+    // A partial action must never enlarge its scope just because a text
+    // comparison was filtered, failed or hit a limit.
+    readonly property bool wholeFile: localControls && !!entry.path && !entry.conflict &&
+                                      (!stageable || mediaPreview) && !readError
     readonly property bool filtered: !mediaPreview && (!!options.ignoreSpaces || !!options.ignoreCR)
     readonly property bool loading: source.busy
     readonly property bool localPatch: source===work && work.section==="changes" &&
@@ -38,7 +48,7 @@ Panel {
     property bool wrap: true
     property int block: 0
     property int hunk: 0
-    readonly property bool reviewHeld: chosen.length>0 || !!range || saveDialog.visible || rail.scrolling
+    readonly property bool reviewHeld: chosen.length>0 || !!range || saveDialog.visible || rail.scrolling || fileKey.pressed || applyKey.pressed
     property var chosen: []
     readonly property var selected: new Set(chosen)
     property var range: null
@@ -599,10 +609,21 @@ Panel {
         visible: active
         sourceComponent: MediaReview { pane: view }
     }
-    Label {
-        anchors.centerIn: code; width: parent.width-36; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
+    Column {
+        anchors.centerIn: code; width: Math.max(0,code.width-36); spacing: 12
         visible: !code.count && !media.active
-        text: view.source.summary || view.source.error || (view.source.busy ? "Reading…" : view.title ? "No text changes" : "Choose a file")
+        Label {
+            width: parent.width; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
+            text: view.source.summary || view.readError || (view.source.busy ? "Reading…" : view.title ? "No text changes" : "Choose a file")
+        }
+        Key {
+            objectName: "openOriginal"
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: view.editOriginal && code.height>=94
+            blocked: view.loading || view.work.writing
+            text: "Open in editor"; hintDetail: view.title
+            onClicked: view.work.launch("editor",view.entry.name)
+        }
     }
     component PositionDisplay: Readout {
         id: display
@@ -646,26 +667,33 @@ Panel {
             Key { visible: !view.compactReview; symbol: "prev"; hint: "Previous file"; onClicked: view.stepFile(-1) }
             Key { visible: !view.compactReview; symbol: "next"; hint: "Next file"; onClicked: view.stepFile(1) }
             Key {
-                objectName: "operation-"+view.fileAction
+                id: fileKey
+                objectName: "operation-"+(view.fileAction || "copyPath")
                 Layout.leftMargin: 9
                 visible: view.localControls
                 Layout.preferredWidth: view.width>=720 ? 164 : view.width>=630 ? 122 : view.width>=525 ? 88 : 68
-                available: !!view.fileAction
+                available: !!view.fileAction || !!view.entry.name
                 blocked: view.loading || view.work.writing
                 kind: view.fileAction==="discard" ? Key.Danger : Key.Utility
                 legendLight: kind===Key.Danger ? Readout.Red : Readout.White
-                text: !available ? "" : view.fileAction==="ignore" ? (view.width<630 ? "Ignore…" : "Ignore file…") :
+                text: !available ? "" : !view.fileAction ? (view.width<630 ? "Copy" : "Copy path") :
+                      view.fileAction==="ignore" ? (view.width<630 ? "Ignore…" : "Ignore file…") :
                       view.width<720 ? "Discard…" : "Discard file edits…"
-                hint: !available ? "" : view.fileAction==="discard" ? "Discard all unstaged edits to this file" : "Add file to .gitignore"
+                hint: !available ? "" : !view.fileAction ? "Copy repository-relative path" :
+                      view.fileAction==="discard" ? "Discard all unstaged edits to this file" : "Add file to .gitignore"
                 hintDetail: view.title
                 KeySeparator { x: -7 }
-                onClicked: view.fileRequested()
+                onClicked: if (view.fileAction) view.fileRequested()
+                           else view.Window.window.browser.copyText(view.entry.name)
             }
             PositionDisplay {
                 objectName: "changePosition"
                 visible: !view.compactReview || view.width>=400 || view.filtered
                 Layout.leftMargin: view.width>=630 ? 5 : 0
-                title: "Change"; position: view.block; total: view.blocks.length
+                readonly property bool byFile: !view.hunks.length && !!view.entry.path
+                title: byFile ? "File" : "Change"
+                position: byFile ? view.source.file : view.block
+                total: byFile ? view.source.files.length : view.blocks.length
                 backlight: view.filtered ? Readout.Amber : Readout.Mint
                 message: view.filtered ? "Filter "+[view.options.ignoreSpaces ? "spaces" : "",
                     view.options.ignoreCR ? "CR" : ""].filter(Boolean).join(" + ") : ""
@@ -678,23 +706,28 @@ Panel {
             PositionDisplay {
                 objectName: "hunkPosition"
                 title: "Hunk"; position: view.hunk; total: view.hunks.length
+                message: !total ? view.fileKind : ""
             }
             Key {
                 symbol: "next"; available: view.hunks.length>1; blocked: view.loading
                 hint: "Next hunk   F7"; onClicked: view.jump(1)
             }
             Key {
-                objectName: view.filtered ? "clearDiffFilters" : "applyHunk"
+                id: applyKey
+                objectName: view.filtered ? "clearDiffFilters" : view.wholeFile ? "applyFile" : "applyHunk"
                 Layout.preferredWidth: view.width>=630 ? 146 : view.width>=525 ? 108 : 84
                 visible: view.localControls || view.filtered
-                available: view.filtered || (view.stageable && view.hunks.length>0)
+                available: view.filtered || view.wholeFile || (view.stageable && view.hunks.length>0)
                 legendLight: view.filtered ? Readout.Amber : Readout.Mint
                 kind: Key.Primary
                 blocked: view.loading || view.work.writing
                 text: !available ? "" : view.filtered ? (view.width<525 ? "Clear" : "Clear filters") :
-                      (view.staged ? "Unstage " : "Stage ")+(view.chosen.length ? view.chosen.length+(view.chosen.length===1 ? " line" : " lines") : "hunk")
+                      (view.staged ? "Unstage " : "Stage ")+(view.wholeFile ? "file" :
+                      view.chosen.length ? view.chosen.length+(view.chosen.length===1 ? " line" : " lines") : "hunk")
                 hint: view.filtered ? "Clear filters" : text
+                hintDetail: view.wholeFile ? view.title : ""
                 onClicked: if (view.filtered) view.display({ignoreSpaces:false,ignoreCR:false})
+                           else if (view.wholeFile) view.work.run(view.staged ? "unstage" : "stage",{file:view.source.file})
                            else view.work.run(view.staged ? "unstage" : "stage",{hunk:view.hunk,lines:view.chosen})
             }
         }

@@ -11,6 +11,19 @@ RowLayout {
     readonly property bool textDiff: !pane.mediaPreview && pane.rows.length>0
     readonly property bool navigation: pane.blocks.length>0
     readonly property bool unlocked: !pane.loading && !pane.work.writing
+    readonly property string reading: {
+        if (textDiff) return pane.source.summary
+        if (pane.limited) return pane.source.previewLimit
+        const media=pane.source.media
+        if (media.type==="gitlink") return "Submodule"
+        if (media.sides?.length===2) {
+            const delta=media.sides[1].size-media.sides[0].size
+            return (delta>0 ? "+" : "")+delta.toLocaleString(Qt.locale(),"f",0)+" B"
+        }
+        if (!pane.title) return ""
+        if (pane.readError) return "Read failed"
+        return pane.filtered ? "Filtered" : pane.source.summary ? "No text diff" : ""
+    }
     spacing: 3
     function toggle(key) { pane.display({[key]:!opts[key]}) }
     function control(id,label,run,minWidth,enabled=true,lit=null,key="",group=false,detail="") {
@@ -37,7 +50,9 @@ RowLayout {
                 textDiff || !!opts.ignoreSpaces,!!opts.ignoreSpaces,"",false,"Also hides blank-line changes"),
         control("split","Side-by-side view",()=>pane.setSplit(!pane.sideBySide),490,
                 pane.width>=640 && textDiff,pane.paired,"",true,"Requires a pane at least 640 px wide"),
-        control("external","Open external diff",()=>pane.source.openDiff(),868,!!pane.title,null,"Ctrl+Shift+D",true,"Compare two read-only snapshots")
+        control("external","Open external diff",()=>pane.source.openDiff(),868,
+                !!pane.title && !pane.source.snapshotLimited && pane.source.media.type!=="gitlink",
+                null,"Ctrl+Shift+D",true,"Compare two read-only snapshots")
     ]
     // Follow the actual toolbar operation even when it moves into overflow.
     Instantiator {
@@ -80,10 +95,12 @@ RowLayout {
         Tip { shown: overPath.hovered; text: path.text; detail: bar.pane.source.summary }
     }
     Meter {
+        objectName: "diffSummary"
         visible: bar.width>=970
         Layout.preferredWidth: 128; Layout.preferredHeight: 29; Layout.rightMargin: 6
         pixelSize: 12; inset: 6
-        text: bar.textDiff ? bar.pane.source.summary : ""
+        text: bar.reading
+        backlight: bar.pane.limited ? Readout.Amber : bar.pane.readError && !bar.textDiff ? Readout.Red : Readout.Mint
     }
     component Tool: Key {
         Layout.preferredWidth: 30; Layout.preferredHeight: 31

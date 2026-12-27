@@ -910,6 +910,8 @@ int Browser::file() const { return state->tab().file; }
 int Browser::pendingFile() const { return busy() ? state->pendingFile : -1; }
 QVariantList Browser::lines() const { return state->patch.rows; }
 QVariantMap Browser::media() const { return state->patch.media; }
+bool Browser::snapshotLimited() const { return state->patch.snapshotLimited; }
+QString Browser::previewLimit() const { return state->patch.previewLimit; }
 QString Browser::summary() const
 {
     const auto &p = state->patch;

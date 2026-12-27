@@ -187,12 +187,10 @@ Rectangle {
                     required property string modelData
                     readonly property bool counted: modelData!=="dashboard"
                     readonly property int total: !counted ? -1 : modelData==="changes" ? bar.work.changeCount : bar.work.stashCount
-                    readonly property bool limited: modelData==="stashes" && total>=500
                     objectName: modelData+"Page"
                     text: ({"dashboard":"Dashboard","changes":"Local Changes","stashes":"Stashes"})[modelData]
                     legendReserve: counted ? 30 : 0
-                    hint: !counted || !enabled ? text : text+" · "+(total<0 ? "Count unavailable" :
-                          (limited ? "At least " : "")+total)
+                    hint: !counted || !enabled ? text : text+" · "+(total<0 ? "Count unavailable" : total)
                     kind: Key.Command
                     lit: bar.work.section===modelData && !bar.comparing
                     enabled: !bar.work.bare || modelData==="dashboard"
@@ -203,7 +201,7 @@ Rectangle {
                         width: 32; height: 18; inset: 2
                         objectName: page.modelData+"Counter"
                         labelName: page.modelData+"Tally"
-                        text: page.total<0 ? "" : page.limited ? "500+" : page.total>999 ? "999+" : String(page.total)
+                        text: page.total<0 ? "" : page.total>999 ? "999+" : String(page.total)
                     }
                 }
             }

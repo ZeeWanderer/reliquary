@@ -108,6 +108,12 @@ struct Patch {
     QVariantMap media;
     PatchSource source;
     QVariantMap unifiedLayout, splitLayout;
+    // A bounded comparison is a complete result with no actionable patch.
+    QString previewLimit;
+    bool snapshotLimited = false;
+    static Patch oversized() {
+        return {.notice="Preview limited to files up to 1 MiB.",.previewLimit="Over 1 MiB",.snapshotLimited=true};
+    }
     bool restyle(const Preferences &prefs,std::stop_token stop);
 };
 

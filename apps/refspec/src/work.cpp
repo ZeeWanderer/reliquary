@@ -18,6 +18,18 @@ import :command_p;
 import reliquary.git;
 
 namespace refspec {
+namespace {
+// Only preview readers may turn these bounds into a displayable result.
+// A command, export or external comparison still needs the complete bytes.
+struct OutputLimit : std::runtime_error { using std::runtime_error::runtime_error; };
+struct FileLimit : std::runtime_error {
+    FileLimit() : std::runtime_error("Preview limited to files up to 1 MiB.") {}
+};
+Patch oversizedDiff()
+{
+    return {.notice="This diff exceeds the 4 MiB preview limit.",.previewLimit="Diff > 4 MiB",.snapshotLimited=true};
+}
+}
 QString cleanMessage(QString message)
 {
     static const QRegularExpression params(R"((https?://[^\s?#]+)[?#][^\s]+)");
@@ -92,12 +104,12 @@ QByteArray invoke(const QString &root, const QString &program, QStringList args,
             child.waitForFinished(1000);
             if (token.stop_requested()) throw std::runtime_error(network ?
                 "Transfer stopped. Check the resulting refs before retrying." : "Read cancelled.");
-            if (out.size()>limit) throw std::runtime_error("Output exceeds preview limit. Check the project before retrying.");
+            if (out.size()>limit) throw OutputLimit("Output exceeds preview limit. Check the project before retrying.");
             throw std::runtime_error("Command timed out. Check the result before retrying.");
         }
     }
     collect();
-    if (out.size()>limit) throw std::runtime_error("Result exceeds preview limit.");
+    if (out.size()>limit) throw OutputLimit("Result exceeds preview limit.");
     if (child.exitStatus()!=QProcess::NormalExit || (child.exitCode()!=0 && !(optional && child.exitCode()==1))) {
         auto reason = cleanMessage(QString::fromUtf8(err.isEmpty() ? out : err));
         if (reason.isEmpty()) reason = QString("Command failed with exit code %1").arg(child.exitCode());
@@ -239,10 +251,13 @@ static QByteArray readLocal(const QString &root, const QString &name)
     if (!info.exists() && !info.isSymLink()) return {};
     if (!info.isFile() || info.isSymLink() || info.canonicalFilePath()!=path)
         throw std::runtime_error("Use whole-file actions for links, directories and submodules.");
-    if (info.size()>1024*1024) throw std::runtime_error("Preview limited to files up to 1 MiB.");
+    if (info.size()>1024*1024) throw FileLimit{};
     QFile input(path);
     if (!input.open(QIODevice::ReadOnly)) throw std::runtime_error("Cannot read this file.");
-    return input.read(1024*1024+1);
+    auto bytes=input.read(1024*1024+1);
+    if (input.error()!=QFile::NoError) throw std::runtime_error("Cannot read this file.");
+    if (bytes.size()>1024*1024) throw FileLimit{};
+    return bytes;
 }
 
 ComparisonFiles readSides(const Snapshot &state,int index,std::stop_token stop)
@@ -277,6 +292,13 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
     };
     verify();
     Preview p;
+    const auto local=[&]() -> QByteArray {
+        try { return readLocal(git.root,name); }
+        catch (const FileLimit &) {
+            p.patch=Patch::oversized();
+            return {};
+        }
+    };
     const auto blob = [&](const QString &rev) {
         return git.run({"cat-file","blob",rev+":"+name},{},false,false,1024*1024);
     };
@@ -312,7 +334,8 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
         if (!p.oursPresent || !p.theirsPresent) p.patch.notice = "One side deleted this file.";
         else if (binary) p.patch.notice = "Binary or large file. Choose a whole revision.";
         else {
-            const auto current = readLocal(git.root,name);
+            const auto current = local();
+            if (!p.patch.previewLimit.isEmpty()) { verify(); return p; }
             const auto crlf = current.count("\r\n");
             p.crlf = crlf && current.count('\n')==crlf;
             p.editable = !current.contains('\0') && current.isValidUtf8() && (!crlf || p.crlf);
@@ -321,11 +344,18 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
     } else {
         QByteArray before, after;
         if (entry.status=="?") {
-            after = readLocal(git.root,name);
+            after = local();
+            if (!p.patch.previewLimit.isEmpty()) { verify(); return p; }
             p.patch = parsePatch(after,true,false,stop);
         } else {
-            p.raw = localDiff(git,entry,prefs.diff);
+            try { p.raw = localDiff(git,entry,prefs.diff); }
+            catch (const OutputLimit &) {
+                verify();
+                p.patch=oversizedDiff();
+                return p;
+            }
             p.patch = parsePatch(p.raw,false,false,stop);
+            if (!p.patch.previewLimit.isEmpty()) { verify(); p.raw.clear(); return p; }
             if (p.raw.isEmpty() && prefs.diff.filtered()) p.patch.notice="No differences with the current whitespace filters.";
             if (!p.patch.rows.isEmpty() && prefs.colors) {
                 // A valid small patch can belong to a much larger file.
@@ -334,10 +364,12 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
                     try {
                         if (old) return blob(entry.staged ? snapshot.location.head : QString{});
                         return entry.staged ? blob("") : readLocal(git.root,name);
-                    } catch (const std::exception &) {
+                    } catch (const FileLimit &) { p.patch.snapshotLimited=true; }
+                      catch (const OutputLimit &) { p.patch.snapshotLimited=true; }
+                      catch (const std::exception &) {
                         if (stop.stop_requested()) throw;
-                        return {};
                     }
+                    return {};
                 };
                 if (entry.status!="A") before = context(true);
                 if (entry.status!="D") after = context(false);
@@ -347,10 +379,8 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
             try {
                 const auto sides=entry.status=="?" ? ComparisonFiles{{},after} : readSides(snapshot,index,stop);
                 p.patch.media=mediaPreview(sides,entry.status=="?" || entry.status=="A",entry.status=="D");
-            } catch (const std::exception &) {
-                if (stop.stop_requested()) throw;
-                p.patch.notice="Binary file. Preview limited to 1 MiB per side.";
-            }
+            } catch (const FileLimit &) { p.patch=Patch::oversized(); }
+              catch (const OutputLimit &) { p.patch=Patch::oversized(); }
         }
         const auto path = git.root+"/"+name;
         decorate(p.patch,before,after,path,path,prefs,stop);
@@ -380,7 +410,9 @@ Patch workingPatch(const QString &root,const QString &id,const Change &change,co
     QStringList args{"diff","--no-ext-diff","--no-textconv","--no-renames","--no-color","--no-relative",
                      "--src-prefix=a/","--dst-prefix=b/","--output-indicator-new=+","--output-indicator-old=-",
                      "--output-indicator-context= "};
-    const auto raw=git.run(args+prefs.diff.arguments()+QStringList{id,"--",path});
+    QByteArray raw;
+    try { raw=git.run(args+prefs.diff.arguments()+QStringList{id,"--",path}); }
+    catch (const OutputLimit &) { return oversizedDiff(); }
     auto patch=parsePatch(raw,false,false,stop);
     if (raw.isEmpty()) patch.notice="No differences. The working file or display filters may have changed.";
     ComparisonFiles sides;

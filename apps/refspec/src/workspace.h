@@ -14,6 +14,7 @@ class Workspace final : public QObject {
     Q_PROPERTY(QString transfer READ transfer NOTIFY activityChanged)
     Q_PROPERTY(bool writing READ writing NOTIFY activityChanged)
     Q_PROPERTY(bool stale READ stale NOTIFY activityChanged)
+    Q_PROPERTY(QString previewError READ previewError NOTIFY activityChanged)
     Q_PROPERTY(QString error READ error NOTIFY activityChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY activityChanged)
     Q_PROPERTY(QVariantMap incidents READ incidents NOTIFY activityChanged)
@@ -36,6 +37,8 @@ class Workspace final : public QObject {
     Q_PROPERTY(QVariantMap splitLayout READ splitLayout NOTIFY previewChanged)
     Q_PROPERTY(QVariantMap media READ media NOTIFY previewChanged)
     Q_PROPERTY(QString summary READ summary NOTIFY previewChanged)
+    Q_PROPERTY(bool snapshotLimited READ snapshotLimited NOTIFY previewChanged)
+    Q_PROPERTY(QString previewLimit READ previewLimit NOTIFY previewChanged)
     Q_PROPERTY(QVariantMap conflict READ conflict NOTIFY previewChanged)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged)
     Q_PROPERTY(bool recovered READ recovered NOTIFY draftChanged)
@@ -60,6 +63,7 @@ public:
     Q_INVOKABLE bool needsSave() const;
     Q_INVOKABLE void flushForClose(int ticket);
     bool stale() const;
+    QString previewError() const;
     QString error() const;
     QString notice() const;
     QVariantMap incidents() const;
@@ -87,6 +91,8 @@ public:
     QVariantMap splitLayout() const;
     QVariantMap media() const;
     QString summary() const;
+    bool snapshotLimited() const;
+    QString previewLimit() const;
     QVariantMap conflict() const;
     QString draft() const;
     bool recovered() const;

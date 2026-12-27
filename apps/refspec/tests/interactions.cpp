@@ -121,7 +121,95 @@ int main(int argc,char **argv)
     const bool counts=app.arguments().value(2)=="counts";
     const auto countTrace=home.filePath("count-commands");
     if (counts || reads) qputenv("GIT_TRACE2_EVENT",countTrace.toUtf8());
+    // Simulate first activation as the checkout becomes visible. Waiting for
+    // all startup reads can cross the normal refocus interval on a slow disk.
+    if (counts) QObject::connect(&browser,&Browser::projectChanged,&work,[&] {
+        check(work.root()==root && work.tallyVisible() && work.changeCount()<0);
+        work.checkUpdates();
+    },Qt::SingleShotConnection);
     browser.open(root); wait();
+    if (app.arguments().value(2)=="previews") {
+        const auto item=[&](const QString &name) {
+            auto *found=visibleChild(window->contentItem(),name);
+            if (!found) qFatal("Missing %s",qPrintable(name));
+            return found;
+        };
+        const auto press=[&](const QString &name) {
+            QTest::qWait(45);
+            auto *key=item(name);
+            check(key->isEnabled());
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,key->mapToScene(key->boundingRect().center()).toPoint());
+            wait();
+        };
+        const auto index=[&](const QString &path) {
+            const auto files=work.files();
+            for (int i=0;i<files.size();++i)
+                if (files.at(i).toMap()["path"]==path) return i;
+            qFatal("Missing %s",qPrintable(path));
+        };
+        const auto ready=[&] {
+            check(work.error().isEmpty() && item("operationState")->property("text")=="READY");
+        };
+        const auto limited=[&](const QString &part) {
+            ready();
+            check(work.lines().isEmpty() && work.split().isEmpty() && work.patchTarget().isEmpty());
+            check(!work.previewLimit().isEmpty() && work.summary().contains(part));
+            check(item("diffSummary")->property("text")==work.previewLimit());
+        };
+        window->resize(1600,850);
+        save("a-large",QByteArray(1024*1024+1,'a'));
+        save("b-text","ordinary\n");
+        save("c-lines",QByteArray("line\n").repeated(8001));
+        save("d-long",QByteArray(16385,'x'));
+        save("e-image",QByteArray("a\0b",3));
+        press("changesPage");
+        check(work.file()==index("a-large"));
+        limited("1 MiB");
+        check(item("openOriginal")->isEnabled() && !item("diff-external")->isEnabled());
+        check(item("changePosition")->property("fullText")=="File 1/5");
+        check(item("hunkPosition")->property("fullText")=="Untracked");
+        shot("large");
+        press("path-1");
+        ready();
+        check(work.file()==index("b-text") && work.lines().size()==1 && work.previewLimit().isEmpty());
+        check(!visibleChild(window->contentItem(),"openOriginal"));
+        press("path-0"); limited("1 MiB");
+        press("path-2"); limited("8,000");
+        press("path-3"); limited("16 KiB");
+        check(item("diff-external")->isEnabled());
+        press("path-4"); ready();
+        check(item("diffSummary")->property("text")=="+3 B");
+        shot("binary");
+        work.choose(index("a-large"));
+        work.choose(index("b-text")); wait();
+        ready();
+        check(work.lines().size()==1 && work.file()==index("b-text"));
+        press("applyFile");
+        check(git({"show",":b-text"})=="ordinary\n");
+        check(item("applyFile")->property("text")=="Unstage file");
+        press("operation-copyPath");
+        check(app.clipboard()->text()=="b-text");
+        shot("added");
+        press("applyFile");
+        check(git({"diff","--cached","--name-only"}).isEmpty());
+        // A genuine file/index race is an error. A newer successful preview
+        // clears just that diagnostic, including when an older read loses.
+        work.setReviewHeld(true);
+        save("c-lines","changed since scan\n");
+        work.choose(index("c-lines")); wait(true);
+        check(item("operationState")->property("text")=="ERROR" && work.lines().isEmpty());
+        work.choose(index("b-text")); wait();
+        ready();
+        work.setReviewHeld(false);
+        // Even a read that succeeds must leave a failed write visible.
+        work.run("unstage",{{"file",index("b-text")}}); wait(true);
+        check(!work.incidents().isEmpty());
+        work.choose(index("b-text")); wait(true);
+        check(item("operationState")->property("text")=="ERROR" && !work.incidents().isEmpty());
+        work.clearNotice();
+        ready();
+        return 0;
+    }
     if (pressure) {
         // Gate the same lane as the real session writer. A watchdog turns a
         // synchronous wait into a deterministic failure, even on fast SSDs.
@@ -247,6 +335,8 @@ int main(int argc,char **argv)
         until([&]{return work.stashCount()==501;});
         work.show("stashes"); wait();
         check(work.stashes().size()==500 && work.stashCount()==501);
+        check(visibleChild(window->contentItem(),"stashesTally")->property("text")=="501");
+        check(visibleChild(window->contentItem(),"workPageCount")->property("text")=="500 of 501");
         work.show("dashboard"); wait();
         // A bare repository and paths with ambiguous line boundaries require
         // separate identity reads. Both must still open correctly.
@@ -260,7 +350,6 @@ int main(int argc,char **argv)
         return 0;
     }
     if (counts) {
-        work.checkUpdates(); // First activation before the initial toolbar status.
         const auto trace=[&] {
             QFile file(countTrace);
             return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
@@ -1020,6 +1109,7 @@ int main(int argc,char **argv)
         wait();
         check(page->property("lift")==1 && page->mapRectToScene(page->boundingRect())==socket);
         check(work.files().size()==3 && work.changeCount()==2);
+        shot("page-released");
         window->close();
         return 0;
     }

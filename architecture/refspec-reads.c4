@@ -150,6 +150,28 @@ views {
     refspecApp.reads -> refspecApp.workspace 'Recheck visible state on return even after successful reuse. Bare repositories skip worktree status'
   }
 
+  dynamic view refspecPreview {
+    variant sequence
+    title 'Select a file while a previous review is still loading'
+    refspecApp.workPage -> refspecApp.workspace 'Choose a path and side. Hold the last comparison and block writes to it'
+    refspecApp.workspace -> refspecApp.workingGit 'Cancel the old read. Verify the file and index before and after the new read'
+    refspecApp.workingGit -> refspecApp.patch 'Build a bounded preview. A small diff can still fit when its full file does not'
+    refspecApp.patch -> refspecApp.workspace 'Return the comparison or its limit. Drop cancelled results'
+    alt {
+      when 'Preview limit' {
+        refspecApp.workspace -> refspecApp.workPage 'Show the limit at the file. Drop partial rows. Keep navigation and any valid whole-file actions'
+        refspecApp.workPage -> refspecApp.tools 'Open the actual working copy in the editor on request'
+      }
+      when 'File changed or read failed' {
+        refspecApp.workspace -> refspecApp.workPage 'Keep the new path without a patch. Show the read failure until another selection or successful retry'
+      }
+      else 'Ready' {
+        refspecApp.workspace -> refspecApp.workPage 'Publish the patch and matching controls together. Clear only the preview failure'
+      }
+    }
+    refspecApp.workspace -> refspecApp.window 'Keep any failed command visible independently of the selected file'
+  }
+
   dynamic view refspecReadInvalidation {
     variant sequence
     title 'Reconcile concurrent changes without treating the cache as current Git state'

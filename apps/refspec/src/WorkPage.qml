@@ -42,11 +42,14 @@ Item {
         titleBar: [
             Legend { x: 9; y: 8; text: page.saved ? "Stashes" : page.conflicts ? "Resolve" : "Changes" },
             Meter {
+                objectName: "workPageCount"
+                readonly property int shown: page.work.stashes.length
                 anchors.right: parent.right; anchors.rightMargin: page.saved ? 93 : 49; anchors.verticalCenter: parent.verticalCenter
                 backlight: page.work.stale ? Readout.Amber : Readout.Mint
                 width: 98; height: 24
-                text: page.saved ? page.work.stashes.length+" saved" :
-                      page.fileCount+(page.fileCount===1 ? " file" : " files")
+                text: !page.saved ? page.fileCount+(page.fileCount===1 ? " file" : " files") :
+                      page.work.stashCount>shown ? shown+" of "+page.work.stashCount :
+                      shown===500 && page.work.stashCount<0 ? "500 shown" : shown+" saved"
             },
             Key {
                 objectName: "assumedPaths"; visible: !page.saved
@@ -291,11 +294,14 @@ Item {
                       page.entry.id ? "No files in this stash" : "No saved changes"
             }
             Key {
-                objectName: "emptyStashChanges"
+                readonly property bool retry: !!page.work.error || page.work.stale
+                objectName: retry ? "retryComparison" : page.saved ? "emptyStashChanges" : "emptyChangesHistory"
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: page.saved && !page.work.busy && !page.work.error && !page.work.stale && !page.work.stashes.length
-                text: "View local changes"; hint: "Local Changes   "+Commands.display("Alt+2")
-                onClicked: page.command("changes")
+                visible: !page.locked && !page.work.busy && (retry || (page.saved ? !page.work.stashes.length :
+                         !page.fileCount && !page.work.operation && !!page.browser.head))
+                text: retry ? "Refresh" : page.saved ? "View local changes" : "View history"
+                hint: text+"   "+Commands.display(retry ? "F5" : page.saved ? "Alt+2" : "Alt+1")
+                onClicked: page.command(retry ? "refresh" : page.saved ? "changes" : "dashboard")
             }
         }
         DiffPane {

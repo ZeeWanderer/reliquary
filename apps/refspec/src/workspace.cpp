@@ -123,7 +123,7 @@ struct Workspace::State {
     Workspace &ui;
     reliquary::Settings settings;
     bool remember = false, bare = false, busy = false, writing = false, stale = false, recovered = false;
-    QString root, branch, head, owner, error, notice, draft;
+    QString root, branch, head, owner, error, previewError, notice, draft;
     bool scanning=false;
     QString afterScan;
     QVariantMap afterTarget;
@@ -434,13 +434,14 @@ struct Workspace::State {
         snapshot = {};
         prepared = {};
         preview = {};
+        previewError.clear();
         saved = {};
         files.clear();
         selected = stash = -1;
         context.clear();
     }
 
-    void read(Read read,Delivery failed={},bool scan=false,unsigned background=0,int fileRequest=-1)
+    void read(Read read,std::function<void(QString)> failed={},bool scan=false,unsigned background=0,int fileRequest=-1)
     {
         cancelRefresh();
         refreshing=background;
@@ -460,16 +461,18 @@ struct Workspace::State {
             if (token.stop_requested()) return;
             scanning=busy=false;
             const auto quiet=std::exchange(refreshing,0u);
+            const auto previousError=previewError;
             if (deliver) deliver();
-            if (!quiet || stale || !error.isEmpty()) emit ui.activityChanged();
+            if (!quiet || stale || previousError!=previewError) emit ui.activityChanged();
             resume();
         };
-        auto run=[this,read=std::move(read),failed,token]() -> Delivery {
+        if (!failed) failed=[this](QString reason) { error=std::move(reason); };
+        auto run=[read=std::move(read),failed,token]() -> Delivery {
             if (token.stop_requested()) return {};
             try {
                 return read(token);
             } catch (const std::exception &e) {
-                return [this,reason=QString::fromUtf8(e.what()),failed] { error=reason; if (failed) failed(); };
+                return [reason=QString::fromUtf8(e.what()),failed] { failed(reason); };
             }
         };
         const auto priority=background ? jobs::Priority::Idle : jobs::Priority::Foreground;
@@ -478,10 +481,7 @@ struct Workspace::State {
                 refreshing=0;
                 requestUpdate(background);
             } else {
-                publish([this,failed] {
-                    error="Busy. Retry the operation.";
-                    if (failed) failed();
-                });
+                publish([failed] { failed("Busy. Retry the operation."); });
             }
         }
     }
@@ -642,7 +642,9 @@ struct Workspace::State {
         // private to the worker and never determine what the user sees.
         if (a.editable || b.editable || a.wholeFile || b.wholeFile) return false;
         const auto &x=a.patch, &y=b.patch;
-        return a.raw==b.raw && x.notice==y.notice && x.insertions==y.insertions && x.deletions==y.deletions &&
+        return a.raw==b.raw && x.notice==y.notice && x.previewLimit==y.previewLimit &&
+            x.snapshotLimited==y.snapshotLimited &&
+            x.insertions==y.insertions && x.deletions==y.deletions &&
             x.media==y.media && x.rows==y.rows && x.split==y.split &&
             x.unifiedLayout==y.unifiedLayout && x.splitLayout==y.splitLayout;
     }
@@ -743,7 +745,9 @@ struct Workspace::State {
                 selected=next.file;
                 stash=next.stash;
                 preview=std::move(next.view);
-                if (!next.problem.isEmpty()) error=next.problem;
+                // The same delivery owns the path, patch and any read failure.
+                // It must never acknowledge an independent command failure.
+                previewError=std::move(next.problem);
                 if (stash>=0) position().stash=snapshot.stashes.at(stash).toMap()["id"].toString();
                 rememberFile(selected);
                 if (page=="changes") {
@@ -770,7 +774,8 @@ struct Workspace::State {
                     ui.prepare(action,std::exchange(afterTarget,{}));
                 }
             };
-        },[this,quiet] {
+        },[this,quiet](QString reason) {
+            error=std::move(reason);
             if (quiet) { stale=true; return; }
             reset();
             emit ui.filesChanged();
@@ -834,7 +839,8 @@ void Workspace::stopTransfer()
     emit activityChanged();
 }
 bool Workspace::stale() const { return d->stale; }
-QString Workspace::error() const { return d->error; }
+QString Workspace::previewError() const { return d->previewError; }
+QString Workspace::error() const { return d->error.isEmpty() ? d->previewError : d->error; }
 QString Workspace::notice() const { return d->notice; }
 QVariantMap Workspace::incidents() const { return d->incidents; }
 QVariantMap Workspace::recoveries() const { return d->recoveries; }
@@ -851,6 +857,8 @@ QVariantMap Workspace::unifiedLayout() const { return d->preview.patch.unifiedLa
 QVariantMap Workspace::splitLayout() const { return d->preview.patch.splitLayout; }
 QVariantList Workspace::split() const { return d->preview.patch.split; }
 QVariantMap Workspace::media() const { return d->preview.patch.media; }
+bool Workspace::snapshotLimited() const { return d->preview.patch.snapshotLimited; }
+QString Workspace::previewLimit() const { return d->preview.patch.previewLimit; }
 QString Workspace::summary() const
 {
     const auto &p = d->preview.patch;
@@ -1385,6 +1393,7 @@ void Workspace::clearNotice()
 {
     d->incidents.remove(root());
     d->error.clear();
+    d->previewError.clear();
     d->notice.clear();
     emit activityChanged();
 }
@@ -1400,6 +1409,7 @@ void Workspace::loadPreview(int index,bool restyle)
     // The file list follows the request immediately. Publish the caption,
     // patch and action target together only after this read wins its race.
     d->rememberFile(index);
+    d->previewError.clear();
     const auto publish=[this,index](refspec::Preview preview) {
         d->selected=index;
         d->preview=std::move(preview);
@@ -1415,7 +1425,10 @@ void Workspace::loadPreview(int index,bool restyle)
             else result=refspec::preview(state,index,prefs,token);
         }
         return [publish,result=std::move(result)]() mutable { publish(std::move(result)); };
-    },[publish] { publish({}); },false,0,index);
+    },[this,publish](QString reason) {
+        d->previewError=std::move(reason);
+        publish({});
+    },false,0,index);
 }
 
 void Workspace::chooseStash(int index)
@@ -1427,6 +1440,7 @@ void Workspace::chooseStash(int index)
     d->stash = index;
     d->files.clear();
     d->preview = {};
+    d->previewError.clear();
     emit filesChanged();
     emit previewChanged();
     d->read([this,path=root(),stash](std::stop_token token) {
@@ -1438,7 +1452,7 @@ void Workspace::chooseStash(int index)
             emit filesChanged();
             if (!rows.isEmpty()) choose(0);
         };
-    });
+    },[this](QString reason) { d->previewError=std::move(reason); });
 }
 
 void Workspace::prepare(const QString &action,const QVariantMap &target)

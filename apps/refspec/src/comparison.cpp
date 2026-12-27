@@ -45,7 +45,8 @@ Patch compare(const QString &path, const Change &file, std::stop_token stop,cons
         if (id==file.oldId ? added : removed) continue;
         bool ok = false;
         const auto size = git.line({"cat-file","-s",id}).toLongLong(&ok);
-        if (!ok || size>maxBlob) return {"Preview limited to files up to 1 MiB."};
+        if (!ok || size<0) throw std::runtime_error("Cannot read the revision size.");
+        if (size>maxBlob) return Patch::oversized();
     }
 
     if (added || removed)
@@ -159,18 +160,25 @@ Patch parsePatch(const QByteArray &data, bool added, bool removed, std::stop_tok
     int left = 1, right = 1;
     auto append = [&](char sign, const QByteArray &bytes) {
         if (stop.stop_requested()) throw std::runtime_error("Read cancelled.");
-        if (patch.rows.size()>=8000 || bytes.size()>16384)
-            throw std::runtime_error("Preview limited to 8,000 lines and 16 KiB per line.");
+        if (patch.rows.size()>=8000 || bytes.size()>16384) {
+            patch={.notice="Preview limited to 8,000 lines and 16 KiB per line.",
+                   .previewLimit=bytes.size()>16384 ? "Line > 16 KiB" : "Over 8,000 lines"};
+            return false;
+        }
         QString oldNumber, number;
         if (sign=='-' || sign==' ') oldNumber = QString::number(left++);
         if (sign=='+' || sign==' ') number = QString::number(right++);
         if (sign=='+') ++patch.insertions;
         if (sign=='-') ++patch.deletions;
         auto text = QString::fromUtf8(bytes);
-        if (text.toUtf8()!=bytes) throw std::runtime_error("Cannot preview this encoding. Expected UTF-8.");
+        if (text.toUtf8()!=bytes) {
+            patch={.notice="This text preview requires UTF-8.",.previewLimit="Encoding"};
+            return false;
+        }
         if (text.endsWith('\r')) text.back() = QChar(0x240d);
         patch.rows << QVariantMap{{"left",oldNumber},{"right",number},
                                   {"sign",QString(QChar::fromLatin1(sign))},{"line",text}};
+        return true;
     };
     if (added || removed) {
         const auto &bytes = data;
@@ -178,7 +186,7 @@ Patch parsePatch(const QByteArray &data, bool added, bool removed, std::stop_tok
         if (bytes.contains('\0')) return {"Binary file."};
         for (int offset=0; offset<bytes.size();) {
             auto end = bytes.indexOf('\n',offset);
-            append(added ? '+' : '-',bytes.mid(offset,end<0 ? -1 : end-offset));
+            if (!append(added ? '+' : '-',bytes.mid(offset,end<0 ? -1 : end-offset))) return patch;
             if (end<0) {
                 append('\\',"No newline at end of file");
                 break;
@@ -190,18 +198,22 @@ Patch parsePatch(const QByteArray &data, bool added, bool removed, std::stop_tok
 
     static const QRegularExpression hunk(R"(^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@)");
     bool inHunk = false;
-    for (const auto &line : data.split('\n')) {
+    // Stop parsing at the row budget without allocating a list for every line.
+    for (qsizetype offset=0;offset<data.size();) {
+        const auto end=data.indexOf('\n',offset);
+        const auto line=data.mid(offset,end<0 ? -1 : end-offset);
+        offset=end<0 ? data.size() : end+1;
         if (line.startsWith("@@ ")) {
             const auto match = hunk.match(QString::fromUtf8(line));
             if (!match.hasMatch()) throw std::runtime_error("Unexpected Git hunk.");
             left = match.captured(1).toInt();
             right = match.captured(2).toInt();
             inHunk = true;
-            append('@',line);
+            if (!append('@',line)) return patch;
         } else if (!inHunk) {
             if (line.startsWith("Binary files ")) return {"Binary files differ."};
         } else if (!line.isEmpty()) {
-            append(line.at(0),line.mid(line.startsWith('\\') ? 2 : 1));
+            if (!append(line.at(0),line.mid(line.startsWith('\\') ? 2 : 1))) return patch;
         }
     }
     if (!inHunk) return {"No text changes available."};
