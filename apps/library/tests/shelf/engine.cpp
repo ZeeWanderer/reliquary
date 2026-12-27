@@ -37,6 +37,102 @@ class EngineTest final : public QObject {
     }
 
 private slots:
+    void referencePdf()
+    {
+        // One labeled page, an internal reference and an external URI.
+        // The reader exposes only destinations inside this document.
+        QTemporaryDir temp;
+        const auto path = temp.filePath("reference.pdf");
+        const QByteArray contents("BT /F1 20 Tf 10 110 Td (Hello reader) Tj ET\n");
+        const QList<QByteArray> objects{
+            "<</Type/Catalog/Pages 2 0 R/PageLabels<</Nums[0<</S/r>>]>>>>",
+            "<</Type/Pages/Count 2/Kids[3 0 R 4 0 R]>>",
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Annots[7 0 R 8 0 R]"
+            "/Resources<</Font<</F1 5 0 R>>>>/Contents 6 0 R>>",
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 400]>>",
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+            "<</Length "+QByteArray::number(contents.size())+">>\nstream\n"+contents+"endstream",
+            "<</Type/Annot/Subtype/Link/Rect[10 100 90 140]/Dest[4 0 R /Fit]>>",
+            "<</Type/Annot/Subtype/Link/Rect[0 0 90 30]/A<</S/URI/URI(https://example.org/)>>>>"
+        };
+        QByteArray pdf = "%PDF-1.6\n", offsets;
+        int n = 1;
+        for (const auto &object : objects) {
+            offsets += QByteArray::number(pdf.size()).rightJustified(10,'0')+" 00000 n \n";
+            pdf += QByteArray::number(n++)+" 0 obj\n"+object+"\nendobj\n";
+        }
+        const auto xref = QByteArray::number(pdf.size());
+        pdf += "xref\n0 9\n0000000000 65535 f \n"+offsets+
+               "trailer\n<</Size 9/Root 1 0 R>>\nstartxref\n"+xref+"\n%%EOF\n";
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(pdf),pdf.size());
+        file.close();
+        ReaderProcess process(path);
+        const std::atomic_bool stop = false;
+        const PageLayout layout{.fixed=true,.pageOnly=true};
+        const auto index = process.index(layout,{},stop);
+        QCOMPARE(index.labels.value(2),"ii");
+        QVERIFY(index.text.isEmpty());
+        const auto links = process.links(1,stop);
+        QCOMPARE(links.size(),1);
+        QCOMPARE(links.first().toMap().value("page").toInt(),2);
+        const auto link = links.first().toMap().value("box").toRectF();
+        const auto text = process.text(1,stop);
+        QVERIFY(text.canCopy);
+        QCOMPARE(text.text.trimmed(),"Hello reader");
+        QCOMPARE(text.boxes.size(),text.text.size());
+        QVERIFY(link.contains(text.boxes.first().center()));
+        QVERIFY(process.text(2,stop).text.isEmpty());
+        const auto detail = process.paint(layout,1,{600,400},stop,{0,0.25,0.75,0.5});
+        QCOMPARE(detail.size(),QSize(600,400));
+        // A portrait crop across the middle of the printed line must show
+        // ink even though the underlying page is square.
+        const auto crop = process.paint(layout,1,{300,600},stop,{0.31,0.36,0.06,0.12});
+        QCOMPARE(crop.size(),QSize(300,600));
+        bool ink = false;
+        for (int y = 0; y < crop.height(); y += 5)
+            for (int x = 0; x < crop.width(); x += 5)
+                ink |= crop.pixelColor(x,y).red() < 100;
+        QVERIFY(ink);
+        QVERIFY(crop.pixelColor(0,0).red() > 240);
+    }
+
+    void printedPages()
+    {
+        QTemporaryDir tmp;
+        const auto path = tmp.filePath("issue.cbz");
+        const auto png = [](QColor color) {
+            QImage image(50,100,QImage::Format_RGB32);
+            image.fill(color);
+            QBuffer data;
+            data.open(QIODevice::WriteOnly);
+            image.save(&data,"PNG");
+            return data.data();
+        };
+        writeEpub(path,{{"10.png",png(Qt::red)},{"1.png",png(Qt::green)},
+                        {"2.png",png(Qt::blue)},{"ComicInfo.xml","<ComicInfo/>"}});
+        ReaderProcess worker(path);
+        const std::atomic_bool stop = false;
+        const PageLayout layout{.fixed=true,.pageOnly=true};
+        auto index = worker.index(layout,{},stop);
+        QCOMPARE(index.pageCount,3);
+        QVERIFY(index.pages.isEmpty() && index.starts.isEmpty() && index.text.isEmpty());
+        QCOMPARE(index.search("2").size(),1);
+        QVERIFY(index.search("4").isEmpty());
+        const auto image = worker.paint(layout,2,{500,600},stop);
+        QCOMPARE(image.size(),QSize(300,600));
+        QCOMPARE(image.pixelColor(120,220),QColor(Qt::blue));
+        index.edition = "abc";
+        const auto saved = index.location(2);
+        QCOMPARE(index.pageAt(saved),2);
+        QVERIFY(index.location(4).isEmpty());
+        QCOMPARE(index.pageAt("page-v1:abc:4"),0);
+        QCOMPARE(index.pageAt("mupdf-v1:2"),0);
+        index.edition = "def";
+        QCOMPARE(index.pageAt(saved),0);
+    }
+
     void hyphenationAndReflow()
     {
         QTemporaryDir tmp;

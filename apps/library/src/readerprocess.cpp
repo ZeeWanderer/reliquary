@@ -24,7 +24,7 @@ struct ResponseLimit : std::runtime_error {
 
 ReaderRequest request(uint32_t command, const PageLayout &layout)
 {
-    return {ReaderProtocol,command,layout.size.width(),layout.size.height(),layout.font,layout.fixed,0,0,0,0};
+    return {ReaderProtocol,command,layout.size.width(),layout.size.height(),layout.font,layout.fixed,0,0,0,0,0,0,0,0};
 }
 
 // One deadline and byte budget cover the whole response, including every
@@ -101,6 +101,17 @@ public:
         return value.simplified().left(512);
     }
 
+    QRectF box()
+    {
+        auto unit = [&] {
+            const int n = number();
+            require(n >= 0 && n <= ReaderUnit);
+            return double(n)/double(ReaderUnit);
+        };
+        const QPointF a{unit(),unit()}, b{unit(),unit()};
+        return QRectF(a,b);
+    }
+
     bool empty() const { return rest.isEmpty(); }
 
 private:
@@ -149,7 +160,8 @@ ReadingIndex ReaderProcess::index(PageLayout layout, const QStringList &spine,
         require(links.size() <= ReaderMaxBytes);
     }
     auto abort = qScopeGuard([&] { shutdown(); });
-    Response response(process,stop,request(chapterBase ? ReaderSection : ReaderIndex,layout),links);
+    const auto command = layout.pageOnly ? ReaderPages : chapterBase ? ReaderSection : ReaderIndex;
+    Response response(process,stop,request(command,layout),links);
     QByteArray data;
     response.bytes(data);
     if (data.isEmpty()) {
@@ -174,7 +186,21 @@ ReadingIndex ReaderProcess::index(PageLayout layout, const QStringList &spine,
         if (page > 0 && page <= count && !title.isEmpty())
             result.contents << QVariantMap{{"page",page},{"level",depth},{"label",title}};
     }
+    if (layout.pageOnly) {
+        for (int last = 0; ; ) {
+            const int number = meta.number();
+            if (!number) break;
+            require(number > last && number <= count);
+            result.labels.insert(number,meta.title());
+            last = number;
+        }
+    }
     require(meta.empty());
+    if (layout.pageOnly) {
+        result.pageCount = count;
+        abort.dismiss();
+        return result;
+    }
     result.pages.reserve(count);
     try {
         for (int i=0; i<count; ++i) {
@@ -199,9 +225,61 @@ ReadingIndex ReaderProcess::index(PageLayout layout, const QStringList &spine,
     return result;
 }
 
-QImage ReaderProcess::paint(PageLayout layout, int page, QSize raster, const std::atomic_bool &stop)
+QVariantList ReaderProcess::links(int page, const std::atomic_bool &stop)
 {
-    auto command = request(ReaderPaint,layout);
+    auto abort = qScopeGuard([&] { shutdown(); });
+    auto command = request(ReaderLinks,PageLayout{.fixed=true});
+    command.page = page;
+    Response response(process,stop,command);
+    QByteArray data;
+    response.bytes(data);
+    require(data.size() <= 4096*20);
+    Metadata meta(data);
+    QVariantList links;
+    while (!meta.empty()) {
+        const int target = meta.number();
+        const auto rect = meta.box();
+        if (target > 0 && rect.isValid())
+            links << QVariantMap{{"page",target},{"box",rect}};
+    }
+    abort.dismiss();
+    return links;
+}
+
+PrintedText ReaderProcess::text(int page, const std::atomic_bool &stop)
+{
+    auto abort = qScopeGuard([&] { shutdown(); });
+    auto command = request(ReaderText,PageLayout{.fixed=true});
+    command.page = page;
+    Response response(process,stop,command);
+    QByteArray data;
+    response.bytes(data);
+    require(data.size() <= 4*1024*1024+20);
+    Metadata meta(data);
+    PrintedText result;
+    result.canCopy = meta.number();
+    while (!meta.empty()) {
+        char32_t scalar = meta.number();
+        const auto rect = meta.box();
+        if (scalar > 0x10ffff) scalar = 0xfffd;
+        result.text.append(QString::fromUcs4(&scalar,1));
+        while (result.boxes.size() < result.text.size()) result.boxes.append(rect);
+    }
+    abort.dismiss();
+    return result;
+}
+
+QImage ReaderProcess::paint(PageLayout layout, int page, QSize raster, const std::atomic_bool &stop, QRectF region)
+{
+    auto command = request(region.isValid() ? ReaderDetail : ReaderPaint,layout);
+    if (region.isValid()) {
+        region = region.intersected({0,0,1,1});
+        command.x = qRound(region.x()*double(ReaderUnit));
+        command.y = qRound(region.y()*double(ReaderUnit));
+        command.w = qRound(region.right()*double(ReaderUnit))-command.x;
+        command.h = qRound(region.bottom()*double(ReaderUnit))-command.y;
+        require(command.w > 0 && command.h > 0);
+    }
     command.pixelWidth = raster.width();
     command.pixelHeight = raster.height();
     command.page = page;

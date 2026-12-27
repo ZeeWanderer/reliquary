@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Dialogs
 import Library.Reader
 import Reliquary.Desktop
 import QtCore as Core
@@ -12,7 +11,6 @@ Window {
     property string libraryRoot
     property string libraryId
     property string path
-    property var instance: null
     property string bookTitle: book.title || path.split("/").pop().replace(/\.[^.]*$/, "") || "Library Reader"
     property string author: book.author
     readonly property bool managed: libraryRoot.length > 0
@@ -151,22 +149,8 @@ Window {
     ReaderDocument {
         id: book
         objectName: "readerDocument"
-        onChosen: file => {
-            if (reader.instance) reader.instance.claimSelection(file)
-            else reader.openSelection(file)
-        }
         onOpened: reader.read()
         onPagesChanged: Qt.callLater(reader.resume)
-    }
-    Connections {
-        target: reader.instance
-        function onSelectionResolved(file) { reader.openSelection(file) }
-    }
-    function openSelection(file) {
-        if (!file) { close(); return }
-        path = file
-        layoutText()
-        book.open(file,"","","")
     }
     Component.onCompleted: {
         placement.open(reader, "reader", openingSize)
@@ -174,18 +158,10 @@ Window {
         initialized = true
         updateSurface()
         layoutText()
-        if (path) book.open(path,fileId,libraryRoot,libraryId)
-        else Qt.callLater(reader.chooseBook)
+        book.open(path,fileId,libraryRoot,libraryId)
     }
     function chooseBook() { picker.open() }
-    FileDialog {
-        id: picker
-        objectName: "readerFilePicker"
-        title: "Open book"
-        nameFilters: ["Ebooks (*.epub *.fb2 *.mobi *.prc *.EPUB *.FB2 *.MOBI *.PRC)"]
-        onAccepted: book.choose(selectedFile)
-        onRejected: if (!reader.path) reader.close()
-    }
+    ReaderPicker { id: picker; onAccepted: book.choose(selectedFile) }
     // A single-page book can change the surface margins just as its first
     // turn starts. Let Qt finish resizing the buffer before checking the view.
     property int turnHeight: 0
@@ -510,41 +486,11 @@ Window {
         enabled: !reader.turning
         onPressed: mouse => controls.context(mouse.x-cover.x, mouse.y-cover.y)
     }
-    Item {
-        id: recovery
-        objectName: "positionRecovery"
+    ReaderRecovery {
         parent: cover
-        anchors.fill: parent
-        visible: !!book.resumeWarning
-        z: 10
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
-        PopoverSurface {
-            anchors.centerIn: parent
-            width: Math.min(366,parent.width-28)
-            height: notice.implicitHeight + 92
-            night: controls.night
-            Text {
-                id: notice
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                color: controls.ink
-                font.pixelSize: 15
-                text: book.resumeWarning + " Your saved position is unchanged. Continuing lets future turns update it."
-            }
-            Row {
-                anchors { bottom: parent.bottom; bottomMargin: 12; horizontalCenter: parent.horizontalCenter }
-                spacing: 8
-                PopoverButton { width: 100; night: controls.night; text: "Close"; onClicked: reader.close() }
-                PopoverButton {
-                    objectName: "acceptRecovery"
-                    width: 150
-                    night: controls.night
-                    text: "Continue here"
-                    onClicked: book.continueReading()
-                }
-            }
-        }
+        book: book
+        reader: reader
+        controls: controls
     }
     WindowEdges {
         window: reader

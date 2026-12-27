@@ -62,6 +62,9 @@ QStringView ReadingIndex::sectionText(int section) const
 
 QString ReadingIndex::location(int page, int offset) const
 {
+    if (pageCount)
+        return page > 0 && page <= pageCount && !edition.isEmpty()
+            ? QString("page-v1:%1:%2").arg(edition).arg(page) : QString{};
     if (page < 1 || page > starts.size()) return {};
     const int start = std::clamp(starts[page-1]+offset,0,int(text.size()));
     const int section = int(std::upper_bound(spinePages.cbegin(),spinePages.cend(),page)-spinePages.cbegin());
@@ -106,6 +109,10 @@ static int legacyPassage(const QStringList &pages, int first, int last, QStringV
 
 int ReadingIndex::pageAt(const QString &location, QString *resolvedCursor, bool verify) const
 {
+    if (pageCount) {
+        const int page = location.section(':',-1).toInt();
+        return page > 0 && page <= pageCount && !edition.isEmpty() && location == this->location(page) ? page : 0;
+    }
     if (location.startsWith("mupdf-v1:")) return location.sliced(9).toInt();
     const bool scoped = location.startsWith("text-v2:");
     if (starts.isEmpty() || (!scoped && !location.startsWith("text-v1:"))) return 0;
@@ -147,7 +154,7 @@ QVariantList ReadingIndex::search(const QString &term, std::stop_token stop) con
     const auto needle = term.simplified().left(128);
     if (needle.isEmpty()) return results;
     const int page = needle.toInt();
-    if (page > 0 && page <= pages.size())
+    if (page > 0 && page <= count())
         results << QVariantMap{{"label","Page "+needle},{"page",page}};
     for (int i=0; i<pages.size() && results.size()<100; ++i) {
         if (stop.stop_requested()) return {};

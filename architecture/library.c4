@@ -120,7 +120,7 @@ diff managed 'Managed library and one current backup' {
       }
       readers = component 'Reader adapters and progress reconciliation' {
         #proposed
-        description 'Resolve paths when opening a format. Read both Calibre stores. Detect replaced files and rescan missed changes. Scope locators to the file and compatible text revision. Evaluate a separate internal EPUB view with offline document layout, CFI anchors and neighboring page snapshots for interactive curls. Keep the external adapter available.'
+        description 'Resolve paths when opening a format. Read both Calibre stores. Detect replaced files and rescan missed changes. Scope locators to the file and compatible text revision. Use the internal reader for ebooks with text anchors and neighboring page snapshots, and for CBZ and PDF with digest-checked page numbers. Keep the external adapter available.'
       }
       recovery = component 'Open, migrate and verify' {
         #proposed
@@ -226,7 +226,7 @@ diff managed 'Managed library and one current backup' {
     managed.previews -> managed.previewCache 'Reuses and stores scaled previews'
     managed.core -> managed.readers 'Opens a specific format and requests position evidence'
     managed.readers -> calibre.reader 'Opens a readable EPUB by path'
-    managed.readers -> okular 'Opens managed PDF and CBZ files'
+    managed.readers -> okular 'Opens managed PDF and CBZ files when chosen through Open in…'
     calibre.reader -> managed.books 'Can update embedded annotations'
     managed.readers -> managed.books 'Checks embedded positions and content identity'
     managed.readers -> calibre.annotations 'Checks path-based viewer positions'

@@ -13,8 +13,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLineF>
 #include <QProcess>
 #include <QPainter>
+#include <QPdfWriter>
 #include <QPalette>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -87,10 +89,128 @@ static void focusForInput(QQuickWindow *window)
     QCOMPARE(QGuiApplication::focusWindow(),window);
 }
 
-class ShelfTest final : public QObject {
-    Q_OBJECT
+class ReaderFixture : public QObject {
 public:
     QString qml;
+protected:
+    bool runReader(const QString &config, const QString &scenario, const QJsonObject &book)
+    {
+        QProcess child;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("XDG_CONFIG_HOME",config);
+        child.setProcessEnvironment(env);
+        child.setProcessChannelMode(QProcess::ForwardedChannels);
+        child.start(QCoreApplication::applicationFilePath(),{"--reader-test",qml,scenario,
+            QString::fromUtf8(QJsonDocument(book).toJson(QJsonDocument::Compact))});
+        return child.waitForFinished() && child.exitStatus()==QProcess::NormalExit && !child.exitCode();
+    }
+};
+
+class DocumentTest final : public ReaderFixture {
+    Q_OBJECT
+private slots:
+    void fixedReader()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto root = temp.filePath("Illustrated.library");
+        Catalog::create(root);
+        Catalog db(root);
+        const auto comic = temp.filePath("Lantern.cbz");
+        QList<QPair<QByteArray,QByteArray>> entries;
+        for (int n = 1; n <= 8; ++n) {
+            QImage page(360,540,QImage::Format_RGB32);
+            page.fill(n%2 ? QColor("#efa742") : QColor("#2686b4"));
+            QPainter painter(&page);
+            painter.setPen(QPen(Qt::white,3));
+            painter.drawRect(12,12,335,515);
+            painter.setFont(QFont("serif",24));
+            painter.drawText(page.rect().adjusted(0,36,0,0),Qt::AlignHCenter,QString("Plate %1").arg(n));
+            painter.end();
+            QBuffer buffer;
+            QVERIFY(buffer.open(QIODevice::WriteOnly));
+            QVERIFY(page.save(&buffer,"PNG"));
+            entries.append({QByteArray::number(n)+".png",buffer.data()});
+        }
+        writeEpub(comic,entries);
+        const auto id = db.importFile({comic,"Books"});
+        const auto pdf = temp.filePath("Print.PDF");
+        const auto writePdf = [](const QString &path, int count) {
+            QPdfWriter writer(path);
+            writer.setResolution(72);
+            QPainter painter(&writer);
+            for (int i=1; i<=count; ++i) {
+                if (i>1) QVERIFY(writer.newPage());
+                painter.fillRect(0,0,writer.width(),writer.height(),QColor("#2686b4"));
+                painter.drawText(24,48,QString("Part %1").arg(i));
+            }
+        };
+        writePdf(pdf,3);
+        const auto read = [&](QString scenario, QString path) {
+            QJsonObject props{{"path",path}};
+            if (path == db.filePath(id)) {
+                props.insert("bookTitle","Lantern");
+                props.insert("fileId",id);
+                props.insert("libraryId",db.id());
+                props.insert("libraryRoot",root);
+            }
+            return runReader(temp.path(),scenario,props);
+        };
+        QVERIFY(read("comicPages",db.filePath(id)));
+        const auto saved = db.readingPosition(id).locator;
+        QVERIFY(saved.startsWith("page-v1:") && saved.endsWith(":4"));
+        QCOMPARE(db.readerMarks(id).size(),2);
+        QVERIFY(read("comicResume",db.filePath(id)));
+        QCOMPARE(db.readingPosition(id).locator,saved);
+        const auto bytes = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+        };
+        QCOMPARE(bytes(db.filePath(id)),bytes(comic));
+        // A second archive at the same managed path must not inherit page 4.
+        const auto replaced = db.filePath(id);
+        QVERIFY(QFile::remove(replaced));
+        entries.removeLast();
+        writeEpub(replaced,entries);
+        QVERIFY(read("recoverPosition",db.filePath(id)));
+        QCOMPARE(db.readingPosition(id).locator,saved);
+        const auto original = bytes(pdf);
+        QVERIFY(read("pdfPages",pdf));
+        const auto pdfState = temp.filePath("LibraryTests/reader/"+
+            QCryptographicHash::hash(original,QCryptographicHash::Sha256).toHex()+".ini");
+        const auto options = QSettings(pdfState,QSettings::IniFormat).value("pageView").toMap();
+        QVERIFY(options.value("fitWidth").toBool());
+        QVERIFY(!options.contains("continuous"));
+        const auto moved = temp.filePath("Moved.pdf");
+        QVERIFY(QFile::rename(pdf,moved));
+        QVERIFY(read("pdfResume",moved));
+        QCOMPARE(bytes(moved),original);
+        const auto longPdf = temp.filePath("Long.pdf");
+        writePdf(longPdf,48);
+        QVERIFY(read("pdfFollow",longPdf));
+        const auto strips = temp.filePath("Strips.cbz");
+        entries.clear();
+        for (int n=1; n<=5; ++n) {
+            QImage band(960,70+n,QImage::Format_RGB32);
+            band.fill(QColor::fromHsv(n*50,130,200));
+            QBuffer bytes;
+            QVERIFY(bytes.open(QIODevice::WriteOnly));
+            QVERIFY(band.save(&bytes,"PNG"));
+            entries.append({QByteArray::number(n)+".png",bytes.data()});
+        }
+        writeEpub(strips,entries);
+        QVERIFY(read("shortStrips",strips));
+        const auto broken = temp.filePath("Broken.cbz");
+        writeEpub(broken,{{"notes.txt","No pictures"}});
+        ReaderDocument invalid;
+        invalid.open(broken,{},{},{});
+        QTRY_VERIFY(!invalid.error().isEmpty());
+        QVERIFY(!invalid.available());
+    }
+};
+
+class ShelfTest final : public ReaderFixture {
+    Q_OBJECT
 private slots:
     void init()
     {
@@ -827,14 +947,7 @@ private slots:
                 book.insert("bookTitle","The Lantern");
                 book.insert("author","Elaine Grey");
             }
-            QProcess child;
-            auto env = QProcessEnvironment::systemEnvironment();
-            env.insert("XDG_CONFIG_HOME",temp.path());
-            child.setProcessEnvironment(env);
-            child.setProcessChannelMode(QProcess::ForwardedChannels);
-            child.start(QCoreApplication::applicationFilePath(),{"--reader-test",qml,scenario,
-                QString::fromUtf8(QJsonDocument(book).toJson(QJsonDocument::Compact))});
-            return child.waitForFinished() && child.exitStatus()==QProcess::NormalExit && !child.exitCode();
+            return runReader(temp.path(),scenario,book);
         };
         QVERIFY(read("turnAndReflow",id));
         QVERIFY(read("resume",id));
@@ -2033,6 +2146,16 @@ private:
         auto *item = control(name);
         QTest::mouseClick(view,Qt::LeftButton,{},item->mapToScene(item->boundingRect().center()).toPoint());
     }
+    void pageOptions()
+    {
+        QTRY_VERIFY(view->property("canZoom").toBool());
+        click("readerAppearance");
+        // Let the Column position its newly visible rows before hit testing.
+        QSignalSpy frames(view,&QQuickWindow::frameSwapped);
+        view->update();
+        QVERIFY(frames.wait(1500));
+        QTRY_VERIFY(control("coverAlone"));
+    }
     void openMenu(QPoint point)
     {
         QTest::mouseClick(view,Qt::RightButton,{},point);
@@ -2076,7 +2199,7 @@ private slots:
     void initTestCase()
     {
         engine.setInitialProperties(book);
-        engine.load(QUrl::fromLocalFile(QFileInfo(qml).dir().filePath("ReaderWindow.qml")));
+        engine.load(QUrl::fromLocalFile(QFileInfo(qml).dir().filePath(readerWindowFor(book["path"].toString())+".qml")));
         view = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         QVERIFY(view && QTest::qWaitForWindowExposed(view));
         QVERIFY(view->flags().testFlag(Qt::FramelessWindowHint));
@@ -2089,10 +2212,511 @@ private slots:
         focusForInput(view);
     }
 
+    void comicPages()
+    {
+        auto *doc = view->findChild<ReaderDocument *>("readerDocument");
+        QVERIFY(doc && doc->pageBook() && doc->fixedLayout());
+        QCOMPARE(doc->count(),8);
+        QCOMPARE(view->property("columns").toInt(),2);
+        QCOMPARE(view->property("visiblePages").toInt(),1);
+        QCOMPARE(view->objectName(),"documentReader");
+        QVERIFY(!view->findChild<QObject *>("bookSheet"));
+        QTRY_VERIFY(control("thumbnail1") && control("thumbnail1")->property("loaded").toBool());
+        QTRY_VERIFY(control("thumbnail3") && control("thumbnail3")->property("loaded").toBool());
+        QTest::qWait(80);
+        const auto windowed = view->grabWindow();
+        QVERIFY(windowed.save("reader-comic-cover.png"));
+        QVERIFY(control("documentField") && control("documentEdges"));
+        QVERIFY(windowed.pixelColor(0,0).alpha() < 16);
+        QVERIFY(windowed.pixelColor(windowed.width()/2,windowed.height()-2).alpha() > 240);
+        QVERIFY(control("documentField")->x() >= control("documentEdges")->property("grip").toInt());
+        QCOMPARE(control("documentField")->property("color").value<QColor>(),QColor("#e6e6e6"));
+        QCOMPARE(view->property("theme").toInt(),-1);
+        QVERIFY(control("documentZoomIn"));
+        // A notch starts motion within the cover. Keep the cover separate
+        // while scrolling through facing pages and the unpaired last page.
+        QVERIFY(view->property("continuous").toBool());
+        auto *rows = control("documentRows");
+        QVERIFY(rows);
+        const auto middle = rows->mapToScene(rows->boundingRect().center()).toPoint();
+        const auto offset = [rows] {
+            return rows->property("contentY").toReal()-rows->property("originY").toReal();
+        };
+        QTest::wheelEvent(view,middle,{0,-120});
+        QCOMPARE(offset(),0.0);
+        QTRY_VERIFY(offset()>0 && offset()<rows->height()/2);
+        QCOMPARE(first(),1);
+        QTRY_VERIFY(control("viewport1") && control("viewport2") && control("viewport3"));
+        QVERIFY(view->grabWindow().save("reader-comic-scroll.png"));
+        QTest::wheelEvent(view,middle,{0,-1080});
+        QTRY_COMPARE(doc->position(),2);
+        QCOMPARE(view->property("visiblePages").toInt(),2);
+        QTest::wheelEvent(view,middle,{0,-7200});
+        QTRY_COMPARE(doc->position(),8);
+        QCOMPARE(view->property("visiblePages").toInt(),1);
+        QTest::wheelEvent(view,middle,{0,7200});
+        QTRY_COMPARE(doc->position(),1);
+        QTRY_COMPARE(offset(),0.0);
+        pageOptions();
+        QVERIFY(control("continuousPages")->property("picked").toBool());
+        click("continuousPages");
+        QTest::keyClick(view,Qt::Key_Escape);
+        QTRY_VERIFY(!view->property("continuous").toBool());
+        // A whole cover has no room to pan. Carry the grab to the next
+        // spread without saving the intermediate position while held.
+        QTRY_VERIFY(control("viewport1"));
+        const auto *outline = control("viewport1");
+        const auto grip = outline->mapToScene(outline->boundingRect().center()).toPoint();
+        const auto across = grip+QPoint(0,qRound(outline->height()*0.72));
+        QTest::mousePress(view,Qt::LeftButton,{},grip);
+        QTest::mouseMove(view,across);
+        QTRY_VERIFY(control("viewport2") && control("viewport3"));
+        QTest::qWait(200);
+        QCOMPARE(doc->position(),1);
+        QTest::mouseRelease(view,Qt::LeftButton,{},across);
+        QTRY_COMPARE(first(),2);
+        QTRY_COMPARE(doc->position(),2);
+        QTRY_VERIFY(doc->available());
+        click("previousPages");
+        QTRY_COMPARE(first(),1);
+        QTRY_VERIFY(control("viewport1"));
+        QTest::mousePress(view,Qt::LeftButton,{},grip);
+        QTest::mouseMove(view,across);
+        QTRY_COMPARE(first(),2);
+        QTest::keyClick(view,Qt::Key_Escape);
+        QTest::mouseRelease(view,Qt::LeftButton,{},across);
+        QTRY_COMPARE(first(),1);
+        QCOMPARE(doc->position(),1);
+        auto *strip = control("thumbnailList");
+        QVERIFY(strip);
+        const auto centerStrip = strip->mapToScene(strip->boundingRect().center()).toPoint();
+        QTest::wheelEvent(view,centerStrip,{0,-1200});
+        QTRY_VERIFY(strip->property("contentY").toReal() > 200);
+        QTRY_VERIFY(control("thumbnail8") && control("thumbnail8")->property("loaded").toBool());
+        QVERIFY(doc->image(8).isNull());
+        QCOMPARE(doc->position(),1);
+        QTest::keyClick(view,Qt::Key_Right);
+        QTRY_COMPARE(first(),2);
+        QTRY_VERIFY(doc->available());
+        QCOMPARE(view->property("visiblePages").toInt(),2);
+        QTest::qWait(100);
+        const auto frame = view->grabWindow();
+        QVERIFY(frame.save("reader-comic.png"));
+        const auto *canvas = control("documentCanvas");
+        QVERIFY(canvas);
+        const auto cover = canvas->mapRectToScene(canvas->boundingRect()).toRect();
+        const auto sample = [&](qreal x) {
+            return frame.pixelColor(QPoint(cover.x()+qRound(cover.width()*x),cover.center().y())*frame.devicePixelRatio());
+        };
+        QCOMPARE(sample(0.25),QColor("#2686b4"));
+        QCOMPARE(sample(0.75),QColor("#efa742"));
+        QVERIFY(doc->image(8).isNull());
+        pageOptions();
+        QVERIFY(view->grabWindow().save("reader-page-view.png"));
+        click("readRtl");
+        click("readerColumns2");
+        QTest::keyClick(view,Qt::Key_Escape);
+        QTRY_VERIFY(view->property("rtl").toBool());
+        QTest::keyClick(view,Qt::Key_Left);
+        QTRY_COMPARE(first(),4);
+        QTest::keyClick(view,Qt::Key_D,Qt::ControlModifier);
+        QTRY_COMPARE(doc->marks().size(),1);
+        click("documentNote");
+        QTRY_VERIFY(control("readerNoteText"));
+        control("readerNoteText")->setProperty("text","Check the border");
+        QTRY_VERIFY(control("readerSaveNote")->y()>100);
+        click("readerSaveNote");
+        QTRY_COMPARE(doc->marks().size(),2);
+        QTest::keyClick(view,Qt::Key_Equal,Qt::ControlModifier);
+        QTRY_COMPARE(doc->pageView().value("zoom").toInt(),125);
+        // Magnification changes the size of a spread, never its pairing.
+        QCOMPARE(view->property("columns").toInt(),2);
+        QCOMPARE(doc->position(),4);
+        const auto center = cover.center();
+        QTest::mousePress(view,Qt::LeftButton,{},center);
+        QTest::mouseMove(view,center-QPoint(0,80));
+        QTest::mouseRelease(view,Qt::LeftButton,{},center-QPoint(0,80));
+        QVERIFY(control("documentRows")->property("contentY").toReal()>0);
+        QCOMPARE(doc->position(),4);
+        // A zoomed spread covers both edges. A single page exposes the
+        // surround for the palette check, without losing the chosen zoom.
+        doc->setPageView({{"columns",1}});
+        QTRY_COMPARE(view->property("columns").toInt(),1);
+        QCOMPARE(doc->pageView().value("zoom").toInt(),125);
+        click("documentSettings");
+        auto *settings = view->findChild<QQuickWindow *>("documentSettingsWindow");
+        QVERIFY(settings && QTest::qWaitForWindowExposed(settings));
+        QCOMPARE(settings->transientParent(),view.data());
+        QVERIFY(settings->flags().testFlag(Qt::FramelessWindowHint));
+        const auto choose = [&](const QString &key) {
+            auto *button = visibleControl(settings->contentItem(),key);
+            QVERIFY2(button,qPrintable(key));
+            QTest::mouseClick(settings,Qt::LeftButton,{},button->mapToScene(button->boundingRect().center()).toPoint());
+        };
+        // Sample unhovered swatches once. The same scheme has different
+        // roles for book paper and the area outside a fixed page.
+        const auto samples = settings->grabWindow();
+        const auto gutter = canvas->mapToScene({4,canvas->height()/2});
+        const auto artwork = view->grabWindow();
+        const auto pageColor = artwork.pixelColor(center*artwork.devicePixelRatio());
+        QSet<QRgb> surrounds;
+        for (int key=0; key<6; ++key) {
+            const auto name = "readerTheme"+QString::number(key);
+            auto *button = visibleControl(settings->contentItem(),name);
+            QVERIFY(button);
+            const auto point = button->mapToScene({button->width()-9,9});
+            const auto sample = samples.pixelColor((point*samples.devicePixelRatio()).toPoint());
+            choose(name);
+            QTRY_COMPARE(view->property("theme").toInt(),key);
+            auto *scheme = view->property("scheme").value<QObject *>();
+            QVERIFY(scheme);
+            QCOMPARE(sample,scheme->property("surround").value<QColor>());
+            QVERIFY(reliquary::finish::contrast(scheme->property("accent").value<QColor>(),
+                                                 sample,Qt::black) >= 4.5);
+            const auto rendered = view->grabWindow();
+            QCOMPARE(rendered.pixelColor((gutter*rendered.devicePixelRatio()).toPoint()),sample);
+            QCOMPARE(rendered.pixelColor(center*rendered.devicePixelRatio()),pageColor);
+            surrounds.insert(sample.rgb());
+            if (key==0) QCOMPARE(sample,QColor("#e6e6e6"));
+            if (key==1) QCOMPARE(sample,QColor("#ead9ad"));
+        }
+        QCOMPARE(surrounds.size(),6);
+        choose("followBookTheme");
+        QTRY_COMPARE(control("documentField")->property("color").value<QColor>(),QColor("#e6e6e6"));
+        choose("readerTheme2");
+        choose("settingsTab1");
+        (void)settings->grabWindow();
+        choose("noPageGap");
+        QCOMPARE(doc->defaults(false).value("gap").toInt(),0);
+        QCOMPARE(doc->pageView().value("gap").toInt(),12);
+        QVERIFY(settings->grabWindow().save("document-format-defaults.png"));
+        choose("noPageGap");
+        choose("settingsTab0");
+        (void)settings->grabWindow();
+        choose("previewSize0");
+        QTRY_COMPARE(view->property("previewSize").toInt(),0);
+        QTest::qWait(80);
+        const auto settingsFrame = settings->grabWindow();
+        QVERIFY(settingsFrame.save("document-settings.png"));
+        QVERIFY(settingsFrame.pixelColor(0,0).alpha()<16);
+        QVERIFY(control("documentRows")->property("contentY").toReal()>0);
+        focusForInput(settings);
+        QTest::keyClick(settings,Qt::Key_Escape);
+        QTRY_VERIFY(!settings->isVisible());
+        focusForInput(view);
+        QTest::keyClick(view,Qt::Key_Comma,Qt::ControlModifier);
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(view->findChildren<QQuickWindow *>("documentSettingsWindow").size(),1);
+        settings->close();
+        focusForInput(view);
+        doc->setPageView({{"columns",2}});
+        QTRY_COMPARE(view->property("columns").toInt(),2);
+        QVERIFY(resizeWindow(view,{452,780}));
+        QVERIFY(control("documentSettings") && control("readerAppearance"));
+        QVERIFY(!control("documentZoomIn") && !control("previousPages"));
+        QVERIFY(resizeWindow(view,{630,780}));
+        QCOMPARE(first(),4);
+        QVERIFY(!doc->reflowing());
+    }
+
+    void comicResume()
+    {
+        auto *doc = view->findChild<ReaderDocument *>("readerDocument");
+        QVERIFY(!view->property("continuous").toBool());
+        QCOMPARE(doc->position(),4);
+        QCOMPARE(view->property("theme").toInt(),2);
+        QCOMPARE(view->property("previewSize").toInt(),0);
+        QCOMPARE(control("documentField")->property("color").value<QColor>(),QColor("#242424"));
+        QCOMPARE(doc->marks().size(),2);
+        QVERIFY(view->property("rtl").toBool());
+        QCOMPARE(doc->pageView().value("zoom").toInt(),125);
+        QTest::keyClick(view,Qt::Key_0,Qt::ControlModifier);
+        QTRY_COMPARE(view->property("columns").toInt(),2);
+        QCOMPARE(first(),4);
+        pageOptions();
+        QTRY_VERIFY(doc->available());
+        click("coverAlone");
+        QTRY_COMPARE(first(),3);
+        QTRY_VERIFY(doc->available());
+        click("coverAlone");
+        QTRY_COMPARE(first(),4);
+        QTest::keyClick(view,Qt::Key_Escape);
+        QTRY_VERIFY(doc->ready(6,2));
+        const auto *canvas = control("documentCanvas");
+        QVERIFY(canvas);
+        const auto cover = canvas->mapRectToScene(canvas->boundingRect()).toRect();
+        const auto edge = QPoint(cover.left()+20,cover.center().y());
+        QTest::mousePress(view,Qt::LeftButton,{},edge);
+        const auto nudge = QPoint(cover.width()/7,10);
+        QTest::mouseMove(view,edge+nudge);
+        QTest::mouseRelease(view,Qt::LeftButton,{},edge+nudge);
+        QCOMPARE(doc->position(),4);
+        QTest::keyClick(view,Qt::Key_F7);
+        QTRY_VERIFY(!control("documentStrip"));
+        QTest::keyClick(view,Qt::Key_F7);
+        QTRY_VERIFY(control("documentStrip"));
+    }
+
+    void pdfPages()
+    {
+        auto *doc = view->findChild<ReaderDocument *>("readerDocument");
+        QVERIFY(doc && doc->pageBook());
+        QCOMPARE(doc->count(),3);
+        QCOMPARE(view->property("columns").toInt(),1);
+        QVERIFY(view->property("continuous").toBool());
+        // Reopening inherits the narrow comic test window. A wide viewport
+        // ensures Fit width genuinely crops the portrait PDF vertically.
+        QVERIFY(resizeWindow(view,{1060,740}));
+        QTRY_VERIFY(control("thumbnail2") && control("thumbnail2")->property("loaded").toBool());
+        const auto center = control("documentCanvas")->mapToScene({300,200}).toPoint();
+        // Expose part of page 2, then continue from its visible outline
+        // while the first page remains selected.
+        QTRY_VERIFY(control("viewport1"));
+        auto *outline = control("viewport1");
+        const auto start = outline->mapToScene(outline->boundingRect().center()).toPoint();
+        const auto part = start+QPoint(0,qRound(outline->height()*0.3));
+        QTest::mousePress(view,Qt::LeftButton,{},start);
+        QTest::mouseMove(view,part);
+        QTest::mouseRelease(view,Qt::LeftButton,{},part);
+        QTRY_VERIFY(control("viewport2") && control("viewport2")->height() > 6);
+        QCOMPARE(first(),1);
+        outline = control("viewport2");
+        const auto other = outline->mapToScene(outline->boundingRect().center()).toPoint();
+        const auto destination = other+QPoint(0,qRound(control("thumbnail2")->height()*0.42));
+        QTest::mousePress(view,Qt::LeftButton,{},other);
+        QTest::mouseMove(view,destination);
+        QTest::qWait(200);
+        QCOMPARE(doc->position(),1);
+        QTest::mouseRelease(view,Qt::LeftButton,{},destination);
+        QTRY_COMPARE(doc->position(),2);
+        QTRY_COMPARE(first(),2);
+        click("thumbnail1");
+        QTRY_COMPARE(first(),1);
+        QTest::keyClick(view,Qt::Key_G,Qt::ControlModifier);
+        QTRY_VERIFY(control("readerQuery"));
+        QTest::keyClick(view,Qt::Key_3);
+        QTest::keyClick(view,Qt::Key_Return);
+        QTRY_COMPARE(first(),3);
+        pageOptions();
+        click("fitWidth");
+        QTest::keyClick(view,Qt::Key_Escape);
+        QTRY_VERIFY(doc->pageView().value("fitWidth").toBool());
+        QTRY_VERIFY(control("viewport3"));
+        QTRY_VERIFY(control("viewport3")->height() < control("thumbnail3")->height());
+        const auto top = control("viewport3")->y();
+        QTest::wheelEvent(view,center,{0,-120});
+        QTRY_VERIFY(control("viewport3")->y() > top);
+        QTRY_VERIFY(!control("documentRows")->property("moving").toBool());
+        QTest::qWait(240);
+        const auto *indicator = control("viewport3");
+        const auto point = indicator->mapToScene({indicator->width()/2,indicator->height()/4}).toPoint();
+        const auto previous = indicator->y();
+        QTest::mousePress(view,Qt::LeftButton,{},point);
+        QTest::mouseMove(view,point+QPoint(0,24));
+        QTest::mouseRelease(view,Qt::LeftButton,{},point+QPoint(0,24));
+        QTRY_VERIFY(qAbs(control("viewport3")->y() - previous - 24) < 2);
+        const auto grip = control("viewport3")->y();
+        QTest::keyClick(view,Qt::Key_F7);
+        QTRY_VERIFY(!control("documentStrip"));
+        QTest::qWait(70);
+        QTest::keyClick(view,Qt::Key_F7);
+        QTRY_VERIFY(control("viewport3") && control("thumbnail3")->property("loaded").toBool());
+        QTRY_VERIFY(qAbs(control("viewport3")->y()-grip)<2);
+        QTest::keyClick(view,Qt::Key_F11);
+        QTRY_VERIFY(view->property("fullscreen").toBool());
+        QTRY_VERIFY(!control("documentEdges"));
+        QTRY_COMPARE(control("documentField")->x(),0.0);
+        QTRY_VERIFY(control("documentField")->height()>view->height()-60);
+        QTest::qWait(120);
+        QVERIFY(view->grabWindow().pixelColor(0,0).alpha()>240);
+        focusForInput(view);
+        QTest::keyClick(view,Qt::Key_F11);
+        QTRY_VERIFY(control("documentEdges"));
+        QTRY_COMPARE(view->width(),1060);
+        QTRY_VERIFY(control("viewport3") && qAbs(control("viewport3")->y()-grip)<2);
+        focusForInput(view);
+        QTest::keyClick(view,Qt::Key_D,Qt::ControlModifier);
+        QTRY_COMPARE(doc->marks().size(),1);
+        QTest::qWait(80);
+        QVERIFY(view->grabWindow().save("reader-pdf.png"));
+    }
+
+    void pdfResume()
+    {
+        auto *doc = view->findChild<ReaderDocument *>("readerDocument");
+        QCOMPARE(doc->position(),3);
+        QCOMPARE(doc->marks().size(),1);
+        QVERIFY(doc->pageView().value("fitWidth").toBool());
+        QTRY_VERIFY(control("viewport3") && control("viewport3")->y()>10);
+        QTest::keyClick(view,Qt::Key_0,Qt::ControlModifier);
+        QTRY_VERIFY(!view->property("magnified").toBool());
+        QCOMPARE(first(),3);
+        QTest::keyClick(view,Qt::Key_F,Qt::ControlModifier);
+        QTRY_VERIFY(control("readerQuery"));
+        QSignalSpy results(doc,&ReaderDocument::found);
+        for (auto key : {Qt::Key_P,Qt::Key_A,Qt::Key_R,Qt::Key_T}) QTest::keyClick(view,key);
+        QTRY_COMPARE(doc->searchStatus(),QString("3 matches"));
+        QVERIFY(!results.isEmpty());
+        // Replay the search in two batches so selecting an early result
+        // before other pages finish is independent of machine speed.
+        const auto all = results.last().first().toList();
+        QCOMPARE(all.size(),3);
+        doc->found(all.sliced(0,1));
+        QVERIFY(view->grabWindow().save("document-search.png"));
+        QTest::keyClick(view,Qt::Key_Return);
+        QTRY_COMPARE(doc->position(),1);
+        QTRY_COMPARE(view->property("highlightPage").toInt(),1);
+        QCOMPARE(doc->searchStatus(),QString("3 matches"));
+        doc->found(all);
+        QSignalSpy selected(doc,&ReaderDocument::selectedText);
+        doc->selectText(1,{0.01,0.01},{0.8,0.3});
+        QTRY_COMPARE(selected.size(),1);
+        QVERIFY(!selected.first().at(1).toList().isEmpty());
+        QTest::keyClick(view,Qt::Key_F3);
+        QTRY_COMPARE(doc->position(),2);
+        QTest::keyClick(view,Qt::Key_Left,Qt::AltModifier);
+        QTRY_COMPARE(doc->position(),1);
+        QTest::keyClick(view,Qt::Key_Right,Qt::AltModifier);
+        QTRY_COMPARE(doc->position(),2);
+        pageOptions();
+        click("pageTools");
+        QSignalSpy frames(view,&QQuickWindow::frameSwapped);
+        view->update();
+        QVERIFY(frames.wait(1500));
+        click("rotateRight");
+        click("trimMargins");
+        QCOMPARE(doc->pageView().value("rotation").toInt(),1);
+        QVERIFY(doc->pageView().value("trim").toBool());
+        QVERIFY(view->grabWindow().save("document-tools.png"));
+        click("resetDocumentView");
+        QCOMPARE(doc->pageView().value("rotation").toInt(),0);
+        QCOMPARE(doc->marks().size(),1);
+        click("overview");
+        QTRY_VERIFY(control("documentOverview"));
+        QVERIFY(view->grabWindow().save("document-overview.png"));
+        QTest::keyClick(view,Qt::Key_Escape);
+        QTRY_VERIFY(!control("documentOverview"));
+        pageOptions();
+        click("longStrip");
+        QCOMPARE(doc->pageView().value("gap").toInt(),0);
+        QTest::keyClick(view,Qt::Key_Escape);
+        QTest::keyClick(view,Qt::Key_Home);
+        QTRY_COMPARE(doc->position(),1);
+        auto *rows = control("documentRows");
+        QTRY_VERIFY(rows && rows->property("contentY").toReal()==rows->property("originY").toReal());
+        QTest::keyClick(view,Qt::Key_PageDown);
+        QTRY_VERIFY(qAbs(rows->property("contentY").toReal()-rows->property("originY").toReal()-0.9*rows->height()) < 2);
+        QCOMPARE(first(),1);
+    }
+
+    void shortStrips()
+    {
+        auto *doc = view->findChild<ReaderDocument *>("readerDocument");
+        QVERIFY(doc && doc->count()==5);
+        QVERIFY(resizeWindow(view,{720,820}));
+        pageOptions();
+        click("longStrip");
+        QTest::keyClick(view,Qt::Key_Escape);
+        QTRY_VERIFY(!doc->image(5).isNull());
+        QTRY_VERIFY(control("sheet1") && control("sheet5"));
+        auto *rows = control("documentRows");
+        QVERIFY(rows);
+        QTRY_VERIFY(rows->y()>0);
+        for (int i=1; i<5; ++i) {
+            const auto *a = control("sheet"+QString::number(i));
+            const auto *b = control("sheet"+QString::number(i+1));
+            QVERIFY(a && b);
+            QTRY_VERIFY(qAbs(a->mapToScene({0,a->height()}).y()-b->mapToScene({0,0}).y())<1);
+        }
+        QVERIFY(view->grabWindow().save("document-strips.png"));
+        // A short document is centered inside the canvas. The lens
+        // samples the page list, whose origin differs from the canvas.
+        QVERIFY(view->setProperty("lens",true));
+        const auto *tile = control("sheet3");
+        QVERIFY(tile);
+        const auto cursor = tile->mapToScene(tile->boundingRect().center()).toPoint();
+        QTest::mouseMove(view,cursor);
+        QTRY_VERIFY(control("magnifiedRegion"));
+        const auto *lens = control("magnifiedRegion");
+        QTRY_VERIFY(QLineF(rows->mapFromScene(cursor),lens->property("sourceRect").toRectF().center()).length()<2);
+        QVERIFY(view->setProperty("lens",false));
+        doc->setPageView({{"zoom",400}});
+        QTRY_VERIFY(control("documentDetail1") && control("documentDetail1")->property("loaded").toBool());
+    }
+
+    void pdfFollow()
+    {
+        auto *doc = view->findChild<ReaderDocument *>("readerDocument");
+        QVERIFY(doc && doc->count()==48);
+        QVERIFY(resizeWindow(view,{1060,740}));
+        auto *canvas = control("documentCanvas");
+        auto *strip = control("documentStrip");
+        auto *list = control("thumbnailList");
+        QVERIFY(canvas && strip && list);
+        const auto follows = [&] {
+            if (strip->property("current").toInt()!=first()) return false;
+            auto *outline = control("viewport"+QString::number(first()));
+            if (!outline || outline->height()<=0) return false;
+            const auto bounds = outline->mapRectToItem(list,outline->boundingRect());
+            return bounds.top()>=0 && bounds.bottom()<=list->height();
+        };
+        QTRY_VERIFY(follows());
+        // Browsing thumbnails stays independent. Even a small main wheel
+        // movement within page one must bring the live outline back.
+        QTest::wheelEvent(view,list->mapToScene(list->boundingRect().center()).toPoint(),{0,-1800});
+        QTRY_VERIFY(list->property("contentY").toReal()>list->height());
+        QCOMPARE(first(),1);
+        const auto center = canvas->mapToScene(canvas->boundingRect().center()).toPoint();
+        QTest::wheelEvent(view,center,{0,-120});
+        QTRY_VERIFY(follows());
+        QCOMPARE(first(),1);
+        QTest::wheelEvent(view,center,{0,-6000});
+        QTRY_VERIFY(first()>5 && follows());
+        QTRY_COMPARE(doc->position(),first());
+        const int saved = doc->position();
+        auto *rail = visibleControl(canvas,"scrollRail");
+        QVERIFY(rail);
+        const auto at = [rail](qreal fraction) {
+            return rail->mapToScene({rail->width()/2,rail->height()*fraction}).toPoint();
+        };
+        QTest::mousePress(view,Qt::LeftButton,{},at(0.78));
+        QTRY_VERIFY(first()>34 && follows());
+        QTest::mouseMove(view,at(0.26));
+        QTRY_VERIFY(first()>10 && first()<16 && follows());
+        QTest::mouseMove(view,at(0.99));
+        QTRY_VERIFY(first()==48 && follows());
+        QTest::qWait(230);
+        QCOMPARE(doc->position(),saved);
+        QTest::mouseRelease(view,Qt::LeftButton,{},at(0.99));
+        QTRY_COMPARE(doc->position(),48);
+        QTRY_VERIFY(control("thumbnail48") && control("thumbnail48")->property("loaded").toBool());
+        QVERIFY(follows());
+        QVERIFY(view->grabWindow().save("reader-pdf-follow.png"));
+
+        // Change fit before the destination has finished loading. Neither
+        // the canvas nor the strip should return to the previous page.
+        QTest::keyClick(view,Qt::Key_Home);
+        doc->setPageView({{"fitWidth",true}});
+        QTRY_COMPARE(doc->position(),1);
+        QTRY_VERIFY(first()==1 && follows());
+        doc->setPageView({{"continuous",false}});
+        QTRY_VERIFY(!view->property("continuous").toBool() && follows());
+        QTest::wheelEvent(view,list->mapToScene(list->boundingRect().center()).toPoint(),{0,-1800});
+        QTRY_VERIFY(list->property("contentY").toReal()>list->height());
+        QTest::wheelEvent(view,center,{0,-120});
+        QTRY_VERIFY(follows() && control("viewport1")->y()>0);
+        QCOMPARE(doc->position(),1);
+    }
+
     void recoverPosition()
     {
         QTRY_VERIFY(control("acceptRecovery"));
         QVERIFY(!view->property("canTurn").toBool());
+        const auto *doc = view->findChild<ReaderDocument *>("readerDocument");
+        if (doc->pageBook()) {
+            QCOMPARE(doc->position(),1);
+            QVERIFY(doc->marks().isEmpty());
+        }
         QTest::qWait(60);
         QVERIFY(view->grabWindow().save("position-recovery.png"));
         click("acceptRecovery");
@@ -2450,6 +3074,7 @@ private slots:
             auto *scheme = schemes->property("current").value<QObject *>();
             QVERIFY(scheme);
             QCOMPARE(scheme->property("key").toInt(),theme);
+            QCOMPARE(swatch(theme)->property("sample").value<QColor>(),scheme->property("paper").value<QColor>());
             QVERIFY(reliquary::finish::contrast(scheme->property("ink").value<QColor>(),
                                                  scheme->property("paper").value<QColor>(),Qt::black) >= 4.5);
             for (int key = 0; key < 6; ++key) {
@@ -2547,8 +3172,12 @@ private slots:
         QCOMPARE(target(),0);
         QTest::keyClick(view,Qt::Key_Right);
         QTRY_COMPARE(first(),4);
-        if (book.value("fileId").toString().isEmpty())
-            view->findChild<ReaderDocument *>()->mark(4,"note","Local only");
+        if (book.value("fileId").toString().isEmpty()) {
+            auto *doc = view->findChild<ReaderDocument *>();
+            QTRY_VERIFY(doc->available());
+            doc->mark(4,"note","Local only");
+            QCOMPARE(doc->marks().size(),1);
+        }
     }
 
     void portableResume()
@@ -2779,6 +3408,11 @@ int main(int argc, char **argv)
     }
     if (argc < 2)
         return 1;
+    if (argc == 3 && QByteArrayView(argv[2]) == "fixedReader") {
+        DocumentTest test;
+        test.qml = QString::fromLocal8Bit(argv[1]);
+        return QTest::qExec(&test,1,argv);
+    }
     ShelfTest test;
     test.qml = QString::fromLocal8Bit(argv[1]);
     argv[1] = argv[0];

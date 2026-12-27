@@ -11,6 +11,8 @@ QtObject {
         // Endpoints for the page shader, including the lifted sheet.
         required property color paper
         required property color ink
+        // The light table surrounds unmodified PDF and comic pages.
+        required property color surround
         required property color stock
         required property color board
         required property color boardFoot
@@ -33,6 +35,7 @@ QtObject {
         Scheme {
             key: 0; label: "White"
             paper: "white"; ink: "black"
+            surround: "#e6e6e6"
             stock: "#f7f7f5"; board: "#eadcb7"; boardFoot: "#d7bc7f"
             cloth: "#986c32"; gutter: "#d6d6d6"
             accent: "#60432d"; rule: "#cabfb2"
@@ -40,6 +43,7 @@ QtObject {
         Scheme {
             key: 1; label: "Sepia"
             paper: "#fcedcf"; ink: "black"
+            surround: "#ead9ad"
             stock: "#f6ecd0"; board: "#ead9ad"; boardFoot: "#d7bc7f"
             cloth: "#986c32"; gutter: "#ded8cd"
             accent: "#60432d"; rule: "#cabfb2"
@@ -47,6 +51,7 @@ QtObject {
         Scheme {
             key: 3; label: "Sage"
             paper: "#e2eddb"; ink: "#1a2f25"
+            surround: "#b7c4a9"
             stock: "#d5dfc9"; board: "#b7c4a9"; boardFoot: "#94a07a"
             cloth: "#526949"; lining: "#24372a"; gutter: "#d3dbd0"
             heading: "#435342"; folio: "#344235"
@@ -55,6 +60,7 @@ QtObject {
         Scheme {
             key: 2; label: "Night"; dark: true
             paper: "#1b1a17"; ink: "#f1e9dc"
+            surround: "#242424"
             stock: "#383838"; board: "#242424"; boardFoot: "#1c1c1c"
             cloth: "#333333"; lining: "#2a1836"; gutter: "#d8d8d8"
             accent: "#ecdabe"; rule: "#63584c"
@@ -62,6 +68,7 @@ QtObject {
         Scheme {
             key: 4; label: "Cocoa"; dark: true
             paper: "#32211b"; ink: "#f4cfa6"
+            surround: "#51372b"
             stock: "#594237"; board: "#51372b"; boardFoot: "#3c251e"
             cloth: "#79503a"; lining: "#491b14"; gutter: "#d8d1cd"
             accent: "#e9bd90"; rule: "#845e49"; selection: "#65432f"
@@ -69,6 +76,7 @@ QtObject {
         Scheme {
             key: 5; label: "Slate"; dark: true
             paper: "#343e4b"; ink: "#e1e7ed"
+            surround: "#303b4b"
             stock: "#525e6e"; board: "#303b4b"; boardFoot: "#232b36"
             cloth: "#495f75"; lining: "#17213a"; gutter: "#ced4dc"
             accent: "#d4e1ef"; rule: "#748598"; selection: "#536680"

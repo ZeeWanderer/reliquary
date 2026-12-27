@@ -2,7 +2,7 @@ model {
   extend reliquary {
     finishes = component 'Desktop finishes' {
       #observed
-      description 'Each application owns its choices, drawing and storage. The shared desktop library has no catalogue or service dependency.'
+      description 'Each desktop application owns its saved appearance choice, drawing and storage. New materials take named roles in that choice. Show the affected surface in the corresponding sample. The shared desktop library has no catalogue or service dependency.'
       decode = component 'Local finish decoder' {
         metadata { source 'shared/desktop/finish.cpp' definition 'shared/desktop/finish.cppm' tests 'apps/tracker/tests/drawer.cpp' }
         description 'Check a bounded native document against an application definition. Reject duplicate keys, unexpected roles and out-of-range values before returning normalized local data.'
@@ -51,8 +51,8 @@ model {
   extend linuxApp {
     materials = component 'Shelf scans and reader schemes' {
       #observed
-      metadata { source 'apps/library/src/WoodMaterial.qml' reader 'apps/library/src/ReaderThemes.qml' tests 'apps/library/tests/shelf/main.cpp' guide 'apps/library/docs/materials.md' }
-      description 'Independent settings. One active panel and at most one pending replacement. The six reader ink and paper pairs apply to a single spread at rest and both spreads during a turn.'
+      metadata { source 'apps/library/src/WoodMaterial.qml' reader 'apps/library/src/ReaderThemes.qml' sample 'apps/library/src/ReaderSwatch.qml' tests 'apps/library/tests/shelf/main.cpp' apollo 'library:materials' }
+      description 'Independent shelf and reader settings. One active panel and at most one pending replacement. The six reader schemes provide paper and ink for the book, including a turning sheet, and a separate surround for comics and PDFs. The controls sample the relevant role.'
     }
   }
   tracker.ui.slips.settings.samples -> tracker.finish 'Choose a complete value'
@@ -66,6 +66,8 @@ model {
   refspecApp.window -> reliquary.finishes.spill 'Light each powered readout with its own emitter'
   linuxApp.window -> linuxApp.materials 'Select shelf species'
   linuxApp.bookWindow -> linuxApp.materials 'Select reader scheme'
+  linuxApp.documentSettings -> linuxApp.materials 'Sample the document surround and choose a scheme or follow the book setting'
+  linuxApp.documentWindow -> linuxApp.materials 'Resolve the document surround separately from the cover board'
   multitap.ui.fascia.glass -> reliquary.finishes.spill 'Use one mint phosphor for the whole display'
 }
 
@@ -164,6 +166,13 @@ views {
       else 'Reader paper' {
         linuxApp.bookWindow -> linuxApp.materials 'Resolve the independent reader scheme key'
         linuxApp.materials -> linuxApp.bookWindow 'Use the same scheme for the spread, turning sheet and controls'
+      }
+      else 'Comic or PDF' {
+        linuxApp.documentWindow -> linuxApp.materials 'Read the saved scheme or follow the book setting. Fall back to White for an unknown key'
+        linuxApp.materials -> linuxApp.documentSettings 'Sample the surround of each scheme'
+        linuxApp.documentSettings -> linuxApp.materials 'Select a swatch or Match book reader'
+        linuxApp.materials -> linuxApp.documentWindow 'Apply the surround, frame and controls in place. Keep page colors and reading position'
+        linuxApp.documentSettings -> linuxApp.settings 'Save only the document preference'
       }
     }
   }

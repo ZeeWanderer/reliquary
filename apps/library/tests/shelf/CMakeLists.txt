@@ -2,9 +2,10 @@ set_source_files_properties(main.cpp chooser.cpp concurrent.cpp engine.cpp PROPE
 qt_add_executable(shelf-test main.cpp)
 target_link_libraries(shelf-test PRIVATE reliquary_desktop library_shelf library_reader library_core Qt6::Test Qt6::GuiPrivate)
 add_test(NAME shelf COMMAND shelf-test "${library_source}/src/Main.qml")
+add_test(NAME fixed_reader COMMAND shelf-test "${library_source}/src/Main.qml" fixedReader)
 # Allow for the complete set of catalog writes, reader checks and Wayland
 # captures on slower storage. QtTest still times each interaction separately.
-set_tests_properties(shelf PROPERTIES TIMEOUT 90 ENVIRONMENT "QT_QPA_PLATFORM=wayland" LABELS "integration;graphics")
+set_tests_properties(shelf fixed_reader PROPERTIES TIMEOUT 90 ENVIRONMENT "QT_QPA_PLATFORM=wayland" LABELS "integration;graphics")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     qt_add_executable(chooser-test chooser.cpp)

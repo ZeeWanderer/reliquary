@@ -55,6 +55,17 @@ ReaderRenderer *ReaderRenderer::create()
 
 ReaderRenderer::~ReaderRenderer() = default;
 
+QVariantList ReaderRenderer::links(int page, const std::atomic_bool &stop)
+{
+    return connection().links(page,stop);
+}
+
+QImage ReaderRenderer::detail(int page, QRectF region, QSize pixels, const std::atomic_bool &stop)
+{
+    PageLayout target{.size=pixels,.fixed=true,.pageOnly=true};
+    return connection().paint(target,page,rasterSize(target).boundedTo(pixels),stop,region);
+}
+
 ReaderProcess &ReaderRenderer::connection()
 {
     if (!stream || !stream->running()) stream = std::make_unique<ReaderProcess>(source.absoluteFilePath());
@@ -81,6 +92,7 @@ ReadingIndex ReaderRenderer::open(const QString &path, PageLayout layout,
         source.metadataChangeTime() != file.metadataChangeTime()) stream.reset();
     source = file;
     source.stat();
+    if (layout.pageOnly) return connection().index(layout,{},stop);
 
     const auto parts = location.split(':');
     const int section = parts.size() == 7 && parts.first() == "text-v2" ? parts[1].toInt() : 0;

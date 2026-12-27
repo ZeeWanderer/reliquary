@@ -110,6 +110,9 @@ check() {
 check_launchers() {
     grep -Fx "Exec=\"$PWD/bin/library\"" "$1/applications/library.desktop"
     grep -Fx "Exec=\"$PWD/bin/library-reader\" --reader %f" "$1/applications/library-reader.desktop"
+    for mime in application/{epub+zip,x-fictionbook+xml,x-mobipocket-ebook,vnd.comicbook+zip,pdf}; do
+        grep '^MimeType=' "$1/applications/library-reader.desktop" | cut -d= -f2 | tr ';' '\n' | grep -Fx "$mime"
+    done
     grep -Fx "Icon=$PWD/apps/library/resources/icons/library/256.png" "$1/applications/library.desktop"
     grep -Fx "Icon=$PWD/apps/library/resources/icons/library-reader.svg" "$1/applications/library-reader.desktop"
     grep -Fx "Exec=\"$PWD/bin/tracker\"" "$1/applications/tracker.desktop"

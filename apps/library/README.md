@@ -8,13 +8,15 @@ Arrange books into collections and drag them into reading order. New covers trav
 
 ![The Golden Age collection on three wooden shelves](docs/images/golden-age.png)
 
-Read EPUB, FB2 and MOBI books from the shelf or open a file directly in Library Reader.
+Library Reader opens EPUB, FB2, MOBI, CBZ and PDF from the shelf or directly from a file. Use **Open in…** on a shelf book to choose another reader.
+
+Comics and PDFs open in a [document viewer](docs/document-reader.md). Click a thumbnail to jump or drag its outline to move through the document. **View** changes page layout. The gear opens color and thumbnail settings.
 
 ![A page turning in Dune with the reader's white theme](docs/images/page-turn.png)
 
 ## Install
 
-Check the [build requirements](../../README.md#build-and-run), then run `make install library` from the repository root. This registers both Library and Library Reader.
+Check the [build requirements](../../README.md#build-and-run), then run `make install library` from the repository root. This adds Library Reader to KDE’s **Open With** menu for the five supported formats.
 
 ```sh
 bin/library-reader /path/to/book.epub
@@ -27,7 +29,7 @@ Back up the entire `.library` folder you chose. It contains your books, related 
 | File | Contents |
 | --- | --- |
 | `~/.config/library/library.conf` | Catalogue location, shelf and reader preferences |
-| `~/.config/library/reader/<digest>.ini` | Progress, bookmarks and notes for books outside a catalogue |
+| `~/.config/library/reader/<digest>.ini` | CBZ and PDF view settings, plus progress, bookmarks and notes for books outside a catalogue |
 
 If a standalone EPUB already contains Calibre progress, the reader can update that position inside the book.
 

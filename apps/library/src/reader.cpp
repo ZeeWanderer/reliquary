@@ -8,6 +8,7 @@
 #include <QFutureWatcher>
 #include <QGuiApplication>
 #include <QProcess>
+#include <QPainter>
 #include <QSettings>
 #include <QThreadPool>
 #include <QUuid>
@@ -27,6 +28,24 @@ import library.catalog;
 import library.epub;
 
 namespace {
+// Conservative, reversible whitespace trim. Sample the rendered page on the
+// worker and leave a small guard around ink. A blank page keeps its size.
+QRectF paperBounds(const QImage &page)
+{
+    const int w = page.width(), h = page.height();
+    int l=w, t=h, r=0, b=0;
+    for (int y=0;y<h;++y) {
+        const auto *p = page.constScanLine(y);
+        for (int x=0;x<w;++x,p+=4) {
+            if (p[3] < 16 || std::min({p[0],p[1],p[2]})+12 >= p[3]) continue;
+            l=std::min(l,x); t=std::min(t,y); r=std::max(r,x+1); b=y+1;
+        }
+    }
+    if (r<=l || b<=t) return {0,0,1,1};
+    return QRectF(double(l)/w,double(t)/h,double(r-l)/w,double(b-t)/h)
+        .adjusted(-0.012,-0.012,0.012,0.012).intersected({0,0,1,1});
+}
+
 struct ManagedFile { QString root, libraryId, fileId; };
 
 struct Batch {
@@ -36,6 +55,10 @@ struct Batch {
     bool preview = false, embeddedProgress = false;
     bool rtl = false, single = false, fixed = false;
     QString error, cursor, localState, title, author, warning;
+    QString viewFile;
+    QVariantMap view, point;
+    QHash<int,QVariantList> links;
+    QHash<int,QRectF> margins;
     Catalog::Position upgrade;
     ManagedFile managed;
     ReadingIndex index;
@@ -74,8 +97,8 @@ QThreadPool *statePool()
     return pool;
 }
 
-// A loose book has no catalog. Key its private annotations by the exact
-// content so moving a file retains progress and replacing it cannot inherit it.
+// Key private state and printed page numbers by exact content. Moving a
+// file retains progress and replacing an edition cannot transfer a page.
 QString looseState(const QString &path, const QString &directory, const std::atomic_bool &stop)
 {
     QFile source(path);
@@ -201,10 +224,25 @@ int resolveAnchor(const TextAnchor &anchor, ReaderRenderer &worker, Batch &resul
 
 Batch render(ReaderRenderer &worker, const QString &path, QList<int> requested,
              const std::atomic_bool &stop, QList<ReadingPosition> positions, PageLayout layout,
-             QSize singlePage, bool initial, QPromise<Batch> &updates)
+             QSize singlePage, bool initial, QPromise<Batch> &updates, const QString &edition)
 {
     Batch result;
-    if (requested.isEmpty()) {
+    if (requested.isEmpty() && layout.pageOnly) {
+        result.layout = layout;
+        result.fixed = true;
+        result.index = worker.open(path,layout,{},stop,{},{});
+        result.index.edition = edition;
+        result.total = result.index.pageCount;
+        if (stop) return {};
+        if (!positions.isEmpty()) {
+            result.resume = result.index.pageAt(positions.first().locator);
+            if (!result.resume) {
+                result.resume = 1;
+                result.warning = "The saved page does not match this edition. The book is open at the beginning.";
+            }
+        }
+        if (result.total) requested << result.resume;
+    } else if (requested.isEmpty()) {
         Publication book;
         const bool epub = path.endsWith(".epub",Qt::CaseInsensitive);
         if (epub) {
@@ -295,7 +333,13 @@ Batch render(ReaderRenderer &worker, const QString &path, QList<int> requested,
     if (!requested.isEmpty()) {
         // Yield to the scheduler after each pair, so a new jump can
         // supersede speculative work.
-        result.pages = worker.paint(requested.mid(0,2),layout,stop);
+        const auto batch = requested.mid(0,2);
+        result.pages = worker.paint(batch,layout,stop);
+        // A broken neighbor cannot repeatedly trigger background requests.
+        // Keep the failure local to that leaf until it is actually needed.
+        if (layout.pageOnly && !initial && !stop)
+            for (int page : batch)
+                if (!result.pages.contains(page)) result.pages.insert(page,QImage{});
     }
     if (result.pages.isEmpty() && !stop)
         result.error = "This edition could not be rendered. Try Open in… from the book menu.";
@@ -308,6 +352,8 @@ ReaderDocument::~ReaderDocument()
     flushProgress();
     *stopped = true;
     searchStop.request_stop();
+    if (finding) *finding = true;
+    if (selecting) *selecting = true;
     if (worker) worker->thread()->quit();
 }
 
@@ -325,11 +371,125 @@ void ReaderDocument::open(const QString &source, const QString &id,
 {
     if (!path.isEmpty() || !QFileInfo(source).isAbsolute()) return;
     path = source;
+    if (pageDocument(path)) {
+        // A stable raster is reusable across resizes, zooms and page pairings.
+        wanted = {.size={1440,2000},.fixed=true,.pageOnly=true};
+        fixed = true;
+        connect(this,&ReaderDocument::groupingChanged,this,[this] {
+            emit pagesChanged();
+            prepare();
+        },Qt::QueuedConnection);
+    }
     fileId = id;
     root = libraryRoot;
     libraryId = expectedId;
     connect(qApp,&QCoreApplication::aboutToQuit,this,&ReaderDocument::flushProgress);
     prepare();
+}
+
+int ReaderDocument::firstOf(int page, Grouping mode) const
+{
+    if (mode == Single || page <= 1) return page;
+    const int base = mode == CoverFirst ? 2 : 1;
+    return page - (page-base)%2;
+}
+
+int ReaderDocument::spanAt(int start, Grouping mode) const
+{
+    return mode == Single || (mode == CoverFirst && start == 1) || start == total ? 1 : 2;
+}
+
+bool ReaderDocument::spreadReady(int page) const
+{
+    const auto mode = pageBook() ? grouping : Paired;
+    const int start = firstOf(page,mode);
+    return ready(start,spanAt(start,mode));
+}
+
+namespace {
+QVariantMap validated(QVariantMap values)
+{
+    for (auto key : {"cover","strip","rtl","continuous","fitWidth","trim"})
+        values[key] = values.value(key).toBool();
+    values["columns"] = std::clamp(values.value("columns").toInt(),0,2);
+    values["gap"] = std::clamp(values.value("gap").toInt(),0,50);
+    values["rotation"] = std::clamp(values.value("rotation").toInt(),0,3);
+    values["tone"] = std::clamp(values.value("tone").toInt(),0,2);
+    values["zoom"] = std::clamp(values.value("zoom").toInt(),100,400);
+    return values;
+}
+
+QString formatKey(bool comic)
+{
+    return comic ? "document/comics" : "document/pdf";
+}
+}
+
+QVariantMap ReaderDocument::defaults(bool comic) const
+{
+    QVariantMap base{{"columns",comic ? 0 : 1},{"cover",comic},{"rtl",false},{"strip",true},
+                     {"continuous",true},{"gap",12},{"zoom",100},{"fitWidth",false}};
+    base.insert(QSettings().value(formatKey(comic)).toMap());
+    return validated(base);
+}
+
+void ReaderDocument::resolveView()
+{
+    auto options = defaults(path.endsWith(".cbz",Qt::CaseInsensitive));
+    options.insert(overrides);
+    view = validated(options);
+    emit pageViewChanged();
+}
+
+void ReaderDocument::setDefaults(bool comic, const QVariantMap &changes)
+{
+    QSettings settings;
+    const auto key = formatKey(comic);
+    if (changes.isEmpty()) settings.remove(key);
+    else {
+        auto values = settings.value(key).toMap();
+        values.insert(changes);
+        settings.setValue(key,values);
+    }
+    if (comic == path.endsWith(".cbz",Qt::CaseInsensitive)) resolveView();
+}
+
+void ReaderDocument::resetPageView()
+{
+    if (!pageBook() || viewFile.isEmpty()) return;
+    overrides.clear();
+    resolveView();
+    write([file=viewFile] { QSettings(file,QSettings::IniFormat).remove("pageView"); });
+}
+
+void ReaderDocument::rememberPoint(const QVariantMap &anchor)
+{
+    if (!pageBook() || !warning.isEmpty() || viewFile.isEmpty() || anchor == point ||
+        anchor.value("page").toInt() != current || !available()) return;
+    point = anchor;
+    write([file=viewFile,anchor] { QSettings(file,QSettings::IniFormat).setValue("viewport",anchor); });
+}
+
+void ReaderDocument::setPageView(const QVariantMap &changes)
+{
+    if (!pageBook() || viewFile.isEmpty()) return;
+    QVariantMap patch;
+    for (auto it = changes.cbegin(); it != changes.cend(); ++it)
+        if (view.contains(it.key())) patch.insert(it.key(),it.value());
+    if (patch.isEmpty()) return;
+    overrides.insert(patch);
+    resolveView();
+    // Changing zoom or hiding thumbnails must not pin an unrelated
+    // scrolling default to this edition.
+    write([file=viewFile,overrides=patch] {
+        QSettings settings(file,QSettings::IniFormat);
+        auto options = settings.value("pageView").toMap();
+        options.insert(overrides);
+        settings.setValue("pageView",options);
+        settings.sync();
+        if (settings.status() != QSettings::NoError)
+            throw std::runtime_error("Could not save page settings.");
+    });
 }
 
 bool ReaderDocument::ready(int page, int columns) const
@@ -341,7 +501,6 @@ bool ReaderDocument::ready(int page, int columns) const
 void ReaderDocument::choose(const QUrl &url)
 {
     if (!url.isLocalFile()) return;
-    if (path.isEmpty()) return emit chosen(url.toLocalFile());
     const auto app = QCoreApplication::applicationFilePath();
     QThreadPool::globalInstance()->start([app,url] {
         QProcess::startDetached(app,{"--reader",url.toLocalFile()});
@@ -351,6 +510,7 @@ void ReaderDocument::choose(const QUrl &url)
 void ReaderDocument::search(const QString &term)
 {
     searchStop.request_stop();
+    if (pageBook()) return searchPdf(term);
     searchStop = std::stop_source{};
     const auto token = searchStop.get_token();
     if (term.trimmed().isEmpty()) return emit found({});
@@ -405,6 +565,8 @@ QVariantList ReaderDocument::marks() const
         mark["page"] = index.pageAt(mark["location"].toString());
         row = mark;
     }
+    if (pageBook())
+        list.removeIf([](const QVariant &row) { return !row.toMap().value("page").toInt(); });
     return list;
 }
 
@@ -426,10 +588,37 @@ void ReaderDocument::mark(int page, const QString &kind, const QString &body, co
     });
 }
 
+void ReaderDocument::previewRange(int first, int last)
+{
+    if (!pageBook()) return;
+    previewFirst = std::max(1,first);
+    previewLast = std::min({last,total,previewFirst+39});
+    thumbnails.removeIf([this](auto it) { return it.key() < previewFirst || it.key() > previewLast; });
+    prepare();
+}
+
+// Continuous scrolling changes render demand before the viewport rests.
+// No cursor or reading timestamp is written for an intermediate page.
+void ReaderDocument::visibleRange(int first, int last)
+{
+    if (!pageBook() || (first == visibleFirst && last == visibleLast)) return;
+    visibleFirst = first;
+    visibleLast = last;
+    prepare();
+}
+
+void ReaderDocument::browse(int page)
+{
+    if (!pageBook() || pending || page < 1 || page > total || !warning.isEmpty()) return;
+    browsing = page;
+    prepare();
+}
+
 void ReaderDocument::jump(int page, const QString &location)
 {
     if (page < 1 || page > total || previewing()) return;
     if (!warning.isEmpty()) return;
+    browsing = 0;
     pending = page;
     pendingLocation = location.isEmpty() ? index.location(page) : location;
     emit pagesChanged();
@@ -439,6 +628,13 @@ void ReaderDocument::jump(int page, const QString &location)
 void ReaderDocument::settle(int page)
 {
     if (!warning.isEmpty() || !ready(page,1)) return;
+    if (pageBook() && image(page).isNull()) {
+        pendingLocation.clear();
+        failure = "Cannot render this page. Try Open in… from the book menu.";
+        emit pagesChanged();
+        return;
+    }
+    browsing = 0;
     current = page;
     cursor = pendingLocation.isEmpty() ? index.location(current) : std::exchange(pendingLocation,{});
     const auto timestamp = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
@@ -503,25 +699,46 @@ void ReaderDocument::prepare()
     if (working || !failure.isEmpty()) return;
     QList<int> request;
     const auto format = wanted;
+    bool miniature = false;
     const bool initial = !total;
     if (total && !reflowing()) {
-        const int target = pending ? pending : current;
-        const int start = target - (target - 1) % 2;
-        if (pending && ready(start,2)) {
+        const int target = pending ? pending : browsing ? browsing : current;
+        const auto mode = pageBook() ? grouping : Paired;
+        const int start = firstOf(target,mode);
+        if (pending && spreadReady(target)) {
             const int jump = std::exchange(pending,0);
             settle(jump);
             return;
         }
-        const int visible = current - (current-1)%2;
+        const int visible = firstOf(current,mode);
+        const int behind = pageBook() && mode == Single ? 1 : 2;
+        const int ahead = !pageBook() ? 5 : mode == Single ? 1 : 3;
+        // Several short strips may fit on screen at once. Keep that demand
+        // separate from the thumbnail rail and from the saved page. Limit
+        // each side even for malformed documents with tiny row heights.
+        const int low = std::max(visibleFirst,start-8);
+        const int high = std::min(visibleLast,start+9);
         for (auto it = pages.begin(); it != pages.end();) {
-            if ((it.key() < start - 2 || it.key() > start + 5) &&
+            if ((it.key() < start - behind || it.key() > start + ahead) &&
+                (it.key() < low || it.key() > high) &&
                 it.key() != visible && it.key() != visible+1) it = pages.erase(it);
             else ++it;
         }
         for (int delta : {0,1,2,3,-2,-1,4,5}) {
+            if (delta < -behind || delta > ahead) continue;
             const int number = start + delta;
             if (number >= 1 && number <= total && !pages.contains(number)) request << number;
             if (request.size() == (pending ? 2 : 4)) break;
+        }
+        if (request.isEmpty() && low > 0 && high <= total)
+            for (int i=low; i<=high && request.size()<2; ++i)
+                if (!pages.contains(i)) request << i;
+        if (request.isEmpty() && pageBook() && previewLast >= previewFirst && previewFirst > 0) {
+            // Share the same open document. A new visible page can preempt
+            // the strip after at most two small raster requests.
+            for (int i=previewFirst; i<=previewLast && request.size()<2; ++i)
+                if (!thumbnails.contains(i)) request << i;
+            miniature = !request.isEmpty();
         }
         if (request.isEmpty()) return;
     }
@@ -547,12 +764,18 @@ void ReaderDocument::prepare()
             emit pagesChanged();
         }
     });
-    connect(job,&QFutureWatcher<Batch>::finished,this,[this,job,format,initial] {
+    connect(job,&QFutureWatcher<Batch>::finished,this,[this,job,format,initial,miniature,request] {
         job->deleteLater();
         working = false;
         if (*stopped || format != wanted) return prepare();
         preview = {};
         const auto batch = job->resultAt(job->future().resultCount()-1);
+        if (miniature) {
+            for (int page : request)
+                if (page >= previewFirst && page <= previewLast) thumbnails.insert(page,batch.pages.value(page));
+            emit thumbnailsChanged();
+            return prepare();
+        }
         if (!batch.error.isEmpty()) failure = batch.error;
         if (failure.isEmpty()) {
             if (batch.total) {
@@ -569,6 +792,12 @@ void ReaderDocument::prepare()
                 searchStop.request_stop();
                 if (initial) {
                     annotations = batch.marks;
+                    viewFile = batch.viewFile;
+                    if (pageBook()) {
+                        overrides = batch.view;
+                        point = batch.point;
+                        resolveView();
+                    }
                     localState = batch.localState;
                     embeddedProgress = batch.embeddedProgress;
                     warning = batch.warning;
@@ -609,6 +838,13 @@ void ReaderDocument::prepare()
                 if (pending) pending = std::clamp(index.pageAt(pendingLocation),1,total);
                 emit indexChanged();
             }
+            if (pageBook()) {
+                for (auto it=batch.pages.cbegin(); it!=batch.pages.cend(); ++it)
+                    if (!it.value().isNull()) aspects.insert(it.key(),qreal(it->width())/it->height());
+                hotspots.insert(batch.links);
+                margins.insert(batch.margins);
+                hotspots.removeIf([&](auto it) { return !pages.contains(it.key()) && !batch.pages.contains(it.key()); });
+            }
             pages.insert(batch.pages);
         }
         emit pagesChanged();
@@ -622,7 +858,7 @@ void ReaderDocument::prepare()
     QPromise<Batch> promise;
     job->setFuture(promise.future());
     QMetaObject::invokeMethod(worker,[worker = worker,updates = std::move(promise),
-                                      path = path,request,stop = stopped,root = root,
+                                      path = path,request,miniature,stop = stopped,root = root,
                                       libraryId = libraryId,id = fileId,format,initial,cursor = cursor,reuse,singlePage = openingSingle]() mutable {
         updates.start();
         const auto finish = qScopeGuard([&] { updates.finish(); });
@@ -631,15 +867,28 @@ void ReaderDocument::prepare()
             QList<ReadingPosition> positions;
             if (!cursor.isEmpty()) positions.append(ReadingPosition{cursor,{}});
             QVariantList marks;
-            QString local;
+            QString local, state;
             ManagedFile managed{root,libraryId,id};
             if (initial && root.isEmpty()) managed = recognizeManagedFile(path);
+            if (initial && !managed.root.isEmpty()) {
+                Catalog db(managed.root,Catalog::Access::ReadOnly,managed.libraryId);
+                const auto expected = db.filePath(managed.fileId);
+                if (expected.isEmpty() || expected != (root.isEmpty() ? QFileInfo(path).canonicalFilePath() : path))
+                    throw std::runtime_error("The book has moved or been replaced.");
+                positions = db.readingPositions(managed.fileId);
+                marks = db.readerMarks(managed.fileId);
+            }
             if (initial && managed.root.isEmpty()) {
                 const auto ext = QFileInfo(path).suffix().toLower();
-                if (ext != "epub" && ext != "fb2" && ext != "mobi" && ext != "prc")
-                    throw std::runtime_error("Choose an EPUB, FB2 or MOBI book.");
-                local = looseState(path,QFileInfo(QSettings().fileName()).absolutePath()+"/reader",*stop);
+                if (!format.pageOnly && ext != "epub" && ext != "fb2" && ext != "mobi" && ext != "prc")
+                    throw std::runtime_error("Choose an EPUB, FB2, MOBI, CBZ or PDF book.");
+            }
+            if (initial && (managed.root.isEmpty() || format.pageOnly)) {
+                state = looseState(path,QFileInfo(QSettings().fileName()).absolutePath()+"/reader",*stop);
                 if (*stop) return;
+            }
+            if (initial && managed.root.isEmpty()) {
+                local = state;
                 QSettings settings(local,QSettings::IniFormat);
                 const auto locator = settings.value("location").toString();
                 if (!locator.isEmpty())
@@ -648,15 +897,29 @@ void ReaderDocument::prepare()
                         settings.value("sectionHash").toByteArray(),"local",
                         settings.value("quoteBefore").toString(),settings.value("quoteAfter").toString()});
                 marks = settings.value("marks").toList();
-            } else if (initial) {
-                Catalog db(managed.root,Catalog::Access::ReadOnly,managed.libraryId);
-                const auto expected = db.filePath(managed.fileId);
-                if (expected.isEmpty() || expected != (root.isEmpty() ? QFileInfo(path).canonicalFilePath() : path))
-                    throw std::runtime_error("The book has moved or been replaced.");
-                positions = db.readingPositions(managed.fileId);
-                marks = db.readerMarks(managed.fileId);
             }
-            auto batch = *stop ? Batch{} : render(*worker,path,request,*stop,std::move(positions),format,singlePage,initial,updates);
+            auto raster = format;
+            if (miniature) raster.size = {132,174};
+            auto batch = *stop ? Batch{} : render(*worker,path,request,*stop,std::move(positions),raster,singlePage,initial,
+                                                 updates,QFileInfo(state).completeBaseName());
+            if (initial && format.pageOnly && !*stop) {
+                batch.viewFile = state;
+                QSettings saved(state,QSettings::IniFormat);
+                batch.view = saved.value("pageView").toMap();
+                batch.point = saved.value("viewport").toMap();
+                if (!batch.warning.isEmpty() || batch.point.value("page").toInt() != batch.resume)
+                    batch.point.clear();
+            }
+            if (format.pageOnly && !miniature) {
+                for (auto it=batch.pages.cbegin(); it!=batch.pages.cend(); ++it) {
+                    if (it->isNull() || *stop) continue;
+                    batch.margins.insert(it.key(),paperBounds(*it));
+                    if (path.endsWith(".pdf",Qt::CaseInsensitive)) {
+                        try { batch.links.insert(it.key(),worker->links(it.key(),*stop)); }
+                        catch (const std::exception &) {} // A bad link must not hide a readable page.
+                    }
+                }
+            }
             if (!reuse.pages.isEmpty()) {
                 batch.index = reuse;
                 batch.total = reuse.pages.size();
@@ -681,7 +944,10 @@ void ReaderLeaf::setDocument(ReaderDocument *value)
     if (book == value) return;
     if (book) disconnect(book,nullptr,this,nullptr);
     book = value;
-    if (book) connect(book,&ReaderDocument::pagesChanged,this,&ReaderLeaf::refresh);
+    if (book) {
+        connect(book,&ReaderDocument::pagesChanged,this,[this] { if (!small) refresh(); });
+        connect(book,&ReaderDocument::thumbnailsChanged,this,[this] { if (small) refresh(); });
+    }
     refresh();
     emit documentChanged();
 }
@@ -694,11 +960,56 @@ void ReaderLeaf::setNumber(int value)
     emit numberChanged();
 }
 
+qreal ReaderLeaf::aspect() const
+{
+    if (book && !small && book->pageBook()) return book->aspects.value(page,0.72);
+    return sheet.isNull() ? 1.0 : qreal(sheet.width())/sheet.height();
+}
+
+void ReaderLeaf::detail(QRectF region, QSize pixels)
+{
+    if (refining) *refining = true;
+    if (!sheet.isNull()) {
+        sheet = {};
+        dirty = true;
+        emit aspectChanged();
+        update();
+    }
+    if (!book || !book->worker || !region.isValid() || pixels.isEmpty() ||
+        page < 1 || page > book->count()) return;
+    refining = std::make_shared<std::atomic_bool>(false);
+    auto *job = new QFutureWatcher<QImage>(this);
+    connect(job,&QFutureWatcher<QImage>::finished,this,[this,job,cancel=refining] {
+        job->deleteLater();
+        if (*cancel) return;
+        sheet = job->result();
+        dirty = true;
+        emit aspectChanged();
+        update();
+    });
+    QPromise<QImage> promise;
+    job->setFuture(promise.future());
+    auto *worker = book->worker;
+    QMetaObject::invokeMethod(worker,[worker,result=std::move(promise),page=page,region,pixels,cancel=refining]() mutable {
+        result.start();
+        QImage image;
+        try {
+            const std::atomic_bool running = false;
+            if (!*cancel) image = worker->detail(page,region,pixels,running);
+        } catch (const std::exception &) {} // Retain the base image.
+        result.addResult(image);
+        result.finish();
+    },Qt::QueuedConnection);
+}
+
 void ReaderLeaf::refresh()
 {
-    const QImage next = book ? book->image(page) : QImage{};
+    fixedSheet = book && book->pageBook();
+    if (patch || refining) return;
+    const QImage next = !book ? QImage{} : small ? book->thumbnail(page) : book->image(page);
     if (sheet.cacheKey() == next.cacheKey()) return;
     sheet = next;
+    emit aspectChanged();
     dirty = true;
     update();
 }
@@ -713,7 +1024,17 @@ QSGNode *ReaderLeaf::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     }
     if (sheet.isNull()) return nullptr;
     if (!node) {
-        auto *texture = window()->createTextureFromImage(sheet);
+        QImage displayed = sheet;
+        if (tone) {
+            // Flatten transparent PDF paper before applying a display-only
+            // color mode. Leave the cached original and controls untouched.
+            displayed = QImage(sheet.size(),QImage::Format_RGB32);
+            displayed.fill(Qt::white);
+            QPainter(&displayed).drawImage(0,0,sheet);
+            if (tone == 1) displayed.invertPixels();
+            else displayed = displayed.convertToFormat(QImage::Format_Grayscale8).convertToFormat(QImage::Format_RGB32);
+        }
+        auto *texture = window()->createTextureFromImage(displayed);
         if (!texture) return nullptr;
         node = new QSGSimpleTextureNode;
         node->setTexture(texture);
@@ -724,7 +1045,7 @@ QSGNode *ReaderLeaf::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     // enclosing spread is rounded to physical pixels. Don't letterbox that
     // fraction back into the text. Still fit old pages while resizing.
     auto size = QSizeF(sheet.size()).scaled(boundingRect().size(),Qt::KeepAspectRatio);
-    if (width()-size.width() < 1 && height()-size.height() < 1)
+    if (fixedSheet || (width()-size.width() < 1 && height()-size.height() < 1))
         size = boundingRect().size();
     node->setRect(QRectF((width()-size.width())/2,(height()-size.height())/2,size.width(),size.height()));
     return node;

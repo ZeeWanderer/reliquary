@@ -185,12 +185,14 @@ private slots:
             QTRY_VERIFY(!shelf.busy());
             const auto entry = [&] { return shelf.entries().first().toMap(); };
             const auto id = entry()["fileId"].toString();
+            shelf.launch(id);
+            QTRY_COMPARE(requests.size(),1);
+            QCOMPARE(requests.takeFirst().first().toString(),id);
             for (const uint status : {1u,0u}) {
                 QVERIFY(entry()["isNew"].toBool());
                 const int previous = portal.count;
                 portal.fast = ext == "epub" && status == 0;
-                if (ext == "epub") shelf.openIn(id);
-                else shelf.launch(id);
+                shelf.openIn(id);
                 QTRY_COMPARE(portal.count,previous+1);
                 QVERIFY(portal.ask);
                 QCOMPARE(portal.contents,data);

@@ -4,7 +4,7 @@ model {
     description 'Implemented desktop application. See the managed proposal for the intended catalog, reader, migration, curation and backup design.'
     launcher = component 'KDE checkout launchers' {
       metadata { source 'linux/library.desktop.in' reader 'linux/library-reader.desktop.in' }
-      description 'The visible Library and Library Reader launchers use bin/library and bin/library-reader. Both use the Release executable. The entries reference the Honey PNG and reader SVG in the checkout. The reader keeps its separate open-book SVG and accepts a local file or opens its file picker. Debug uses bin/libraryd.'
+      description 'The visible Library and Library Reader launchers use bin/library and bin/library-reader. Both use the Release executable. The entries reference the Honey PNG and reader SVG in the checkout. KDE Open With offers Library Reader for EPUB, FB2, MOBI, CBZ and PDF. Its open-book launcher accepts one local file or opens the picker. Debug uses bin/libraryd.'
     }
     app = component 'Qt Quick application' {
       metadata { source 'apps/library/src/main.cpp' tests 'apps/library/tests/qt_stack' }
@@ -53,7 +53,7 @@ model {
     settings = data 'XDG library/library.conf'
     shelf = component 'Shelf model and background changes' {
       metadata { source 'apps/library/src/shelf.cpp' header 'apps/library/src/shelf.h' tests 'apps/library/tests/shelf' contention 'apps/library/tests/shelf/chooser.cpp' }
-      description 'Start the background catalog read while constructing the desktop window. Restore the selected collection by ID, defaulting to the first populated shelf. Read generation, collections and files in one snapshot. Reuse parent directory checks only for that read and revalidate files on access. Group adjacent variants and show the preferred file for a match on any original path. Search library-wide by title, author, series, tags, original paths or section. A library visit establishes the initial works as known. Later additions show a blue New corner banner until a successful handoff to a reader or a saved locator on any edition. Load artwork asynchronously. Resolve the preferred file in the expected library. Open EPUB, FB2 and MOBI in the book window. Use the KDE chooser for other files. EPUB also offers direct Calibre launch.'
+      description 'Start the background catalog read while constructing the desktop window. Restore the selected collection by ID, defaulting to the first populated shelf. Read generation, collections and files in one snapshot. Reuse parent directory checks only for that read and revalidate files on access. Group adjacent variants and show the preferred file for a match on any original path. Search library-wide by title, author, series, tags, original paths or section. A library visit establishes the initial works as known. Later additions show a blue New corner banner until a successful handoff to a reader or a saved locator on any edition. Load artwork asynchronously. Resolve the preferred file in the expected library. Open EPUB, FB2 and MOBI in the book window and CBZ and PDF in the document window. Use the KDE chooser for other files. EPUB also offers direct Calibre launch.'
     }
     previews = component 'Asynchronous cover provider' {
       metadata { source 'apps/library/src/covers.cpp' api 'apps/library/src/covers.cppm' tests 'apps/library/tests/shelf' }
@@ -102,15 +102,31 @@ model {
     }
     loose = data 'Loose local ebooks'
     looseState = data 'Reader state per file digest' {
-      description 'Private cursor, timestamp, bookmarks and notes under the library configuration directory. Identical bytes keep the same state after a rename. Carry this state to the new digest after a Reader position update. No catalog is opened.'
+      description 'Per-edition fixed page view settings and, for loose books, private cursor, timestamp, bookmarks and notes under the library configuration directory. Identical bytes keep the same state after a rename. Carry this state to the new digest after a Reader position update. No catalog is opened.'
     }
     bookWindow = component 'Library Reader process' {
       metadata { source 'apps/library/src/ReaderWindow.qml' controls 'apps/library/src/ReaderControls.qml' themes 'apps/library/src/ReaderThemes.qml' menu 'apps/library/src/ActionPopover.qml' surface 'apps/library/src/readersurface.cpp' surfaceHeader 'apps/library/src/readersurface.h' shader 'apps/library/resources/reader/page-turn.frag' tests 'apps/library/tests/shelf' }
       description 'Each book owns its Wayland identity, Qt event loop and Vulkan device. Index heading pages once per layout. Use binary search for the current chapter and scrub preview when headings follow page order, and retain document order otherwise. Accumulate signed vertical mouse wheel angles across events. A complete step turns one spread in reading order. Touchpad gestures and popovers do not turn pages. The rendering worker holds a shared EPUB lock until the session ends. Closing it cannot block the shelf on graphics teardown. Reset the remembered reader window to its display-based size independently of the saved type size or the density-aware default applied before first layout. Narrow outer taps turn pages. Interior taps and the shared action menu toggle reading controls. Freeform curls begin after the system drag threshold. The shelf and reader share popover components. The appearance grid aligns two type controls and a resettable point size with the six palettes. Indicate the display default under the size. It tints the existing page textures, curl and binding without pagination or new page rasters. All dark themes share the night popovers. The binding fills the hardcover and the fullscreen viewport. Text uses the full available type area at a constant reading size, switching between a spread and one leaf on resize. The directory shares the same binding. ReaderSurface reserves translucent Wayland shadow margins for maximum sheet travel. Only the hardcover receives input. The shader keeps the bend clear of the spine and shades the two faces separately. The same paper contour follows the lifted sheet. The fore-edge has six stepped groups of leaves with separate spread and portrait dimensions. Each palette shades the paper fold separately from the woven spine and lining. The rigid boards end inside the cloth wrap, which projects below them in windowed mode and meets the screen edge in fullscreen. Fullscreen and maximized views paint a backdrop inside the scene and let the curl continue beyond the viewport.'
     }
+    documentWindow = component 'Fixed document light table' {
+      metadata { source 'apps/library/src/DocumentWindow.qml' viewport 'apps/library/src/DocumentCanvas.qml' sheet 'apps/library/src/DocumentImage.qml' overview 'apps/library/src/DocumentOverview.qml' frame 'apps/library/src/DocumentFrame.qml' options 'apps/library/src/DocumentOptions.qml' controls 'apps/library/src/ReaderControls.qml' recovery 'apps/library/src/ReaderRecovery.qml' entry 'apps/library/src/main.cpp' picker 'apps/library/src/ReaderPicker.qml' start 'apps/library/src/ReaderStart.qml' tests 'apps/library/tests/shelf/main.cpp' }
+      description 'Create this window for CBZ and PDF. Preserve source colors, page order and aspect ratios without book surfaces. Both formats scroll continuously by default. CBZ starts with a separate cover and automatic pairing. PDF starts with one page per row. Choose reading direction, scrolling and fit independently. Wheel and drag use the document viewport. Fit width and magnification preserve spreads. Size continuous rows by the tallest leaf. Keep a common source coordinate system for rotation, whitespace trimming, text hits and the draggable strip. Long strip uses one column, Fit width and no vertical gap. A rounded metal rim reserves the outer grips only in windowed mode. Preserve the pan position across window and strip changes. In maximized and fullscreen modes remove the grips and extend the work area to the edges. Store only chosen view overrides separately from progress. Share the picker, directory, notes and verification prompt with the book window.'
+    }
+    documentSettings = component 'Document settings window' {
+      metadata { source 'apps/library/src/DocumentSettings.qml' layout 'apps/library/src/DocumentLayout.qml' choice 'apps/library/src/DocumentChoice.qml' frame 'apps/library/src/DocumentFrame.qml' themes 'apps/library/src/ReaderThemes.qml' swatch 'apps/library/src/ReaderSwatch.qml' }
+      description 'The gear, context menu and Ctrl+, open or focus one transient window per viewer. Match the book palette at startup unless a separate scheme was chosen. Apply the palette and thumbnail size immediately. PDF and Comics tabs set independent defaults. Explicit edition choices override only the properties changed. Resetting the document view keeps progress and notes. Escape and Close return to reading.'
+    }
+    pdfTools = component 'PDF search and selection' {
+      metadata { source 'apps/library/src/readertext.cpp' controls 'apps/library/src/ReaderControls.qml' client 'apps/library/src/readerprocess.cpp' }
+      description 'Use cancellable requests for structured page text only on demand. Match Unicode text and map source rectangles to the displayed page. Return partial results during a search. Respect the document copy permission. Distinguish empty text layers from no matches and extraction failures.'
+    }
+    strip = component 'Page thumbnail strip' {
+      metadata { source 'apps/library/src/DocumentStrip.qml' reference 'apps/library/docs/document-reader.md' }
+      description 'Show numbered pages and outline the visible area of each preview. A separately scrollable list requests only a bounded preview range. F7 hides the strip and releases its images. Click to center a point. Drag any visible outline from the grab point, including a partially visible neighboring page. Carry movement across rows with the cover and pairing rules. Release commits the destination. Cancellation returns to the committed page.'
+    }
     pagination = component 'Page cache and reading position' {
       metadata { source 'apps/library/src/reader.cpp' header 'apps/library/src/reader.h' index 'apps/library/src/readerindex.cpp' api 'apps/library/src/rendering.cppm' tests 'apps/library/tests/shelf' }
-      description 'Read the outline, spine boundaries and text off the UI thread. Cache eight nearby leaves and retain the visible pair while a jump loads. Map a passage, search hit, bookmark or note by EPUB spine document and text offset where available, otherwise by continuous text or fallback page. Relocate a cursor from the old Windows-1252 decoding only when its exact passage is unique in the corrected section. Reevaluate the visible pair, pending jumps and nearby leaves after each streamed pair. Stop superseded layouts and searches. Serialize state writes on a separate queue that drains at exit. For a fresh start or a scoped EPUB cursor, paint the first or current spread before requesting total pages, outline and search text. Keep the displayed spread until its replacement arrives. Keep the previous layout index and visible pair for fullscreen toggles. Reuse the text index when only display density changes. Managed progress stays in the catalog as a portable CFI where possible and a text cursor for reflow. Convert an older text save on first successful resume, conditional on unchanged evidence. If the latest point fails, show the best earlier page with a warning and suspend writes until acknowledged. On close, save the last committed passage to a standalone EPUB only when the file already has Calibre progress.'
+      description 'CBZ and PDF open with the outline, page count and any printed PDF labels. Search and selection request text separately. Check the exact file digest and page bounds before restoring a page or mark. Keep the current, preceding and following fixed pages or spreads. Include a bounded set of short rows in view. Request a higher resolution region after zoom or pan settles. For ebooks read the outline, spine boundaries and text off the UI thread. Cache eight nearby text leaves and retain the visible pair while a jump loads. Map a passage, search hit, bookmark or note by EPUB spine document and text offset where available, otherwise by continuous text or fallback page. Relocate a cursor from the old Windows-1252 decoding only when its exact passage is unique in the corrected section. Reevaluate the visible pair, pending jumps and nearby leaves after each streamed pair. Stop superseded layouts and searches. Serialize state writes on a separate queue that drains at exit. For a fresh start or a scoped EPUB cursor, paint the first or current spread before requesting total pages, outline and search text. Keep the displayed spread until its replacement arrives. Keep the previous layout index and visible pair for fullscreen toggles. Reuse the text index when only display density changes. Managed progress stays in the catalog as a portable CFI where possible and a text cursor for reflow. Convert an older text save on first successful resume, conditional on unchanged evidence. If the latest point fails, show the best earlier page with a warning and suspend writes until acknowledged. On close, save the last committed passage to a standalone EPUB only when the file already has Calibre progress.'
     }
     renderer = component 'Document render thread' {
       metadata { source 'apps/library/src/readerrenderer.cpp' api 'apps/library/src/rendering.cppm' client 'apps/library/src/readerprocess.cpp' tests 'apps/library/tests/shelf/concurrent.cpp' }
@@ -118,7 +134,7 @@ model {
     }
     engine = component 'Native MuPDF worker' {
       metadata { source 'apps/library/src/readerworker.c' protocol 'apps/library/src/readerwire.h' port 'ports/libmupdf/portfile.cmake' encoding 'ports/libmupdf/xml-utf8.patch' tests 'apps/library/tests/shelf/engine.cpp' }
-      description 'library-render owns one MuPDF context and document. Honor explicit XML UTF-8 over conflicting HTML metadata before layout so text extraction, pagination and pixels agree. Keep native errors in C and outside the Qt process. Reuse the book between requests, relayout in points on a geometry or type change, and apply inherited leading and page margins only for flowing books. Return outline and spine metadata, stream text per page and render directly to RGBA. Embed hyphenation patterns and the private color engine. Exit on closed input.'
+      description 'library-render owns one MuPDF context and document. Honor explicit XML UTF-8 over conflicting HTML metadata before layout so text extraction, pagination and pixels agree. Keep native errors in C and outside the Qt process. Reuse the book between requests, relayout in points on a geometry or type change, and apply inherited leading and page margins only for flowing books. Return count, outline and available PDF page labels for fixed pages. Resolve internal link rectangles for requested pages. Supply bounded detail rasters for enlarged regions. For ebooks include spine metadata and stream text per page. Render requested leaves directly to RGBA. Embed hyphenation patterns and the private color engine. Exit on closed input.'
     }
     readers = component 'KDE application chooser' {
       description 'Resolve the library identity and file and open a descriptor on a worker. Subscribe to the predicted request path before sending OpenFile asynchronously with ask enabled. Handle older portals returning a different path. Only success clears New.'
@@ -126,10 +142,21 @@ model {
     shelf -> sessions 'Resolve a managed file on a worker and request its book by stable IDs'
     sessions -> instances 'Ask the compositor for a grant to focus the book and route repeat clicks'
     sessions -> bookWindow 'Launch the reader with its managed identity and listen for readiness'
+    sessions -> documentWindow 'Open a managed comic or PDF and wait for readiness'
+    launcher -> documentWindow 'Select the document window by file type before creating either renderer surface'
+    documentWindow -> pagination 'Browse without saving intermediate pages. Save a settled page, private annotations and view settings'
+    documentWindow -> pdfTools 'Find PDF text or request selection on one page'
+    pdfTools -> engine 'Read bounded character and box data in a separate worker so search never occupies the page renderer'
+    pdfTools -> documentWindow 'Report matches, selection or an explanation when unavailable'
+    documentWindow -> documentSettings 'Open or focus appearance, thumbnail and format preferences'
+    documentSettings -> settings 'Store palette and preview size plus separate PDF and comic layout defaults'
+    documentWindow -> strip 'Follow the live viewport through wheel motion, panning and scrollbar drags. Keep the active spread in view while progress waits for scrolling to settle'
+    strip -> pagination 'Request small rasters after visible page demand'
     sessions -> window 'Signal when the last reader exits'
     launcher -> bookWindow 'Start directly from the menu or with a local file via Open With'
     pagination -> settings 'Recognize an exact managed path in the last known library before opening a local file. Confirm library and file identity against SQLite.'
     bookWindow -> loose 'Select a local EPUB, FB2 or MOBI file without importing it'
+    documentWindow -> loose 'Read a CBZ or PDF without importing or modifying it'
     pagination -> looseState 'Resolve progress on open and serialize state writes on a process-owned queue'
     bookWindow -> settings 'Remember text size and paper theme'
     bookWindow -> art 'Read flat text at device resolution. Attach the destination only for the curl and release it on settle or cancellation'
@@ -142,7 +169,7 @@ model {
     renderer -> engine 'Launch the sibling binary and exchange bounded, versioned requests and replies over private pipes'
     engine -> files 'Read the book in place'
     engine -> loose 'Read a standalone file at its existing location'
-    shelf -> readers 'Open in… for any edition and default for PDF, CBZ and unsupported formats'
+    shelf -> readers 'Open in… for any edition and default for formats outside Library Reader'
     shelf -> calibre.reader 'Open in Calibre passes the stable managed EPUB pathname directly to ebook-viewer'
     calibre.reader -> files 'Can save embedded progress in writable EPUBs'
     shelf -> settings 'Remembers the path and records known work IDs by library for local New banners'
@@ -169,6 +196,53 @@ model {
   }
 }
 views {
+  dynamic view libraryFixedPages {
+    variant sequence
+    title 'Read a comic or PDF and return to the saved page'
+    alt {
+      when 'Shelf' {
+        linuxApp.shelf -> linuxApp.sessions 'Open this edition by its managed identity. Open in… still invokes the KDE chooser'
+        linuxApp.sessions -> linuxApp.documentWindow 'Clear New only after the reader reports a usable page'
+      }
+      else 'Local file' {
+        linuxApp.launcher -> linuxApp.documentWindow 'KDE Open With passes a local CBZ or PDF. A launcher without a file shows the picker. Recognize a confirmed managed path'
+      }
+    }
+    linuxApp.documentWindow -> linuxApp.pagination 'Check saved positions and marks against the edition digest. Combine defaults with edition overrides. Apply a saved viewport only for the matching verified page'
+    linuxApp.pagination -> linuxApp.renderer 'Count and open at the saved page or the beginning'
+    linuxApp.renderer -> linuxApp.engine 'Request outline, page labels and bounded page rasters without scanning text'
+    alt {
+      when 'Unreadable' {
+        linuxApp.pagination -> linuxApp.documentWindow 'Keep progress. Offer the shelf Open in… route'
+      }
+      else 'Position cannot be verified' {
+        linuxApp.pagination -> linuxApp.documentWindow 'Start at the cover. Block changes until Continue here or close without saving'
+      }
+      else 'Ready' {
+        linuxApp.pagination -> linuxApp.documentWindow 'Restore explicit layout choices over continuous scrolling defaults. Wheel through the cover and spreads. In View choose pairing, direction, spacing and fit independently. Page Down and Space advance a screen with overlap. Ctrl and wheel zoom around the pointer. View tools rotate, trim, change page colors, magnify or open an overview grid'
+        linuxApp.documentWindow -> linuxApp.documentSettings 'Gear, right-click menu or Ctrl+, opens one settings window. Sample the area around the page. Choose a scheme or match the book reader without tinting the page. Choose a thumbnail size'
+        linuxApp.documentSettings -> linuxApp.settings 'Save separate PDF and comic defaults. Restore document defaults in View to clear local overrides without erasing notes. Close or Escape returns to the page'
+        linuxApp.documentWindow -> linuxApp.strip 'Wheel, pan or scrub the document. Update the page counter, selection and outlines during motion. Scroll the previews near their edges, keeping the grabbed outline under the pointer. F7 hides previews'
+        linuxApp.strip -> linuxApp.pagination 'Browse previews independently until the document moves again. Request visible thumbnails at lower priority'
+        linuxApp.strip -> linuxApp.documentWindow 'Click to center or drag any viewport outline across rows. Hold to preview, release to settle or cancel to return'
+        opt 'PDF with text' {
+          linuxApp.documentWindow -> linuxApp.pdfTools 'Ctrl+F searches text. Shift and drag or Select text selects a passage'
+          linuxApp.pdfTools -> linuxApp.engine 'Extract structured text one page at a time. Cancel superseded requests'
+          linuxApp.pdfTools -> linuxApp.documentWindow 'Highlight a result and use F3 for the next. Ctrl+C copies an allowed selection. Report missing text or unavailable copying. Escape dismisses the active tool'
+        }
+        linuxApp.documentWindow -> linuxApp.pagination 'Ctrl+G accepts a page number or printed label. Follow internal links. Back and Forward retrace explicit jumps. Keep ordinary scrolling out of history'
+        linuxApp.documentWindow -> linuxApp.pagination 'Windowed grips resize without covering the scroll rails. Keep the reading position when the frame or thumbnails change. Edge taps and arrows use reading direction. Add a note from the toolbar, right-click menu or Ctrl+N. Jump by number, outline or mark. Scroll continuously or turn by page. Save only settled progress'
+        alt {
+          when 'Managed edition' {
+            linuxApp.pagination -> linuxApp.core 'Save the settled page and marks in SQLite'
+          }
+          else 'Standalone file' {
+            linuxApp.pagination -> linuxApp.looseState 'Save the settled page and marks under the file digest. Leave the document unchanged'
+          }
+        }
+      }
+    }
+  }
   view currentDesktop of linuxApp {
     title 'Library desktop and catalog'
     include linuxApp.*

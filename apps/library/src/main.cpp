@@ -15,6 +15,7 @@
 import reliquary.application;
 import reliquary.mcp_entry;
 import library.shelfimages;
+import library.rendering;
 
 int main(int argc, char **argv)
 {
@@ -71,12 +72,27 @@ int main(int argc, char **argv)
         }
         app.setWindowIcon(QIcon(":/resources/icons/library-reader.svg"));
         QQmlApplicationEngine engine;
-        engine.setInitialProperties(properties);
-        engine.loadFromModule("Library.App","ReaderWindow");
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        const auto open = [&](const QVariantMap &book) {
+            const auto path = book.value("path").toString();
+            engine.setInitialProperties(book);
+            const auto count = engine.rootObjects().size();
+            engine.loadFromModule("Library.App",path.isEmpty() ? QString("ReaderStart") : readerWindowFor(path));
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(count));
+            if (window) {
+                instance.attach(window);
+                if (managed) ReaderSessions::attach(window);
+            }
+            return window;
+        };
+        auto *window = open(properties);
         if (!window) return 1;
-        instance.attach(window);
-        if (managed) ReaderSessions::attach(window);
+        if (!properties.contains("path")) {
+            QObject::connect(&instance,&DesktopInstance::selectionResolved,window,[&,window](const QString &file) {
+                if (!file.isEmpty() && !open({{"path",file}})) app.exit(1);
+                window->close();
+                window->deleteLater();
+            });
+        }
         return app.exec();
     }
 

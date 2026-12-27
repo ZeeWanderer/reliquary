@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Shapes
 
 Item {
     id: ui
@@ -15,23 +16,37 @@ Item {
     onDirectoryChanged: hints.clear()
     property int tab: 0
     property string panel
-    onPanelChanged: hints.clear()
+    onPanelChanged: {
+        hints.clear()
+        if (pages && panel !== "search" && findDelay) {
+            findDelay.stop()
+            // Selecting an early match closes the panel while later pages
+            // are still being searched. Keep those results available to F3.
+            if (pdfSearch && matchIndex < 0) document.search("")
+        }
+    }
     property point at
     readonly property int notePage: editing ?
         marks.find(m => m.kind === "note" && m.location === editing)?.page || document.position : document.position
     property string editing
+    property bool pages: false
+    readonly property bool rtl: pages ? reader.rtl : document.rightToLeft
+    readonly property int span: pages ? reader.visiblePages : reader.columns
     readonly property bool night: themes.current.dark
     readonly property color ink: themes.current.accent
     readonly property color rule: themes.current.rule
     readonly property color hover: Qt.rgba(ink.r,ink.g,ink.b,0.14)
     readonly property bool chrome: (shown || directory) && !reader.turning
-    readonly property int margin: Math.max(21,Math.round(width*(reader.columns === 2 ? 0.04 : 0.089)))
-    readonly property int topInset: Math.max(8,Math.round(height*0.042-15.5))
+    readonly property int margin: pages ? 12 : Math.max(21,Math.round(width*(reader.columns === 2 ? 0.04 : 0.089)))
+    readonly property int topInset: pages ? Math.round((reader.barHeight-31)/2) : Math.max(8,Math.round(height*0.042-15.5))
+    readonly property real toolsLeft: trailing.x
+    readonly property bool showSteps: pages && width >= 600 && !directory
+    readonly property bool showZoom: pages && width >= 760 && !directory
     readonly property int headSpace: margin + Math.max(leading.width,trailing.width) + 10
     readonly property var entries: document.contents
     readonly property var marks: document.marks
     readonly property var bookmark: marks.find(m => m.kind === "bookmark" &&
-             m.page >= reader.first && m.page < reader.first + reader.columns)
+             m.page >= reader.first && m.page < reader.first + span)
     // Copy page numbers once per layout. Scrubbing should not allocate a
     // prefix of the entire table of contents for every pointer movement.
     readonly property var starts: entries.map(e => e.page)
@@ -74,13 +89,38 @@ Item {
         directory = !directory
         if (directory) tab = 0
     }
-    function find() {
+    property bool pdfSearch: false
+    property int matchIndex: -1
+    function showMatch(index) {
+        const match = matches.model[index]
+        if (!match) return
+        matchIndex = index
+        panel = ""
+        directory = false
+        reader.showMatch(match)
+    }
+    function nextMatch(step) {
+        if (!matches.count) return find(true)
+        if (matchIndex < 0) return showMatch(step > 0 ? 0 : matches.count-1)
+        showMatch((matchIndex+step+matches.count)%matches.count)
+    }
+    function find(textSearch = pages && reader.pdf) {
+        if (pages) {
+            findDelay.stop()
+            if (pdfSearch) document.search("")
+            matchIndex = -1
+            pdfSearch = !!textSearch
+            query.text = pdfSearch ? query.lastSearch : ""
+            matches.model = []
+            if (pdfSearch && query.text) findDelay.restart()
+        }
         shown = true
         panel = "search"
         query.forceActiveFocus()
         query.selectAll()
     }
     function editNote(entry: var) {
+        if (pages) shown = true
         editing = entry ? entry.location : ""
         note.text = entry ? entry.label : ""
         panel = "note"
@@ -93,7 +133,8 @@ Item {
     function jump(page, location) {
         panel = ""
         directory = false
-        document.jump(page,location || "")
+        if (pages) reader.goTo(page,location || "")
+        else document.jump(page,location || "")
     }
     ShelfHint {
         id: hints
@@ -173,38 +214,133 @@ Item {
         }
         onClicked: ui.toggleDirectory()
     }
+    Key {
+        visible: ui.pages && ui.chrome && !ui.directory
+        objectName: "toggleThumbnails"
+        Accessible.name: "Page thumbnails"
+        hint: "Page thumbnails"
+        shortcutText: "F7"
+        x: leading.x+leading.width+5
+        y: ui.topInset
+        picked: ui.pages && !!ui.reader.view.strip
+        width: 34
+        onClicked: ui.reader.changeView({strip: !ui.reader.view.strip})
+        Rectangle {
+            anchors.centerIn: parent
+            color: "transparent"
+            width: 18
+            height: 15
+            border.color: ui.ink
+            radius: 2
+            Rectangle { x: 6; width: 1; height: parent.height; color: ui.ink }
+            Rectangle { x: 2; y: 2; width: 3; height: 4; color: ui.ink }
+            Rectangle { x: 2; y: 8; width: 3; height: 4; color: ui.ink }
+        }
+    }
+    Row {
+        x: 100
+        y: ui.topInset
+        visible: ui.pages && ui.chrome && !ui.directory && ui.width >= 710
+        spacing: 2
+        Key {
+            width: 30
+            objectName: "jumpBack"
+            text: "←"
+            hint: "Go back"
+            shortcutText: "Alt+Left"
+            enabled: ui.pages && ui.reader.past.length > 0
+            onClicked: ui.reader.navigate(true)
+        }
+        Key {
+            width: 30
+            objectName: "jumpForward"
+            text: "→"
+            hint: "Go forward"
+            shortcutText: "Alt+Right"
+            enabled: ui.pages && ui.reader.future.length > 0
+            onClicked: ui.reader.navigate(false)
+        }
+    }
+    component PageStep: Key {
+        required property bool pointsRight
+        readonly property bool forward: pointsRight !== ui.rtl
+        visible: ui.showSteps
+        objectName: forward ? "nextPages" : "previousPages"
+        Accessible.name: hint
+        hint: forward ? "Next page" : "Previous page"
+        shortcutText: pointsRight ? "Right" : "Left"
+        enabled: ui.pages && (forward ? ui.reader.first+ui.span <= ui.reader.total : ui.reader.first > 1)
+        width: 32
+        text: pointsRight ? "›" : "‹"
+        pixels: 21
+        onClicked: ui.reader.step(forward ? 1 : -1)
+    }
     Row {
         id: trailing
         anchors.right: parent.right
-        anchors.rightMargin: ui.margin
+        anchors.rightMargin: ui.pages ? ui.margin + 105 : ui.margin
         y: ui.topInset
         spacing: 5
         visible: ui.chrome
         Key {
+            visible: ui.showZoom
+            objectName: "documentZoomOut"
+            Accessible.name: hint
+            hint: "Zoom out"
+            shortcutText: "Ctrl+−"
+            enabled: ui.pages && ui.reader.view.zoom > 100
+            width: 32
+            text: "−"
+            pixels: 18
+            onClicked: ui.reader.zoomBy(-1)
+        }
+        Key {
+            visible: ui.showZoom
+            objectName: "documentZoomIn"
+            Accessible.name: hint
+            hint: "Zoom in"
+            shortcutText: "Ctrl++"
+            enabled: ui.pages && ui.reader.view.zoom < 400
+            width: 32
+            text: "+"
+            pixels: 18
+            onClicked: ui.reader.zoomBy(1)
+        }
+        Key {
             id: appearanceButton
             visible: !ui.directory
             objectName: "readerAppearance"
-            Accessible.name: "Reading appearance"
-            hint: ui.document.fixedLayout ? "Theme" : "Text size and theme"
-            shortcutText: ui.document.fixedLayout ? "" : "Ctrl + plus or minus"
+            Accessible.name: ui.pages ? "Page layout and zoom" : "Reading appearance"
+            hint: ui.pages ? "Page layout and zoom" : ui.document.fixedLayout ? "Theme" : "Text size and theme"
+            text: !ui.pages ? "" : ui.showZoom && ui.reader.view.zoom > 100 ? ui.reader.view.zoom+"%" : "View"
+            shortcutText: ui.document.fixedLayout && !ui.pages ? "" : "Ctrl + plus or minus"
             plain: true
-            width: 43
+            width: ui.pages ? 52 : 43
             Row {
+                visible: !ui.pages
                 anchors.centerIn: parent
                 Text { text: "A"; font.family: "serif"; font.pixelSize: 13; color: ui.ink; y: 8 }
                 Text { text: "A"; font.family: "serif"; font.pixelSize: 22; color: ui.ink }
             }
             onClicked: ui.panel = "appearance"
         }
+        PageStep { pointsRight: false }
         Key {
             id: searchButton
             objectName: "readerSearch"
             visible: !ui.directory
-            Accessible.name: "Search book"
-            hint: "Search or go to a page"
-            shortcutText: "Ctrl+F"
+            Accessible.name: hint
+            hint: ui.pages && !ui.reader.pdf ? "Go to page" : "Search or go to a page"
+            readonly property string label: ui.pages ? ui.document.label(ui.reader.first) : ""
+            text: !ui.pages ? "" : ui.width < 550 ? String(ui.reader.first) :
+                  label !== String(ui.reader.first) && label.length <= 6 ? label+"  ·  "+ui.reader.first+"/"+ui.reader.total :
+                  ui.span === 2 ? ui.reader.first+"–"+(ui.reader.first+1)+" / "+ui.reader.total
+                  : ui.reader.first+" / "+ui.reader.total
+            width: ui.pages ? Math.max(ui.width < 550 ? 42 : 72,implicitContentWidth+18) : 38
+            shortcutText: ui.pages ? "Ctrl+G" : "Ctrl+F"
             plain: true
             Rectangle {
+                visible: !ui.pages
                 x: 9; y: 6; width: 15; height: 15; radius: 8
                 color: "transparent"; border.width: 2; border.color: ui.ink
                 Rectangle {
@@ -215,6 +351,7 @@ Item {
             }
             onClicked: ui.find()
         }
+        PageStep { pointsRight: true }
         Key {
             visible: !ui.directory
             objectName: "readerBookmark"
@@ -243,6 +380,42 @@ Item {
             }
             onClicked: ui.toggleBookmark()
         }
+        Key {
+            id: noteButton
+            objectName: "documentNote"
+            visible: ui.showSteps
+            Accessible.name: hint
+            hint: "Add note"
+            shortcutText: "Ctrl+N"
+            plain: true
+            width: 32
+            Shape {
+                anchors.centerIn: parent
+                width: 20
+                height: 20
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: ui.ink
+                    strokeWidth: 1.8
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: "M2 18 L3 13 L13.5 2.5 Q15 1 16.5 2.5 L17.5 3.5 Q19 5 17.5 6.5 L7 17 Z M11.5 4.5 L15.5 8.5" }
+                }
+            }
+            onClicked: ui.editNote(null)
+        }
+        Key {
+            objectName: "documentSettings"
+            visible: ui.pages
+            Accessible.name: hint
+            hint: "Document settings"
+            shortcutText: "Ctrl+,"
+            text: "⚙"
+            pixels: 19
+            width: 34
+            plain: true
+            onClicked: ui.reader.showSettings()
+        }
     }
 
     Item {
@@ -254,7 +427,7 @@ Item {
         readonly property int half: Math.floor(width/(2*pitch))
         readonly property int preview: track.pressed ? track.page : ui.document.position
         readonly property real fraction: preview <= 1 ? 0 : preview / Math.max(1,ui.reader.total)
-        visible: ui.chrome && !ui.directory && ui.reader.total > 0 && !ui.document.previewing
+        visible: !ui.pages && ui.chrome && !ui.directory && ui.reader.total > 0 && !ui.document.previewing
         enabled: ui.reader.ready
         opacity: enabled ? 1 : 0.2
         width: ui.width*(spread ? 856/1024 : 544/768)
@@ -265,7 +438,7 @@ Item {
         // Two mirrored runs. The final dots on each leaf follow the fold,
         // while the thumb and the hit target travel on a straight line.
         Repeater {
-            model: 2*scrub.half + (scrub.spread ? 0 : 1)
+            model: ui.pages ? 0 : 2*scrub.half + (scrub.spread ? 0 : 1)
             Rectangle {
                 required property int index
                 readonly property real slot: index-scrub.half+(scrub.spread ? 0.5 : 0)
@@ -283,7 +456,7 @@ Item {
         Rectangle {
             id: thumb
             readonly property real ratio: track.pressed ? track.fraction :
-                                         ui.document.rightToLeft ? 1-scrub.fraction : scrub.fraction
+                                         ui.rtl ? 1-scrub.fraction : scrub.fraction
             x: Math.round(ratio*(parent.width-width))
             anchors.verticalCenter: parent.verticalCenter
             width: Math.round(25*Math.max(0.8,scrub.unit))
@@ -343,20 +516,20 @@ Item {
             id: track
             anchors.fill: parent
             readonly property real fraction: Math.min(1,Math.max(0,(mouseX-thumb.width/2)/(width-thumb.width)))
-            readonly property int page: Math.max(1,Math.round((ui.document.rightToLeft ? 1-fraction : fraction)*ui.reader.total))
+            readonly property int page: Math.max(1,Math.round((ui.rtl ? 1-fraction : fraction)*ui.reader.total))
             hoverEnabled: true
             onEntered: if (!ui.panel) hints.offer(track,"Drag to a page","",700)
             onExited: hints.clear(track)
             onReleased: if (page !== ui.document.position) ui.jump(page)
         }
         Text {
-            readonly property int pagesLeft: ui.chapterEnd-Math.min(ui.reader.total,ui.reader.first+ui.reader.columns-1)
+            readonly property int pagesLeft: ui.chapterEnd-Math.min(ui.reader.total,ui.reader.first+ui.span-1)
             visible: pagesLeft > 0 && ui.entries.length > 1 && width+40 < scrub.width/2-ui.width*(scrub.spread ? 0.25 : 0)
             anchors.right: parent.right
-            y: ui.height-scrub.y-Math.round(5.5*ui.reader.paperScale+ui.height*0.027)-height
+            y: ui.height-scrub.y-Math.round(5.5*(ui.pages ? 1 : ui.reader.paperScale)+ui.height*0.027)-height
             color: ui.ink
             opacity: 0.68
-            font.pixelSize: 11*ui.reader.paperScale
+            font.pixelSize: 11*(ui.pages ? 1 : ui.reader.paperScale)
             text: pagesLeft + (pagesLeft === 1 ? " page" : " pages") + " left in chapter"
         }
     }
@@ -368,6 +541,7 @@ Item {
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
         delegate: ItemDelegate {
             id: row
+            required property int index
             required property var modelData
             readonly property bool current: ui.directory && !ui.panel && (ui.tab === 0 ?
                 modelData.page === ui.starts[ui.currentChapter] && modelData.label === ui.chapter : modelData.page === ui.document.position)
@@ -407,7 +581,10 @@ Item {
                 color: ui.ink
                 opacity: 0.75
             }
-            onClicked: ui.jump(modelData.page,modelData.location)
+            onClicked: {
+                if (modelData.boxes) ui.showMatch(row.index)
+                else ui.jump(modelData.page,modelData.location)
+            }
             onPressAndHold: { if (modelData.kind === "note") ui.editNote(modelData) }
         }
     }
@@ -417,9 +594,24 @@ Item {
         visible: ui.directory
         readonly property int columns: ui.reader.columns
         readonly property real leafWidth: width/columns
-        readonly property bool reverse: columns === 2 && ui.document.rightToLeft
+        readonly property bool reverse: columns === 2 && ui.rtl
         readonly property var rows: !visible ? [] : ui.tab === 0 ? ui.entries :
-            ui.marks.filter(m => m.kind === (ui.tab === 1 ? "bookmark" : "note")).sort((a,b) => a.page-b.page)
+            ui.marks.filter(m => m.kind === (ui.tab === 1 ? "bookmark" : "note") &&
+                (!filter.visible || (m.label+" "+m.page).toLowerCase().includes(filter.text.toLowerCase()))).sort((a,b) => a.page-b.page)
+        TextField {
+            id: filter
+            objectName: "markFilter"
+            visible: ui.pages && ui.tab !== 0
+            placeholderText: ui.tab === 1 ? "Filter bookmarks" : "Filter notes"
+            color: ui.ink
+            placeholderTextColor: ui.night ? "#bbbbbb" : "#86694e"
+            background: PopoverFrame { night: ui.night }
+            x: tabs.x
+            y: 38
+            height: 32
+            width: tabs.width
+            onVisibleChanged: if (!visible) text = ""
+        }
         readonly property int split: Math.ceil(rows.length / columns)
         width: parent.width
         y: ui.topInset+48
@@ -461,7 +653,7 @@ Item {
                 required property int index
                 objectName: "directoryLeaf"+index
                 x: (directoryPage.reverse ? 1-index : index)*directoryPage.leafWidth+ui.margin
-                y: 46
+                y: filter.visible ? 76 : 46
                 width: tabs.width
                 height: directoryPage.height-y
                 model: directoryPage.rows.slice(index*directoryPage.split,(index+1)*directoryPage.split)
@@ -507,6 +699,8 @@ Item {
         choices: [
             { name: "readerToggleControls", label: ui.shown ? "Hide controls" : "Show controls",
               hidden: ui.directory },
+            { name: "documentAddNote", label: "Add note", hint: "Ctrl+N", hidden: !ui.pages || ui.directory || !ui.reader.ready },
+            { name: "documentPreferences", label: "Document settings", hint: "Ctrl+,", hidden: !ui.pages },
             { name: "readerFullscreen", label: ui.reader.fullscreen ? "Exit full screen" : "Full screen",
               hint: "F11", group: !ui.directory },
             { name: "readerMaximize", label: ui.reader.full ? "Restore" : "Maximize",
@@ -514,11 +708,13 @@ Item {
             { name: "readerResetWindow", label: "Reset window size",
               hidden: ui.reader.visibility !== Window.Windowed },
             { name: "readerMinimize", label: "Minimize" },
-            { name: "readerClose", label: "Close book", hint: "Ctrl+W", group: true }
+            { name: "readerClose", label: ui.pages ? "Close document" : "Close book", hint: "Ctrl+W", group: true }
         ].filter(choice => !choice.hidden)
         onTriggered: index => {
             switch (choices[index].name) {
             case "readerToggleControls": ui.toggleControls(); break
+            case "documentAddNote": ui.editNote(null); break
+            case "documentPreferences": ui.reader.showSettings(); break
             case "readerFullscreen": ui.reader.toggleFullscreen(); break
             case "readerMaximize": ui.reader.toggleMaximized(); break
             case "readerResetWindow": ui.reader.resetWindowSize(); break
@@ -539,7 +735,8 @@ Item {
         objectName: "readerPopover"
         visible: !!ui.panel && ui.panel !== "window"
         night: ui.night
-        readonly property Item button: ui.panel === "search" ? searchButton : appearanceButton
+        readonly property Item button: ui.panel === "search" ? searchButton
+            : ui.panel === "note" && noteButton.visible ? noteButton : appearanceButton
         readonly property real pointer: trailing.x+button.x+button.width/2
         width: Math.min(ui.width-28,ui.panel === "appearance" ? 300 : 370)
         height: body.implicitHeight+32
@@ -555,7 +752,7 @@ Item {
             spacing: 8
             readonly property real cellWidth: (width-2*themeGrid.spacing)/themeGrid.columns
             Row {
-                visible: ui.panel === "appearance" && !ui.document.fixedLayout
+                visible: ui.panel === "appearance" && !ui.document.fixedLayout && !ui.pages
                 spacing: themeGrid.spacing
                 PanelButton {
                     objectName: "readerSmaller"
@@ -569,8 +766,8 @@ Item {
                 Key {
                     id: resetType
                     objectName: "readerResetText"
-                    readonly property int defaultSize: ui.reader.initialFont()
-                    readonly property bool atDefault: ui.reader.textSize === defaultSize
+                    readonly property int defaultSize: ui.pages ? 0 : ui.reader.initialFont()
+                    readonly property bool atDefault: !ui.pages && ui.reader.textSize === defaultSize
                     plain: true
                     width: body.cellWidth
                     height: 35
@@ -613,82 +810,99 @@ Item {
                     onClicked: ui.adjust(1)
                 }
             }
+            Loader {
+                active: ui.pages && ui.panel === "appearance"
+                visible: active
+                width: body.width
+                sourceComponent: DocumentOptions { reader: ui.reader }
+            }
             Grid {
                 id: themeGrid
-                visible: ui.panel === "appearance"
+                visible: ui.panel === "appearance" && !ui.pages
                 columns: 3
                 spacing: 4
                 Repeater {
-                    model: ui.themes.choices
-                    PanelButton {
-                        id: swatch
-                        required property var modelData
-                        objectName: "readerTheme"+modelData.key
+                    model: ui.pages ? [] : ui.themes.choices
+                    ReaderSwatch {
                         width: body.cellWidth
-                        text: modelData.label
-                        padding: 0
-                        Accessible.checkable: true
-                        Accessible.checked: highlighted
+                        sample: modelData.paper
                         highlighted: ui.themes.current === modelData
                         onClicked: ui.reader.theme = modelData.key
-                        background: Rectangle {
-                            radius: 5
-                            color: swatch.modelData.paper
-                            border.color: swatch.highlighted || swatch.hovered
-                                        ? swatch.modelData.accent : swatch.modelData.rule
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: 1
-                                radius: 4
-                                color: swatch.modelData.accent
-                                opacity: swatch.down ? 0.22 : swatch.hovered ? 0.09 : 0
-                            }
-                        }
-                        contentItem: Text {
-                            text: swatch.text
-                            font: swatch.font
-                            color: swatch.modelData.accent
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            Text {
-                                visible: swatch.highlighted
-                                anchors.verticalCenter: parent.verticalCenter
-                                x: 5
-                                text: "✓"
-                                font { pixelSize: 13; bold: true }
-                                color: parent.color
-                            }
-                        }
                     }
                 }
             }
             PanelButton {
-                visible: ui.panel === "appearance"
+                visible: ui.panel === "appearance" && (!ui.pages || !ui.showSteps)
                 objectName: "readerAddNote"
                 width: body.width
                 text: "Add note"
                 onClicked: ui.editNote(null)
             }
+            Row {
+                visible: ui.panel === "search" && ui.pages && ui.reader.pdf
+                spacing: 4
+                DocumentChoice {
+                    scheme: ui.themes.current
+                    text: "Find text"
+                    width: (body.width-4)/2
+                    picked: ui.pdfSearch
+                    onClicked: ui.find(true)
+                }
+                DocumentChoice {
+                    scheme: ui.themes.current
+                    text: "Go to page"
+                    width: (body.width-4)/2
+                    picked: !ui.pdfSearch
+                    onClicked: ui.find(false)
+                }
+            }
             TextField {
                 id: query
+                property string lastSearch
                 visible: ui.panel === "search"
                 width: body.width
                 color: ui.ink
-                placeholderText: "Search text or go to a page"
+                objectName: "readerQuery"
+                placeholderText: ui.pdfSearch ? "Find in PDF" : ui.pages ? "Page 1–" + ui.reader.total : "Search text or go to a page"
                 height: 34
                 leftPadding: 10
                 font.pixelSize: 15
                 placeholderTextColor: ui.night ? "#bfbfbf" : "#86694e"
                 background: PopoverFrame { night: ui.night }
-                onAccepted: if (matches.count) ui.jump(matches.model[0].page,matches.model[0].location)
-                onTextChanged: { matches.model = []; findDelay.restart() }
+                readonly property int target: ui.pages ? ui.document.pageNumber(text) : 0
+                onAccepted: {
+                    if (ui.pdfSearch) {
+                        if (matches.count) ui.showMatch(0)
+                    } else if (ui.pages) {
+                        if (target) ui.jump(target)
+                    } else if (matches.count) ui.jump(matches.model[0].page,matches.model[0].location)
+                }
+                onTextChanged: if (!ui.pages || ui.pdfSearch) {
+                    if (ui.pdfSearch) lastSearch = text
+                    ui.matchIndex = -1
+                    matches.model = []
+                    findDelay.restart()
+                }
                 Timer { id: findDelay; interval: 160; onTriggered: ui.document.search(query.text) }
             }
+            PanelButton {
+                visible: ui.panel === "search" && ui.pages && !ui.pdfSearch
+                width: body.width
+                enabled: query.target > 0
+                text: "Go to page"
+                onClicked: ui.jump(query.target)
+            }
+            Text {
+                visible: ui.panel === "search" && ui.pdfSearch && !!query.text
+                text: ui.pdfSearch ? ui.document.searchStatus : ""
+                color: ui.ink
+                font.pixelSize: 13
+            }
             PopoverFrame {
-                visible: ui.panel === "search"
+                visible: ui.panel === "search" && (!ui.pages || ui.pdfSearch)
                 night: ui.night
                 width: body.width
-                height: Math.min(ui.height*0.48,310)
+                height: Math.min(ui.height*0.46,310)
                 IndexList {
                     id: matches
                     anchors.fill: parent
@@ -696,7 +910,11 @@ Item {
                     Connections {
                         target: ui.document
                         function onIndexChanged() { if (matches.visible) findDelay.restart() }
-                        function onFound(results) { if (!findDelay.running && matches.visible) matches.model = results }
+                        function onFound(results) {
+                            if (findDelay.running) return
+                            if ((ui.panel === "search" && matches.visible) || (ui.pdfSearch && ui.matchIndex >= 0))
+                                matches.model = results
+                        }
                     }
                 }
             }

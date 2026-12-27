@@ -20,6 +20,7 @@
 #include <optional>
 
 import library.covers;
+import library.rendering;
 
 Shelf::Shelf(Covers *covers) : covers(covers)
 {
@@ -512,7 +513,8 @@ void Shelf::dispatch(const QString &fileId, Destination destination)
             } else {
                 const auto format = QFileInfo(result.path).suffix().toLower();
                 if (destination == Destination::Default &&
-                    (format == "epub" || format == "fb2" || format == "mobi")) return result;
+                    (format == "epub" || format == "fb2" || format == "mobi" ||
+                     pageDocument(result.path))) return result;
                 QFile file(result.path);
                 result.writable = file.open(QIODevice::ReadWrite | QIODevice::ExistingOnly);
                 if (result.writable || file.open(QIODevice::ReadOnly))

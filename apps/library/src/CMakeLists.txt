@@ -45,14 +45,14 @@ qt_add_qml_module(library_reader STATIC
     URI Library.Reader
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Library/Reader"
     SOURCES reader.cpp reader.h readersurface.cpp readersurface.h
-            readerindex.cpp readerprocess.cpp readerrenderer.cpp readerwire.h)
+            readerindex.cpp readerprocess.cpp readerrenderer.cpp readertext.cpp readerwire.h)
 target_sources(library_reader PUBLIC FILE_SET CXX_MODULES FILES rendering.cppm)
 # Scan native importers and the Qt units that include their headers.
 # Target-wide scanning would include resource and cache sources too.
 set_source_files_properties(
     ${core_sources}
     shelf.cpp shelfimages.cpp desktopinstance.cpp readerlaunch.cpp covers.cpp booklookup.cpp
-    reader.cpp readerindex.cpp readerprocess.cpp readerrenderer.cpp
+    reader.cpp readerindex.cpp readerprocess.cpp readerrenderer.cpp readertext.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/library_reader_qmltyperegistrations.cpp"
     PROPERTIES CXX_SCAN_FOR_MODULES ON)
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
@@ -74,12 +74,13 @@ set_target_properties(library-render PROPERTIES AUTOMOC OFF AUTOUIC OFF LINKER_L
 target_link_libraries(library-render PRIVATE MuPDF::fitz)
 target_compile_definitions(library_reader PRIVATE LIBRARY_READER_WORKER="$<TARGET_FILE_NAME:library-render>")
 add_dependencies(library_reader library-render)
-target_link_libraries(library_shelf PUBLIC library_core library_media reliquary_desktopplugin reliquary_activation library_readerplugin Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent Qt6::DBus)
+target_link_libraries(library_shelf PUBLIC library_core library_media reliquary_desktopplugin reliquary_activation library_reader library_readerplugin Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent Qt6::DBus)
 include(../resources/artwork.cmake)
 reliquary_add_desktop(library main.cpp)
 target_compile_definitions(library PRIVATE LIBRARY_MCP="$<TARGET_FILE_NAME:library-mcp>")
 add_dependencies(library library-mcp)
 set_source_files_properties(main.cpp mcp.cpp mcpmedia.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
-qt_add_qml_module(library URI Library.App QML_FILES Main.qml ShelfHint.qml PopoverSurface.qml PopoverButton.qml ShelfPopover.qml PopoverFrame.qml ActionPopover.qml BookActions.qml BookSearch.qml Collections.qml CollectionPager.qml Bookshelf.qml NewBanner.qml WoodMaterial.qml WoodSurface.qml WoodButton.qml WindowEdges.qml ReaderWindow.qml ReaderControls.qml ReaderThemes.qml)
+qt_add_qml_module(library URI Library.App QML_FILES Main.qml ShelfHint.qml PopoverSurface.qml PopoverButton.qml ShelfPopover.qml PopoverFrame.qml ActionPopover.qml BookActions.qml BookSearch.qml Collections.qml CollectionPager.qml Bookshelf.qml NewBanner.qml WoodMaterial.qml WoodSurface.qml WoodButton.qml WindowEdges.qml ReaderWindow.qml ReaderControls.qml ReaderThemes.qml ReaderSwatch.qml
+    ReaderPicker.qml ReaderStart.qml ReaderRecovery.qml DocumentWindow.qml DocumentFrame.qml DocumentSettings.qml DocumentOptions.qml DocumentCanvas.qml DocumentStrip.qml DocumentImage.qml DocumentOverview.qml DocumentLayout.qml DocumentChoice.qml)
 target_link_libraries(library PRIVATE library_shelf library_core reliquary_mcp)
 set_target_properties(library-render library-mcp PROPERTIES DEBUG_POSTFIX d)
