@@ -22,6 +22,8 @@ Use one single-line component declaration per entry in each route group. Keep th
 
 Every **Verified** row needs two content pins. Cite the entry point under `apps/refspec/src/` and an executable check under `apps/refspec/tests/`. Exercise the named gesture and check a separate result such as the new Git tree, focus target or settings value. Run `make test refspec` after changing either side and review the result before refreshing the pins. The scanner validates the cited bytes. It cannot tell whether a test passed or whether a handler outside the excerpt changed.
 
+When edits only move excerpts, run `python3 tools/refspec-review/relocate.py` after the tests pass. It updates line numbers only for an exact, unique match in the same file. A changed or ambiguous excerpt stops the entire edit for manual review. Inspect the diff and rerun the audit.
+
 Classify newly discovered routes as **Unreviewed** until checked. Record a narrower claim when a test proves one case. Keep missing variants separate. Group the source candidate under its declaring view, even if its operation belongs elsewhere. For instance, inspect the repository toolbar for Git Flow and the navigation tree for submodule menus. Review app-only entries in the reverse direction as well.
 
 ## Workflow checks
