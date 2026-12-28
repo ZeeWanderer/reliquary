@@ -1102,7 +1102,8 @@ int main(int argc,char **argv)
         click("syncCancel"); shot("small-cabinet");
         exerciseHistory("narrow");
         const auto totals=[&](int changes,int stashes) {
-            if (!QTest::qWaitFor([&]{return work.changeCount()==changes && work.stashCount()==stashes;}))
+            // A slow status scan can defer the next read by up to five seconds.
+            if (!QTest::qWaitFor([&]{return work.changeCount()==changes && work.stashCount()==stashes;},10000))
                 qFatal("Expected %d changes and %d stashes, saw %d and %d",changes,stashes,work.changeCount(),work.stashCount());
             check(work.section()=="dashboard" && work.files().isEmpty() && work.stashes().isEmpty());
         };
@@ -1130,7 +1131,11 @@ int main(int argc,char **argv)
         git({"update-ref","refs/remotes/origin/master","HEAD"});
         git({"reset","--soft","HEAD^"});
         git({"commit","--allow-empty","-qm","Outgoing"});
+        const auto outgoing=QString::fromLatin1(git({"rev-parse","HEAD"}).trimmed());
         save("score.txt","draft\n");
+        // The edit and ref notifications arrive together. Discovery must
+        // publish the new HEAD before the dashboard can reconcile its counts.
+        check(QTest::qWaitFor([&]{return browser.head()==outgoing;},15000));
         totals(1,0);
         git({"stash","push","-qm","Sketch"});
         totals(0,1);
