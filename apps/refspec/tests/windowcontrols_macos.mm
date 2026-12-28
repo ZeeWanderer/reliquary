@@ -33,6 +33,17 @@ void checkTrafficLights(QWindow *window, double contentLeft)
         qFatal("The native title bar intercepted the Qt header");
 }
 
+void cancelFolderSheet(QWindow *window)
+{
+    if (!QTest::qWaitFor([&] {
+        NSWindow *sheet=content(window).window.attachedSheet;
+        return [sheet isKindOfClass:NSOpenPanel.class] && sheet.visible;
+    })) qFatal("Missing native folder sheet");
+    [(NSOpenPanel *)content(window).window.attachedSheet cancel:nil];
+    if (!QTest::qWaitFor([&]{return !content(window).window.attachedSheet;}))
+        qFatal("Folder sheet did not detach");
+}
+
 void checkFullScreenShortcut(QWindow *window)
 {
     // Qt announces the requested state before AppKit finishes switching Spaces.

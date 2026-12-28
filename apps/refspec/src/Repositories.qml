@@ -91,12 +91,14 @@ Panel {
         ColumnLayout {
             anchors.fill: parent; anchors.margins: 10; spacing: 6
             Key {
+                objectName: "openRepository"
                 Layout.fillWidth: true; kind: Key.Command; text: "Open repository…"; hint: "Open repository  "+Commands.shortcut("open")
                 onClicked: shelf.command("open")
             }
             Key { objectName: "cloneRepository"; Layout.fillWidth: true; text: "Clone…"; onClicked: shelf.command("clone") }
             Key { objectName: "initRepository"; Layout.fillWidth: true; text: "Create…"; onClicked: shelf.command("init") }
             Key {
+                objectName: "scanRepositories"
                 Layout.fillWidth: true; text: shelf.catalog.scanning ? "Cancel" : "Scan folder…"
                 hint: shelf.catalog.scanning ? text : "Add repositories up to three folders deep"
                 onClicked: shelf.catalog.scanning ? shelf.catalog.cancel() : picker.get().open()
@@ -105,6 +107,8 @@ Panel {
             PopupLoader {
                 id: picker
                 sourceComponent: FolderDialog {
+                    objectName: "scanFolder"
+                    parentWindow: shelf.Window.window
                     title: "Add repositories up to three folders deep"
                     onAccepted: { shelf.begin(); shelf.catalog.scan(selectedFolder) }
                 }

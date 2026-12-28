@@ -68,7 +68,9 @@ int main(int argc,char **argv)
 {
     QTemporaryDir sandbox;
     const auto home=testHome(sandbox);
-    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    const bool folders=argc>2 && QByteArrayView(argv[2])=="folders";
+    if (!folders || !qEnvironmentVariableIsSet("REFSPEC_TEST_VIRTUAL"))
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QGuiApplication app(argc,argv);
     app.setOrganizationName("refspec-test");
     Browser::configureUi();
@@ -139,7 +141,7 @@ int main(int argc,char **argv)
         check(work.root()==root && work.tallyVisible() && work.changeCount()<0);
         work.checkUpdates();
     },Qt::SingleShotConnection);
-    browser.open(root); wait();
+    if (!folders) { browser.open(root); wait(); }
     if (app.arguments().value(2)=="previews") {
         const auto item=[&](const QString &name) {
             auto *found=visibleChild(window->contentItem(),name);
@@ -693,6 +695,33 @@ int main(int argc,char **argv)
         active->requestActivate();
         check(QTest::qWaitForWindowActive(active));
     };
+    if (folders) {
+        window->requestActivate();
+        check(QTest::qWaitForWindowActive(window));
+        const auto dismiss=[&](const QString &name) {
+            QObject *dialog=nullptr;
+            if (!QTest::qWaitFor([&] {
+                dialog=window->findChild<QObject *>(name);
+                return dialog && dialog->property("visible").toBool();
+            },2500)) qFatal("Missing %s from %s",qPrintable(name),qPrintable(window->title()));
+            check(dialog->property("parentWindow").value<QWindow *>()==window);
+#ifdef Q_OS_MACOS
+            if (app.platformName()=="cocoa") cancelFolderSheet(window);
+            else
+#endif
+                check(QMetaObject::invokeMethod(dialog,"reject"));
+            check(QTest::qWaitFor([&]{return !dialog->property("visible").toBool();}));
+        };
+        QTest::keyClick(window,Qt::Key_O,Qt::ControlModifier);
+        dismiss("repositoryFolder");
+        click("openRepository"); dismiss("repositoryFolder");
+        click("scanRepositories"); dismiss("scanFolder");
+        browser.open(root); wait();
+        click("openTab"); dismiss("repositoryFolder");
+        click("showRepositories"); click("openRepository"); dismiss("repositoryFolder");
+        window->close();
+        return 0;
+    }
     if (app.arguments().value(2)=="chrome") {
         const bool native=app.platformName()=="cocoa";
         const auto verify=[&](QQuickWindow *host) {

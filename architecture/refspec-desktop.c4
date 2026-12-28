@@ -42,7 +42,7 @@ model {
     }
     repositories = component 'Saved repositories' {
       metadata { source 'apps/refspec/src/repositories.cpp' qt 'apps/refspec/src/repositories.h' panel 'apps/refspec/src/Repositories.qml' sets 'apps/refspec/src/WorkspaceSets.qml' }
-      description 'Keep canonical worktree paths, groups and pins independently of tabs. Search saved labels without opening repositories. Restore named sets in order, opening only their focused model. Nested group commands reuse the same tab loader. A targeted refresh reads one repository. Import existing recent paths once. Removal affects only the listing.'
+      description 'Attach the Open and Scan folder pickers to the window that launched them. Accept a single project or scan the chosen directory. Cancel leaves the list unchanged. Keep canonical worktree paths, groups and pins independently of tabs. Search saved labels without opening repositories. Restore named sets in order, opening only their focused model. Nested group commands reuse the same tab loader. A targeted refresh reads one repository. Import existing recent paths once. Removal affects only the listing.'
     }
     commands = component 'Command bar and palette' {
       metadata { menu 'apps/refspec/src/ActionMenu.qml' flyout 'apps/refspec/src/MenuPanel.qml' glyphs 'apps/refspec/src/KeySymbol.qml' actions 'apps/refspec/src/Actions.js' source 'apps/refspec/src/CommandBar.qml' registry 'apps/refspec/src/Commands.js' forms 'apps/refspec/src/ActionSheet.qml' sync 'apps/refspec/src/SyncPanel.qml' feedback 'apps/refspec/src/TransferDisplay.qml' frame 'apps/refspec/src/PopupFrame.qml' picker 'apps/refspec/src/Picker.qml' choice 'apps/refspec/src/ChoiceKey.qml' hint 'apps/refspec/src/Tip.qml' placement 'apps/refspec/src/Hint.qml' }

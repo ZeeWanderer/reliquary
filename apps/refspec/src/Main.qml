@@ -365,6 +365,8 @@ RefspecWindow {
         id: chooser
         function open() { get().open() }
         sourceComponent: FolderDialog {
+            objectName: "repositoryFolder"
+            parentWindow: win
             title: "Open repository"
             onAccepted: win.browser.openFolder(selectedFolder)
         }
@@ -626,7 +628,7 @@ RefspecWindow {
                 }
             }
         }
-        Key { symbol: "plus"; hint: "Open repository  "+Commands.shortcut("open"); onClicked: chooser.open() }
+        Key { objectName: "openTab"; symbol: "plus"; hint: "Open repository  "+Commands.shortcut("open"); onClicked: chooser.open() }
         Item { Layout.fillWidth: true }
         Readout {
             backlight: win.work.writing ? Readout.Amber : Readout.Mint

@@ -354,6 +354,7 @@ RefspecWindow {
     }
     FolderDialog {
         id: pickFolder; objectName: "settingsFolder"
+        parentWindow: panel
         onAccepted: panel.change(panel.browseKey,panel.work.localFile(selectedFolder))
     }
     onSectionChanged: { refreshPrograms(); if (scroll) scroll.contentY=0; profileRequest=-1; imported=""; invalid="" }
