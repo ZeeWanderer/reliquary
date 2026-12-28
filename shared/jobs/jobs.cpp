@@ -15,6 +15,7 @@ module;
 #include <deque>
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <utility>
 
 module reliquary.jobs;

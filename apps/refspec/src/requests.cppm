@@ -22,7 +22,7 @@ bool request(QObject *owner, QString key, jobs::Priority priority, Read read, Pu
         [read=std::move(read),publish=std::move(publish),source](std::stop_token stopped) mutable {
             // Propagate runtime detachment and shutdown to Git subprocesses.
             // The UI may independently cancel a single generation of a read.
-            std::stop_callback bridge(stopped,[source]{source.request_stop();});
+            std::stop_callback bridge(stopped,[source]() mutable {source.request_stop();});
             return [publish=std::move(publish),result=read()]() mutable {
                 publish(std::move(result));
             };

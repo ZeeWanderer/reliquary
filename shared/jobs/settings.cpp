@@ -7,6 +7,7 @@ module;
 #include <QTimer>
 #include <algorithm>
 #include <memory>
+#include <stop_token>
 #include <utility>
 
 module reliquary.settings;
