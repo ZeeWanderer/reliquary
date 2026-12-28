@@ -39,8 +39,8 @@ model {
       description 'Select upstream Clang and its dependency scanner, the active macOS SDK and public Qt targets. Keep Metal shader source in the Qt packages. Refspec is the first enabled product. Release and Debug use separate bundle directories and share a Finder icon generated from the app SVG. Tests stay command-line programs.'
     }
     bundles = component 'macOS application bundles' {
-      metadata { source 'macos/install.cmake' publish 'tools/bundle-macos' paths 'macos/qt.conf' }
-      description 'Install plugin and QML paths relative to both Contents and Contents/MacOS before Qt deploys frameworks and signs the Release bundle. Qt chooses the latter prefix when launching the executable through the Applications link. Replace the staged copy only after deployment. Link it into Applications under the selected prefix. Update only links to this checkout. A failed deployment keeps the previous app available.'
+      metadata { source 'macos/install.cmake' selection 'macos/build.mk' publish 'tools/bundle-macos' paths 'macos/qt.conf' tests 'tests/configure-macos' }
+      description 'Install plugin and QML paths relative to both Contents and Contents/MacOS before Qt deploys frameworks and signs the Release bundle. Qt chooses the latter prefix when launching the executable through the Applications link. Replace the staged copy only after deployment. Install links the bundle into /Applications when writable or ~/Applications otherwise. Update checks both folders for links to this checkout and refreshes the bundle without creating links. An explicit destination limits both actions to that folder. A failed deployment keeps the previous app available.'
     }
     install = component 'Linux desktop installation' {
       metadata { source 'linux/install.cmake' selection 'tools/installed-linux' script 'tools/kwin-linux' tests 'tests/configure-linux' }

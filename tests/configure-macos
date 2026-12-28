@@ -6,8 +6,10 @@ source_dir=$1
 sandbox=$(mktemp -d "$2/macos-test.XXXXXXXX")
 trap 'rm -rf "$sandbox"' EXIT
 cd "$sandbox"
-unset MAKEFLAGS MFLAGS MAKEOVERRIDES FORCE_CONFIGURE PREFIX DESTDIR VCPKG_ROOT
+unset MAKEFLAGS MFLAGS MAKEOVERRIDES FORCE_CONFIGURE PREFIX APPLICATIONS VCPKG_ROOT
 export HOME="$PWD/Test User" PRESET=macos
+# Mirror both Applications directories inside the fixture, even on a Mac.
+export DESTDIR="$PWD/Test Root"
 export QT_ROOT_DIR="$PWD/Qt Kit" LLVM_ROOT="$PWD/LLVM"
 if [[ $(uname -s) == Darwin ]]; then
     SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
@@ -89,12 +91,17 @@ test -x bin/refspecd
 test "$(readlink bin/refspec)" != "$(readlink bin/refspecd)"
 invoke test refspec
 test -f tested
-link="$HOME/Applications/Refspec.app"
-invoke install refspec PREFIX="$PWD/Staged Apps"
-test -L "$PWD/Staged Apps/Applications/Refspec.app"
-test ! -e "$link"
+link="$DESTDIR/Applications/Refspec.app"
+personal="$DESTDIR$HOME/Applications/Refspec.app"
+mkdir -p "$DESTDIR/Applications"
+invoke install refspec PREFIX="/Staged Apps"
+test -L "$DESTDIR/Staged Apps/Applications/Refspec.app"
+test ! -L "$link"
+test ! -L "$personal"
 invoke install
 test -L "$link"
+test "$(readlink "$link")" = "$PWD/build/macos/stage/Refspec.app"
+test ! -L "$personal"
 test -f "$link/Contents/Info.plist"
 python3 - "$link/Contents/Info.plist" <<'PY'
 import plistlib, sys
@@ -111,8 +118,37 @@ test -f "$link/old"
 rm "$HOME/fail"
 invoke update refspec
 test ! -e "$link/old"
+mv build/macos/stage/Refspec.app old-bundle
+invoke update
+test -f "$link/Contents/deployed"
+
+# A user install stays updatable when the system folder becomes available.
 rm "$link"
-mkdir "$link"
+chmod a-w "$DESTDIR/Applications"
+# Some CI jobs run as root and can still write to a read-only directory.
+if [[ -w $DESTDIR/Applications ]]; then rmdir "$DESTDIR/Applications"; fi
+invoke install refspec
+test -L "$personal"
+test ! -L "$link"
+mkdir -p "$DESTDIR/Applications"
+chmod u+w "$DESTDIR/Applications"
+touch "$personal/old"
+invoke update PREFIX="/Other"
+invoke update APPLICATIONS="$PWD/Explicit Apps"
+test -f "$personal/old"
+invoke update
+test ! -e "$personal/old"
+test ! -L "$link"
+invoke install APPLICATIONS="$PWD/Explicit Apps"
+test -L "$PWD/Explicit Apps/Refspec.app"
+test ! -L "$link"
+rm "$personal"
+
+# Simulate another installer claiming the name while Qt is deploying.
+printf 'file(MAKE_DIRECTORY "%s")\n' "$link" >>deploy.cmake
+reject install
+test -d "$link"
+test ! -L "$link/Refspec.app"
 touch "$link/foreign"
 reject install
 invoke update

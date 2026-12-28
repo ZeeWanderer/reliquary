@@ -8,7 +8,7 @@
 
 From the [repository root](../../README.md#build-and-run), run `make install refspec`. To open a project directly, run `bin/refspec /path/to/project`.
 
-On macOS, drag a repository folder onto Refspec in Finder or use `open -a "$HOME/Applications/Refspec.app" /path/to/project`. A running window accepts the folder as a tab. macOS may ask for access to protected folders such as Documents.
+On macOS, drag a repository folder onto Refspec in Finder or run `open -a /Applications/Refspec.app /path/to/project`. If `/Applications` was read-only at install time, use `"$HOME/Applications/Refspec.app"` instead. The full path selects the installed app even when a Debug build is present. A running window accepts the folder as a tab. macOS may ask for access to protected folders such as Documents.
 
 **Mac shortcuts** use Command for Ctrl and Option for Alt in the instructions below. Use ⇧⌘H for HEAD, Control-Tab to switch projects and Control plus the grave accent key to open the terminal. ⌘M minimizes the window and ⌃⌘F toggles full screen.
 

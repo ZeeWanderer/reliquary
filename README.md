@@ -78,7 +78,11 @@ make install refspec
 
 The build uses upstream LLVM Clang 18+ with its matching `clang-scan-deps`, the active macOS SDK and Qt 6.10 or later. Set `LLVM_ROOT` and `QT_ROOT_DIR` to use your own kits. The first build downloads pinned KDE Syntax Highlighting sources if needed. Git LFS is optional for ordinary use and required for the LFS test.
 
-`make` builds Release and Debug. Run them as `bin/refspec` and `bin/refspecd`. Install deploys Qt frameworks, plugins and QML imports into an ad-hoc signed Release bundle in `build/macos/stage/` and links it into `~/Applications/`. Keep the checkout in place. Use `make update` to refresh links owned by this checkout.
+`make` builds Release and Debug. Run them as `bin/refspec` and `bin/refspecd`.
+
+`make install` creates a symlink at `/Applications/Refspec.app` if the folder is writable. Otherwise it uses `~/Applications/Refspec.app`. The link points to the ad-hoc signed Release bundle in `build/macos/stage/`, which includes Qt frameworks, plugins and QML imports. Keep the checkout in place.
+
+`make update` checks both folders for links to this checkout and refreshes the bundle in place. To use a different folder, pass the same `PREFIX` (for `PREFIX/Applications`) or `APPLICATIONS` (the exact folder) to both commands.
 
 To try the installed app without changing your Applications folder, run
 
@@ -90,7 +94,7 @@ codesign --verify --deep --strict build/macos/stage/Refspec.app
 build/preview/Applications/Refspec.app/Contents/MacOS/Refspec --capture build/preview/refspec.png
 ```
 
-Quit the app and reopen it to use the new build. The preview link and the home installation share the same staged bundle and [Refspec preferences](apps/refspec/README.md#local-files). The capture command tests direct launch through the link and uses temporary preferences.
+Quit the app and reopen it to use the new build. The preview link and the default installation share the same staged bundle and [Refspec preferences](apps/refspec/README.md#local-files). The capture command tests direct launch through the link and uses temporary preferences.
 
 ## Local files
 
