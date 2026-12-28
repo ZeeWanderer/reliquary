@@ -97,12 +97,11 @@ private:
 #include "windowplacement.moc"
 #endif
 
-static void createExpandedSurface(QWindow *host)
+static void createExpandedSurface(QWindow *host, QSize viewport)
 {
     if (host->handle() || !host->flags().testFlag(Qt::ExpandedClientAreaHint)) return;
     // Cocoa centers the content, then adds the title bar. Keep the viewport
     // on every native creation, including after close() on a retained window.
-    const auto viewport = host->size();
     host->create();
     if (host->size() != viewport) host->resize(viewport);
 }
@@ -112,8 +111,9 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
     if (!host) return;
     if (window) {
         if (window != host || host->isVisible()) return;
-        // Reuse the live geometry and the existing placement observers.
-        createExpandedSurface(host);
+        // Cocoa removes the title bar from the reported size after hiding.
+        // Reuse the viewport sampled before the surface was torn down.
+        createExpandedSurface(host, framed() ? normalSurfaceSize() : host->size());
         host->show();
         return;
     }
@@ -158,7 +158,7 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
     }
 
     window->resize(normalSurfaceSize());
-    createExpandedSurface(host);
+    createExpandedSurface(host, host->size());
     if (!reliquary::settingsLoaded()) {
         // The applied opening can be clamped to the available screen.
         // Use that actual normal size as the baseline for later edits.
@@ -172,9 +172,6 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
 #ifdef RELIQUARY_PLASMA
         if (primary) new PlacementBridge(this, normalPosition, window->size());
 #endif
-        connect(host, &QWindow::visibleChanged, this, [this](bool visible) {
-            if (!visible) save();
-        });
         connect(qGuiApp, &QCoreApplication::aboutToQuit, this, [this] {
             if (window && window->isVisible()) save();
         });
@@ -188,6 +185,9 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
         connect(host, &QWindow::widthChanged, settled, [settled] { settled->start(); });
         connect(host, &QWindow::heightChanged, settled, [settled] { settled->start(); });
     }
+    connect(host, &QWindow::visibleChanged, this, [this](bool visible) {
+        if (!visible) save();
+    });
     connect(host, &QWindow::visibilityChanged, this, &WindowPlacement::observeMode);
     if (fullscreen()) host->showFullScreen();
     else if (maximized()) host->showMaximized();
@@ -271,8 +271,9 @@ void WindowPlacement::rememberSize()
 
 void WindowPlacement::save()
 {
-    if (!window || group.isEmpty()) return;
+    if (!window) return;
     rememberSize();
+    if (group.isEmpty()) return;
     // A cold window can be maximized or fullscreened before settings arrive.
     // Its mode is an independent edit. Keep the previous normal bounds until
     // the user resizes, even if the settings read completed before close.
