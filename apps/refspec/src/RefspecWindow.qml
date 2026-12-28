@@ -8,7 +8,8 @@ import Reliquary.Desktop
 
 Window {
     id: frame
-    flags: Qt.Window | Qt.FramelessWindowHint
+    flags: chrome.flags
+    WindowChrome { id: chrome; Component.onCompleted: attach(frame) }
     color: "transparent"
     readonly property int rim: placement.framed ? 19 : 5
     readonly property alias headerHeight: header.height
@@ -92,14 +93,16 @@ Window {
             model: frame.placement.framed ? 2 : 0
             delegate: Column {
                 required property int index
-                x: index === 0 ? 5 : frame.width-15; y: 16; spacing: 7
+                x: index === 0 ? 5 : frame.width-15
+                y: chrome.nativeControls ? header.height : 16
+                spacing: 7
                 component Screw: Rectangle {
                     width: 10; height: 10; radius: 5; color: "#262832"; border.color: "#72747a"
                     Rectangle { anchors.centerIn: parent; rotation: -38; width: 6; height: 2; color: "#0d1013" }
                 }
                 Screw {}
                 Column {
-                    height: frame.height-72; spacing: 3; clip: true
+                    height: frame.height-parent.y-56; spacing: 3; clip: true
                     Repeater {
                         model: Math.floor(parent.height/7)
                         Rectangle { width: 10; height: 4; radius: 1; color: "#202126" }
@@ -119,7 +122,9 @@ Window {
             DragHandler { target: null; onActiveChanged: if (active) frame.startSystemMove() }
         }
         RowLayout {
+            objectName: "headerControls"
             anchors.fill: parent; spacing: 6
+            anchors.leftMargin: Math.max(0,chrome.leadingInset+12-header.x)
             RowLayout { id: leading; visible: children.length>0 }
             Image { source: "qrc:/refspec.svg"; sourceSize: Qt.size(36,36) }
             Label {
@@ -129,22 +134,25 @@ Window {
             Item { id: strip; Layout.fillWidth: true; Layout.fillHeight: true }
             Key {
                 objectName: "windowMinimize"; symbol: "min"; hint: "Minimize"
+                visible: !chrome.nativeControls
                 Layout.leftMargin: 12
                 KeySeparator { x: -10 }
                 onClicked: frame.placement.minimize()
             }
             Key {
                 objectName: "windowMaximize"; symbol: "max"; hint: frame.placement.framed ? "Maximize" : "Restore"
+                visible: !chrome.nativeControls
                 onClicked: frame.placement.toggleMaximized()
             }
             Key {
                 objectName: "windowClose"; symbol: "close"; hint: "Close window"
+                visible: !chrome.nativeControls
                 onClicked: frame.close()
             }
         }
     }
     Repeater {
-        model: frame.placement.framed ? [Qt.TopEdge,Qt.LeftEdge,Qt.RightEdge,Qt.BottomEdge,Qt.TopEdge | Qt.LeftEdge,Qt.TopEdge | Qt.RightEdge,Qt.BottomEdge | Qt.LeftEdge,Qt.BottomEdge | Qt.RightEdge] : []
+        model: frame.placement.framed && !chrome.nativeControls ? [Qt.TopEdge,Qt.LeftEdge,Qt.RightEdge,Qt.BottomEdge,Qt.TopEdge | Qt.LeftEdge,Qt.TopEdge | Qt.RightEdge,Qt.BottomEdge | Qt.LeftEdge,Qt.BottomEdge | Qt.RightEdge] : []
         ResizeHandle {
             host: frame; z: 2
             width: diagonal ? 15 : horizontal ? 6 : frame.width-30

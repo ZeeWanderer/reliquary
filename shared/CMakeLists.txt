@@ -52,13 +52,18 @@ qt_add_qml_module(reliquary_desktop STATIC
     SOURCES desktop/finishpreview.h desktop/shortcuttext.h desktop/wheelmotion.cpp desktop/wheelmotion.h
             desktop/resizedrag.cpp desktop/resizedrag.h
             desktop/sessionsettings.cpp desktop/sessionsettings.h
-            desktop/windowplacement.cpp desktop/windowplacement.h)
+            desktop/windowchrome.h desktop/windowplacement.cpp desktop/windowplacement.h)
+if(reliquary_platform STREQUAL "macos")
+    target_sources(reliquary_desktop PRIVATE desktop/cocoachrome.mm)
+    set_source_files_properties(desktop/cocoachrome.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    target_link_libraries(reliquary_desktop PRIVATE "${appkit}")
+endif()
 target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/finish.cppm desktop/wheel.cppm desktop/application.cppm
-    PRIVATE FILE_SET placement TYPE CXX_MODULES FILES desktop/placement.cppm
-    PRIVATE desktop/finish.cpp desktop/wheel.cpp desktop/placement.cpp desktop/application.cpp)
-# Scan native module consumers and generated units that include wheelmotion.h.
+    PRIVATE FILE_SET internals TYPE CXX_MODULES FILES desktop/placement.cppm desktop/windowchrome.cppm
+    PRIVATE desktop/finish.cpp desktop/wheel.cpp desktop/placement.cpp desktop/windowchrome.cpp desktop/application.cpp)
+# Scan native module consumers and generated units that include the QML headers.
 set_source_files_properties(desktop/finish.cpp desktop/application.cpp desktop/wheel.cpp desktop/wheelmotion.cpp
-    desktop/placement.cpp desktop/windowplacement.cpp desktop/sessionsettings.cpp
+    desktop/placement.cpp desktop/windowchrome.cpp desktop/windowplacement.cpp desktop/sessionsettings.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_qmltyperegistrations.cpp"
     PROPERTIES CXX_SCAN_FOR_MODULES ON)
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)

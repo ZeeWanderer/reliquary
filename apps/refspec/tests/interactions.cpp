@@ -1,5 +1,8 @@
 #include "browser.h"
 #include "testhome.h"
+#ifdef Q_OS_MACOS
+#include "windowcontrols_macos.h"
+#endif
 #include "repositories.h"
 #include "workspace.h"
 #include <algorithm>
@@ -20,6 +23,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSettings>
 #include <QStyleHints>
 #include <QSignalSpy>
@@ -571,13 +575,13 @@ int main(int argc,char **argv)
         QTest::keyClick(active,Qt::Key_Return);
         QTest::qWait(80);
     };
-    const auto settings=[&] {
+    const auto settings=[&](bool resize=true) {
         window->requestActivate();
         check(QTest::qWaitForWindowActive(window));
         QTest::keyClick(window,Qt::Key_Comma,Qt::ControlModifier);
         active=window->findChild<QQuickWindow *>("settingsWindow");
         check(active && QTest::qWaitForWindowActive(active));
-        active->resize(930,885);
+        if (resize) active->resize(930,885);
     };
     const auto closeSettings=[&](bool save=true) {
         if (save) click("saveSettings");
@@ -670,6 +674,64 @@ int main(int argc,char **argv)
         active->requestActivate();
         check(QTest::qWaitForWindowActive(active));
     };
+    if (app.arguments().value(2)=="chrome") {
+        const bool native=app.platformName()=="cocoa";
+        const auto verify=[&](QQuickWindow *host) {
+            check(host && QTest::qWaitForWindowExposed(host));
+            check(host->flags().testFlag(Qt::FramelessWindowHint)==!native);
+            for (auto name : {"windowMinimize","windowMaximize","windowClose"})
+                check(bool(visibleChild(host->contentItem(),name))==!native);
+#ifdef Q_OS_MACOS
+            if (native) {
+                check(host->flags().testFlag(Qt::ExpandedClientAreaHint));
+                auto *row=visibleChild(host->contentItem(),"headerControls");
+                check(row);
+                checkTrafficLights(host,row->mapToScene({0,0}).x());
+            }
+#endif
+        };
+        verify(window);
+        window->resize(window->minimumSize());
+        QTest::qWait(100);
+        verify(window);
+#ifdef Q_OS_MACOS
+        if (native) {
+            checkFullScreenShortcut(window);
+            verify(window);
+        }
+#endif
+        settings(false);
+        const auto opening=QSize(835,715).boundedTo(active->screen()->availableGeometry().size())
+                                         .expandedTo(active->minimumSize());
+        check(active->size()==opening);
+        verify(active);
+        if (!native) closeSettings(false);
+#ifdef Q_OS_MACOS
+        else {
+            check(nativeWindowAction(active,"windowMaximize"));
+            check(QTest::qWaitFor([&]{return active->visibility()==QWindow::Maximized;}));
+            verify(active);
+            check(nativeWindowAction(active,"windowMaximize"));
+            check(QTest::qWaitFor([&]{return active->visibility()==QWindow::Windowed && active->size()==opening;}));
+            check(nativeWindowAction(active,"windowMinimize"));
+            check(QTest::qWaitFor([&]{return active->visibility()==QWindow::Minimized;}));
+            active->showNormal();
+            check(QTest::qWaitForWindowExposed(active));
+            verify(active);
+            check(nativeWindowAction(active,"windowClose"));
+            check(QTest::qWaitFor([&]{return !active->isVisible();}));
+            active=window;
+        }
+#endif
+        window->requestActivate();
+        check(QTest::qWaitForWindowActive(window));
+        click("detachCommit"); wait();
+        auto *snapshot=window->findChild<QQuickWindow *>("snapshotWindow");
+        verify(snapshot);
+        snapshot->close();
+        window->close();
+        return 0;
+    }
     if (app.arguments().value(2)=="menus") {
         git({"tag","start"});
         save("score.txt","second\n");
@@ -976,29 +1038,30 @@ int main(int argc,char **argv)
         shot("fetch-panel");
         click("syncCancel");
 #ifdef Q_OS_MACOS
-        // Queued pointer events can still use the old local coordinates.
-        // The second event at the same screen position must not move us again.
-        const auto beforeDrag=window->geometry();
-        const QPoint grip(9,9), move(50,30);
-        QTest::mousePress(window,Qt::LeftButton,{},grip);
-        QTest::mouseMove(window,grip+move);
-        const auto original=beforeDrag.adjusted(move.x(),move.y(),0,0);
-        check(window->geometry()==original);
-        QMouseEvent queued(QEvent::MouseMove,grip+move,beforeDrag.topLeft()+grip+move,
-                           Qt::NoButton,Qt::LeftButton,{});
-        QCoreApplication::sendEvent(window,&queued);
-        check(window->geometry()==original);
-        QTest::mouseRelease(window,Qt::LeftButton,{},grip);
-        // Clamp the other corner on release even without a final move.
-        const QPoint corner(window->width()-8,window->height()-8);
-        QTest::mousePress(window,Qt::LeftButton,{},corner);
-        QTest::mouseMove(window,corner-QPoint(60,40));
-        check(window->geometry()==original.adjusted(0,0,-60,-40));
-        QTest::mouseRelease(window,Qt::LeftButton,{},QPoint(200,200));
-        check(window->size()==window->minimumSize() && window->position()==original.topLeft());
-#else
-        window->resize(860,540);
+        if (window->flags().testFlag(Qt::FramelessWindowHint)) {
+            // Queued pointer events can still use the old local coordinates.
+            // The second event at the same screen position must not move us again.
+            const auto beforeDrag=window->geometry();
+            const QPoint grip(9,9), move(50,30);
+            QTest::mousePress(window,Qt::LeftButton,{},grip);
+            QTest::mouseMove(window,grip+move);
+            const auto original=beforeDrag.adjusted(move.x(),move.y(),0,0);
+            check(window->geometry()==original);
+            QMouseEvent queued(QEvent::MouseMove,grip+move,beforeDrag.topLeft()+grip+move,
+                               Qt::NoButton,Qt::LeftButton,{});
+            QCoreApplication::sendEvent(window,&queued);
+            check(window->geometry()==original);
+            QTest::mouseRelease(window,Qt::LeftButton,{},grip);
+            // Clamp the other corner on release even without a final move.
+            const QPoint corner(window->width()-8,window->height()-8);
+            QTest::mousePress(window,Qt::LeftButton,{},corner);
+            QTest::mouseMove(window,corner-QPoint(60,40));
+            check(window->geometry()==original.adjusted(0,0,-60,-40));
+            QTest::mouseRelease(window,Qt::LeftButton,{},QPoint(200,200));
+            check(window->size()==window->minimumSize() && window->position()==original.topLeft());
+        }
 #endif
+        window->resize(860,540);
         QTest::qWait(200);
         click("command-push"); wait(); shot("small-push");
         const auto dismiss=item("syncCancel")->mapRectToScene(item("syncCancel")->boundingRect());

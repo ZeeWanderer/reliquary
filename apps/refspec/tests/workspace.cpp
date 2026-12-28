@@ -1,5 +1,8 @@
 #include "browser.h"
 #include "testhome.h"
+#ifdef Q_OS_MACOS
+#include "windowcontrols_macos.h"
+#endif
 #include "repositories.h"
 #include "workspace.h"
 #include <algorithm>
@@ -1638,7 +1641,7 @@ int main(int argc,char **argv)
     check(work.options()["themes"].toStringList().contains("Atom One Dark"));
     auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
     check(settings && QTest::qWaitForWindowExposed(settings));
-    check(settings->flags().testFlag(Qt::FramelessWindowHint));
+    check(settings->flags().testFlag(Qt::FramelessWindowHint)==(app.platformName()!="cocoa"));
     check(settings->transientParent()==window && settings->modality()==Qt::NonModal);
     QTest::qWait(120);
     if (qEnvironmentVariableIsSet("REFSPEC_SHOTS"))
@@ -1646,6 +1649,9 @@ int main(int argc,char **argv)
     check(!visibleChild(window->contentItem(),"command-settings"));
     const auto preference = [&](const QString &id) {
         QTest::qWait(38);
+#ifdef Q_OS_MACOS
+        if (app.platformName()=="cocoa" && nativeWindowAction(settings,id)) return;
+#endif
         auto *item=visibleChild(settings->contentItem(),id);
         if (!item || !item->isEnabled()) qFatal("Missing or disabled preference %s",qPrintable(id));
         QTest::mouseClick(settings,Qt::LeftButton,Qt::NoModifier,item->mapToScene(item->boundingRect().center()).toPoint());

@@ -3,6 +3,11 @@
 set(RELIQUARY_PLASMA OFF)
 set(reliquary_shader_targets NOGLSL NOHLSL) # Keep Metal source for the Cocoa scene graph.
 set(qt_requirement 6.10)
+# The packaging fixture can also load this profile on a Linux host.
+if(CMAKE_HOST_APPLE)
+    enable_language(OBJCXX)
+    find_library(appkit AppKit REQUIRED)
+endif()
 # Headers only, pinned to the same release as the Linux manifest.
 include(FetchContent)
 FetchContent_Declare(reliquary_taskflow

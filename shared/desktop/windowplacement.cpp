@@ -140,7 +140,15 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
         emit modeChanged();
     }
 
-    window->resize(normalSurfaceSize());
+    const auto openingSize = normalSurfaceSize();
+    window->resize(openingSize);
+    if (host->flags().testFlag(Qt::ExpandedClientAreaHint) && !host->handle()) {
+        // Cocoa centers the initial content size, then adds the title bar to
+        // it. Restore the requested viewport before mapping the expanded view
+        // so a saved window does not grow by a title bar on every launch.
+        host->create();
+        if (host->size() != openingSize) host->resize(openingSize);
+    }
     if (!reliquary::settingsLoaded()) {
         // The applied opening can be clamped to the available screen.
         // Use that actual normal size as the baseline for later edits.

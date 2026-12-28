@@ -50,6 +50,14 @@ model {
       metadata { source 'linux/kwin/reliquary-placement/contents/code/main.js' package 'linux/kwin/reliquary-placement/metadata.json' }
       description 'Capture output-relative logical coordinates before maximizing a Reliquary main window. On a maximized relaunch, supply the rectangle at the first restore before KWin configures the window. Leave interactive moves, tiling and incompatible outputs to the compositor.'
     }
+    windowChrome = component 'Window controls' {
+      metadata {
+        api 'shared/desktop/windowchrome.cppm' source 'shared/desktop/windowchrome.cpp'
+        qt 'shared/desktop/windowchrome.h' cocoa 'shared/desktop/cocoachrome.mm'
+        tests 'apps/refspec/tests/interactions.cpp' nativeTests 'apps/refspec/tests/windowcontrols_macos.mm'
+      }
+      description 'Select the frame before opening the surface. On Cocoa extend the client area through a transparent title bar. AppKit places the standard buttons in a unified toolbar. Preserve the system title and hide its text. Reserve the measured button extent in logical coordinates and remeasure after state or safe area changes. Other backends use the application frame.'
+    }
     placement = component 'Window placement' {
       metadata {
         opening 'shared/desktop/WindowFit.qml' source 'shared/desktop/windowplacement.cpp'
@@ -168,7 +176,7 @@ views {
   }
   view desktopIntegration {
     title 'Launchers and shared desktop behavior'
-    include reliquary.install, reliquary.bundles, reliquary.kwin, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion
+    include reliquary.install, reliquary.bundles, reliquary.kwin, reliquary.desktop, reliquary.activation, reliquary.windowChrome, reliquary.placement, reliquary.popups, reliquary.motion
     include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.window, linuxApp.bookWindow, linuxApp.caseView
     include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
     include refspecApp.launcher, refspecApp.main, refspecApp.window, refspecApp.dashboard

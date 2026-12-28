@@ -10,6 +10,8 @@ From the [repository root](../../README.md#build-and-run), run `make install ref
 
 On macOS, drag a repository folder onto Refspec in Finder or run `open -a /Applications/Refspec.app /path/to/project`. If `/Applications` was read-only at install time, use `"$HOME/Applications/Refspec.app"` instead. The full path selects the installed app even when a Debug build is present. A running window accepts the folder as a tab. macOS may ask for access to protected folders such as Documents.
 
+The workspace, Settings and detached inspectors use the standard macOS window buttons at the top left. Drag an empty part of the header to move the window. Double-click there to zoom or restore it.
+
 **Mac shortcuts** use Command for Ctrl and Option for Alt in the instructions below. Use ⇧⌘H for HEAD, Control-Tab to switch projects and Control plus the grave accent key to open the terminal. ⌘M minimizes the window and ⌃⌘F toggles full screen.
 
 **Repositories** (Ctrl+R) searches saved projects, including closed tabs. Use **Scan folder** to add several at once.
