@@ -20,13 +20,13 @@ model {
           guard 'Wait for a locked Git operation to finish'
           result 'Close once catalogue writes and the latest draft have finished'
           recovery 'Escape or another edit cancels a pending close. A failed save leaves the window open with the draft intact'
-          evidence ['source guard apps/tracker/src/Main.qml#L156-L189@b1a5f9bbc24beeef', 'test recovery apps/tracker/tests/responsiveness.cpp#L148-L165@9e008d6169fc95f7', 'test result apps/tracker/tests/responsiveness.cpp#L167-L183@0f557b61a6090a96']
+          evidence ['source guard apps/tracker/src/Main.qml#L158-L191@b1a5f9bbc24beeef', 'test recovery apps/tracker/tests/responsiveness.cpp#L148-L165@9e008d6169fc95f7', 'test result apps/tracker/tests/responsiveness.cpp#L167-L183@0f557b61a6090a96']
         }
       }
       search = component 'Search within the tray' {
         metadata {
           interaction 'search' surface 'Recessed search field' gesture 'Ctrl+F or click and type'
-          evidence ['source surface apps/tracker/src/Main.qml#L278-L322@cfe6fea63c6b0c92', 'test recovery apps/tracker/tests/window.cpp#L252-L269@7eb0a32f335402ec', 'test result apps/tracker/tests/responsiveness.cpp#L76-L87@e8e99af56fb0fba9']
+          evidence ['source surface apps/tracker/src/Main.qml#L280-L324@cfe6fea63c6b0c92', 'test recovery apps/tracker/tests/window.cpp#L252-L269@7eb0a32f335402ec', 'test result apps/tracker/tests/responsiveness.cpp#L76-L87@e8e99af56fb0fba9']
           input 'Title, alias, author, link or ID' result 'Accept text during startup and filter the loaded tray with the current query'
           recovery 'Clear the field and keep keyboard focus in search'
         }
@@ -34,7 +34,7 @@ model {
       drafts = component 'Return to unfinished work' {
         metadata {
           interaction 'drafts' surface 'Drafts key' gesture 'Click Drafts'
-          evidence ['source gesture apps/tracker/src/Main.qml#L325-L333@725af7b97cc11b03', 'test recovery apps/tracker/tests/clipboard.cpp#L500-L507@80fc0f386864441d']
+          evidence ['source gesture apps/tracker/src/Main.qml#L327-L335@725af7b97cc11b03', 'test recovery apps/tracker/tests/clipboard.cpp#L500-L507@80fc0f386864441d']
           guard 'Pending work or already viewing drafts' result 'Mark the key and list existing and new working copies'
           recovery 'Press the same key to restore the previous filters, selection and offset'
         }
@@ -42,7 +42,7 @@ model {
       create = component 'Create a card' {
         metadata {
           interaction 'create' surface 'New card key or empty tray slip' gesture 'Click New card or press Ctrl+N'
-          evidence ['source result apps/tracker/src/Main.qml#L138-L145@2f1b48d58b1a8e7f', 'test result apps/tracker/tests/clipboard.cpp#L71-L99@5abb4d39412df062']
+          evidence ['source result apps/tracker/src/Main.qml#L140-L147@2f1b48d58b1a8e7f', 'test result apps/tracker/tests/clipboard.cpp#L71-L99@5abb4d39412df062']
           guard 'Drawer idle' result 'Keep previous work and focus the new title in the current media type or Novel'
           recovery 'Cancel just this card'
         }
@@ -55,7 +55,7 @@ model {
       filter = component 'Narrow the tray' {
         metadata {
           interaction 'filter' surface 'Media dividers and status strip' gesture 'Choose media then status'
-          evidence ['source gesture apps/tracker/src/Tray.qml#L250-L265@1e7af815699e5d7b', 'test recovery apps/tracker/tests/clipboard.cpp#L339-L348@f1164f94b1bde06b']
+          evidence ['source gesture apps/tracker/src/Tray.qml#L266-L281@1e7af815699e5d7b', 'test recovery apps/tracker/tests/clipboard.cpp#L339-L348@f1164f94b1bde06b']
           result 'Show matching cards and a raised divider' recovery 'Clear filters on the empty paper slip'
         }
       }
@@ -78,8 +78,8 @@ model {
       sort = component 'Reapply the order' {
         metadata {
           interaction 'sort' surface 'Sort label on the filter strip' gesture 'Choose Recent, Title or Type'
-          evidence ['source gesture apps/tracker/src/Tray.qml#L272-L289@53405e3dbe3183a9', 'source recovery apps/tracker/src/PaperMenu.qml#L17-L21@93c1152ac1f76ea2']
-          result 'Reorder the matching rows, including pending changes to Recent order'
+          evidence ['source gesture apps/tracker/src/Tray.qml#L288-L305@53405e3dbe3183a9', 'source recovery apps/tracker/src/PaperMenu.qml#L17-L21@93c1152ac1f76ea2', 'source result apps/tracker/src/catalogue.cpp#L74-L107@857a1b374f39cd3b', 'test result apps/tracker/tests/folders.cpp#L73-L85@7f0f58b1de116c7d']
+          result 'Sort covers alongside cards. Recent uses the latest personal edit among matching members, with title-only matches last. Title uses the cover name. Type groups covers with anime by title'
           recovery 'Click the sort label again or dismiss with Escape'
         }
       }
@@ -149,7 +149,7 @@ model {
       parts = component 'Arrange releases' {
         metadata {
           interaction 'parts' surface 'Parts ledger' gesture 'Open Parts from an anime card'
-          evidence ['source surface apps/tracker/src/PartsEditor.qml#L80-L93@97fa962ecada96d7', 'source choice apps/tracker/src/PartsEditor.qml#L182-L197@720267e9f968e6ed', 'source result apps/tracker/src/drawer.cpp#L1195-L1221@3681d48e9bd4d4df', 'test result apps/tracker/tests/clipboard.cpp#L684-L713@bd5dcfd43358e107', 'test recovery apps/tracker/tests/clipboard.cpp#L540-L556@b5c960990a5cb11d']
+          evidence ['source surface apps/tracker/src/PartsEditor.qml#L80-L93@97fa962ecada96d7', 'source choice apps/tracker/src/PartsEditor.qml#L182-L197@720267e9f968e6ed', 'source result apps/tracker/src/drawer.cpp#L1238-L1264@3681d48e9bd4d4df', 'test result apps/tracker/tests/clipboard.cpp#L684-L713@bd5dcfd43358e107', 'test recovery apps/tracker/tests/clipboard.cpp#L540-L556@b5c960990a5cb11d']
           guard 'Saved, writable anime card outside edit mode'
           choice 'Keep a single position or map it to watched counts'
           result 'Preview numbered ranges, aired episodes, Progress and Latest before saving'
@@ -160,7 +160,7 @@ model {
       save = component 'Save the visible draft' {
         metadata {
           interaction 'save' surface 'Double-rule action below the page' gesture 'Click Save or press Ctrl+S'
-          evidence ['source surface apps/tracker/src/PaperAction.qml#L6-L55@cfcf29f0b26c5c6d', 'source result apps/tracker/src/drawer.cpp#L1075-L1086@b69bc0b1399fbfc7', 'test recovery apps/tracker/tests/clipboard.cpp#L218-L222@0fb8aef9d8232c21', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4', 'test result apps/tracker/tests/responsiveness.cpp#L92-L108@946ae5e2cbb44e47', 'test recovery apps/tracker/tests/responsiveness.cpp#L142-L165@f20edd3c8e56ef00']
+          evidence ['source surface apps/tracker/src/PaperAction.qml#L6-L55@cfcf29f0b26c5c6d', 'source result apps/tracker/src/drawer.cpp#L1118-L1129@b69bc0b1399fbfc7', 'test recovery apps/tracker/tests/clipboard.cpp#L218-L222@0fb8aef9d8232c21', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4', 'test result apps/tracker/tests/responsiveness.cpp#L92-L108@946ae5e2cbb44e47', 'test recovery apps/tracker/tests/responsiveness.cpp#L142-L165@f20edd3c8e56ef00']
           guard 'An editable draft and an idle drawer'
           result 'Check the original revision. Retire only the confirmed draft version and preserve any later selection'
           recovery 'Keep invalid or conflicting edits. Escape cannot discard a submitted draft'
@@ -169,7 +169,7 @@ model {
       batch = component 'Save all drafts' {
         metadata {
           interaction 'saveAll' surface 'Drafts strip or catalogue menu' gesture 'Save all or Ctrl+Shift+S'
-          evidence ['source result apps/tracker/src/drawer.cpp#L1088-L1147@261f9253db87e380', 'test recovery apps/tracker/tests/clipboard.cpp#L576-L595@86e986c2c0d1dfa5']
+          evidence ['source result apps/tracker/src/drawer.cpp#L1131-L1190@261f9253db87e380', 'test recovery apps/tracker/tests/clipboard.cpp#L576-L595@86e986c2c0d1dfa5']
           result 'Validate all drafts independently, including filtered entries'
           recovery 'List failures in a report and retain the affected drafts'
         }
@@ -209,7 +209,7 @@ model {
       settings = component 'Settings window' {
         metadata {
           interaction 'settings' surface 'Separate cabinet with Appearance, Startup and Providers dividers' gesture 'Settings, Ctrl+, or a missing-key prompt'
-          evidence ['source surface apps/tracker/src/Preferences.qml#L74-L101@e25b205dabf60d06', 'source gesture apps/tracker/src/Main.qml#L238-L238@cc7e5fea8b2283b9', 'source gesture apps/tracker/src/Main.qml#L379-L379@ccb99fabe0065664', 'source result apps/tracker/src/Preferences.qml#L101-L125@cf614eea73413968', 'test recovery apps/tracker/tests/folders.cpp#L211-L224@30ef3602afaf8a04', 'test result apps/tracker/tests/responsiveness.cpp#L128-L140@f3e59211916b57ab']
+          evidence ['source surface apps/tracker/src/Preferences.qml#L74-L101@e25b205dabf60d06', 'source gesture apps/tracker/src/Main.qml#L240-L240@cc7e5fea8b2283b9', 'source gesture apps/tracker/src/Main.qml#L381-L381@ccb99fabe0065664', 'source result apps/tracker/src/Preferences.qml#L101-L125@cf614eea73413968', 'test recovery apps/tracker/tests/folders.cpp#L245-L258@30ef3602afaf8a04', 'test result apps/tracker/tests/responsiveness.cpp#L128-L140@f3e59211916b57ab']
           result 'Raise the open draft or load the latest request into Appearance. A missing-key prompt focuses Providers when ready. Save local defaults before the separate provider key'
           recovery 'Cancel or skip series during a batch refresh. A failed key write leaves confirmed settings intact'
           source 'apps/tracker/src/Preferences.qml'
@@ -218,7 +218,7 @@ model {
       refresh = component 'Check matching records' {
         metadata {
           interaction 'refresh' surface 'Refresh results confirmation sheet' gesture 'Confirm the current scope'
-          evidence ['source guard apps/tracker/src/drawer.cpp#L1252-L1277@50142d1198211a6f', 'test result apps/tracker/tests/refresh.cpp#L187-L195@fdb8a51c6f90d2b6', 'test result apps/tracker/tests/refresh.cpp#L197-L214@e469d4f7a59574fe']
+          evidence ['source guard apps/tracker/src/drawer.cpp#L1295-L1320@50142d1198211a6f', 'test result apps/tracker/tests/refresh.cpp#L187-L195@fdb8a51c6f90d2b6', 'test result apps/tracker/tests/refresh.cpp#L197-L214@e469d4f7a59574fe']
           guard 'Live catalogue and matching cards' result 'Refresh linked cards and skip unfinished edits'
           recovery 'Stop outstanding requests and review completed updates and failures in the report'
         }

@@ -8,8 +8,10 @@ class Drawer final : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QVariantMap preferences READ preferences NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList folders READ folders NOTIFY foldersChanged)
-    Q_PROPERTY(QAbstractItemModel *loose READ loose CONSTANT)
-    Q_PROPERTY(int looseCount READ looseCount NOTIFY looseChanged)
+    Q_PROPERTY(QAbstractItemModel *trayModel READ trayModel CONSTANT)
+    Q_PROPERTY(int trayCount READ trayCount NOTIFY trayChanged)
+    Q_PROPERTY(QVariantMap folderRows READ folderRows NOTIFY trayChanged)
+    Q_PROPERTY(int traySelection READ traySelection NOTIFY traySelectionChanged)
     Q_PROPERTY(bool suspended READ suspended WRITE setSuspended)
     Q_PROPERTY(QVariantMap current READ current NOTIFY selectionChanged)
     Q_PROPERTY(int selected READ selected NOTIFY selectionChanged)
@@ -56,11 +58,13 @@ public:
     Q_INVOKABLE QString saveFolder(QVariantMap folder, bool remove = false);
     Q_INVOKABLE QVariantMap member(const QString &id) const;
     Q_INVOKABLE bool markComplete(const QString &id, bool completed);
-    QAbstractItemModel *loose() const;
-    int looseCount() const;
+    QAbstractItemModel *trayModel() const;
+    int trayCount() const;
+    QVariantMap folderRows() const;
+    int traySelection() const;
     Q_INVOKABLE int sourceRow(int row) const;
-    Q_INVOKABLE int looseRow(int row) const;
-    Q_INVOKABLE void pickingFolder(const QString &id);
+    Q_INVOKABLE QString folderAt(int row) const;
+    Q_INVOKABLE void pickingFolder(bool picking, const QString &id);
     bool tmdbConfigured() const;
     bool saveTmdbKey(const QString &key);
     Q_INVOKABLE void openCatalogue(const QString &directory);
@@ -106,7 +110,8 @@ signals:
     void comparisonReady(const QVariantList &results);
     void finishReady(int ticket, const QVariantMap &data);
     void foldersChanged();
-    void looseChanged();
+    void trayChanged();
+    void traySelectionChanged();
     void tmdbRequired(bool all);
     void selectionChanged();
     void resultsChanged();
@@ -121,6 +126,7 @@ private:
     struct Scan;
     enum class Read { Reload, Choose, Watch };
     void rebuild(Scan *scan);
+    void rebuildTray(bool replaced = false, int removed = -1);
     void projectRows(bool replaced = false);
     bool editSource(int source, const QVariantMap &changes, const QString &key);
     void updateSource(int source);

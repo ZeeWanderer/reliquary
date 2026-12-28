@@ -25,12 +25,12 @@ QtObject {
     readonly property var watched: ids.filter(key => cards[key]?.status==="completed")
     readonly property int done: watched.length
     readonly property string next: ids.find(key => !cards[key]?.unavailable && !watched.includes(key)) || ""
-    readonly property string member: ids.includes(manager.cardId) ? manager.cardId : ""
+    readonly property string member: ids.includes(manager.cardId) && !cards[manager.cardId]?.unavailable ? manager.cardId : ""
     readonly property bool active: !!member || (!manager.cardId && manager.covers[manager.tray.kind]===folderId)
     readonly property string term: manager.tray.query.trim().toLowerCase()
     readonly property var matches: ids.filter(key => cards[key]?.shown && !cards[key]?.unavailable)
-    readonly property bool listed: manager.browsing && (matches.length>0 ||
-        (!manager.tray.status && title.toLowerCase().includes(term)))
+    readonly property int trayRow: drawer.folderRows[folderId] ?? -1
+    readonly property bool listed: manager.browsing && trayRow>=0
     property bool arranging: false
     property var draft: []
     property string name

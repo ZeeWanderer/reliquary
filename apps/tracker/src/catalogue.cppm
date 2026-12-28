@@ -7,6 +7,19 @@ export module tracker.catalogue;
 import tracker.store;
 
 export namespace tracker {
+// Cover rows have no actionable card index. The reverse map also locates
+// a member's cover when the user returns to it from another tab.
+struct TrayLayout {
+    struct Row {
+        int card = -1;
+        QString folder;
+        bool operator==(const Row &) const = default;
+    };
+    QList<Row> rows;
+    QList<int> positions;
+    QVariantMap covers;
+};
+
 // The row number here indexes the catalogue, independent of the tray's filter.
 // Only catalogue membership or release mapping changes require a new index.
 class CatalogueIndex {
@@ -25,6 +38,7 @@ class CatalogueIndex {
     QList<int> ordered;
     QString ordering;
     QHash<QString,int> reviewCounts;
+    int compareTitle(const Key &card, const QString &kind, const QString &title) const;
 
 public:
     QHash<QString,int> byId;
@@ -40,9 +54,11 @@ public:
     bool before(int a, int b) const;
 
     const QList<int> &sorted(const QString &order);
+    TrayLayout tray(const QList<int> &visible, const QList<int> &positions, const QJsonArray &folders,
+                    const QString &text, const QString &status, bool picking, const QString &editing) const;
 
     // Progress, metadata and ordinary edits keep the same release IDs.
-    void update(int source, const Card &card);
+    bool update(int source, const Card &card);
 
     bool accepts(int source, const Card &card, const QString &kind, const QString &status, const CardQuery &query);
 };

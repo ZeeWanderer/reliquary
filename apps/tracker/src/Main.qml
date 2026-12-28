@@ -111,6 +111,8 @@ ApplicationWindow {
     function protects(id) { return !!id && draftKeys.includes(id) }
     function inspectRow(row) {
         if (files.locked) return
+        const folder = tray.folderAt(row)
+        if (folder) { files.cover(folder); return }
         const target = tray.rowKey(row)
         if (!target) return
         files.clearCover()

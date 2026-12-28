@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQml.Models
 import "Materials.js" as Materials
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -15,10 +16,24 @@ Item {
     readonly property var drawer: ui.drawer
     readonly property var files: ui.filing
     readonly property bool picking: files.picking
-    readonly property bool folded: files.books.length>0 && !archived && !draftsOnly
+    readonly property bool folded: files.books.length>0 && (files.browsing || picking)
     readonly property real offsetTop: catalogueScroll.offset
     function restoreOffset(n) { Qt.callLater(function() { list.forceLayout(); catalogueScroll.seek(n) }) }
     function source(row) { return folded ? drawer.sourceRow(row) : row }
+    function folderAt(row) {
+        const id = folded ? drawer.folderAt(row) : ""
+        return id ? files.books.find(book => book.folderId===id) : null
+    }
+    function revealFolder(book) {
+        Qt.callLater(function() {
+            if (!book?.active || !book.listed) return
+            list.forceLayout()
+            list.positionViewAtIndex(book.trayRow,ListView.Contain)
+            // Contain aligns a tall folder at its cover. Restore the film
+            // after that final scroll when returning to a tab.
+            if (book.member) list.itemAtIndex(book.trayRow)?.item?.revealSelection()
+        })
+    }
     function indexOf(id) {
         for (let i=0; i<count; ++i) if (rowKey(i)===id) return i
         return -1
@@ -37,7 +52,7 @@ Item {
     readonly property bool archived: status === "archive"
     readonly property bool draftsOnly: status === "drafts"
     ListModel { id: draftRows; dynamicRoles: true }
-    readonly property int count: draftsOnly ? draftRows.count : folded ? drawer.looseCount : drawer.count
+    readonly property int count: draftsOnly ? draftRows.count : folded ? drawer.trayCount : drawer.count
     function rowKey(row) {
         if (row < 0 || row >= count) return ""
         return draftsOnly ? draftRows.get(row).summary.id : drawer.rowId(source(row))
@@ -112,7 +127,8 @@ Item {
         apply()
         if (!draftsOnly && !picking) {
             if (!ui.writing) ui.showSelection()
-            if (drawer.selected>=0) revealCard(drawer.current.id)
+            if (files.current) revealFolder(files.current)
+            else if (drawer.selected>=0) revealCard(drawer.current.id)
         }
     }
     function openArchive() {
@@ -317,19 +333,32 @@ Item {
                 // outlive its index when a search resets the model mid-scroll.
                 reuseItems: true
                 cacheBuffer: 0
-                model: tray.draftsOnly ? draftRows : tray.folded ? tray.drawer.loose : tray.drawer
-                header: Column {
-                    width: list.width
-                    Repeater {
-                        model: tray.files.books
-                        FolderPocket { width: list.width; trayList: list }
-                    }
-                }
+                // Keep the chooser installed until the last cover has left
+                // the view. Plain cards and drafts share the same delegate.
+                delegate: tray.folded || model===tray.drawer.trayModel ? mixedDelegate : cardDelegate
+                Component { id: cardDelegate; CardRow {} }
+                model: tray.draftsOnly ? draftRows : tray.folded ? tray.drawer.trayModel : tray.drawer
                 currentIndex: tray.picking ? -1 : tray.draftsOnly ? tray.draftIndex(tray.ui.paperKey) :
-                    tray.folded ? tray.drawer.looseRow(tray.drawer.selected) : tray.drawer.selected
+                    tray.folded ? (tray.files.current?.trayRow ?? tray.drawer.traySelection) : tray.drawer.selected
+                DelegateChooser {
+                    id: mixedDelegate
+                    role: "isFolder"
+                    DelegateChoice {
+                        roleValue: true
+                        delegate: Loader {
+                            id: coverRow
+                            required property string folderId
+                            readonly property var book: tray.files.books.find(b => b.folderId===folderId) ?? null
+                            width: list.width
+                            active: !!book
+                            sourceComponent: FolderPocket { book: coverRow.book; trayList: list }
+                        }
+                    }
+                    DelegateChoice { delegate: cardDelegate }
+                }
                 keyNavigationEnabled: false
                 function context(row, pos) {
-                    if (row < 0 || tray.draftsOnly || tray.picking) return
+                    if (row < 0 || tray.draftsOnly || tray.picking || tray.source(row)<0) return
                     catalogueScroll.stop()
                     tray.ui.inspectRow(row)
                     list.forceActiveFocus()
@@ -446,7 +475,7 @@ Item {
                         onTriggered: tray.drawer.edit({archived:!rowMenu.card.archived},false)
                     }
                 }
-                delegate: Item {
+                component CardRow: Item {
                     id: row
                     required property var summary
                     required property int index
@@ -555,7 +584,7 @@ Item {
         }
         Rectangle {
             id: emptyNotice
-            visible: !tray.count && !tray.files.hasFolders
+            visible: !tray.count
             anchors.centerIn: parent; anchors.horizontalCenterOffset: -14
             width: Math.min(parent.width-62,372); height: message.height+46
             radius: 3; color: tray.paperFinish.notice; border.color: "#b69d75"

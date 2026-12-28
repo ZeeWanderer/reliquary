@@ -36,7 +36,7 @@ model {
         guard 'Open draft, current request and readable ink on the selected stock'
         result 'Preview the cabinet, Settings and owned sheets together. Save the choice locally'
         recovery 'Dismiss the innermost popup first. Cancel, Escape or window close restores the last confirmed choice. Reload a stale draft'
-        evidence ['source surface apps/tracker/src/Preferences.qml#L263-L278@50bb7cd0ca90e260', 'test result apps/tracker/tests/clipboard.cpp#L76-L97@6f486210c018ee71', 'source gesture apps/tracker/src/FinishPicker.qml#L14-L34@062422c9754a57e1', 'source guard apps/tracker/src/Preferences.qml#L16-L42@3eeb11b05fae9381', 'test result apps/tracker/tests/folders.cpp#L124-L145@360a6bb9bb18154a', 'test recovery apps/tracker/tests/folders.cpp#L185-L201@ec781c907afaf592']
+        evidence ['source surface apps/tracker/src/Preferences.qml#L263-L278@50bb7cd0ca90e260', 'test result apps/tracker/tests/clipboard.cpp#L76-L97@6f486210c018ee71', 'source gesture apps/tracker/src/FinishPicker.qml#L14-L34@062422c9754a57e1', 'source guard apps/tracker/src/Preferences.qml#L16-L42@3eeb11b05fae9381', 'test result apps/tracker/tests/folders.cpp#L158-L179@360a6bb9bb18154a', 'test recovery apps/tracker/tests/folders.cpp#L219-L235@ec781c907afaf592']
         source 'apps/tracker/src/FinishPicker.qml' tests 'apps/tracker/tests/folders.cpp'
       }
     }

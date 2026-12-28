@@ -43,6 +43,12 @@ CatalogueIndex::CatalogueIndex(const QList<Record> &rows)
     }
 }
 
+int CatalogueIndex::compareTitle(const Key &card, const QString &kind, const QString &title) const
+{
+    if (ordering=="Type" && card.kind!=kind) return card.kind.compare(kind);
+    return card.title.compare(title,Qt::CaseInsensitive);
+}
+
 bool CatalogueIndex::before(int a, int b) const
 {
     const auto &x = keys.at(a), &y = keys.at(b);
@@ -50,8 +56,7 @@ bool CatalogueIndex::before(int a, int b) const
         if (x.updated != y.updated) return x.updated > y.updated;
         if (x.rank != y.rank) return x.rank < y.rank;
     }
-    if (ordering == "Type" && x.kind != y.kind) return x.kind < y.kind;
-    const int cmp = x.title.compare(y.title,Qt::CaseInsensitive);
+    const int cmp = compareTitle(x,y.kind,y.title);
     return cmp ? cmp < 0 : a < b;
 }
 
@@ -66,13 +71,77 @@ const QList<int> &CatalogueIndex::sorted(const QString &order)
     return ordered;
 }
 
-void CatalogueIndex::update(int source, const Card &card)
+TrayLayout CatalogueIndex::tray(const QList<int> &visible, const QList<int> &positions,
+                                const QJsonArray &folders, const QString &text, const QString &status,
+                                bool picking, const QString &editing) const
+{
+    struct Cover { int at; QString id, title; };
+    QList<Cover> covers;
+    QList<QString> owner(visible.size());
+    for (const auto &entry : folders) {
+        const auto folder = entry.toObject();
+        const auto id = folder["id"].toString();
+        if (picking && id==editing) continue;
+        const auto ids = folder["orders"].toArray().first().toObject()["ids"].toArray();
+        int at = visible.size();
+        for (const auto &member : ids) {
+            const int source = byId.value(member.toString(),-1);
+            const int row = positions.value(source,-1);
+            if (row<0 || keys.at(source).kind!="anime") continue;
+            owner[row] = id;
+            at = std::min(at,row);
+        }
+        if (picking) continue;
+        const auto title = folder["title"].toString();
+        if (at==visible.size() && (!status.isEmpty() || !title.toCaseFolded().contains(text))) continue;
+
+        // In Recent, replace the first matching member in the existing
+        // snapshot. No second clock, and no resort after a progress click.
+        // A title-only match without a visible member has no recent activity.
+        if (ordering!="Recent") {
+            const auto point = std::lower_bound(visible.cbegin(),visible.cend(),title,
+                [this](int source,const QString &name) {
+                    return compareTitle(keys.at(source),QStringLiteral("anime"),name)<0;
+                });
+            at = point-visible.cbegin();
+        }
+        covers.push_back({at,id,title});
+    }
+    std::sort(covers.begin(),covers.end(),[](const Cover &a,const Cover &b) {
+        if (a.at!=b.at) return a.at<b.at;
+        const int title = a.title.compare(b.title,Qt::CaseInsensitive);
+        return title ? title<0 : a.id<b.id;
+    });
+    TrayLayout result;
+    result.positions.fill(-1,visible.size());
+    result.rows.reserve(visible.size()+covers.size());
+    auto cover = covers.cbegin();
+    for (int row=0; row<=visible.size(); ++row) {
+        while (cover!=covers.cend() && cover->at==row) {
+            result.covers.insert(cover->id,int(result.rows.size()));
+            result.rows.push_back({-1,cover->id});
+            ++cover;
+        }
+        if (row<visible.size() && owner.at(row).isEmpty()) {
+            result.positions[row] = result.rows.size();
+            result.rows.push_back({row,{}});
+        }
+    }
+    if (!picking)
+        for (int row=0; row<owner.size(); ++row)
+            if (!owner.at(row).isEmpty()) result.positions[row] = result.covers.value(owner.at(row)).toInt();
+    return result;
+}
+
+bool CatalogueIndex::update(int source, const Card &card)
 {
     auto &old = keys[source];
     Key next(card,old.duplicate);
-    if (old.title != next.title || (ordering == "Recent" &&
+    const bool renamed = old.title != next.title;
+    if (renamed || (ordering == "Recent" &&
         (old.updated != next.updated || old.rank != next.rank))) ordered.clear();
     old = std::move(next);
+    return renamed;
 }
 
 bool CatalogueIndex::accepts(int source, const Card &card, const QString &kind, const QString &status, const CardQuery &query)

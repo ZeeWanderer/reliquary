@@ -66,10 +66,39 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     check(QTest::qWaitFor([&]{return drawer.rowCount()==6;}));
     shot("select");
     click("saveFiling");
-    check(drawer.folders().size()==1 && drawer.looseCount()==2);
+    check(drawer.folders().size()==1 && drawer.trayCount()==3);
     check(first()["stock"]=="Manila" && ids(0)==QStringList({keys[0],keys[1],keys[2],keys[4]}));
     check(drawer.member(keys[1])==card);
     shot("folder");
+    const auto folderId = first()["id"].toString();
+    const auto sort = [&](QString name) { click("sortKey"); click(name); };
+    const auto loose = [&](int row) { return drawer.rowId(drawer.sourceRow(row)); };
+    check(drawer.folderAt(0)==folderId && drawer.sourceRow(0)==-1);
+    sort("Title");
+    check(loose(0)==keys[3] && loose(1)==keys[5] && drawer.folderAt(2)==folderId);
+    sort("Type");
+    check(drawer.folderAt(2)==folderId && drawer.rowCount()==6);
+    sort("Recent");
+    drawer.step(drawer.sourceRow(1),false);
+    check(drawer.folderAt(0)==folderId && loose(1)==keys[3]);
+    sort("Recent");
+    check(loose(0)==keys[3] && drawer.folderAt(1)==folderId && loose(2)==keys[5]);
+    shot("mixed");
+    auto *list = item("catalogueList");
+    click("cardTitle");
+    item("cardTitle")->setProperty("text","Coast draft");
+    click("draftsKey");
+    check(list->property("count")==1 && window->property("showingDrafts").toBool());
+    click("draftsKey");
+    check(list->property("count")==3 && item("cardTitle")->property("text")=="Coast draft");
+    click("Cancel");
+    list->forceActiveFocus();
+    QTest::keyClick(window,Qt::Key_Down);
+    check(drawer.current().isEmpty() && list->property("currentIndex")==1);
+    QTest::keyClick(window,Qt::Key_Down);
+    check(drawer.current()["id"]==keys[5]);
+    QTest::keyClick(window,Qt::Key_Up);
+    check(drawer.current().isEmpty() && list->property("currentIndex")==1);
     click("tabseries");
     check(drawer.current().isEmpty() && !visibleButton(window->contentItem(),"Edit folder"));
     click("tabanime");
@@ -79,6 +108,8 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     shot("order");
     click("storeOrder");
     check(first()["order"]==1 && ids(1).at(1)==keys[2] && ids(0).at(1)==keys[1]);
+    sort("Recent");
+    check(drawer.folderAt(1)==folderId);
     click("openNext");
     check(drawer.current()["id"]==keys[2]);
     shot("member");
@@ -89,6 +120,9 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     click("returnToFolder");
     click("tick"+keys[2]);
     check(drawer.member(keys[2])["status"]=="completed");
+    check(drawer.folderAt(1)==folderId);
+    sort("Recent");
+    check(drawer.folderAt(0)==folderId);
     click("chooseOrder");
     click("order0");
     check(first()["order"]==0 && drawer.member(keys[2])["status"]=="completed");
@@ -101,7 +135,7 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     click("editFolder");
     click("remove0");
     click("saveFiling");
-    check(ids(1).size()==3 && !ids(1).contains(keys[0]) && drawer.looseCount()==3);
+    check(ids(1).size()==3 && !ids(1).contains(keys[0]) && drawer.trayCount()==4);
     Drawer reopened(drawer.path(),Drawer::Mode::Fixture);
     reopened.reload();
     check(reopened.folders()==drawer.folders() && reopened.selected()==-1);
@@ -234,10 +268,23 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     shot("small");
     click("saveFiling");
     check(drawer.folders().size()==2 && first()["stock"]=="Primrose");
+    check(drawer.trayCount()==3 && drawer.folderAt(0)==folderId && drawer.folderAt(1)==first()["id"]);
+    shot("two-folders");
+    reopened.reload();
+    reopened.filter("","active","","Recent");
+    // The newest member of the first folder is completed. Only active
+    // members compete with Clockwork Coast in the other folder here.
+    check(reopened.folderAt(0)==first()["id"] && reopened.folderAt(1)==folderId);
+    reopened.filter("short films","","","Recent");
+    check(reopened.rowCount()==0 && reopened.trayCount()==1 && reopened.folderAt(0)==first()["id"]);
+    reopened.filter("short films","completed","","Recent");
+    check(reopened.trayCount()==0);
+    reopened.filter("homecoming","","","Title");
+    check(reopened.rowCount()==1 && reopened.trayCount()==1 && reopened.folderAt(0)==folderId);
     click("editFolder");
     click("ungroup");
     click("confirmUngroup");
-    check(drawer.folders().size()==1 && drawer.total()==6 && drawer.looseCount()==3);
+    check(drawer.folders().size()==1 && drawer.total()==6 && drawer.trayCount()==4);
     check(drawer.member(keys[1])==card);
     // Reload and a change made by another writer update membership without
     // selecting the first card or overwriting unreadable folder metadata.
@@ -246,7 +293,7 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     const auto valid=first();
     check(!reopened.saveFolder(valid,true).isEmpty());
     drawer.reload();
-    check(drawer.folders().isEmpty() && drawer.looseCount()==6 && drawer.current().isEmpty());
+    check(drawer.folders().isEmpty() && drawer.rowCount()==6 && drawer.current().isEmpty());
     QFile broken(drawer.path()+"/folders.json");
     check(broken.open(QIODevice::WriteOnly|QIODevice::Truncate));
     broken.write("{broken");
@@ -257,4 +304,54 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     replacement.remove("id");
     check(drawer.saveFolder(replacement).isEmpty());
     check(broken.open(QIODevice::ReadOnly) && broken.readAll()=="{broken");
+    QTest::keyClick(window,Qt::Key_Escape); // Dismiss the corrupt catalogue report.
+    check(QTest::qWaitFor([&]{return window->property("available").toBool();}));
+
+    // In All media a newer movie beats the cover in Recent. Type keeps
+    // covers among anime, even when the movie title sorts before them.
+    QTemporaryDir directory;
+    Drawer all(directory.path(),Drawer::Mode::Fixture);
+    all.reload();
+    auto add = [&](QString title,QString kind) {
+        check(all.edit({{"title",title},{"kind",kind},{"status","active"}},true));
+        QTest::qWait(4);
+        return all.current()["id"].toString();
+    };
+    const QStringList pair{add("Wharf","anime"),add("Pier","anime")};
+    const auto gale = add("Gale","anime");
+    const auto movie = add("Beacon","movie");
+    const QVariantList sequence{QVariantMap{{"name","Release"},{"ids",pair}}};
+    const auto id = all.saveFolder({{"title","Dock"},{"orders",sequence},{"order",0},{"stock","Manila"}});
+    check(!id.isEmpty() && all.folderAt(2)==id && all.rowId(all.sourceRow(0))==movie);
+    all.filter("","","","Title");
+    check(all.folderAt(1)==id && all.rowId(all.sourceRow(2))==gale);
+    all.filter("","","","Type");
+    check(all.folderAt(0)==id && all.rowId(all.sourceRow(2))==movie);
+    all.selectCard(gale);
+    check(all.edit({{"title","Anchor"}},false));
+    check(all.folderAt(1)==id && all.traySelection()==0);
+    auto renamed = all.folders().first().toMap();
+    renamed["title"] = "Aardvark";
+    check(all.saveFolder(renamed)==id && all.folderAt(0)==id);
+    all.filter("","","","Recent");
+    check(all.folderAt(2)==id && all.traySelection()==0);
+
+    // Returning to a tall folder must reveal the selected film even
+    // when the cover and the film cannot fit in the tray together.
+    auto films = pair;
+    for (int i=0; i<14; ++i) films << add(QString("Voyage %1").arg(i),"anime");
+    renamed["orders"] = QVariantList{QVariantMap{{"name","Release"},{"ids",films}}};
+    check(all.saveFolder(renamed)==id);
+    drawer.openCatalogue(directory.path());
+    click("tabanime");
+    drawer.selectCard(films.last());
+    check(drawer.current()["id"]==films.last());
+    click("tabseries");
+    check(drawer.current().isEmpty());
+    click("tabanime");
+    check(drawer.current()["id"]==films.last());
+    auto *film = item("chapter"+films.last());
+    const auto y = film->mapToItem(list,{0,0}).y();
+    check(y>=0 && y+film->height()<=list->height());
+    shot("tall-folder");
 }

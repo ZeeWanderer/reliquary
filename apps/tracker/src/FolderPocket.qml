@@ -9,8 +9,7 @@ Item {
     readonly property var paperFinish: Window.window?.paperFinish ?? Materials.builtin("classic").paper
     readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     readonly property var stockFinish: Window.window?.stockFinish ?? Materials.builtin("classic").stock
-    required property var modelData
-    readonly property var book: modelData
+    required property var book
     required property var trayList
     readonly property var stock: pocket.stockFinish.folders[book.stock]
     readonly property var matches: book.matches
@@ -22,30 +21,20 @@ Item {
     visible: book.listed
     height: visible ? head + (revealed ? matches.length*rowHeight+8 : 0) : 0
     clip: true
-    // Relayout of a ListView header pins the old first card. Anchor the
-    // folder instead, and keep the opened film in view on small screens.
+    // An expanded pocket can be taller than the viewport. Keep the
+    // selected film in view without scrolling past the preceding cards.
     function revealSelection() {
         const list = trayList
-        if (!list || !visible || !book.active) return
-        parent.forceLayout()
+        if (!list || !visible || !book?.active || !parent) return
         list.forceLayout()
-        if (!book.member) {
-            const top=parent.y+y
-            if (top<list.contentY || top+head>list.contentY+list.height) list.contentY=top
-            return
-        }
-        const index = matches.indexOf(book.member)
-        if (revealed && index>=0) {
-            const bottom = head+(index+1)*rowHeight+6
-            list.positionViewAtBeginning()
-            list.contentY += y + Math.max(0,bottom-list.height)
-        }
+        const top = mapToItem(list.contentItem,0,0).y
+        const index = revealed ? matches.indexOf(book.member) : -1
+        const start = index<0 ? top : top+head+index*rowHeight-4
+        const end = index<0 ? top+head : start+rowHeight+6
+        if (start<list.contentY) list.contentY=start
+        else if (end>list.contentY+list.height) list.contentY=end-list.height
     }
     onHeightChanged: Qt.callLater(revealSelection)
-    Connections {
-        target: pocket.parent
-        function onHeightChanged() { if(pocket.book.active) Qt.callLater(pocket.revealSelection) }
-    }
     onSelectedChanged: if(selected)Qt.callLater(revealSelection)
     Connections {
         target: pocket.book

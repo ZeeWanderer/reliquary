@@ -34,6 +34,8 @@ A pencil marks an unfinished card. Switch cards freely and use **Drafts** to ret
 
 Right-click an anime and choose **New folder…** or Ctrl-click the first card. Click more cards or Shift-click a range. Search keeps your picks. Arrange them in release order, name the folder and choose **Create folder**.
 
+Folders sort alongside cards. **Recent** uses your last edit to any matching card inside the folder. Changing the folder’s name, color or watch order leaves that date alone.
+
 Use **+ Order** for a second sequence such as story chronology. Each card keeps its progress in every order. **Edit folder → Ungroup** returns all its cards to the tray. Use **Parts** for seasons and cours that share one progress counter.
 
 ## Settings

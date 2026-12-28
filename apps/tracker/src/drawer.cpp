@@ -4,7 +4,6 @@
 #include "gitpanel.h"
 #include <QSettings>
 #include <QClipboard>
-#include <QSortFilterProxyModel>
 #include <QUuid>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -46,30 +45,53 @@ using namespace reliquary::jobs;
 namespace {
 // Only the visual tray folds cards. Refresh, comparison and progress still
 // operate on the full filtered catalogue, in its original order.
-class LooseCards final : public QSortFilterProxyModel {
+class TrayModel final : public QAbstractListModel {
 public:
-    void exclude(const QJsonArray &folders, const QString &editing)
+    const Drawer *cards = nullptr;
+    TrayLayout layout;
+    enum Role { Summary = Qt::UserRole, IsFolder, FolderId };
+
+    int rowCount(const QModelIndex &parent = {}) const override
     {
-        QSet<QString> hidden;
-        for (const auto entry : folders) {
-            const auto folder = entry.toObject();
-            if (folder["id"].toString()==editing) continue;
-            const auto ids = folder["orders"].toArray().first().toObject()["ids"].toArray();
-            for (const auto id : ids) hidden.insert(id.toString());
-        }
-        if (hidden==excluded) return;
-        beginFilterChange();
-        excluded = std::move(hidden);
-        endFilterChange(Direction::Rows);
+        return parent.isValid() ? 0 : layout.rows.size();
     }
-private:
-    QSet<QString> excluded;
-    bool filterAcceptsRow(int row, const QModelIndex &) const override
+    QHash<int,QByteArray> roleNames() const override
     {
-        if (excluded.isEmpty()) return true;
-        const auto *drawer = static_cast<const Drawer *>(sourceModel());
-        const auto id = drawer->rowId(row);
-        return !excluded.contains(id) || drawer->member(id)["unavailable"].toBool();
+        return {{Summary,"summary"},{IsFolder,"isFolder"},{FolderId,"folderId"}};
+    }
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (!index.isValid() || index.row()>=rowCount()) return {};
+        const auto &row = layout.rows.at(index.row());
+        if (role==IsFolder) return !row.folder.isEmpty();
+        if (role==FolderId) return row.folder;
+        if (role==Summary && row.card>=0) return cards->data(cards->index(row.card),Qt::UserRole);
+        return {};
+    }
+    void replace(TrayLayout next, bool replaced, int removed)
+    {
+        // A loose card leaving the filter only removes one tray row.
+        // Preserve the viewport just as the ordinary card model does.
+        const int at = layout.positions.value(removed,-1);
+        if (at>=0 && layout.rows.at(at).card==removed) {
+            beginRemoveRows({},at,at);
+            layout = std::move(next);
+            endRemoveRows();
+            return;
+        }
+        const bool reset = replaced || layout.rows!=next.rows;
+        if (reset) beginResetModel();
+        layout = std::move(next);
+        if (reset) endResetModel();
+    }
+    void updated(const QModelIndex &first, const QModelIndex &last)
+    {
+        if (layout.rows.isEmpty()) return;
+        for (int card=first.row();card<=last.row();++card) {
+            const int row = layout.positions.value(card,-1);
+            if (row>=0 && layout.rows.at(row).card==card)
+                emit dataChanged(index(row),index(row),{Summary});
+        }
     }
 };
 QString scopeFor(const QString &kind, const QString &status)
@@ -137,7 +159,8 @@ struct Drawer::State {
     bool live, watching = false, saving = false, savingSettings = false;
     std::optional<Store> store;
     Folders folders;
-    LooseCards loose;
+    TrayModel tray;
+    bool choosing = false;
     QString picking;
     QHash<QString,QString> picks;
     Drafts drafts;
@@ -290,10 +313,10 @@ Drawer::Drawer(const QString &root, Mode mode, QNetworkAccessManager *network)
                 }
             });
     }
-    d->loose.setSourceModel(this);
-    connect(&d->loose,&QAbstractItemModel::modelReset,this,&Drawer::looseChanged);
-    connect(&d->loose,&QAbstractItemModel::rowsInserted,this,&Drawer::looseChanged);
-    connect(&d->loose,&QAbstractItemModel::rowsRemoved,this,&Drawer::looseChanged);
+    d->tray.cards = this;
+    connect(this,&Drawer::dataChanged,&d->tray,&TrayModel::updated);
+    connect(this,&Drawer::selectionChanged,this,&Drawer::traySelectionChanged);
+    connect(this,&Drawer::trayChanged,this,&Drawer::traySelectionChanged);
     connect(&d->drafts,&Drafts::warning,this,&Drawer::notice,Qt::QueuedConnection);
     connect(&d->history,&GitPanel::warning,this,&Drawer::notice);
     connect(&d->history,&GitPanel::openRequested,this,[this](const QString &directory) {
@@ -550,15 +573,29 @@ QVariant Drawer::data(const QModelIndex &index, int role) const
     return summary;
 }
 QVariantList Drawer::folders() const { return d->folders.items.toVariantList(); }
-QAbstractItemModel *Drawer::loose() const { return &d->loose; }
-int Drawer::looseCount() const { return d->loose.rowCount(); }
-int Drawer::sourceRow(int row) const { return d->loose.mapToSource(d->loose.index(row,0)).row(); }
-int Drawer::looseRow(int row) const { return d->loose.mapFromSource(index(row)).row(); }
-void Drawer::pickingFolder(const QString &id)
+QAbstractItemModel *Drawer::trayModel() const { return &d->tray; }
+int Drawer::trayCount() const { return d->tray.rowCount(); }
+QVariantMap Drawer::folderRows() const { return d->tray.layout.covers; }
+int Drawer::traySelection() const { return d->tray.layout.positions.value(d->selected,-1); }
+int Drawer::sourceRow(int row) const { return d->tray.layout.rows.value(row).card; }
+QString Drawer::folderAt(int row) const { return d->tray.layout.rows.value(row).folder; }
+
+void Drawer::pickingFolder(bool picking, const QString &id)
 {
+    d->choosing = picking;
     d->picking = id;
-    d->loose.exclude(d->folders.items,id);
-    emit looseChanged();
+    rebuildTray();
+}
+
+void Drawer::rebuildTray(bool replaced, int removed)
+{
+    TrayLayout layout;
+    if (!d->folders.items.isEmpty() && d->status!="archive" && (d->kind.isEmpty() || d->kind=="anime"))
+        layout = d->catalogue.tray(d->visible,d->visiblePosition,d->folders.items,
+                                   d->text,d->status,d->choosing,d->picking);
+    else if (d->tray.layout.rows.isEmpty() && d->tray.layout.positions.isEmpty()) return;
+    d->tray.replace(std::move(layout),replaced,removed);
+    emit trayChanged();
 }
 
 QVariantMap Drawer::member(const QString &id) const
@@ -600,7 +637,7 @@ QString Drawer::saveFolder(QVariantMap folder, bool remove)
             store.saveFolders(next);
             return [this,next,id,remove] {
                 d->folders = next;
-                pickingFolder({});
+                rebuildTray();
                 emit foldersChanged();
                 emit folderSaved(id,remove);
                 return true;
@@ -767,6 +804,7 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
                 d->directory = d->store->path();
                 d->selectedId.clear();
                 d->picks.clear();
+                d->choosing = false;
                 d->picking.clear();
                 if (!initial) d->clearFilters();
                 if (attaching) {
@@ -786,7 +824,7 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
                 rebuild(scan.get());
             } else if (reason==Read::Reload && d->order=="Recent") projectRows();
             if (changed) {
-                pickingFolder(d->picking);
+                if (!scan->index) rebuildTray();
                 emit foldersChanged();
             }
             if (switching) emit pathChanged();
@@ -900,6 +938,7 @@ void Drawer::projectRows(bool replaced)
         d->beforeArchive.clear();
     }
     if (!replaced && visible == d->visible) {
+        rebuildTray();
         const int row = d->visiblePosition.value(d->catalogue.byId.value(d->selectedId,-1),-1);
         if (row!=d->selected) { d->selected=row; emit selectionChanged(); }
         emit resultsChanged();
@@ -912,6 +951,7 @@ void Drawer::projectRows(bool replaced)
     d->selected = d->visiblePosition.value(source,-1);
     if (source<0) d->selectedId.clear();
     endResetModel();
+    rebuildTray(true);
     emit resultsChanged();
     emit selectionChanged();
 }
@@ -926,6 +966,7 @@ void Drawer::removeVisible(int row)
     if (source<0 || d->rows.at(source).card["archived"].toBool()!=(d->status=="archive"))
         d->selectedId.clear();
     endRemoveRows();
+    rebuildTray(true,row);
     emit resultsChanged();
 }
 
@@ -933,7 +974,7 @@ void Drawer::updateSource(int source)
 {
     const int row = d->visiblePosition.at(source);
     d->summaries[source].clear();
-    d->catalogue.update(source,d->rows.at(source).card);
+    const bool renamed = d->catalogue.update(source,d->rows.at(source).card);
     if (row<0) {
         // A filtered draft may have become a match after the edit.
         if (d->accepts(source)) projectRows();
@@ -962,6 +1003,8 @@ void Drawer::updateSource(int source)
             d->selected = d->visiblePosition.value(d->catalogue.byId.value(d->selectedId,-1),-1);
             endMoveRows();
         } else d->selected = d->visiblePosition.value(d->catalogue.byId.value(d->selectedId,-1),-1);
+        // A rename may cross a cover without crossing another card.
+        if (renamed || next!=row) rebuildTray(next!=row);
         emit dataChanged(index(next),index(next),{Qt::UserRole});
     }
     emit selectionChanged();

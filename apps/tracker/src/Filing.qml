@@ -25,7 +25,6 @@ QtObject {
     readonly property bool arranging: !!current?.arranging
     readonly property bool locked: picking || arranging
     readonly property bool showing: picking || (!!current && !current.member && !ui.writing)
-    readonly property bool hasFolders: browsing && books.some(b => b.listed)
     function load() {
         const old = books
         const next = drawer.folders.map(record => {
@@ -87,7 +86,7 @@ QtObject {
         anchor = seed?.id || ""
         chosen = edit ? edit.orders[0].ids.map(id => edit.cards[id]) : seed ? [seed] : []
         picking = true
-        drawer.pickingFolder(edit?.folderId || "")
+        drawer.pickingFolder(true,edit?.folderId || "")
         if (edit) ui.restoreSearch("")
         tray.kind = "anime"
         if (!seed) tray.status = ""
@@ -134,7 +133,7 @@ QtObject {
         picking = false
         revising = null
         chosen = []
-        drawer.pickingFolder("")
+        drawer.pickingFolder(false,"")
     }
     function cancel() {
         if (!picking || drawer.busy) return
@@ -175,7 +174,7 @@ QtObject {
             tray.kind = "anime"
             tray.apply()
             cover(book)
+            tray.revealFolder(book)
         }
-        tray.restoreOffset(0)
     }
 }

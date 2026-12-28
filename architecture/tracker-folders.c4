@@ -20,9 +20,9 @@ model {
         metadata {
           source 'apps/tracker/src/FolderPocket.qml'
           interaction 'folderCover' surface 'Tabbed cover with the title, count and next card'
-          gesture 'Select the cover for its checklist or the arrow for the next card'
-          guard 'Folder or member matches the current filter'
-          result 'Expand members in the tray when inspecting a card. Keep the selected row in view'
+          gesture 'Click the cover or reach it with Up and Down for its checklist. Use the arrow for the next card'
+          guard 'A member matches the filter, or the folder title matches without a status filter'
+          result 'Place the cover among cards at the first matching member in Recent, or by folder title within the chosen sort. Expand in place and keep the selected member in view'
           recovery 'Return to the cover from the card heading or press Escape'
         }
       }
@@ -53,7 +53,7 @@ model {
     tracker.ui.fileCards -> tracker.ui.index 'Restore the tray on cancellation'
     tracker.ui.checklist -> tracker.folder 'Change the paper color independently of viewing order'
     tracker.folder -> tracker.ui.pocket 'Display a cover in place of the individual rows'
-    tracker.tray -> tracker.ui.pocket 'Show a single folder in the tray'
+    tracker.tray -> tracker.ui.pocket 'Fold matching members into one sorted row per folder'
     tracker.ui.pocket -> tracker.folder 'Select a folder or a member by ID'
     tracker.folder -> tracker.store 'Validate the saved revision and update only the shared folder file'
     tracker.settings -> tracker.ui.fileCards 'Apply the local stock default only when starting a new folder'
@@ -108,7 +108,7 @@ views {
         when 'Save with a name and at least two cards' {
           tracker.ui.fileCards -> tracker.folder 'Store the chosen IDs once. Retain the relative order of surviving members in each custom sequence'
           tracker.folder -> tracker.drawer 'Read progress from individual cards. Removed members return to the tray'
-          tracker.folder -> tracker.ui.pocket 'Show the new cover and count'
+          tracker.folder -> tracker.ui.pocket 'Reveal the saved cover at its sorted position'
           tracker.folder -> tracker.ui.checklist 'Open the folder in the chosen sequence'
         }
         when 'Ungroup an existing folder' {
@@ -129,12 +129,12 @@ views {
       tracker.folder -> tracker.ui.checklist 'Show the selected sequence. Mark its name in the order menu'
       alt {
         when 'Update a member' {
-          tracker.ui.checklist -> tracker.drawer 'Change completion for the chosen card. Keep all rows in place'
+          tracker.ui.checklist -> tracker.drawer 'Change completion on the card. Hold its cover in place until Recent is reapplied while the same members match'
           tracker.folder -> tracker.ui.checklist 'Recompute the next suggestion. Disable Open next when complete'
         }
         when 'Choose another order' {
           tracker.ui.checklist -> tracker.folder 'Select Release or a personal order in the menu'
-          tracker.folder -> tracker.store 'Persist this choice for the next visit'
+          tracker.folder -> tracker.store 'Persist this choice without changing card activity or cover rank'
         }
         when 'Create a new order' {
           tracker.ui.checklist -> tracker.ui.arrangeOrder 'Copy the sequence into an editable list'
