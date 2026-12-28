@@ -236,10 +236,17 @@ Item {
             readonly property int lastVisible: Math.ceil((wood.offset + height) / cellHeight)
             function warm() {
                 if (!surface.primary || !surface.entries) return
-                const row = ascending ? firstRow - 3 : lastVisible + 1
-                const items = surface.entries.slice(Math.max(0, row * wood.columns),
-                                                    Math.max(0, (row + 2) * wood.columns))
-                surface.shelf.anticipate(items.map(item => item.coverKey), surface.coverBox)
+                const keys = (first, last) => surface.entries.slice(Math.max(0, first * wood.columns),
+                                                                    Math.max(0, last * wood.columns))
+                                                            .map(item => item.coverKey)
+                // The neighbouring delegate row is already requested by
+                // GridView. Predict at most two more beyond that buffer.
+                const visible = keys(firstRow, lastVisible)
+                const landing = keyMotion.running ? Math.floor((keyMotion.to - originY) / cellHeight) : firstRow
+                const ahead = Math.abs(landing - firstRow) > 1 ? keys(landing, landing + 1)
+                            : ascending ? keys(firstRow - 3, firstRow - 1).reverse()
+                                        : keys(lastVisible + 1, lastVisible + 3)
+                surface.shelf.viewport(visible, ahead, surface.coverBox, wood.columns, firstRow)
             }
             onFirstRowChanged: {
                 ascending = firstRow < lastRow
@@ -312,7 +319,7 @@ Item {
                     width: hasArt ? cover.sourceSize.width / surface.coverScale : Math.round(100 * surface.zoom)
                     height: hasArt ? cover.sourceSize.height / surface.coverScale : wood.bookHeight
                     radius: 2
-                    opacity: tile.modelData.available ? 1 : 0.55
+                    opacity: tile.modelData.available || tile.modelData.pending ? 1 : 0.55
                     color: ["#66362b", "#2b565a", "#405272", "#755636"][tile.modelData.fileId.charCodeAt(0) % 4]
                     border.color: "#512c20"
                     BorderImage {
@@ -470,7 +477,7 @@ Item {
                             if (surface.moving || pressed || !surface.hints) return
                             const book = tile.modelData
                             const byline = [book.author, book.series, book.sequence].filter(Boolean).join(" · ")
-                            surface.hints.offer(hit, book.title + (book.available ? "" : " (missing)"), byline, 480)
+                            surface.hints.offer(hit, book.title + (book.available || book.pending ? "" : " (missing)"), byline, 480)
                         }
                     }
                 }

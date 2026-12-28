@@ -1,44 +1,37 @@
 module;
 
-#include <QCache>
-#include <QMutex>
+#include <QHash>
 #include <QQuickAsyncImageProvider>
-#include <QThreadPool>
+#include <memory>
 
 export module library.covers;
 import library.catalog;
-
-class CoverResponse;
 
 export class Covers final : public QQuickAsyncImageProvider {
 public:
     Covers();
     ~Covers() override;
-    void setBooks(const QString &folder, const QList<Book> &books);
+
+    // Resolve this alongside the catalog read, including path validation.
+    struct Sources {
+        QHash<QString,QString> paths;
+        QString directory;
+    };
+    static Sources prepareSources(const QString &folder, const QList<Book> &books);
+    void install(Sources sources);
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &) override;
-    void anticipate(const QStringList &keys, QSize box);
+    void viewport(QStringList visible, QStringList ahead, QSize box, int columns = 0, int firstRow = 0);
+
     struct Stats {
         int memory = 0, disk = 0, decoded = 0, warmed = 0, written = 0;
         qsizetype bytes = 0;
+        int active = 0, queued = 0, writes = 0;
     };
     Stats stats() const;
-    void waitForDone();
-
+    // Tests and process teardown only. Destroying a view just detaches.
+    static void waitForDone();
+    struct DrainOnExit { ~DrainOnExit() { waitForDone(); } };
 private:
-    struct Request {
-        QList<CoverResponse *> clients;
-        bool running = false;
-    };
-    void submit(const QString &key, CoverResponse *response);
-    void prepare(const QString &key);
-    void persist(const QString &directory, const QString &key);
-
-    mutable QMutex mutex;
-    QHash<QString, QString> sources;
-    QString directory;
-    QSet<QString> ahead;
-    QHash<QString, Request> pending;
-    QCache<QString, QImage> images{64 * 1024 * 1024};
-    Stats counters;
-    QThreadPool readers, writer;
+    struct State;
+    std::shared_ptr<State> state;
 };

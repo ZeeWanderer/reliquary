@@ -61,12 +61,14 @@ Item {
     onFrozenChanged: if (!frozen) publish()
     Image {
         id: plank
-        source: "image://wood/apple-plank"
+        source: "qrc:/resources/wood/apple-plank.png"
+        asynchronous: true
         mipmap: true
     }
     Image {
         id: detail
-        source: "image://wood/maple-detail"
+        source: "qrc:/resources/wood/maple-detail.png"
+        asynchronous: true
         mipmap: true
     }
 }

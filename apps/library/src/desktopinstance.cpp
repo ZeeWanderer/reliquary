@@ -5,13 +5,14 @@
 #include <QDBusConnection>
 #include <QDir>
 #include <QFileInfo>
-#include <QFutureWatcher>
+#include <stop_token>
 #include <QGuiApplication>
-#include <QtConcurrent/QtConcurrentRun>
 #include <QWindow>
 #ifdef Q_OS_LINUX
 #include <QtGui/qpa/qplatformwindow_p.h>
 #endif
+
+import reliquary.jobs;
 
 namespace {
 const QString endpoint = "/org/library/Window";
@@ -84,14 +85,15 @@ void DesktopInstance::claimSelection(const QString &file)
     if (file.isEmpty() || !publish()) return emit selectionResolved({});
     // The standalone picker already has a visible window. Both resolving
     // the selected path and waiting for another reader belong off its loop.
-    auto *reply = new QFutureWatcher<Start>(this);
-    connect(reply,&QFutureWatcher<Start>::finished,this,[this,reply,file] {
-        reply->deleteLater();
-        emit selectionResolved(reply->result() == Start::Primary ? file : QString{});
-    });
-    reply->setFuture(QtConcurrent::run([lease=registration,file,token=qEnvironmentVariable("XDG_ACTIVATION_TOKEN")] {
-        return lease->claim(file,{},token);
-    }));
+    using namespace reliquary::jobs;
+    const auto deliver = [this,file](Start result) {
+        emit selectionResolved(result == Start::Primary ? file : QString{});
+    };
+    if (!submit(this,"library.reader.claim",Lane::Io,Priority::Control,
+            [lease=registration,file,token=qEnvironmentVariable("XDG_ACTIVATION_TOKEN"),deliver](std::stop_token) {
+                return [deliver,result=lease->claim(file,{},token)] { deliver(result); };
+            }))
+        deliver(Start::Failed);
 }
 
 void DesktopInstance::attach(QWindow *target, Shelf *model)

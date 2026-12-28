@@ -3,9 +3,14 @@
 #include <QClipboard>
 #include <QFutureWatcher>
 #include <QGuiApplication>
-#include <QtConcurrent/QtConcurrentRun>
+#include <QPromise>
+#include <QScopeGuard>
+#include <stop_token>
 #include <algorithm>
 #include <limits>
+
+import reliquary.jobs;
+namespace jobs = reliquary::jobs;
 
 namespace {
 // Keep one highlight per contiguous run. PDF lines and columns need
@@ -67,6 +72,7 @@ void ReaderDocument::setStatus(QString value)
 void ReaderDocument::searchPdf(const QString &term)
 {
     if (finding) *finding = true;
+    jobs::cancel(this,"library.reader.pdf.search");
     const QString needle = term.simplified();
     if (needle.isEmpty() || !path.endsWith(".pdf",Qt::CaseInsensitive)) {
         setStatus({});
@@ -87,12 +93,14 @@ void ReaderDocument::searchPdf(const QString &term)
         emit found(results);
     });
     connect(job,&QFutureWatcher<QVariantList>::finished,job,&QObject::deleteLater);
-    job->setFuture(QtConcurrent::run([file=path,count=total,needle,stop=finding](QPromise<QVariantList> &promise) {
+    auto promise = std::make_shared<QPromise<QVariantList>>();
+    job->setFuture(promise->future());
+    const auto scan = [file=path,count=total,needle,stop=finding,promise] {
         QVariantList results;
         auto publish = [&](const QString &message) {
             auto payload = results;
             payload << message;
-            promise.addResult(std::move(payload));
+            promise->addResult(std::move(payload));
         };
         bool hasText = false;
         int sent = 0;
@@ -125,26 +133,32 @@ void ReaderDocument::searchPdf(const QString &term)
         } catch (const std::exception &) {
             if (!*stop) publish("Could not search the entire PDF");
         }
-    }));
+    };
+    if (!jobs::submit(this,"library.reader.pdf.search",jobs::Lane::Io,jobs::Priority::Visible,
+            [scan,promise,stop=finding](std::stop_token token) -> jobs::Delivery {
+                promise->start();
+                const auto finish = qScopeGuard([&] { promise->finish(); });
+                const std::stop_callback cancel(token,[stop] { *stop = true; });
+                if (!*stop) scan();
+                return {};
+            })) {
+        setStatus("The reader is busy. Try searching again in a moment.");
+        emit found({});
+    }
 }
 
 void ReaderDocument::selectText(int page, QPointF from, QPointF to)
 {
-    if (selecting) *selecting = true;
+    jobs::cancel(this,"library.reader.pdf.selection");
     selection.clear();
     if (page < 1 || page > total || !path.endsWith(".pdf",Qt::CaseInsensitive)) return;
-    selecting = std::make_shared<std::atomic_bool>(false);
-    auto *job = new QFutureWatcher<Selection>(this);
-    connect(job,&QFutureWatcher<Selection>::finished,this,[this,job,stop=selecting,page] {
-        job->deleteLater();
-        if (*stop) return;
-        const auto result = job->result();
+    const auto deliver = [this,page](const Selection &result) {
         selection = result.text;
         emit selectedText(page,result.boxes,result.message);
-    });
-    job->setFuture(QtConcurrent::run([file=path,page,from,to,stop=selecting]() -> Selection {
+    };
+    const auto select = [file=path,page,from,to](const std::atomic_bool &stop) -> Selection {
         try {
-            const auto text = ReaderProcess(file).text(page,*stop);
+            const auto text = ReaderProcess(file).text(page,stop);
             if (!text.canCopy) return {{}, "Copying is disabled in this PDF", {}};
             int first = closest(text,from), last = closest(text,to);
             if (first < 0 || last < 0) return {{}, "No selectable text on this page", {}};
@@ -155,7 +169,14 @@ void ReaderDocument::selectText(int page, QPointF from, QPointF to)
         } catch (const std::exception &) {
             return {{}, "Could not select text", {}};
         }
-    }));
+    };
+    if (!jobs::submit(this,"library.reader.pdf.selection",jobs::Lane::Io,jobs::Priority::Foreground,
+            [select,deliver](std::stop_token token) {
+                std::atomic_bool stopped = false;
+                const std::stop_callback cancel(token,[&stopped] { stopped = true; });
+                return [deliver,result=select(stopped)] { deliver(result); };
+            }))
+        deliver({{},"The reader is busy. Try selecting again in a moment.",{}});
 }
 
 void ReaderDocument::copySelection()

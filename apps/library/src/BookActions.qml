@@ -79,9 +79,12 @@ Item {
     // Follow stable work IDs across refreshed snapshots. Drop hidden
     // selections so a filter change can't move books the user can't see.
     onEntriesChanged: {
-        if (entries && editor.visible && !editor.saving && subject) {
+        if (entries && subject && (context.visible || (editor.visible && !editor.saving))) {
             const current = entries.find(row => row.workId === subject.workId)
-            if (current && current.revision !== subject.revision) editor.refresh(current)
+            if (current && context.visible && current.fileId === subject.fileId) subject = current
+            else if (current && editor.visible && (current.revision !== subject.revision
+                     || current.coverKey !== subject.coverKey || current.pending !== subject.pending))
+                editor.refresh(current)
         }
         if (!selecting || !entries) return
         anchor = -1

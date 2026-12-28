@@ -869,6 +869,24 @@ private slots:
         QCOMPARE(items[0].series, "Cycle");
         QVERIFY(items[0].coverPath.isEmpty());
         QCOMPARE(items[1].locator, "epubcfi(/8/2)");
+
+        // The first pass resolves only the preferred file. A deferred
+        // pass must reproduce every path and fingerprint from a full read.
+        auto launch = reopened.snapshot(-1,true);
+        QVERIFY(launch && launch->incomplete());
+        QVERIFY(launch->books.first().path.isEmpty());
+        launch->resolve({},1,launch->sections.last().id);
+        QVERIFY(launch->incomplete());
+        QCOMPARE(launch->books.first().path,items.first().path);
+        QVERIFY(launch->books.last().path.isEmpty());
+        launch->resolve();
+        QVERIFY(!launch->incomplete());
+        for (int i=0; i<items.size(); ++i) {
+            QCOMPARE(launch->books[i].fileId,items[i].fileId);
+            QCOMPARE(launch->books[i].path,items[i].path);
+            QCOMPARE(launch->books[i].coverKey,items[i].coverKey);
+            QCOMPARE(launch->books[i].coverPath,items[i].coverPath);
+        }
     }
 
     void retryAndRelocation()

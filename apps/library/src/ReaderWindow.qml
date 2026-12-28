@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Library.Reader
 import Reliquary.Desktop
-import QtCore as Core
 
 Window {
     id: reader
@@ -58,11 +57,13 @@ Window {
     readonly property bool canTurn: active && !book.resumeWarning && !controls.directory && !controls.panel
     readonly property bool canResizeText: active && !controls.directory && (!controls.panel || controls.panel === "appearance") && !book.fixedLayout
     readonly property bool turning: dragging || settle.running
-    Core.Settings {
+    SessionSettings {
         id: settings
         category: "reader"
         // Zero leaves the initial font up to the display until the first edit.
         property int size: 0
+        onSizeChanged: if (reader.initialized && size > 0)
+            reader.textSize = Math.max(13,Math.min(31,size))
         property int theme: 0
     }
     property alias theme: settings.theme

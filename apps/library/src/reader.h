@@ -8,7 +8,6 @@
 #include <atomic>
 #include <functional>
 #include <memory>
-#include <stop_token>
 
 import library.rendering;
 
@@ -109,7 +108,7 @@ private:
     void resolveView();
     void searchPdf(const QString &term);
     void setStatus(QString value);
-    std::shared_ptr<std::atomic_bool> finding, selecting;
+    std::shared_ptr<std::atomic_bool> finding;
     QString status, selection;
     QHash<int,QVariantList> hotspots;
     QHash<int,QRectF> margins;
@@ -142,7 +141,7 @@ private:
     QHash<int,QImage> thumbnails;
     QString path, fileId, root, libraryId, failure, warning;
     QString localState, bookTitle, bookAuthor;
-    std::stop_source searchStop;
+    bool waitingForSettings = false;
     bool announced = false;
     QHash<int,QImage> pages;
     int current = 1, total = 0;

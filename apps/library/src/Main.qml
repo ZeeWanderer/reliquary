@@ -3,7 +3,6 @@ import QtQuick
 import Reliquary.Desktop
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
-import QtCore as Core
 
 ApplicationWindow {
     id: win
@@ -39,7 +38,7 @@ ApplicationWindow {
         function onChanged() { Qt.callLater(win.quitIfEmpty) }
     }
 
-    Core.Settings {
+    SessionSettings {
         id: display
         category: "shelf"
         property string wood: "apple"
@@ -296,6 +295,7 @@ ApplicationWindow {
                 id: sections
                 objectName: "collectionsMenu"
                 shelf: win.shelf
+                interfaceScale: win.interfaceScale
                 pointer: leftGroup.x + collectionsButton.x + collectionsButton.width / 2
                 heightLimit: scene.height - y - 9
                 moving: actions.selecting
@@ -474,7 +474,7 @@ ApplicationWindow {
                         anchors.right: parent.right
                         anchors.rightMargin: 31
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: win.shelf.filtered && !win.shelf.busy && shelves.count === 0
+                        visible: win.shelf.filtered && !win.shelf.searching && !win.shelf.busy && shelves.count === 0
                                  && search.width > search.contentWidth + implicitWidth + 82
                         color: "#ffefd5"
                         font.pixelSize: 12

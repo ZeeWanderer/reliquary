@@ -42,6 +42,7 @@
 import library.shelfimages;
 import library.epub;
 import reliquary.finish;
+import reliquary.jobs;
 import reliquary.wheel;
 
 static QQuickItem *visibleControl(QQuickItem *item, const QString &name)
@@ -206,6 +207,100 @@ private slots:
         invalid.open(broken,{},{},{});
         QTRY_VERIFY(!invalid.error().isEmpty());
         QVERIFY(!invalid.available());
+    }
+};
+
+class ReflowTest final : public ReaderFixture {
+    Q_OBJECT
+private slots:
+    void reader()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto root = temp.filePath("Test shelf.library");
+        const auto path = temp.filePath("The Lantern.epub");
+        writeNovel(path);
+        Catalog::create(root);
+        Catalog db(root);
+        const auto id = db.importFile({path,"Books"});
+
+        // As in production, every book gets one Qt process and one Vulkan
+        // device. Reopen against the state left on disk after the last exit.
+        const auto read = [&](QString scenario, QString file, bool managed = true) {
+            QJsonObject book{{"path",managed ? db.filePath(file) : file}};
+            if (managed) {
+                book.insert("fileId",file);
+                book.insert("libraryId",db.id());
+                book.insert("libraryRoot",root);
+                book.insert("bookTitle","The Lantern");
+                book.insert("author","Elaine Grey");
+            }
+            return runReader(temp.path(),scenario,book);
+        };
+        QVERIFY(read("turnAndReflow",id));
+        QVERIFY(read("resume",id));
+        QVERIFY(Catalog(root).readingPosition(id).locator.startsWith("epubcfi(/8/2/"));
+        QCOMPARE(Catalog(root).readerMarks(id).size(),1);
+        // Calibre has advanced in a different viewer. Use only the matching
+        // sidecar and leave both the stored Library cursor and EPUB alone.
+        const auto viewer = temp.filePath("calibre/viewer/annots");
+        QVERIFY(QDir().mkpath(viewer));
+        const auto key = QCryptographicHash::hash(Catalog(root).filePath(id).toUtf8(),QCryptographicHash::Sha256).toHex();
+        QFile sidecar(viewer+"/"+key+".json");
+        QVERIFY(sidecar.open(QIODevice::WriteOnly));
+        const auto stamp = QDateTime::currentDateTimeUtc().addSecs(30).toString(Qt::ISODateWithMs);
+        sidecar.write(QString(R"json([{"type":"last-read","pos_type":"epubcfi","pos":"epubcfi(/10/2/4/4/1:21)","timestamp":"%1"}])json").arg(stamp).toUtf8());
+        sidecar.close();
+        QVERIFY(read("calibre",id));
+        // A different edition has its own position. Calibre stored a text
+        // offset in spine item three. It remains readable after a local turn.
+        const auto other = temp.filePath("Right to left.epub");
+        writeNovel(other,true);
+        const auto rtlId = db.importFile({other,"Books"});
+        QVERIFY(rtlId != id);
+        QVERIFY(read("rightToLeft",rtlId));
+        QTRY_VERIFY(db.readingPosition(rtlId).locator.startsWith("epubcfi(/8/2/"));
+        QCOMPARE(db.books().first().locator, "epubcfi(/6/2/4/4/1:21)");
+        QFile originalBook(other), managed(db.filePath(rtlId));
+        QVERIFY(originalBook.open(QIODevice::ReadOnly) && managed.open(QIODevice::ReadOnly));
+        QCOMPARE(managed.readAll(),originalBook.readAll());
+
+        // An EPUB without embedded progress stays byte-identical.
+        const auto loose = temp.filePath("Loose #1 & 50%.epub");
+        writeNovel(loose,false,7);
+        QFile raw(loose);
+        QVERIFY(raw.open(QIODevice::ReadOnly));
+        const auto bytes = raw.readAll();
+        raw.close();
+        QVERIFY(read("looseBook",loose,false));
+        const auto renamed = temp.filePath("Moved.epub");
+        QVERIFY(raw.rename(renamed));
+        QVERIFY(raw.open(QIODevice::ReadOnly));
+        QCOMPARE(raw.readAll(),bytes);
+        QVERIFY(read("movedBook",renamed,false));
+        // A pre-existing Calibre position travels with a loose EPUB. A
+        // local bookmark follows its new digest but never enters the book.
+        QVERIFY(read("rightToLeft",other,false));
+        const auto updated = readEpub(other);
+        QCOMPARE(updated.locator,"epubcfi(/8/2/4/2/1:0)");
+        QVERIFY(updated.timestamp > "2025-01-01T12:30:00Z");
+        QVERIFY(read("portableResume",other,false));
+        QCOMPARE(readEpub(other).timestamp,updated.timestamp);
+        const auto replaced = temp.filePath("Concurrent.epub");
+        writeNovel(replaced,true,6);
+        QVERIFY(read("replaceWhileReading",replaced,false));
+        QCOMPARE(readEpub(replaced,false,true).spine.size(),7);
+        QCOMPARE(readEpub(replaced).locator,"epubcfi(/6/2/4/4/1:21)");
+        const auto novel = temp.filePath("Passages.epub");
+        writeNovel(novel,false,3,40);
+        QVERIFY(read("passage",novel,false));
+        QVERIFY(read("passageResume",novel,false));
+        QVERIFY(read("automaticSize",novel,false));
+        QVERIFY(read("themeResume",novel,false));
+        QCOMPARE(db.books().size(),2);
+        const auto broken = temp.filePath("Unresolved.epub");
+        writeChapters(broken,{"<p>Chapter One</p>","<p>Chapter Two</p>"},0,{},"epubcfi(/20/2/4/2/1:0)");
+        QVERIFY(read("recoverPosition",broken,false));
     }
 };
 
@@ -529,7 +624,7 @@ private slots:
         };
         auto trim = [&] {
             Covers covers;
-            covers.setBooks(root.path(), {});
+            covers.install(Covers::prepareSources(root.path(),{}));
             covers.waitForDone();
         };
         makeFile(old, 3600);
@@ -564,8 +659,8 @@ private slots:
         const auto saved = cache + key + "-100x135.png";
         {
             Covers provider;
-            provider.setBooks(root,books);
-            provider.anticipate({key,key},{100,135});
+            provider.install(Covers::prepareSources(root,books));
+            provider.viewport({},{key,key},{100,135});
             provider.waitForDone();
             QCOMPARE(provider.stats().warmed,1);
             QCOMPARE(provider.stats().decoded,1);
@@ -576,7 +671,7 @@ private slots:
             QCOMPARE(provider.stats().memory,1);
             QScopedPointer<QQuickTextureFactory> texture(hit->textureFactory());
             QCOMPARE(texture->textureSize(),QSize(100,130));
-            provider.anticipate({key},{200,270});
+            provider.viewport({},{key},{200,270});
             provider.waitForDone();
             QCOMPARE(provider.stats().decoded,2);
             QCOMPARE(provider.stats().bytes,100*130*4 + 200*260*4);
@@ -595,8 +690,8 @@ private slots:
         }
         {
             Covers provider;
-            provider.setBooks(root,books);
-            provider.anticipate({key},{100,135});
+            provider.install(Covers::prepareSources(root,books));
+            provider.viewport({},{key},{100,135});
             provider.waitForDone();
             QCOMPARE(provider.stats().disk,1);
             QCOMPARE(provider.stats().decoded,0);
@@ -607,8 +702,8 @@ private slots:
         corrupt.close();
         {
             Covers provider;
-            provider.setBooks(root,books);
-            provider.anticipate({key},{100,135});
+            provider.install(Covers::prepareSources(root,books));
+            provider.viewport({},{key},{100,135});
             provider.waitForDone();
             QCOMPARE(provider.stats().decoded,1);
             QCOMPARE(QImage(saved).size(),QSize(100,130));
@@ -616,8 +711,8 @@ private slots:
         QVERIFY(QDir(root+"/cache").removeRecursively());
         QVERIFY(QFile::link(temp.path(),root+"/cache"));
         Covers provider;
-        provider.setBooks(root,books);
-        provider.anticipate({key},{100,135});
+        provider.install(Covers::prepareSources(root,books));
+        provider.viewport({},{key},{100,135});
         provider.waitForDone();
         QCOMPARE(provider.stats().decoded,1);
         QCOMPARE(provider.stats().written,0);
@@ -923,96 +1018,6 @@ private slots:
         QCOMPARE(index.pageAt(saved),8);
         index.spinePages.clear();
         QCOMPARE(index.pageAt(saved),6);
-    }
-
-    void reader()
-    {
-        QTemporaryDir temp;
-        QVERIFY(temp.isValid());
-        const auto root = temp.filePath("Test shelf.library");
-        const auto path = temp.filePath("The Lantern.epub");
-        writeNovel(path);
-        Catalog::create(root);
-        Catalog db(root);
-        const auto id = db.importFile({path,"Books"});
-
-        // As in production, every book gets one Qt process and one Vulkan
-        // device. Reopen against the state left on disk after the last exit.
-        const auto read = [&](QString scenario, QString file, bool managed = true) {
-            QJsonObject book{{"path",managed ? db.filePath(file) : file}};
-            if (managed) {
-                book.insert("fileId",file);
-                book.insert("libraryId",db.id());
-                book.insert("libraryRoot",root);
-                book.insert("bookTitle","The Lantern");
-                book.insert("author","Elaine Grey");
-            }
-            return runReader(temp.path(),scenario,book);
-        };
-        QVERIFY(read("turnAndReflow",id));
-        QVERIFY(read("resume",id));
-        QVERIFY(Catalog(root).readingPosition(id).locator.startsWith("epubcfi(/8/2/"));
-        QCOMPARE(Catalog(root).readerMarks(id).size(),1);
-        // Calibre has advanced in a different viewer. Use only the matching
-        // sidecar and leave both the stored Library cursor and EPUB alone.
-        const auto viewer = temp.filePath("calibre/viewer/annots");
-        QVERIFY(QDir().mkpath(viewer));
-        const auto key = QCryptographicHash::hash(Catalog(root).filePath(id).toUtf8(),QCryptographicHash::Sha256).toHex();
-        QFile sidecar(viewer+"/"+key+".json");
-        QVERIFY(sidecar.open(QIODevice::WriteOnly));
-        const auto stamp = QDateTime::currentDateTimeUtc().addSecs(30).toString(Qt::ISODateWithMs);
-        sidecar.write(QString(R"json([{"type":"last-read","pos_type":"epubcfi","pos":"epubcfi(/10/2/4/4/1:21)","timestamp":"%1"}])json").arg(stamp).toUtf8());
-        sidecar.close();
-        QVERIFY(read("calibre",id));
-        // A different edition has its own position. Calibre stored a text
-        // offset in spine item three. It remains readable after a local turn.
-        const auto other = temp.filePath("Right to left.epub");
-        writeNovel(other,true);
-        const auto rtlId = db.importFile({other,"Books"});
-        QVERIFY(rtlId != id);
-        QVERIFY(read("rightToLeft",rtlId));
-        QTRY_VERIFY(db.readingPosition(rtlId).locator.startsWith("epubcfi(/8/2/"));
-        QCOMPARE(db.books().first().locator, "epubcfi(/6/2/4/4/1:21)");
-        QFile originalBook(other), managed(db.filePath(rtlId));
-        QVERIFY(originalBook.open(QIODevice::ReadOnly) && managed.open(QIODevice::ReadOnly));
-        QCOMPARE(managed.readAll(),originalBook.readAll());
-
-        // An EPUB without embedded progress stays byte-identical.
-        const auto loose = temp.filePath("Loose #1 & 50%.epub");
-        writeNovel(loose,false,7);
-        QFile raw(loose);
-        QVERIFY(raw.open(QIODevice::ReadOnly));
-        const auto bytes = raw.readAll();
-        raw.close();
-        QVERIFY(read("looseBook",loose,false));
-        const auto renamed = temp.filePath("Moved.epub");
-        QVERIFY(raw.rename(renamed));
-        QVERIFY(raw.open(QIODevice::ReadOnly));
-        QCOMPARE(raw.readAll(),bytes);
-        QVERIFY(read("movedBook",renamed,false));
-        // A pre-existing Calibre position travels with a loose EPUB. A
-        // local bookmark follows its new digest but never enters the book.
-        QVERIFY(read("rightToLeft",other,false));
-        const auto updated = readEpub(other);
-        QCOMPARE(updated.locator,"epubcfi(/8/2/4/2/1:0)");
-        QVERIFY(updated.timestamp > "2025-01-01T12:30:00Z");
-        QVERIFY(read("portableResume",other,false));
-        QCOMPARE(readEpub(other).timestamp,updated.timestamp);
-        const auto replaced = temp.filePath("Concurrent.epub");
-        writeNovel(replaced,true,6);
-        QVERIFY(read("replaceWhileReading",replaced,false));
-        QCOMPARE(readEpub(replaced,false,true).spine.size(),7);
-        QCOMPARE(readEpub(replaced).locator,"epubcfi(/6/2/4/4/1:21)");
-        const auto novel = temp.filePath("Passages.epub");
-        writeNovel(novel,false,3,40);
-        QVERIFY(read("passage",novel,false));
-        QVERIFY(read("passageResume",novel,false));
-        QVERIFY(read("automaticSize",novel,false));
-        QVERIFY(read("themeResume",novel,false));
-        QCOMPARE(db.books().size(),2);
-        const auto broken = temp.filePath("Unresolved.epub");
-        writeChapters(broken,{"<p>Chapter One</p>","<p>Chapter Two</p>"},0,{},"epubcfi(/20/2/4/2/1:0)");
-        QVERIFY(read("recoverPosition",broken,false));
     }
 
     void browse()
@@ -1796,11 +1801,17 @@ private:
         auto *list = window->findChild<QQuickItem *>("collectionList");
         auto *add = window->findChild<QQuickItem *>("newCollection");
         QVERIFY(list && add);
+        // Popup.opened precedes the ListView's first layout pass. Let the
+        // selected row settle before delivering wheel input to that list.
+        QSignalSpy frames(window,&QQuickWindow::frameSwapped);
+        window->update();
+        QVERIFY(frames.wait(1500));
         const auto footer = add->mapToScene({0,0});
         QVERIFY(footer.y()+add->height() < window->height());
         QVERIFY(list->height() < list->property("contentHeight").toReal());
+        QCOMPARE(offset(list),0.);
         wheel(window,list->mapToScene({75,80}),{0,-240});
-        QTRY_VERIFY(offset(list)>0);
+        QTRY_COMPARE(offset(list),192.); // Two notches, same travel as the shelf.
         QCOMPARE(footer,add->mapToScene({0,0}));
         click(add);
         QTRY_VERIFY(name->hasActiveFocus());
@@ -2139,6 +2150,12 @@ private:
     QPointer<QQuickWindow> view;
     int first() const { return view->property("first").toInt(); }
     int target() const { return view->property("destination").toInt(); }
+    QSize spreadSize() const
+    {
+        // The Lantern's five fixture chapters take one leaf each in this
+        // spread. A small display's opening size can take two per chapter.
+        return view->property("openingSize").toSize().expandedTo({1084,872});
+    }
     QQuickItem *control(const QString &name) const { return visibleControl(view->contentItem(),name); }
     void click(const QString &name)
     {
@@ -2726,6 +2743,11 @@ private slots:
 
     void turnAndReflow()
     {
+        if (view->property("openingSize").toSize() != spreadSize()) {
+            QVERIFY(resizeWindow(view,spreadSize()));
+            QTRY_COMPARE(view->property("total").toInt(),5);
+            QTRY_VERIFY(view->property("ready").toBool());
+        }
         QCOMPARE(view->property("columns").toInt(),2);
         QVERIFY(view->property("total").toInt() >= 5);
         QTest::keyClick(view,Qt::Key_Left);
@@ -3152,7 +3174,7 @@ private slots:
         QCOMPARE(view->width(),618);
         QCOMPARE(view->property("viewportHeight").toInt(),872);
         QCOMPARE(first(),4);
-        QVERIFY(resizeWindow(view,view->property("openingSize").toSize()));
+        QVERIFY(resizeWindow(view,spreadSize()));
         QTRY_COMPARE(view->property("columns").toInt(),2);
         QTRY_COMPARE(first(),3);
     }
@@ -3371,6 +3393,8 @@ private slots:
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
+    reliquary::jobs::DrainOnExit drain;
+    Covers::DrainOnExit drainCovers;
     app.styleHints()->setWheelScrollLines(3);
     QCoreApplication::setOrganizationName("LibraryTests");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
@@ -3380,8 +3404,8 @@ int main(int argc, char **argv)
         reader.qml = app.arguments().at(2);
         reader.book = QJsonDocument::fromJson(argv[4]).object().toVariantMap();
         const int status = QTest::qExec(&reader,QStringList{app.arguments().first(),app.arguments().at(3)});
-        // Exercise production shutdown, including the aboutToQuit state
-        // drain. qExec by itself never enters the application event loop.
+        // Exercise production shutdown. The final export is submitted on
+        // aboutToQuit and drained after the QML objects detach.
         QTimer::singleShot(0,&app,&QCoreApplication::quit);
         app.exec();
         return status;
@@ -3408,6 +3432,11 @@ int main(int argc, char **argv)
     }
     if (argc < 2)
         return 1;
+    if (argc == 3 && QByteArrayView(argv[2]) == "reader") {
+        ReflowTest test;
+        test.qml = QString::fromLocal8Bit(argv[1]);
+        return QTest::qExec(&test,1,argv);
+    }
     if (argc == 3 && QByteArrayView(argv[2]) == "fixedReader") {
         DocumentTest test;
         test.qml = QString::fromLocal8Bit(argv[1]);

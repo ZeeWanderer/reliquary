@@ -5,21 +5,35 @@
 #include "../mcp/session.h"
 #include <QDBusConnectionInterface>
 #include <QDBusReply>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QNetworkProxy>
 #include <QQmlApplicationEngine>
 #include <QQuickAsyncImageProvider>
+#include <QQuickTextureFactory>
 #include <QQuickWindow>
 #include <QScopeGuard>
-#include <QSettings>
+#include <QSqlDatabase>
+#include <QTimer>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <memory>
+#include <utility>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 import library.shelfimages;
+import reliquary.jobs;
+import reliquary.settings;
+import reliquary.sqlite;
 
 class ConcurrentTest final : public QObject {
     Q_OBJECT
@@ -160,6 +174,200 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(socket->state(),QAbstractSocket::UnconnectedState,1500);
         QVERIFY(lookup.error().isEmpty());
         QVERIFY(results.isEmpty());
+    }
+
+    void busyCovers()
+    {
+        // Hold all three source reads in real kernel I/O. No disk worker
+        // can service a memory hit, respond to cancellation or drain on close.
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const auto resident = QString(64,'a');
+        const auto path = tmp.filePath("resident.png");
+        QImage image(400,520,QImage::Format_RGB32);
+        image.fill(Qt::darkCyan);
+        QVERIFY(image.save(path));
+        QStringList visible, speculative;
+        Covers::Sources sources;
+        sources.paths.insert(resident,path);
+        for (int n=0; n<3; ++n) {
+            const auto key = QString(64,QChar('b'+n));
+            const auto fifo = tmp.filePath(key);
+            QCOMPARE(::mkfifo(QFile::encodeName(fifo),0600),0);
+            sources.paths.insert(key,fifo);
+            visible.append(key);
+        }
+        for (int n=0; n<100; ++n) {
+            const auto key = QString::number(n).rightJustified(64,'0');
+            speculative.append(key);
+            sources.paths.insert(key,path);
+        }
+        auto provider = std::make_unique<Covers>();
+        provider->install(sources);
+        provider->viewport({},{resident},{100,135});
+        Covers::waitForDone();
+        QCOMPARE(provider->stats().warmed,1);
+
+        QList<int> writers;
+        QList<QQuickImageResponse *> clients;
+        const auto release = qScopeGuard([&] {
+            for (int fd : writers) ::close(fd);
+            Covers::waitForDone();
+            qDeleteAll(clients);
+        });
+        provider->viewport(visible,{},{100,135});
+        for (const auto &key : visible) {
+            clients.append(provider->requestImageResponse(key+"-100x135",{}));
+            const auto fifo = QFile::encodeName(sources.paths.value(key));
+            int writer = -1;
+            QTRY_VERIFY_WITH_TIMEOUT(writer >= 0 || (writer=::open(fifo,O_WRONLY|O_NONBLOCK)) >= 0,2000);
+            writers.append(writer);
+        }
+        QCOMPARE(provider->stats().active,3);
+        provider->viewport(visible,speculative,{100,135});
+        clients.append(provider->requestImageResponse(resident+"-100x135",{}));
+        QTRY_COMPARE_WITH_TIMEOUT(provider->stats().memory,1,500);
+        QVERIFY(provider->stats().queued <= 3 + 64);
+        QScopedPointer<QQuickTextureFactory> texture(clients.last()->textureFactory());
+        QVERIFY(texture);
+        QCOMPARE(texture->textureSize(),QSize(100,130));
+
+        // Reversing direction discards speculative keys immediately.
+        provider->viewport(visible,{},{100,135});
+        QTRY_COMPARE_WITH_TIMEOUT(provider->stats().queued,3,500);
+        QSignalSpy terminal(clients.first(),&QQuickImageResponse::finished);
+        clients.first()->cancel();
+        provider.reset();
+        QTRY_COMPARE_WITH_TIMEOUT(terminal.size(),1,500);
+        for (int fd : std::exchange(writers,{})) ::close(fd);
+        Covers::waitForDone();
+        QCOMPARE(terminal.size(),1);
+    }
+
+    void largeShelf()
+    {
+        // Use one fixture transaction instead of 130 durable imports.
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const auto root = tmp.filePath("Large.library");
+        Catalog::create(root);
+        QVERIFY(QDir(root).mkpath("books/aa"));
+        namespace sql = reliquary::sqlite;
+        sql::Connection db(root+"/catalog.sqlite",sql::Open::ReadWrite);
+        auto transaction = db.begin(sql::Begin::Immediate);
+        db.query("INSERT INTO section(id,name,name_key) VALUES ('s','Reading','reading')");
+        for (int i=0; i<130; ++i) {
+            const auto id = QString("aa000000-0000-4000-8000-%1").arg(i,12,10,QChar('0'));
+            const auto title = QString("Volume %1").arg(i,3,10,QChar('0'));
+            const auto relative = "books/aa/"+id+".pdf";
+            QFile file(root+'/'+relative);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("%PDF-1.7"),8);
+            db.query("INSERT INTO work(id,section_id,title) VALUES (?,'s',?)",{id,title});
+            db.query("INSERT INTO edition(id,work_id) VALUES (?,?)",{id,id});
+            db.query("INSERT INTO book_file(id,edition_id,path,original_name,sha256,size) "
+                     "VALUES (?,?,?,?,zeroblob(32),8)",{id,id,relative,title+".pdf"});
+        }
+        transaction.commit();
+
+        Covers covers;
+        Shelf shelf(&covers);
+        QVariantList initial;
+        connect(&shelf,&Shelf::changed,&shelf,[&] {
+            if (initial.isEmpty()) initial = shelf.entries();
+        });
+        shelf.open(QUrl::fromLocalFile(root));
+        QTRY_COMPARE(initial.size(),130);
+        QVERIFY(initial.first().toMap()["available"].toBool());
+        QVERIFY(initial.last().toMap()["pending"].toBool());
+        QVERIFY(!initial.last().toMap()["available"].toBool());
+        shelf.filter("Reading","Volume 00");
+        shelf.filter("Reading","volume 129");
+        QVERIFY(shelf.searching());
+        shelf.viewport({},{},{100,135},4,32);
+        QTRY_VERIFY(shelf.entries().size() == 1 && shelf.entries().first().toMap()["available"].toBool());
+        QCOMPARE(shelf.entries().first().toMap()["title"].toString(),"Volume 129");
+        QVERIFY(!shelf.searching());
+
+        // The grid drops its selection when a refresh publishes an empty
+        // list, even if the next event restores the very same work.
+        bool lostMatch = false;
+        const auto observe = connect(&shelf,&Shelf::changed,&shelf,[&] {
+            lostMatch |= shelf.entries().size() != 1;
+        });
+        const auto generation = shelf.version();
+        db.query("UPDATE library SET generation=generation+1");
+        shelf.requestRefresh();
+        QTRY_COMPARE(shelf.version(),generation+1);
+        disconnect(observe);
+        QVERIFY(!lostMatch);
+        QCOMPARE(shelf.entries().first().toMap()["title"].toString(),"Volume 129");
+
+        // Change the query while a real catalog read is blocked. Once the
+        // second search settles, the delayed refresh must keep it intact.
+        const auto baseline = QSqlDatabase::connectionNames().size();
+        db.query("BEGIN EXCLUSIVE");
+        db.query("UPDATE library SET generation=generation+1");
+        shelf.requestRefresh();
+        QTRY_VERIFY_WITH_TIMEOUT(QSqlDatabase::connectionNames().size() > baseline,1500);
+        shelf.filter("Reading","Volume 00");
+        QTRY_COMPARE_WITH_TIMEOUT(shelf.entries().size(),10,1000);
+        const auto changedQuery = connect(&shelf,&Shelf::changed,&shelf,[&] {
+            lostMatch |= shelf.entries().size() != 10;
+        });
+        db.query("COMMIT");
+        QTRY_COMPARE(shelf.version(),generation+2);
+        disconnect(changedQuery);
+        QVERIFY(!lostMatch);
+        shelf.filter("Reading","nothing");
+        shelf.filter("Reading",{});
+        QVERIFY(!shelf.searching());
+        QCOMPARE(shelf.entries().size(),130);
+        QVERIFY(!shelf.entries().last().toMap()["pending"].toBool());
+        QVERIFY(shelf.entries().last().toMap()["available"].toBool());
+    }
+
+    void closeDuringContention()
+    {
+        QTemporaryDir tmp;
+        const auto root = tmp.filePath("Held.library");
+        const auto library = Catalog::create(root);
+        const auto source = tmp.filePath("Example.epub");
+        writeNovel(source);
+        Catalog db(root);
+        const auto id = db.importFile({source,"Books"});
+        auto reader = std::make_unique<ReaderDocument>();
+        reader->open(db.filePath(id),id,root,library);
+        QTRY_VERIFY(reader->available());
+
+        reliquary::sqlite::Connection holder(root+"/catalog.sqlite",reliquary::sqlite::Open::ReadWrite);
+        holder.query("BEGIN EXCLUSIVE");
+        auto provider = std::make_unique<Covers>();
+        auto shelf = std::make_unique<Shelf>(provider.get());
+        const auto baseline = QSqlDatabase::connectionNames().size();
+        shelf->open(QUrl::fromLocalFile(root));
+        reader->mark(1,"note","First");
+        reader->mark(1,"note","Last");
+        reader->settle(1);
+        // Both the shelf and the first save are waiting on real storage.
+        QTRY_VERIFY_WITH_TIMEOUT(QSqlDatabase::connectionNames().size() >= baseline + 2,1200);
+        QVERIFY(shelf->busy());
+        QElapsedTimer time;
+        time.start();
+        shelf.reset();
+        provider.reset();
+        reader.reset();
+        QObject probe;
+        bool tick = false;
+        QTimer::singleShot(0,&probe,[&tick] { tick = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(tick,500);
+        QVERIFY(time.elapsed() < 500);
+        holder.query("COMMIT");
+        bool saved = false;
+        reliquary::jobs::fence(&probe,[&saved] { saved = true; });
+        QTRY_VERIFY(saved);
+        QCOMPARE(db.readerMarks(id).first().toMap()["label"].toString(),"Last");
+        QVERIFY(!db.readingPosition(id).locator.isEmpty());
     }
 
     void renderQueue()
@@ -326,6 +534,9 @@ int main(int argc, char **argv)
     app.setOrganizationName("library");
     app.setApplicationName("library");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+    reliquary::jobs::DrainOnExit drain;
+    Covers::DrainOnExit drainCovers;
+    reliquary::startSettings();
     ConcurrentTest test;
     return QTest::qExec(&test,QStringList{"concurrent-test"});
 }

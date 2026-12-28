@@ -1,12 +1,14 @@
 #include "booklookup.h"
-#include <QFutureWatcher>
-#include <QtConcurrent/QtConcurrentRun>
 
 import library.booksources;
+import reliquary.jobs;
+
+namespace jobs = reliquary::jobs;
 
 void BookLookup::cancel()
 {
-    request.request_stop();
+    ++serial;
+    jobs::cancel(this,"library.lookup");
     running = false;
     message.clear();
     candidate = {};
@@ -21,35 +23,36 @@ void BookLookup::clear()
 
 void BookLookup::run(std::function<Reply(std::stop_token)> job, bool local)
 {
-    request.request_stop();
-    request = std::stop_source{};
-    const auto token = request.get_token();
+    const auto current = ++serial;
     message.clear();
     running = true;
     candidate = {};
     emit changed();
-    auto *watcher = new QFutureWatcher<Reply>(this);
-    connect(watcher,&QFutureWatcher<Reply>::finished,this,[this,watcher,token,local] {
-        watcher->deleteLater();
-        if (token.stop_requested()) return;
-        const auto reply = watcher->result();
+    if (serial != current) return;
+    const auto deliver = [this,current,local](const Reply &reply,const QString &thumbnail) {
+        if (serial != current) return;
         running = false;
         message = reply.error;
         emit changed();
-        if (token.stop_requested() || !message.isEmpty()) return;
-        if (!reply.page.isEmpty()) {
-            emit results(reply.page);
-            return;
-        }
+        if (serial != current || !message.isEmpty()) return;
+        if (!reply.page.isEmpty()) return emit results(reply.page);
         candidate = reply.image;
         if (local) choose();
-        emit artwork(candidate.key(),"data:image/png;base64," + QString::fromLatin1(candidate.thumbnail().toBase64()),local);
-    });
-    watcher->setFuture(QtConcurrent::run([job = std::move(job),token] {
-        if (token.stop_requested()) return Reply{};
-        try { return job(token); }
-        catch (const std::exception &error) { return Reply{{},{},QString::fromUtf8(error.what())}; }
-    }));
+        emit artwork(candidate.key(),thumbnail,local);
+    };
+    const bool accepted = jobs::submit(this,"library.lookup",jobs::Lane::Io,jobs::Priority::Foreground,
+        [job=std::move(job),deliver](std::stop_token stop) -> jobs::Delivery {
+            if (stop.stop_requested()) return {};
+            Reply reply;
+            QString thumbnail;
+            try {
+                reply = job(stop);
+                if (reply.page.isEmpty())
+                    thumbnail = "data:image/png;base64," + QString::fromLatin1(reply.image.thumbnail().toBase64());
+            } catch (const std::exception &error) { reply.error = QString::fromUtf8(error.what()); }
+            return [deliver,reply,thumbnail] { deliver(reply,thumbnail); };
+        });
+    if (!accepted) deliver({{},{},"The library is busy. Try the lookup again."},{});
 }
 
 void BookLookup::local(const QUrl &file)

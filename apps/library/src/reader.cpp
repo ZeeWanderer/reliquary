@@ -10,22 +10,26 @@
 #include <QProcess>
 #include <QPainter>
 #include <QSettings>
-#include <QThreadPool>
 #include <QUuid>
 #include <QQuickWindow>
 #include <QSGSimpleTextureNode>
 #include <QStandardPaths>
 #include <QTemporaryDir>
-#include <QtConcurrent/QtConcurrentRun>
+#include <QPromise>
 #include <QScopeGuard>
 #include <algorithm>
 #include <cstdio>
 #include <stdexcept>
+#include <stop_token>
 #include <sys/stat.h>
 #include <unistd.h>
 
 import library.catalog;
 import library.epub;
+import reliquary.jobs;
+import reliquary.settings;
+
+namespace jobs = reliquary::jobs;
 
 namespace {
 // Conservative, reversible whitespace trim. Sample the rendered page on the
@@ -68,33 +72,18 @@ struct Batch {
 // Open With can reach a managed file before the shelf does. Only recognize
 // the configured library, and only when its catalog confirms the exact file.
 // Never discover a catalog by walking up from an arbitrary loose ebook.
-ManagedFile recognizeManagedFile(const QString &source)
+ManagedFile recognizeManagedFile(const QString &source, const QString &configured, const QStringList &known)
 {
     const QFileInfo file(QFileInfo(source).canonicalFilePath());
     const auto id = file.completeBaseName();
     if (QUuid(id).isNull()) return {};
-    QSettings settings;
-    const auto configured = settings.value("lastLibrary").toString();
     if (configured.isEmpty()) return {};
     const auto root = QFileInfo(configured).canonicalFilePath();
     if (root.isEmpty() || file.absolutePath() != root + "/books/" + id.left(2)) return {};
     Catalog db(root,Catalog::Access::ReadOnly);
-    if (!settings.contains("shelf/knownWorks/"+db.id()) || db.filePath(id) != file.filePath())
+    if (!known.contains("shelf/knownWorks/"+db.id()) || db.filePath(id) != file.filePath())
         return {};
     return {root,db.id(),id};
-}
-
-// State writes must preserve reading order. The process owns this queue,
-// so closing a window never joins a database worker on the GUI thread.
-QThreadPool *statePool()
-{
-    static auto *pool = [] {
-        auto *queue = new QThreadPool(qApp);
-        queue->setMaxThreadCount(1);
-        QObject::connect(qApp,&QCoreApplication::aboutToQuit,queue,[queue] { queue->waitForDone(); });
-        return queue;
-    }();
-    return pool;
 }
 
 // Key private state and printed page numbers by exact content. Moving a
@@ -351,16 +340,14 @@ ReaderDocument::~ReaderDocument()
 {
     flushProgress();
     *stopped = true;
-    searchStop.request_stop();
     if (finding) *finding = true;
-    if (selecting) *selecting = true;
     if (worker) worker->thread()->quit();
 }
 
 void ReaderDocument::flushProgress()
 {
     if (!pendingExport) return;
-    statePool()->start([task = std::exchange(pendingExport,{})] {
+    write([task = std::exchange(pendingExport,{})] {
         try { task(); }
         catch (const std::exception &error) { qWarning("EPUB position stayed local: %s",error.what()); }
     });
@@ -384,7 +371,11 @@ void ReaderDocument::open(const QString &source, const QString &id,
     root = libraryRoot;
     libraryId = expectedId;
     connect(qApp,&QCoreApplication::aboutToQuit,this,&ReaderDocument::flushProgress);
-    prepare();
+    waitingForSettings = true;
+    reliquary::settingsReady(this,[this] {
+        waitingForSettings = false;
+        prepare();
+    });
 }
 
 int ReaderDocument::firstOf(int page, Grouping mode) const
@@ -429,7 +420,7 @@ QVariantMap ReaderDocument::defaults(bool comic) const
 {
     QVariantMap base{{"columns",comic ? 0 : 1},{"cover",comic},{"rtl",false},{"strip",true},
                      {"continuous",true},{"gap",12},{"zoom",100},{"fitWidth",false}};
-    base.insert(QSettings().value(formatKey(comic)).toMap());
+    base.insert(reliquary::Settings().value(formatKey(comic)).toMap());
     return validated(base);
 }
 
@@ -443,7 +434,7 @@ void ReaderDocument::resolveView()
 
 void ReaderDocument::setDefaults(bool comic, const QVariantMap &changes)
 {
-    QSettings settings;
+    reliquary::Settings settings;
     const auto key = formatKey(comic);
     if (changes.isEmpty()) settings.remove(key);
     else {
@@ -502,24 +493,26 @@ void ReaderDocument::choose(const QUrl &url)
 {
     if (!url.isLocalFile()) return;
     const auto app = QCoreApplication::applicationFilePath();
-    QThreadPool::globalInstance()->start([app,url] {
-        QProcess::startDetached(app,{"--reader",url.toLocalFile()});
-    });
+    const auto failed = [this] {
+        failure = "Could not launch Library Reader.";
+        emit pagesChanged();
+    };
+    if (!jobs::submit(this,"library.reader.launch",jobs::Lane::Write,jobs::Priority::Foreground,
+            [app,url,failed](std::stop_token) -> jobs::Delivery {
+                if (!QProcess::startDetached(app,{"--reader",url.toLocalFile()})) return failed;
+                return {};
+            })) failed();
 }
 
 void ReaderDocument::search(const QString &term)
 {
-    searchStop.request_stop();
     if (pageBook()) return searchPdf(term);
-    searchStop = std::stop_source{};
-    const auto token = searchStop.get_token();
+    jobs::cancel(this,"library.reader.search");
     if (term.trimmed().isEmpty()) return emit found({});
-    auto *watcher = new QFutureWatcher<QVariantList>(this);
-    connect(watcher,&QFutureWatcher<QVariantList>::finished,this,[this,watcher,token] {
-        watcher->deleteLater();
-        if (!token.stop_requested()) emit found(watcher->result());
-    });
-    watcher->setFuture(QtConcurrent::run([index=index,term,token] { return index.search(term,token); }));
+    if (!jobs::submit(this,"library.reader.search",jobs::Lane::Cpu,jobs::Priority::Visible,
+            [this,index=index,term](std::stop_token stop) {
+                return [this,hits=index.search(term,stop)] { emit found(hits); };
+            })) emit found({});
 }
 
 void ReaderDocument::repaginate(QSize page, QSize singlePage, int font, qreal pixelsPerUnit)
@@ -548,7 +541,7 @@ void ReaderDocument::repaginate(QSize page, QSize singlePage, int font, qreal pi
             total = index.pages.size();
             current = page;
             if (pending) pending = std::clamp(index.pageAt(pendingLocation),1,total);
-            searchStop.request_stop();
+            jobs::cancel(this,"library.reader.search");
             emit indexChanged();
         }
     }
@@ -673,30 +666,29 @@ void ReaderDocument::settle(int page)
 
 void ReaderDocument::write(std::function<void()> task)
 {
-    // Serialize writes in reading order, independent of render batches. The
-    // process drains its state queue on exit, including an immediate close.
-    auto *save = new QFutureWatcher<QString>(this);
-    connect(save,&QFutureWatcher<QString>::finished,this,[this,save] {
-        const auto error = save->result();
-        save->deleteLater();
-        if (!error.isEmpty()) {
-            failure = "Could not save the reading position. " + error;
-            emit pagesChanged();
-        }
-    });
-    save->setFuture(QtConcurrent::run(statePool(),[task = std::move(task)] {
-        try {
-            task();
-            return QString{};
-        } catch (const std::exception &e) {
-            return QString::fromUtf8(e.what());
-        }
-    }));
+    // Local position, annotations and the final embedded export must commit
+    // in reading order, even when a window closes during an earlier save.
+    const auto failed = [this](const QString &reason) {
+        failure = "Could not save the reading position. " + reason;
+        emit pagesChanged();
+    };
+    const bool accepted = jobs::submit(this,"library.reader.save",jobs::Lane::Write,jobs::Priority::Foreground,
+        [task=std::move(task),failed](std::stop_token) -> jobs::Delivery {
+            try {
+                task();
+                return {};
+            } catch (const std::exception &e) {
+                const auto error = QString::fromUtf8(e.what());
+                qWarning("Reader save failed: %s",e.what());
+                return [failed,error] { failed(error); };
+            }
+        },{.resource="library.reader.state"});
+    if (!accepted) failed("The save queue is full.");
 }
 
 void ReaderDocument::prepare()
 {
-    if (working || !failure.isEmpty()) return;
+    if (waitingForSettings || working || !failure.isEmpty()) return;
     QList<int> request;
     const auto format = wanted;
     bool miniature = false;
@@ -789,7 +781,7 @@ void ReaderDocument::prepare()
                 if (initial) wanted = batch.layout;
                 layout = wanted;
                 index = batch.index;
-                searchStop.request_stop();
+                jobs::cancel(this,"library.reader.search");
                 if (initial) {
                     annotations = batch.marks;
                     viewFile = batch.viewFile;
@@ -820,7 +812,7 @@ void ReaderDocument::prepare()
                         location = batch.index.location(batch.resume,location.section(':',1,1).toInt()-batch.index.starts[batch.resume-1]);
                     const auto point = passage(batch.index,location,batch.resume);
                     if (point.section) {
-                        statePool()->start([managed=batch.managed,path=path,point,location,old=batch.upgrade] {
+                        write([managed=batch.managed,path=path,point,location,old=batch.upgrade] {
                             try {
                                 const auto saved = portablePosition(path,point,location,old.timestamp);
                                 if (!saved.fallback.isEmpty())
@@ -857,7 +849,10 @@ void ReaderDocument::prepare()
     if (!worker) worker = ReaderRenderer::create();
     QPromise<Batch> promise;
     job->setFuture(promise.future());
-    QMetaObject::invokeMethod(worker,[worker = worker,updates = std::move(promise),
+    const auto configured = initial && root.isEmpty() ? reliquary::Settings().value("lastLibrary").toString() : QString{};
+    const auto known = configured.isEmpty() ? QStringList{} : reliquary::Settings().keys("shelf/knownWorks/");
+    const auto config = initial ? reliquary::Settings().fileName() : QString{};
+    QMetaObject::invokeMethod(worker,[worker = worker,updates = std::move(promise),configured,known,config,
                                       path = path,request,miniature,stop = stopped,root = root,
                                       libraryId = libraryId,id = fileId,format,initial,cursor = cursor,reuse,singlePage = openingSingle]() mutable {
         updates.start();
@@ -869,7 +864,7 @@ void ReaderDocument::prepare()
             QVariantList marks;
             QString local, state;
             ManagedFile managed{root,libraryId,id};
-            if (initial && root.isEmpty()) managed = recognizeManagedFile(path);
+            if (initial && root.isEmpty()) managed = recognizeManagedFile(path,configured,known);
             if (initial && !managed.root.isEmpty()) {
                 Catalog db(managed.root,Catalog::Access::ReadOnly,managed.libraryId);
                 const auto expected = db.filePath(managed.fileId);
@@ -884,7 +879,8 @@ void ReaderDocument::prepare()
                     throw std::runtime_error("Choose an EPUB, FB2, MOBI, CBZ or PDF book.");
             }
             if (initial && (managed.root.isEmpty() || format.pageOnly)) {
-                state = looseState(path,QFileInfo(QSettings().fileName()).absolutePath()+"/reader",*stop);
+                if (config.isEmpty()) throw std::runtime_error("Cannot locate the reader settings.");
+                state = looseState(path,QFileInfo(config).absolutePath()+"/reader",*stop);
                 if (*stop) return;
             }
             if (initial && managed.root.isEmpty()) {

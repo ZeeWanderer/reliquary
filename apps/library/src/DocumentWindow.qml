@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtCore as Core
 import Library.Reader
 import Reliquary.Desktop
 
@@ -17,12 +16,12 @@ Window {
     signal read()
     title: bookTitle
     flags: Qt.Window | Qt.FramelessWindowHint
-    Core.Settings {
+    SessionSettings {
         id: bookSettings
         category: "reader"
         property int theme: 0
     }
-    Core.Settings {
+    SessionSettings {
         id: preferences
         category: "document"
         property int theme: -1

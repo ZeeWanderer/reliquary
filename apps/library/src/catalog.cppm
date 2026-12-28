@@ -8,6 +8,7 @@ module;
 #include <QVariant>
 #include <functional>
 #include <optional>
+#include <stop_token>
 
 export module library.catalog;
 import library.coverimage;
@@ -44,14 +45,27 @@ public:
     enum class Access { Desktop, ReadOnly, Curation };
     using Busy = sql::Busy;
     struct Snapshot {
-        qint64 generation;
+        qint64 generation = -1;
         QList<Collection> sections;
         QList<Book> books;
+
+        // A desktop launch can publish the labels and first screen before
+        // probing the remaining files. Unchecked rows expose no usable paths.
+        void resolve(std::stop_token stop = {}, int limit = 0, const QString &sectionId = {});
+        bool incomplete() const { return !files.isEmpty(); }
+    private:
+        friend class Catalog;
+        struct File {
+            QString relative, artwork, embedded;
+            QByteArray digest;
+        };
+        QHash<QString,File> files;
+        QDir folder;
     };
     explicit Catalog(const QString &path, Access access = Access::Desktop, const QString &expectedId = {});
     QList<Collection> collections() const;
     qint64 generation() const;
-    std::optional<Snapshot> snapshot(qint64 previous = -1) const;
+    std::optional<Snapshot> snapshot(qint64 previous = -1, bool deferFiles = false) const;
     Q_DISABLE_COPY_MOVE(Catalog)
 
     QString id() const { return libraryId; }
@@ -102,6 +116,7 @@ private:
     sql::Query queryShelves(const QString &sql, const QVariantList &args = {}) const;
     void ensureDestination(const QString &id);
     qint64 reserveFront(const QString &sectionId, qsizetype count);
+    void describe(Snapshot &snapshot) const;
     QString checkedFile(const QString &id, const QString &relative) const;
     QDir root;
     sql::Connection connection;

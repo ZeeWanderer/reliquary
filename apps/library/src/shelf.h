@@ -2,17 +2,17 @@
 
 #include "booklookup.h"
 #include <QObject>
-#include <QFileSystemWatcher>
 #include <QSet>
 #include <QSize>
 #include <QTimer>
-#include <QThreadPool>
 #include <QUrl>
 #include <functional>
+#include <memory>
 
 import library.catalog;
 
 class Covers;
+class CatalogWatch;
 class Shelf final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString root READ root NOTIFY changed)
@@ -21,6 +21,7 @@ class Shelf final : public QObject {
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool filtered READ filtered NOTIFY changed)
+    Q_PROPERTY(bool searching READ searching NOTIFY changed)
     Q_PROPERTY(qint64 version READ version NOTIFY changed)
     Q_PROPERTY(BookLookup *lookup READ lookup CONSTANT)
 public:
@@ -31,6 +32,7 @@ public:
     QString identity() const { return libraryId; }
     bool busy() const { return loading; }
     bool filtered() const { return !search.isEmpty(); }
+    bool searching() const { return searchPending; }
     qint64 version() const { return generation; }
     QStringList collections() const;
     QVariantList entries() const { return entriesFor(selected); }
@@ -45,7 +47,7 @@ public:
     Q_INVOKABLE void openCalibre(const QString &fileId);
     Q_INVOKABLE void markOpened(const QString &fileId);
     Q_INVOKABLE void filter(const QString &section, const QString &query);
-    Q_INVOKABLE void anticipate(const QStringList &keys, QSize box);
+    Q_INVOKABLE void viewport(QStringList visible, QStringList ahead, QSize box, int columns, int firstRow);
     Q_INVOKABLE void saveCollection(const QString &original, const QString &name, qint64 snapshot);
     Q_INVOKABLE void reorderWork(const QString &work, const QString &target, qint64 snapshot);
     Q_INVOKABLE void shiftCollection(const QString &name, int offset, qint64 snapshot);
@@ -61,20 +63,26 @@ signals:
     void imported(QVariantMap entry, QString isbn);
     void problem(const QString &message);
 private:
+    struct Index;
     using Edit = std::function<void(Catalog &)>;
     void load(QString path, bool create, QList<QUrl> files = {}, QString section = {}, bool refresh = false,
               Edit edit = {}, bool checkIsbn = false);
     void patch(const QString &tool, QJsonObject arguments);
     enum class Destination { Default, Chooser, Calibre };
     void dispatch(const QString &fileId, Destination destination);
-    void updateNewBooks(const QString &openedWork = {});
+    void updateNewBooks();
+    void projectFilter();
+    void publishRefresh(const std::shared_ptr<Index> &next, quint64 serial, const std::function<void()> &apply);
     Covers *covers;
     BookLookup editor;
     QString folder, libraryId, selected, search;
-    QList<Book> books;
+    std::shared_ptr<Index> index;
+    std::shared_ptr<Catalog::Snapshot> remainder;
+    bool incomplete = false;
+    bool searchPending = false;
     QSet<QString> newBooks;
     QList<Collection> sections;
-    QFileSystemWatcher updates;
+    CatalogWatch *updates;
     QTimer debounce, recheck;
     bool refreshing = false;
     bool refreshPending = false;
@@ -82,6 +90,4 @@ private:
     qint64 generation = -1;
     quint64 loadSerial = 0;
     bool loading = false;
-    // Join only this shelf's work during teardown, after QML has shut down.
-    QThreadPool jobs;
 };

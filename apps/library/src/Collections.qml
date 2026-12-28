@@ -7,6 +7,7 @@ ShelfPopover {
     id: picker
     required property var shelf
     required property real heightLimit
+    required property real interfaceScale
     required property bool moving
     required property string checkedName
     property bool renaming: false
@@ -131,6 +132,7 @@ ShelfPopover {
                 boundsBehavior: Flickable.StopAtBounds
                 highlightMoveDuration: 90
                 Keys.onPressed: event => {
+                    scroll.stop()
                     if (picker.renaming && !picker.composing && event.modifiers & Qt.AltModifier &&
                             (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
                         picker.shift(currentIndex, event.key === Qt.Key_Up ? -1 : 1, picker.shelf.version)
@@ -217,6 +219,13 @@ ShelfPopover {
                         Handle { anchors.centerIn: parent }
                     }
                 }
+            }
+            ScrollSurface {
+                id: scroll
+                anchors.fill: list
+                view: list
+                blocked: !list.interactive
+                interfaceScale: picker.interfaceScale
             }
             Rectangle {
                 visible: picker.grabbed >= 0

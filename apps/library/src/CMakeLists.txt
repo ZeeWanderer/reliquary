@@ -61,7 +61,7 @@ foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
         "${CMAKE_CURRENT_BINARY_DIR}/library_reader_autogen/mocs_compilation_${config}.cpp"
         PROPERTIES CXX_SCAN_FOR_MODULES ON)
 endforeach()
-target_link_libraries(library_reader PRIVATE library_core library_media Qt6::Quick Qt6::Concurrent)
+target_link_libraries(library_reader PRIVATE reliquary_jobs library_core library_media Qt6::Quick)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # The pinned Qt kit exposes Wayland shadow margins through QPA.
     target_link_libraries(library_reader PRIVATE Qt6::GuiPrivate)
@@ -74,7 +74,7 @@ set_target_properties(library-render PROPERTIES AUTOMOC OFF AUTOUIC OFF LINKER_L
 target_link_libraries(library-render PRIVATE MuPDF::fitz)
 target_compile_definitions(library_reader PRIVATE LIBRARY_READER_WORKER="$<TARGET_FILE_NAME:library-render>")
 add_dependencies(library_reader library-render)
-target_link_libraries(library_shelf PUBLIC library_core library_media reliquary_desktopplugin reliquary_activation library_reader library_readerplugin Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent Qt6::DBus)
+target_link_libraries(library_shelf PUBLIC reliquary_jobs library_core library_media reliquary_desktopplugin reliquary_activation library_reader library_readerplugin Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
 include(../resources/artwork.cmake)
 reliquary_add_desktop(library main.cpp)
 target_compile_definitions(library PRIVATE LIBRARY_MCP="$<TARGET_FILE_NAME:library-mcp>")

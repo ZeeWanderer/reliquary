@@ -13,6 +13,7 @@ module;
 #include <algorithm>
 #include <functional>
 #include <optional>
+#include <stop_token>
 
 module library.catalog;
 import :storage_p;
@@ -174,16 +175,23 @@ void Catalog::ensureDestination(const QString &id)
         fail("The destination no longer exists.");
 }
 
-std::optional<Catalog::Snapshot> Catalog::snapshot(qint64 previous) const
+std::optional<Catalog::Snapshot> Catalog::snapshot(qint64 previous, bool deferFiles) const
 {
     // A separate MCP process can commit between any two queries. Publish
     // collection names, placements and the edit guard from one SQLite view.
     auto transaction = connection.begin(sql::Begin::Deferred);
     const auto current = generation();
     std::optional<Snapshot> result;
-    if (current != previous)
-        result = Snapshot{current, collections(), books()};
+    if (current != previous) {
+        result.emplace();
+        result->generation = current;
+        result->sections = collections();
+        describe(*result);
+    }
     transaction.commit();
+    // Checking every file can wait on unrelated storage. A coherent view
+    // of the catalog no longer needs a live transaction by that point.
+    if (result && !deferFiles) result->resolve();
     return result;
 }
 
@@ -201,6 +209,15 @@ QList<Collection> Catalog::collections() const
 
 QList<Book> Catalog::books() const
 {
+    Snapshot result;
+    describe(result);
+    result.resolve();
+    return std::move(result.books);
+}
+
+void Catalog::describe(Snapshot &result) const
+{
+    result.folder = root;
     const bool choices = hasCoverChoices();
     const bool bibliographic = query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bibliography'").next();
     const QString extra = (choices ? QString(",c.work_id,json_extract(c.metadata,'$.file_id'),json_extract(c.metadata,'$.sha256')") : QString(",NULL,NULL,NULL"))
@@ -216,13 +233,27 @@ QList<Book> Catalog::books() const
                       "ORDER BY s.name_key='books' DESC,s.position NULLS LAST,s.name_key,"
                       "w.position NULLS LAST,w.title COLLATE NOCASE,"
                       "w.id,(f.id=w.preferred_file) DESC,f.id");
-    QList<Book> out;
+    while (rows.next()) {
+        const auto col = [&](int i) { return rows.value(i).toString(); };
+        result.books.append({col(0),col(1),col(2),col(3),col(4),col(5),{},col(7),
+                             col(8),col(9),col(10),col(11),{},rows.value(13).toLongLong(),
+                             {},!rows.isNull(15),col(18)});
+        result.files.insert(col(2),{col(6),col(12),col(16),rows.value(14).toByteArray()+col(17).toUtf8()});
+    }
+}
+
+void Catalog::Snapshot::resolve(std::stop_token stop, int limit, const QString &sectionId)
+{
+    if (files.isEmpty()) return;
+    const bool partial = limit > 0 && books.size() > limit;
+    const auto selected = std::ranges::find(sections,sectionId,&Collection::id);
+    const auto target = selected == sections.end() ? books.first().section : selected->name;
     // Each snapshot shares the same few parent directories across many files.
     // Cache only their canonicality for this read. Always check the leaf and
     // keep the independent full path checks at launch and image decode.
     QHash<QString,bool> directories;
     const auto regularFile = [&](const QString &relative) -> QFileInfo {
-        const QFileInfo file(root.absoluteFilePath(relative));
+        const QFileInfo file(folder.absoluteFilePath(relative));
         const QString parent = file.absolutePath();
         auto it = directories.constFind(parent);
         if (it == directories.cend())
@@ -230,32 +261,39 @@ QList<Book> Catalog::books() const
         if (!it.value() || file.isSymLink() || !file.isFile()) return {};
         return file;
     };
-    while (rows.next()) {
-        auto col = [&](int i) { return rows.value(i).toString(); };
-        const auto file = isBookPath(col(2),col(6)) ? regularFile(col(6)) : QFileInfo{};
-        const auto path = file.filePath();
-        const auto embedded = col(16);
-        const auto coverFile = embedded.isEmpty() || embedded == col(2) ? path : filePath(embedded);
-        const auto artwork = [&](const QString &relative) -> QPair<QString,QString> {
-            QFileInfo source;
-            if (relative.startsWith("attachments/covers/") && QDir::cleanPath(relative) == relative)
-                source = regularFile(relative);
-            QString art = source.filePath();
-            if (art.isEmpty() && !coverFile.endsWith(".epub"))
-                return {};
-            if (art.isEmpty()) source = coverFile == path ? file : QFileInfo(coverFile);
-            // Calibre can rewrite an EPUB after import.
-            auto identity = art.isEmpty() ? rows.value(14).toByteArray() + col(17).toUtf8() : relative.toUtf8();
-            identity += ':' + QByteArray::number(source.size()) + ':'
-                        + QByteArray::number(source.lastModified(QTimeZone::UTC).toMSecsSinceEpoch());
-            if (art.isEmpty() && coverFile != path) art = coverFile;
-            return {art,QString::fromLatin1(sha(identity).toHex())};
-        };
-        const bool custom = !rows.isNull(15);
-        auto active = artwork(col(12));
-        out.append({col(0),col(1),col(2),col(3),col(4),col(5),path,col(7),
-                    col(8),col(9),col(10),col(11),active.first,rows.value(13).toLongLong(),
-                    active.second,custom,col(18)});
+    const auto managed = [&](const QString &id,const QString &relative) {
+        return isBookPath(id,relative) ? regularFile(relative) : QFileInfo{};
+    };
+    QString previous;
+    for (auto &book : books) {
+        if (stop.stop_requested()) return;
+        if (partial) {
+            if (book.section != target || book.workId == previous) continue;
+            previous = book.workId;
+            if (!limit--) break;
+        }
+        const auto info = files.value(book.fileId);
+        const auto file = managed(book.fileId,info.relative);
+        book.path = file.filePath();
+        const auto alternate = !info.embedded.isEmpty() && info.embedded != book.fileId;
+        const auto embedded = alternate ? managed(info.embedded,files.value(info.embedded).relative) : file;
+        const auto &art = info.artwork;
+        QFileInfo source;
+        if (art.startsWith("attachments/covers/") && QDir::cleanPath(art) == art)
+            source = regularFile(art);
+        book.coverPath = source.filePath();
+        book.coverKey.clear();
+        const auto custom = !book.coverPath.isEmpty();
+        if (!custom) {
+            if (!embedded.filePath().endsWith(".epub")) continue;
+            source = embedded;
+            if (alternate) book.coverPath = source.filePath();
+        }
+        // Calibre can rewrite an EPUB after import.
+        auto identity = custom ? art.toUtf8() : info.digest;
+        identity += ':' + QByteArray::number(source.size()) + ':'
+                    + QByteArray::number(source.lastModified(QTimeZone::UTC).toMSecsSinceEpoch());
+        book.coverKey = QString::fromLatin1(sha(identity).toHex());
     }
-    return out;
+    if (!partial) files.clear();
 }

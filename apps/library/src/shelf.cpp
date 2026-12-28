@@ -9,18 +9,24 @@
 #include <QFileInfo>
 #include <QJsonObject>
 #include <QFile>
-#include <QFutureWatcher>
+#include <QCoreApplication>
+#include <QFileSystemWatcher>
+#include <QThread>
 #include <QProcess>
-#include <QSettings>
 #include <QStandardPaths>
 #include <QSet>
 #include <QUuid>
-#include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 #include <optional>
+#include <stop_token>
+#include <utility>
 
 import library.covers;
 import library.rendering;
+import reliquary.jobs;
+import reliquary.settings;
+
+namespace jobs = reliquary::jobs;
 
 static QString shelfError(const std::exception &error)
 {
@@ -29,12 +35,128 @@ static QString shelfError(const std::exception &error)
     return QString::fromUtf8(error.what());
 }
 
-Shelf::Shelf(Covers *covers) : covers(covers)
+// Watch registration and removal can wait on the mount. Share an event
+// thread across shelves, with lifetime independent of any particular view.
+class WatchThread final : public QThread {
+public:
+    WatchThread() : QThread(qApp) { start(); }
+    ~WatchThread() override { quit(); wait(); }
+};
+
+class CatalogWatch final : public QObject {
+    Q_OBJECT
+public:
+    explicit CatalogWatch(Shelf *owner)
+    {
+        static auto *thread = new WatchThread;
+        moveToThread(thread);
+        connect(owner,&QObject::destroyed,this,&QObject::deleteLater);
+        connect(thread,&QThread::finished,this,&QObject::deleteLater);
+        connect(this,&CatalogWatch::changed,owner,&Shelf::requestRefresh);
+    }
+
+    void observe(const QString &folder)
+    {
+        QMetaObject::invokeMethod(this,[this,path=QDir(folder).filePath("catalog.sqlite")] {
+            if (!watcher) {
+                watcher = new QFileSystemWatcher(this);
+                connect(watcher,&QFileSystemWatcher::fileChanged,this,&CatalogWatch::changed);
+            }
+            if (watcher->files().contains(path)) return;
+            if (!watcher->files().isEmpty()) watcher->removePaths(watcher->files());
+            watcher->addPath(path);
+            // Reconcile any commit between the snapshot and arming the watch.
+            emit changed();
+        });
+    }
+signals:
+    void changed();
+private:
+    QFileSystemWatcher *watcher = nullptr;
+};
+
+struct Shelf::Index {
+    static constexpr qsizetype inlineLimit = 128;
+    struct Row { QString section; qsizetype offset; };
+    struct Matches {
+        QString query;
+        QVariantList rows;
+        QHash<QString,qsizetype> offsets;
+    } matches;
+    QHash<QString,QVariantList> pages;
+    QHash<QString,Row> positions;
+    QHash<QString,QString> works;
+    QHash<QString,QStringList> terms;
+    QStringList order;
+    QSet<QString> read;
+
+    void build(const QList<Book> &books, bool partial, std::stop_token stop)
+    {
+        // The preferred edition supplies the tile. Every edition remains
+        // searchable by original filename, in stable catalog order.
+        for (const auto &book : books) {
+            if (stop.stop_requested()) return;
+            const auto &id = book.workId;
+            works.insert(book.fileId,id);
+            if (!book.locator.isEmpty()) read.insert(id);
+            if (positions.contains(id)) {
+                terms[id].append(book.originalPath);
+                continue;
+            }
+            auto &page = pages[book.section];
+            positions.insert(id,{book.section,page.size()});
+            order.append(id);
+            terms.insert(id,{book.title,book.author,book.section,book.series,book.tags,book.originalPath});
+            page.append(QVariantMap{{"title",book.title},{"author",book.author},{"fileId",book.fileId},
+                                    {"workId",id},{"revision",book.revision},{"section",book.section},
+                                    {"coverKey",book.coverKey},{"customCover",book.customCover},
+                                    {"lookupId",book.lookupId},{"series",book.series},{"sequence",book.sequence},
+                                    {"epub",book.path.endsWith(".epub",Qt::CaseInsensitive)},
+                                    {"pending",partial && book.path.isEmpty()},
+                                    {"available",!book.path.isEmpty()},{"isNew",false}});
+        }
+    }
+
+    QVariant tile(const QString &work) const
+    {
+        const auto row = positions.value(work);
+        return pages.value(row.section).value(row.offset);
+    }
+
+    void mark(const QString &work, bool fresh)
+    {
+        const auto row = positions.value(work);
+        auto &value = pages[row.section][row.offset];
+        auto entry = value.toMap();
+        entry.insert("isNew",fresh);
+        value = entry;
+        const auto hit = matches.offsets.constFind(work);
+        if (hit != matches.offsets.cend()) matches.rows[*hit] = value;
+    }
+
+    Matches matching(const QString &query, std::stop_token stop) const
+    {
+        Matches result;
+        if (query.isEmpty()) return result;
+        result.query = query;
+        for (const auto &id : order) {
+            if (stop.stop_requested()) return {};
+            if (std::ranges::any_of(terms.value(id),[&](const QString &value) {
+                return value.contains(query,Qt::CaseInsensitive);
+            })) {
+                result.offsets.insert(id,result.rows.size());
+                result.rows.append(tile(id));
+            }
+        }
+        return result;
+    }
+};
+
+Shelf::Shelf(Covers *covers) : covers(covers), index(std::make_shared<Index>()), updates(new CatalogWatch(this))
 {
     // SQLite uses a rollback journal. Coalesce database writes until the
     // transaction has settled, including changes from a separate MCP client.
     debounce.setSingleShot(true);
-    connect(&updates,&QFileSystemWatcher::fileChanged,this,&Shelf::requestRefresh);
     connect(&debounce,&QTimer::timeout,this,[this] {
         if (loading || refreshing || folder.isEmpty()) return;
         refreshPending = false;
@@ -47,9 +169,13 @@ Shelf::Shelf(Covers *covers) : covers(covers)
     connect(&recheck,&QTimer::timeout,this,&Shelf::requestRefresh);
 }
 
-void Shelf::anticipate(const QStringList &keys, QSize box)
+void Shelf::viewport(QStringList visible, QStringList ahead, QSize box, int columns, int firstRow)
 {
-    covers->anticipate(keys,box);
+    if (incomplete && firstRow > 0) {
+        if (remainder && debounce.isActive()) debounce.start(0);
+        else jobs::prioritize(this,"library.catalog",jobs::Priority::Visible);
+    }
+    covers->viewport(std::move(visible),std::move(ahead),box,columns,firstRow);
 }
 
 void Shelf::requestRefresh()
@@ -68,55 +194,73 @@ QStringList Shelf::collections() const
     return names;
 }
 
-void Shelf::updateNewBooks(const QString &openedWork)
+void Shelf::updateNewBooks()
 {
-    // An existing library has no acquisition dates. Establish a baseline on
-    // first sight, then recognize additions even while the app was closed.
-    // These are local display preferences, never synthetic reading positions.
-    QSettings settings;
+    // Existing libraries have no acquisition date. Establish a baseline only
+    // on a first visit, without synthesizing reading positions.
+    reliquary::Settings settings;
     const QString key = "shelf/knownWorks/" + libraryId;
-    const bool firstVisit = !settings.contains(key);
-    const auto ids = settings.value(key).toStringList();
-    QSet<QString> known(ids.begin(), ids.end());
     newBooks.clear();
-    for (const Book &book : std::as_const(books)) {
-        newBooks.insert(book.workId);
-        if (firstVisit || !book.locator.isEmpty() || book.workId == openedWork)
-            known.insert(book.workId);
+    if (!settings.contains(key)) {
+        settings.setValue(key,index->order);
+        return;
     }
-    newBooks.subtract(known);
-    if (firstVisit || known.size() != ids.size())
-        settings.setValue(key, known.values());
+    const auto ids = settings.value(key).toStringList();
+    QSet<QString> known(ids.begin(),ids.end());
+    known.unite(index->read);
+    for (const auto &id : std::as_const(index->order)) {
+        if (known.contains(id)) continue;
+        newBooks.insert(id);
+        index->mark(id,true);
+    }
+    if (known.size() != ids.size()) settings.setValue(key,known.values());
 }
 
 QVariantList Shelf::entriesFor(const QString &section) const
 {
-    QVariantList result;
-    // Catalog::books groups variants by work, preferred file first. Match
-    // every original filename but display only the preferred file.
-    const auto matches = [this](const QString &value) {
-        return value.contains(search, Qt::CaseInsensitive);
-    };
-    for (auto it = books.cbegin(); it != books.cend();) {
-        const auto &book = *it;
-        bool show = search.isEmpty() ? section == book.section
-            : matches(book.title) || matches(book.author) || matches(book.section)
-                || matches(book.series) || matches(book.tags);
-        do {
-            if (!show && !search.isEmpty())
-                show = matches(it->originalPath);
-            ++it;
-        } while (it != books.cend() && it->workId == book.workId);
-        if (!show) continue;
-        result.append(QVariantMap{{"title",book.title},{"author",book.author},{"fileId",book.fileId},
-                                  {"workId",book.workId},{"revision",book.revision},{"section",book.section},
-                                  {"coverKey",book.coverKey},{"customCover",book.customCover},
-                                  {"lookupId",book.lookupId},
-                                  {"series",book.series},{"sequence",book.sequence},
-                                  {"epub",book.path.endsWith(".epub",Qt::CaseInsensitive)},
-                                  {"available",!book.path.isEmpty()},{"isNew",newBooks.contains(book.workId)}});
+    return search.isEmpty() ? index->pages.value(section) : index->matches.rows;
+}
+
+void Shelf::projectFilter()
+{
+    jobs::cancel(this,"library.shelf.search");
+    searchPending = false;
+    if (index->matches.query == search) return;
+    index->matches = {};
+    if (search.isEmpty()) return;
+    if (index->order.size() <= Index::inlineLimit) {
+        index->matches = index->matching(search,{});
+        return;
     }
-    return result;
+    const auto deliver = [this](Index::Matches rows) {
+        searchPending = false;
+        index->matches = std::move(rows);
+        emit changed();
+    };
+    searchPending = jobs::submit(this,"library.shelf.search",jobs::Lane::Cpu,jobs::Priority::Visible,
+            [data=*index,query=search,deliver](std::stop_token token) {
+                auto rows = data.matching(query,token);
+                return [deliver,rows=std::move(rows)]() mutable { deliver(std::move(rows)); };
+            });
+    if (!searchPending) emit problem("The library is busy. Try searching again in a moment.");
+}
+
+void Shelf::publishRefresh(const std::shared_ptr<Index> &next, quint64 serial, const std::function<void()> &apply)
+{
+    if (serial != loadSerial) return;
+    // A catalog read can outlast a change of query. Keep the current grid
+    // usable while matching the replacement against the latest text.
+    if (next->order.size() > Index::inlineLimit && !search.isEmpty() && next->matches.query != search) {
+        if (jobs::submit(this,"library.catalog",jobs::Lane::Cpu,jobs::Priority::Visible,
+                [this,next,query=search,serial,apply](std::stop_token stop) {
+                    next->matches = next->matching(query,stop);
+                    return [this,next,serial,apply] { publishRefresh(next,serial,apply); };
+                })) return;
+        refreshing = false;
+        requestRefresh();
+        return;
+    }
+    apply();
 }
 
 void Shelf::filter(const QString &section, const QString &query)
@@ -127,10 +271,12 @@ void Shelf::filter(const QString &section, const QString &query)
         const auto row = std::ranges::find(sections, section, &Collection::name);
         if (row == sections.end())
             return;
-        QSettings().setValue("shelf/collection/" + libraryId, row->id);
+        reliquary::Settings().setValue("shelf/collection/" + libraryId, row->id);
     }
     selected = section;
     search = query;
+    if (incomplete) jobs::prioritize(this,"library.catalog",jobs::Priority::Visible);
+    projectFilter();
     emit changed();
 }
 
@@ -251,15 +397,26 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
         QString imported;
         QString isbn;
         std::optional<Catalog::Snapshot> snapshot;
+        std::shared_ptr<Catalog::Snapshot> remainder;
+        Covers::Sources sources;
+        std::shared_ptr<Index> index = std::make_shared<Index>();
         QStringList errors;
         bool retryRefresh = false;
     };
     const QString expected = files.isEmpty() && !refresh && !edit ? QString{} : libraryId;
-    const auto previous = generation;
-    auto *watcher = new QFutureWatcher<Result>(this);
-    connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, path, refresh, serial, editing = bool(edit)]() {
-        auto result = watcher->future().takeResult();
-        watcher->deleteLater();
+    // A superseded tail must never leave a partial shelf looking current.
+    const auto previous = incomplete ? -1 : generation;
+    const auto tail = refresh ? std::exchange(remainder,{}) : nullptr;
+    const bool opening = !refresh && !create && !edit && files.isEmpty();
+    QHash<QString,QString> preferences;
+    if (opening) {
+        const reliquary::Settings settings;
+        for (const auto &key : settings.keys("shelf/collection/"))
+            preferences.insert(key,settings.value(key).toString());
+    }
+    const auto data = std::make_shared<Result>();
+    const auto apply = [this,data,path,refresh,serial,opening,editing=bool(edit)] {
+        auto &result = *data;
         if (serial != loadSerial)
             return;
         refreshing = false;
@@ -275,37 +432,49 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
             const QString key = "shelf/collection/" + result.id;
             const auto current = std::ranges::find(sections, selected, &Collection::name);
             const auto retained = libraryId == result.id && current != sections.end()
-                ? current->id : QSettings().value(key).toString();
+                ? current->id : reliquary::Settings().value(key).toString();
             sections = std::move(result.snapshot->sections);
             generation = result.snapshot->generation;
             folder = path;
             libraryId = result.id;
-            books = std::move(result.snapshot->books);
+            // The job retires the old projection off-thread.
+            index.swap(result.index);
+            remainder = std::move(result.remainder);
+            incomplete = bool(remainder);
             // An existing curated library can have an empty Books shelf.
             // On first open show its first populated collection.
             const auto active = std::ranges::find(sections, retained, &Collection::id);
             selected = active != sections.end() ? active->name
-                : books.isEmpty() ? sections.first().name : books.first().section;
+                : index->order.isEmpty() ? sections.first().name : index->positions.value(index->order.first()).section;
             if (!result.imported.isEmpty()) {
-                const auto added = std::ranges::find(books, result.imported, &Book::fileId);
-                if (added != books.end()) {
-                    selected = added->section;
+                const auto added = index->works.value(result.imported);
+                if (!added.isEmpty()) {
+                    selected = index->positions.value(added).section;
                     const auto target = std::ranges::find(sections, selected, &Collection::name);
                     if (target != sections.end())
-                        QSettings().setValue(key, target->id);
+                        reliquary::Settings().setValue(key, target->id);
                 }
             }
             updateNewBooks();
-            covers->setBooks(folder,books);
+            projectFilter();
+            covers->install(std::move(result.sources));
             if (!refresh && !editing) {
-                if (!updates.files().isEmpty())
-                    updates.removePaths(updates.files());
-                updates.addPath(QDir(folder).filePath("catalog.sqlite"));
-                // Also catch a commit between the initial read and adding the watch.
-                refreshPending = true;
+                updates->observe(folder);
+                if (opening) {
+                    // Instructions are maintenance. A read-only folder can
+                    // still open, and the first shelf never waits on a write.
+                    jobs::submit(this,"library.instructions",jobs::Lane::Io,jobs::Priority::Idle,
+                        [path,id=result.id](std::stop_token stop) -> jobs::Delivery {
+                            try {
+                                if (!stop.stop_requested())
+                                    Catalog(path,Catalog::Access::ReadOnly,id).refreshInstructions();
+                            } catch (const std::exception &e) { qWarning("%s",e.what()); }
+                            return {};
+                        });
+                }
                 recheck.start();
                 refreshError.clear();
-                QSettings().setValue("lastLibrary", folder);
+                reliquary::Settings().setValue("lastLibrary", folder);
             }
         }
         if (loading) {
@@ -318,35 +487,26 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
             if (editing)
                 emit edited();
             if (!result.isbn.isEmpty() && !result.imported.isEmpty()) {
-                const auto visible = entries();
-                for (const auto &row : visible) {
-                    const auto entry = row.toMap();
-                    if (entry["fileId"] == result.imported) {
-                        emit imported(entry,result.isbn);
-                        break;
-                    }
-                }
+                const auto entry = index->tile(index->works.value(result.imported)).toMap();
+                if (entry["fileId"] == result.imported) emit imported(entry,result.isbn);
             }
         }
         // A rejected edit may have superseded a read of the winning edit.
-        if (refreshPending || (!refresh && !result.snapshot)) requestRefresh();
+        if (remainder || refreshPending || (!refresh && !result.snapshot)) requestRefresh();
         const auto message = result.errors.join('\n');
         if (!refresh || message != refreshError) {
             if (refresh) refreshError = message;
             if (!message.isEmpty()) emit problem(message);
         }
-    });
-    watcher->setFuture(QtConcurrent::run(&jobs, [=]() {
-        Result result;
+    };
+    const auto read = [=](std::stop_token stop) -> jobs::Delivery {
+        auto &result = *data;
         try {
+            if (tail) tail->resolve(stop);
+            if (stop.stop_requested()) return {};
             if (create)
                 Catalog::create(path);
             Catalog catalog(path, refresh ? Catalog::Access::ReadOnly : Catalog::Access::Desktop, expected);
-            if (!refresh && !edit && files.isEmpty() && !create) {
-                // A read-only folder must still open for browsing.
-                try { catalog.refreshInstructions(); }
-                catch (const std::exception &error) { qWarning("%s",error.what()); }
-            }
             if (edit)
                 edit(catalog);
             // Each import goes to the front. Reverse the batch to preserve
@@ -359,15 +519,64 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
                 }
             }
             result.id = catalog.id();
-            result.snapshot = catalog.snapshot(refresh ? previous : -1);
+            if (stop.stop_requested()) return {};
+            if (tail && catalog.generation() == tail->generation)
+                result.snapshot = std::move(*tail);
+            else
+                result.snapshot = catalog.snapshot(refresh ? previous : -1,true);
+            if (result.snapshot && !stop.stop_requested()) {
+                // Keep the first checks local to the retained collection.
+                // The next pass reuses the exact SQL rows unless a newer
+                // generation has committed while the files were inspected.
+                const auto sectionId = preferences.value("shelf/collection/" + result.id);
+                result.snapshot->resolve(stop,opening ? 64 : 0,sectionId);
+                if (result.snapshot->incomplete())
+                    result.remainder = std::make_shared<Catalog::Snapshot>(*result.snapshot);
+                if (!stop.stop_requested())
+                    result.sources = Covers::prepareSources(path,result.snapshot->books);
+            }
         } catch (const Catalog::Busy &e) {
             if (refresh) result.retryRefresh = true;
             else result.errors.append(shelfError(e));
         } catch (const std::exception &e) {
             result.errors.append(QString::fromUtf8(e.what()));
         }
-        return result;
-    }));
+        return {};
+    };
+    const auto project = [this,data,apply,query=search,refresh,serial](std::stop_token stop) -> jobs::Delivery {
+        if (data->snapshot && !stop.stop_requested()) {
+            data->index->build(data->snapshot->books,data->snapshot->incomplete(),stop);
+            data->snapshot->books.clear();
+            // Swap a filtered snapshot in one notification. Publishing an
+            // empty grid first would discard selection and the scroll anchor.
+            data->index->matches = data->index->matching(query,stop);
+        }
+        if (refresh && data->snapshot)
+            return [this,data,serial,apply] { publishRefresh(data->index,serial,apply); };
+        return [this,apply] { reliquary::settingsReady(this,apply); };
+    };
+    bool accepted;
+    if (refresh || opening) {
+        accepted = jobs::submitGraph(this,"library.catalog",
+            refresh ? jobs::Priority::Prefetch : jobs::Priority::Foreground,
+            {{"library.catalog.read",jobs::Lane::Io,{},read},
+             {"library.catalog.tiles",jobs::Lane::Cpu,{0},project}},
+            {.resource=path});
+    } else {
+        // A mutation owns the catalog until its post-commit snapshot is
+        // complete. A later refresh must not supersede an accepted edit.
+        jobs::cancel(this,"library.catalog");
+        accepted = jobs::submit(this,"library.catalog.edit",jobs::Lane::Write,jobs::Priority::Foreground,
+            [read,project](std::stop_token stop) {
+                read(stop);
+                return project(stop);
+            },{.resource=path});
+    }
+    if (!accepted) {
+        data->retryRefresh = refresh;
+        if (!refresh) data->errors.append("The library is busy. Try again in a moment.");
+        apply();
+    }
 }
 
 static bool openCalibreViewer(const QString &path)
@@ -457,29 +666,32 @@ void Shelf::openCalibre(const QString &fileId) { dispatch(fileId,Destination::Ca
 void Shelf::exportEpub(const QString &fileId, const QUrl &destination)
 {
     const auto directory = folder, identity = libraryId;
-    auto *watcher = new QFutureWatcher<QString>(this);
-    connect(watcher,&QFutureWatcher<QString>::finished,this,[=,this] {
-        const auto error = watcher->result();
-        watcher->deleteLater();
-        if (!error.isEmpty() && identity == libraryId) emit problem(error);
-    });
-    watcher->setFuture(QtConcurrent::run(&jobs,[=] {
-        try {
-            Catalog(directory,Catalog::Access::ReadOnly,identity).exportEpub(fileId,destination.toLocalFile());
-            return QString{};
-        } catch (const std::exception &e) { return shelfError(e); }
-    }));
+    const auto report = [this,identity](const QString &error) {
+        if (identity == libraryId) emit problem(error);
+    };
+    if (!jobs::submit(this,"library.export",jobs::Lane::Write,jobs::Priority::Foreground,
+            [=](std::stop_token) -> jobs::Delivery {
+                try {
+                    Catalog(directory,Catalog::Access::ReadOnly,identity).exportEpub(fileId,destination.toLocalFile());
+                    return {};
+                } catch (const std::exception &e) {
+                    return [report,error=shelfError(e)] { report(error); };
+                }
+            },{.resource=destination.toLocalFile()}))
+        emit problem("The library is busy. Try exporting again in a moment.");
 }
 
 void Shelf::markOpened(const QString &fileId)
 {
-    for (const auto &book : std::as_const(books)) {
-        if (book.fileId == fileId && newBooks.contains(book.workId)) {
-            updateNewBooks(book.workId);
-            emit changed();
-            break;
-        }
-    }
+    const auto id = index->works.value(fileId);
+    if (!newBooks.remove(id)) return;
+    index->mark(id,false);
+    const auto key = "shelf/knownWorks/" + libraryId;
+    auto ids = reliquary::Settings().value(key).toStringList();
+    ids.append(id);
+    reliquary::Settings().setValue(key,ids);
+    projectFilter();
+    emit changed();
 }
 
 void Shelf::dispatch(const QString &fileId, Destination destination)
@@ -492,22 +704,17 @@ void Shelf::dispatch(const QString &fileId, Destination destination)
         bool writable = false;
     };
     const QString root = folder, library = libraryId;
-    auto *watcher = new QFutureWatcher<Result>(this);
-    connect(watcher,&QFutureWatcher<Result>::finished,this,[=,this] {
-        const auto result = watcher->result();
-        watcher->deleteLater();
+    const auto deliver = [=,this](const Result &result) {
         if (library != libraryId || root != folder) return;
         if (!result.error.isEmpty()) return emit problem(result.error);
         if (destination == Destination::Calibre) return markOpened(fileId);
         if (result.descriptor.isValid())
             return (new ReaderChooser(this,fileId))->show(result.descriptor,result.writable);
-        for (const auto &book : std::as_const(books)) {
-            if (book.fileId == fileId)
-                return emit readerRequested(fileId,result.path,book.title,book.author,root,library);
-        }
-        emit problem("The book is no longer in this library.");
-    });
-    watcher->setFuture(QtConcurrent::run(&jobs,[=] {
+        const auto row = index->tile(index->works.value(fileId)).toMap();
+        if (row.isEmpty()) return emit problem("The book is no longer in this library.");
+        emit readerRequested(fileId,result.path,row["title"].toString(),row["author"].toString(),root,library);
+    };
+    const auto resolve = [=] {
         Result result;
         try {
             Catalog catalog(root,Catalog::Access::ReadOnly,library);
@@ -532,7 +739,20 @@ void Shelf::dispatch(const QString &fileId, Destination destination)
             result.error = shelfError(e);
         }
         return result;
-    }));
+    };
+    // Different books may be opened independently. Use a temporary owner
+    // for each intent so their traces can share one operation name.
+    auto *intent = new QObject(this);
+    if (!jobs::submit(intent,"library.open",jobs::Lane::Io,jobs::Priority::Foreground,
+            [resolve,deliver,intent](std::stop_token) {
+                return [deliver,intent,result=resolve()] {
+                    intent->deleteLater();
+                    deliver(result);
+                };
+            })) {
+        intent->deleteLater();
+        emit problem("The library is busy. Try opening the book again in a moment.");
+    }
 }
 
 #include "shelf.moc"

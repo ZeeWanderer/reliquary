@@ -10,9 +10,10 @@
 #include <QQmlApplicationEngine>
 #include <QQuickAsyncImageProvider>
 #include <QQuickWindow>
-#include <QSettings>
 
 import reliquary.application;
+import reliquary.jobs;
+import reliquary.settings;
 import reliquary.mcp_entry;
 import library.shelfimages;
 import library.rendering;
@@ -36,6 +37,8 @@ int main(int argc, char **argv)
     auto app = reliquary::desktopApplication(argc, argv);
     app.setOrganizationName("library");
     app.setApplicationName("library");
+    reliquary::jobs::DrainOnExit drain;
+    reliquary::startSettings();
     const auto args = app.arguments().mid(1);
     const bool managed = args.size() == 2 && args.first() == "--managed-reader";
     const bool explicitReader = args.value(0) == "--reader";
@@ -71,6 +74,7 @@ int main(int argc, char **argv)
             properties.insert("instance",QVariant::fromValue(&instance));
         }
         app.setWindowIcon(QIcon(":/resources/icons/library-reader.svg"));
+        reliquary::primeSettings();
         QQmlApplicationEngine engine;
         const auto open = [&](const QVariantMap &book) {
             const auto path = book.value("path").toString();
@@ -101,12 +105,20 @@ int main(int argc, char **argv)
     if (start != DesktopInstance::Start::Primary)
         return start == DesktopInstance::Start::Forwarded ? 0 : 1;
     app.setQuitOnLastWindowClosed(false);
+    Covers::DrainOnExit drainCovers;
     auto *covers = new Covers;
     Shelf shelf(covers);
-    // Resolve the live snapshot while Qt constructs the shelf. Results are
-    // delivered to the GUI thread through the future watcher.
-    const QString root = directory.isEmpty() ? QSettings().value("lastLibrary").toString() : directory;
-    if (!root.isEmpty()) shelf.open(QUrl::fromLocalFile(root));
+    // A startup with an explicit folder can overlap the preference read.
+    // A delayed preference snapshot must never replace a deliberate open.
+    if (!directory.isEmpty()) shelf.open(QUrl::fromLocalFile(directory));
+    reliquary::primeSettings();
+    if (directory.isEmpty()) {
+        reliquary::settingsReady(&shelf,[&shelf] {
+            const auto root = reliquary::Settings().value("lastLibrary").toString();
+            if (!root.isEmpty() && !shelf.busy() && shelf.root().isEmpty())
+                shelf.open(QUrl::fromLocalFile(root));
+        });
+    }
     ReaderSessions sessions(&shelf);
     QQmlApplicationEngine engine;
     installShelfImages(engine, covers);

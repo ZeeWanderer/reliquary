@@ -15,7 +15,6 @@ class BookLookup final : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 public:
-    ~BookLookup() override { request.request_stop(); }
     bool busy() const { return running; }
     QString error() const { return message; }
     CoverImage selected() const { return draft; }
@@ -37,7 +36,7 @@ private:
     };
     void run(std::function<Reply(std::stop_token)> job, bool local = false);
     CoverImage candidate, draft;
-    std::stop_source request;
+    quint64 serial = 0;
     bool running = false;
     QString message;
 };
