@@ -23,7 +23,14 @@ Item {
     }
     function advanceTo(position: real) {
         const bounded = Math.max(view.originY, Math.min(view.originY + travel, position))
-        view.contentY = bounded
+        // Creating the first or last delegates can change the very estimate
+        // we just clamped to. Let ListView place the actual edge in that case.
+        if (estimatedExtent && view instanceof ListView && position <= view.originY)
+            view.positionViewAtBeginning()
+        else if (estimatedExtent && view instanceof ListView && !endMargin && position >= view.originY + travel)
+            view.positionViewAtEnd()
+        else
+            view.contentY = bounded
         if (bounded !== position) motion.stop()
     }
     function seek(distance: real) {
