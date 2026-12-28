@@ -55,7 +55,8 @@ for app in "$@"; do
             # Deploy away from the working app. Leave it intact if Qt fails.
             mkdir -p "$stage"
             temp=$(mktemp -d "$stage/.deploy.XXXXXXXX")
-            trap 'rm -rf "$temp"' EXIT
+            # Never discard the last good bundle if restoring it also fails.
+            trap 'if [[ -d $temp/previous ]]; then echo "Previous bundle kept in $temp/previous" >&2; else rm -rf "$temp"; fi' EXIT
             cmake --install "$build" --config Release --prefix "$temp" --component "$app"
             test -x "$temp/$name.app/Contents/MacOS/$name"
             if [[ -d $bundle ]]; then mv "$bundle" "$temp/previous"; fi
@@ -66,11 +67,17 @@ for app in "$@"; do
             if $create; then
                 # Link into the parent so an app created during deployment
                 # causes a name conflict and never receives a nested link.
-                ln -s "$bundle" "$destination/"
+                if ! ln -s "$bundle" "$destination/"; then
+                    # Other links can already point to this stage. Roll it
+                    # back without touching the competing destination.
+                    mv "$bundle" "$temp/$name.app"
+                    if [[ -d $temp/previous ]]; then mv "$temp/previous" "$bundle"; fi
+                    exit 1
+                fi
                 printf '%s -> %s\n' "$link" "$bundle"
             fi
-            rm -rf "$temp"
             trap - EXIT
+            rm -rf "$temp"
             ;;
         *) exit 2 ;;
     esac

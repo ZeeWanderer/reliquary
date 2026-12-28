@@ -142,14 +142,22 @@ test ! -L "$link"
 invoke install APPLICATIONS="$PWD/Explicit Apps"
 test -L "$PWD/Explicit Apps/Refspec.app"
 test ! -L "$link"
-rm "$personal"
-
-# Simulate another installer claiming the name while Qt is deploying.
+# Another installer claims the name while Qt is deploying. A rejected
+# system install must not update the bundle behind the existing user link.
+touch "$personal/before-install"
 printf 'file(MAKE_DIRECTORY "%s")\n' "$link" >>deploy.cmake
 reject install
 test -d "$link"
 test ! -L "$link/Refspec.app"
+test -f "$personal/before-install"
+rm "$personal"
 touch "$link/foreign"
 reject install
 invoke update
 test -f "$link/foreign"
+
+# With no previous bundle, a rejected install leaves nothing staged.
+rm -rf build/macos/stage/Refspec.app "$link"
+reject install
+test -d "$link"
+test ! -e build/macos/stage/Refspec.app
