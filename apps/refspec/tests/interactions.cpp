@@ -678,6 +678,12 @@ int main(int argc,char **argv)
         const bool native=app.platformName()=="cocoa";
         const auto verify=[&](QQuickWindow *host) {
             check(host && QTest::qWaitForWindowExposed(host));
+            if (app.platformName().startsWith("wayland")) {
+                // KWin can still send the opening size with its activation
+                // configure. Present that frame before testing a user resize.
+                QSignalSpy frames(host,&QQuickWindow::frameSwapped);
+                check(QTest::qWaitFor([&]{host->update(); return frames.size()>=2;}));
+            }
             check(host->flags().testFlag(Qt::FramelessWindowHint)==!native);
             for (auto name : {"windowMinimize","windowMaximize","windowClose"})
                 check(bool(visibleChild(host->contentItem(),name))==!native);
@@ -703,8 +709,9 @@ int main(int argc,char **argv)
         settings(false);
         const auto opening=QSize(835,715).boundedTo(active->screen()->availableGeometry().size())
                                          .expandedTo(active->minimumSize());
-        check(active->size()==opening);
         verify(active);
+        check(active->size()==opening);
+        auto *preferences=active;
         if (!native) closeSettings(false);
 #ifdef Q_OS_MACOS
         else {
@@ -723,6 +730,19 @@ int main(int argc,char **argv)
             active=window;
         }
 #endif
+        // Closing tears down the platform surface, but the Settings loader
+        // retains the same window. Test the default and a user-sized reopen.
+        settings(false);
+        verify(active);
+        check(active==preferences && active->size()==opening);
+        const QSize resized(752,580);
+        active->resize(resized);
+        check(QTest::qWaitFor([&]{return active->size()==resized;}));
+        closeSettings(false);
+        settings(false);
+        verify(active);
+        check(active==preferences && active->size()==resized);
+        closeSettings(false);
         window->requestActivate();
         check(QTest::qWaitForWindowActive(window));
         click("detachCommit"); wait();

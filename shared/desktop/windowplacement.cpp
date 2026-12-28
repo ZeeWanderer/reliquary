@@ -97,9 +97,26 @@ private:
 #include "windowplacement.moc"
 #endif
 
+static void createExpandedSurface(QWindow *host)
+{
+    if (host->handle() || !host->flags().testFlag(Qt::ExpandedClientAreaHint)) return;
+    // Cocoa centers the content, then adds the title bar. Keep the viewport
+    // on every native creation, including after close() on a retained window.
+    const auto viewport = host->size();
+    host->create();
+    if (host->size() != viewport) host->resize(viewport);
+}
+
 void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
 {
-    if (!host || window) return;
+    if (!host) return;
+    if (window) {
+        if (window != host || host->isVisible()) return;
+        // Reuse the live geometry and the existing placement observers.
+        createExpandedSurface(host);
+        host->show();
+        return;
+    }
     window = host;
     if (auto *scene=qobject_cast<QQuickWindow *>(host)) {
 #ifdef RELIQUARY_PLASMA
@@ -140,15 +157,8 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
         emit modeChanged();
     }
 
-    const auto openingSize = normalSurfaceSize();
-    window->resize(openingSize);
-    if (host->flags().testFlag(Qt::ExpandedClientAreaHint) && !host->handle()) {
-        // Cocoa centers the initial content size, then adds the title bar to
-        // it. Restore the requested viewport before mapping the expanded view
-        // so a saved window does not grow by a title bar on every launch.
-        host->create();
-        if (host->size() != openingSize) host->resize(openingSize);
-    }
+    window->resize(normalSurfaceSize());
+    createExpandedSurface(host);
     if (!reliquary::settingsLoaded()) {
         // The applied opening can be clamped to the available screen.
         // Use that actual normal size as the baseline for later edits.

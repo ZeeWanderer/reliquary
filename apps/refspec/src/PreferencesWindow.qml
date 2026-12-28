@@ -208,7 +208,6 @@ RefspecWindow {
     transientParent: host
     minimumWidth: 645; minimumHeight: 430
     titleContent: Legend { anchors.verticalCenter: parent.verticalCenter; text: "Settings" }
-    property bool positioned: false
     function present(repo=false,remote="",category="") {
         if (!visible) {
             project=work.root
@@ -218,10 +217,7 @@ RefspecWindow {
             invalid=""
             reload()
             work.loadOptions()
-            if (!positioned) {
-                positioned=true
-                placement.open(panel,host.rememberWindow ? "settings" : "",Qt.size(835,715))
-            } else show()
+            placement.open(panel,host.rememberWindow ? "settings" : "",Qt.size(835,715))
             general.forceActiveFocus()
         } else if (visibility===Window.Minimized) {
             if (placement.fullscreen) showFullScreen()
