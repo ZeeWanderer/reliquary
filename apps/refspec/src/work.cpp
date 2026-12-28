@@ -288,7 +288,7 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
     auto verify = [&] {
         if (stamp(snapshot.location.gitDir,"index")!=snapshot.location.index ||
             (!entry.staged && stamp(git.root,entry.path)!=entry.stamp))
-            throw std::runtime_error("File or index changed. Refresh to inspect the new contents.");
+            throw StalePreview{};
     };
     verify();
     Preview p;

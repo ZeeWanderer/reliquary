@@ -1417,18 +1417,28 @@ void Workspace::loadPreview(int index,bool restyle)
     };
     const auto prefs=refspec::Preferences(diffOptions());
     const auto selectedStash=section()=="stashes";
-    d->read([publish,index,selectedStash,prefs,state=d->snapshot,saved=d->saved,
-             result=restyle ? d->preview : refspec::Preview{}](std::stop_token token) mutable {
-        if (!result.patch.restyle(prefs,token)) {
-            if (selectedStash)
-                result.patch=refspec::coloredCompare(state.location.path,saved.paths.at(index),prefs,token);
-            else result=refspec::preview(state,index,prefs,token);
-        }
-        return [publish,result=std::move(result)]() mutable { publish(std::move(result)); };
-    },[this,publish](QString reason) {
+    const auto failed=[this,publish](QString reason) {
         d->previewError=std::move(reason);
         publish({});
-    },false,0,index);
+    };
+    d->read([this,publish,failed,index,selectedStash,prefs,state=d->snapshot,saved=d->saved,
+             result=restyle ? d->preview : refspec::Preview{}](std::stop_token token) mutable -> Delivery {
+        try {
+            if (!result.patch.restyle(prefs,token)) {
+                if (selectedStash)
+                    result.patch=refspec::coloredCompare(state.location.path,saved.paths.at(index),prefs,token);
+                else result=refspec::preview(state,index,prefs,token);
+            }
+        } catch (const refspec::StalePreview &e) {
+            // A selection can beat the watcher. Re-read the page once by
+            // the remembered path and side, keeping held reviews intact.
+            return [this,failed,reason=QString::fromUtf8(e.what())] {
+                if (d->held) failed(reason);
+                else d->reload();
+            };
+        }
+        return [publish,result=std::move(result)]() mutable { publish(std::move(result)); };
+    },failed,false,0,index);
 }
 
 void Workspace::chooseStash(int index)

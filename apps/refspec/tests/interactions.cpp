@@ -2,6 +2,7 @@
 #include "testhome.h"
 #ifdef Q_OS_MACOS
 #include "windowcontrols_macos.h"
+#include <sys/stat.h>
 #endif
 #include "repositories.h"
 #include "workspace.h"
@@ -12,6 +13,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QDropEvent>
@@ -70,6 +72,12 @@ int main(int argc,char **argv)
     QGuiApplication app(argc,argv);
     app.setOrganizationName("refspec-test");
     Browser::configureUi();
+#ifdef Q_OS_MACOS
+    if (app.arguments().value(2)=="external") {
+        // Create a composed APFS name without going through QFile::encodeName.
+        check(::mkdir("Café",0700)==0 && QDir::setCurrent("Café"));
+    }
+#endif
     check(QDir().mkdir("Session Files") && QDir::setCurrent("Session Files"));
     const auto root=QDir::currentPath();
     git({"init","-q","-b","master"});
@@ -85,7 +93,7 @@ int main(int argc,char **argv)
     }
     if (app.arguments().value(2)=="external") {
         git({"init","-q","--bare","-b","master","../origin"});
-        git({"remote","add","origin",home.path()+"/origin"});
+        git({"remote","add","origin",QFileInfo("../origin").absoluteFilePath()});
         git({"push","-qu","origin","master"});
         git({"clone","-q","../origin","../peer"});
     }
@@ -212,6 +220,13 @@ int main(int argc,char **argv)
         check(item("operationState")->property("text")=="ERROR" && !work.incidents().isEmpty());
         work.clearNotice();
         ready();
+        // A different client can replace the index before events are drained.
+        // The requested path must survive both reordering and a stale index.
+        save("aa-first","new file\n");
+        git({"add","aa-first"});
+        work.choose(index("c-lines")); wait();
+        check(work.file()==index("c-lines") && work.lines().size()==1);
+        check(work.files().size()==6 && work.error().isEmpty());
         return 0;
     }
     if (pressure) {
@@ -443,6 +458,10 @@ int main(int argc,char **argv)
         check(trace().count("\"--show-stash\"")==1 && !trace().contains("for-each-ref"));
         check(browser.history()==history && work.section()=="dashboard");
         work.show("changes"); wait();
+        save("engine/audio/new.cpp","new\n");
+        until([&]{return work.files().size()==2 && work.changeCount()==2;});
+        check(QFile::remove("engine/audio/new.cpp"));
+        until([&]{return work.files().size()==1 && work.changeCount()==1;});
         work.setDraft("Still composing");
         const auto before=work.lines();
         check(!before.isEmpty());

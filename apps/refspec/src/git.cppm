@@ -277,6 +277,9 @@ QString webDestination(const QString &path,const QVariantMap &bases,const QStrin
 QVariantMap gitSettings(const QString &path,bool local);
 void changeSetting(const QString &path,bool local,const QVariantMap &expected,const QString &value,bool remove);
 enum class WorkPage { Changes, Stashes };
+struct StalePreview : std::runtime_error {
+    StalePreview() : std::runtime_error("File or index changed. Refresh to inspect the new contents.") {}
+};
 Snapshot workPage(const QString &path,WorkPage page,std::stop_token stop,WorktreeEvents *watch);
 Snapshot scan(const QString &path, const QString &section, std::stop_token stop,const QVariantMap &target={});
 Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, std::stop_token stop);

@@ -71,8 +71,12 @@ struct WorktreeEvents::Stream {
             if (flags[i] & (kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged |
                             kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped))
                 changes=All;
-            else
-                changes|=self.classify(static_cast<char **>(paths)[i]);
+            else {
+                // APFS preserves the spelling used to create the directory.
+                // Compare both sides in Qt's decomposed filesystem form.
+                const auto path=static_cast<char **>(paths)[i];
+                changes|=self.classify(QFile::encodeName(QString::fromUtf8(path)));
+            }
         }
         if (changes && !self.pending.fetch_or(changes)) {
             while (write(self.pipeEnds[1],"x",1)<0 && errno==EINTR) {}
