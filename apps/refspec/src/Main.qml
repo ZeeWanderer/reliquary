@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import "Commands.js" as Commands
@@ -472,7 +473,7 @@ RefspecWindow {
         ListView {
             id: projects
             objectName: "projects"
-            Layout.preferredHeight: 36
+            Layout.preferredHeight: Materials.tabHeight
             Layout.fillWidth: true
             Layout.preferredWidth: win.work.prefs.fixedTabs===false ? contentWidth : count*169
             Layout.maximumWidth: Layout.preferredWidth
@@ -541,7 +542,7 @@ RefspecWindow {
                 TapHandler { acceptedButtons: Qt.MiddleButton; onTapped: win.closeTab(tab.index) }
                 TextMetrics { id: measure; text: tabName.text; font: tabName.font }
                 width: win.work.prefs.fixedTabs===false ? Math.min(285,Math.max(113,Math.ceil(measure.advanceWidth)+60)) : 166
-                height: 36; radius: 3; color: active ? "#131819" : "#393b42"; border.color: "#25262b"
+                height: projects.height; radius: 3; color: active ? "#131819" : "#393b42"; border.color: "#25262b"
                 Rectangle { visible: tab.active; height: 2; x: 3; width: parent.width-6; y: 1; color: win.skin.SystemAccentColor }
                 Label {
                     visible: tab.marked || tab.active
@@ -653,7 +654,7 @@ RefspecWindow {
     }
     CommandBar {
         id: bar
-        x: win.rim; y: win.headerHeight; width: win.width-2*x; height: win.opened ? 56 : 0
+        x: win.rim; y: win.headerHeight; width: win.width-2*x; height: win.opened ? Materials.toolbarHeight : 0
         visible: win.opened; browser: win.browser; comparing: win.comparing
         onCommand: action=>win.command(action)
     }

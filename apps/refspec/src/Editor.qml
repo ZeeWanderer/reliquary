@@ -24,7 +24,7 @@ Rectangle {
             T.ContextMenu.menu: null
             T.ContextMenu.onRequested: p=>edit.Window.window.showMenu(edit,p,"",Actions.edit(edit))
             color: "#e0e5e8"; placeholderTextColor: "#9daab7"; selectionColor: "#735536"
-            font.pixelSize: field.mono ? field.typography?.fontSize || 13 : field.typography?.uiSize || 14
+            font.pixelSize: field.mono ? field.typography?.fontSize || 13 : field.typography?.uiSize || Materials.uiSize
             font.family: field.mono ? field.typography?.codeFont || Materials.codeFont : field.typography?.uiFont || Materials.uiFont
             tabStopDistance: metrics.advanceWidth(" ")*(field.typography?.tabWidth || 4)
             textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap; selectByMouse: true; persistentSelection: readOnly; rightPadding: rail.trackWidth+4

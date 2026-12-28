@@ -34,7 +34,6 @@ Rectangle {
     Accessible.name: (entry.subject || "")+" "+description
     readonly property bool inRange: history.includes(index)
     Accessible.selected: chosen || base || inRange
-    height: 32
     color: chosen || inRange ? "#473a29" : base ? "#303c4f" : hover.hovered ? "#293236" :
            head ? "#1b302a" : direction ? (index%2 ? direction.odd : direction.even) :
            index%2 ? "#171d1d" : "#101515"
@@ -59,32 +58,35 @@ Rectangle {
         onDataRowChanged: requestPaint()
         onCurrentChanged: requestPaint()
         onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
         onPaint: {
             const c=getContext("2d")
             c.reset()
             if (!dataRow.id) return
+            const mid=height/2
             const colors=skin?.graph || Materials.graphite.graph
             function pos(n) { return 19+n*row.history.laneSpacing }
             c.lineWidth=skin?.pen || 1.7
             for (const edge of dataRow.edges || []) {
                 c.strokeStyle=colors[Math.max(edge.from,edge.to)%colors.length]
                 c.beginPath()
-                c.moveTo(pos(edge.from),edge.upper ? 0 : 16)
-                c.bezierCurveTo(pos(edge.from),edge.upper ? 8 : 24,pos(edge.to),edge.upper ? 8 : 24,pos(edge.to),edge.upper ? 16 : 32)
+                c.moveTo(pos(edge.from),edge.upper ? 0 : mid)
+                const bend=edge.upper ? mid/2 : mid*1.5
+                c.bezierCurveTo(pos(edge.from),bend,pos(edge.to),bend,pos(edge.to),edge.upper ? mid : height)
                 c.stroke()
             }
             const column=dataRow.column || 0
-            if (column>=12) { c.fillStyle="#dedede"; c.fillText("…",width-12,18); return }
+            if (column>=12) { c.fillStyle="#dedede"; c.fillText("…",width-12,mid+2); return }
             const x=pos(column)
             c.strokeStyle=current ? Materials.checkout.ring : colors[column%colors.length]
             c.fillStyle="#101515"
             c.beginPath()
-            c.arc(x,16,current ? 6.5 : row.merge ? 5.5 : 3.5,0,Math.PI*2)
+            c.arc(x,mid,current ? 6.5 : row.merge ? 5.5 : 3.5,0,Math.PI*2)
             c.fill(); c.stroke()
             if (dataRow.parents.length>1) {
-                c.beginPath(); c.moveTo(x-3,16); c.lineTo(x+3,16); c.moveTo(x,13); c.lineTo(x,19); c.stroke()
+                c.beginPath(); c.moveTo(x-3,mid); c.lineTo(x+3,mid); c.moveTo(x,mid-3); c.lineTo(x,mid+3); c.stroke()
             } else if (current) {
-                c.fillStyle=Materials.checkout.ring; c.beginPath(); c.arc(x,16,3,0,Math.PI*2); c.fill()
+                c.fillStyle=Materials.checkout.ring; c.beginPath(); c.arc(x,mid,3,0,Math.PI*2); c.fill()
             }
         }
     }

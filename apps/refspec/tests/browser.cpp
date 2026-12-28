@@ -169,16 +169,18 @@ int main(int argc,char **argv)
 
     auto *view=window->findChild<QQuickItem *>("history");
     check(view && view->isVisible());
+    const auto rowHeight=view->property("rowHeight").toReal();
+    check(rowHeight>0);
     const auto scroll=[&](int index) {
         const auto top=view->property("originY").toReal();
-        const auto y=qBound(0.,32.*index,view->property("contentHeight").toReal()-view->height());
+        const auto y=qBound(0.,rowHeight*index,view->property("contentHeight").toReal()-view->height());
         check(view->setProperty("contentY",top+y));
         check(QTest::qWaitFor([&]{return !browser.history()->row(index).isEmpty();}));
         check(browser.history()->row(index)["id"].toByteArray()==ids.at(index));
         check(browser.history()->cached().size()<=6*128);
         check(qAbs(view->property("contentY").toReal()-top-y)<1.);
     };
-    check(qAbs(view->property("contentHeight").toReal()-32*ids.size())<1);
+    check(qAbs(view->property("contentHeight").toReal()-rowHeight*ids.size())<1);
     auto *surface=window->findChild<QQuickItem *>("historyRail");
     check(surface);
     auto *rail=surface->findChild<QQuickItem *>("scrollRail");
@@ -193,7 +195,7 @@ int main(int argc,char **argv)
     QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,middle);
     check(!grip->property("pressed").toBool());
     check(QTest::qWaitFor([&]{return !browser.history()->row(ids.size()/2).isEmpty();}));
-    const auto center=(view->property("contentY").toReal()-view->property("originY").toReal()+view->height()/2)/32;
+    const auto center=(view->property("contentY").toReal()-view->property("originY").toReal()+view->height()/2)/rowHeight;
     check(qAbs(center-ids.size()/2)<ids.size()*0.02);
     if (qEnvironmentVariableIsSet("REFSPEC_SHOTS")) {
         QTest::qWait(80);
@@ -252,7 +254,7 @@ int main(int argc,char **argv)
     ready();
     check(QTest::qWaitFor([&]{return browser.history()->total()==1643;}));
     check(QTest::qWaitFor([&]{return qAbs(view->property("contentY").toReal()-view->property("originY").toReal())<1;}));
-    view->setProperty("contentY",view->property("originY").toReal()+32.*1200);
+    view->setProperty("contentY",view->property("originY").toReal()+rowHeight*1200);
     check(QTest::qWaitFor([&]{return browser.history()->row(1200)["subject"]=="Revision 442";}));
     browser.clearSearch();
     ready();
@@ -269,7 +271,9 @@ int main(int argc,char **argv)
     check(browser.tabs().size()==1);
     check(QTest::qWaitFor([&]{return browser.history()->total()==ids.size();}));
     scroll(680);
-    QTest::qWait(50);
+    const auto priorOffset=680*rowHeight+7;
+    check(view->setProperty("contentY",view->property("originY").toReal()+priorOffset));
+    check(QTest::qWaitFor([&]{return qAbs(browser.history()->rowOffset()*rowHeight-priorOffset)<1.;}));
     browser.open("../linked");
     ready();
     check(browser.tabs().size()==2 && browser.branch()=="Detached");
@@ -277,7 +281,7 @@ int main(int argc,char **argv)
     check(browser.branchFocused() && browser.tracking().isEmpty() && browser.commit()["id"]==browser.head());
     browser.activate(0);
     ready();
-    check(QTest::qWaitFor([&]{return qAbs(view->property("contentY").toReal()-view->property("originY").toReal()-680*32)<1;}));
+    check(QTest::qWaitFor([&]{return qAbs(view->property("contentY").toReal()-view->property("originY").toReal()-priorOffset)<1;}));
     browser.compare(file("sample"));
     browser.activate(1);
     browser.activate(0);
@@ -351,7 +355,7 @@ int main(int argc,char **argv)
     const auto headRow=browser.selected();
     browser.focusBranch(true); ready();
     check(browser.branchFocused() && browser.selected()==headRow && browser.commit()["id"]==browser.head());
-    check(QTest::qWaitFor([&]{return view->property("contentY").toReal()-view->property("originY").toReal()>32*(headRow-16);}));
+    check(QTest::qWaitFor([&]{return view->property("contentY").toReal()-view->property("originY").toReal()>rowHeight*(headRow-16);}));
     view->forceActiveFocus();
     QTest::keyClick(window,Qt::Key_End);
     check(QTest::qWaitFor([&]{return browser.selected()==browser.history()->total()-1 && !browser.busy();}));

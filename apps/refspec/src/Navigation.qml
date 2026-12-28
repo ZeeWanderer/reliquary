@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import QtQuick.Controls.Basic as Controls
@@ -313,7 +314,7 @@ Panel {
                 (remote || glyph==="remotes") ? "#a8cfe8" : glyph==="tags" ? "#cab7e0" :
                 section ? "#e2dbc6" : "#99a5b3"
             readonly property bool available: heading || modelData.ref!==undefined || !!modelData.path || !!modelData.relative
-            width: listRail.rowWidth; height: modelData.detail ? 48 : heading ? 35 : 30
+            width: listRail.rowWidth; height: modelData.detail ? 48 : heading ? Materials.pathHeight : Materials.compactRowHeight
             padding: 0; focusPolicy: Qt.NoFocus
             Accessible.name: modelData.name+" "+(modelData.detail || modelData.count || "")
             Accessible.role: heading ? Accessible.Button : Accessible.ListItem
@@ -377,7 +378,7 @@ Panel {
                     height: row.modelData.detail ? 26 : parent.height
                     text: row.section && row.width<211 ? ({"heads":"Local","pins":"Pinned"})[row.modelData.id] || row.modelData.name : row.modelData.name
                     elide: Text.ElideMiddle
-                    font.pixelSize: row.section ? (row.width<197 ? 10 : 12) : row.heading ? 13 : 14
+                    font.pixelSize: row.section ? (row.width<197 ? 10 : 12) : row.heading ? 13 : Materials.uiSize
                     font.capitalization: row.section ? Font.AllUppercase : Font.MixedCase
                     font.letterSpacing: row.section && row.width>=197 ? 0.6 : 0
                     font.weight: row.section ? Font.Black : row.selected || row.heading ? Font.Bold : Font.Normal

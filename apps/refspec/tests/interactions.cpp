@@ -1131,7 +1131,12 @@ int main(int argc,char **argv)
 #endif
         window->resize(860,540);
         QTest::qWait(200);
-        click("command-push"); wait(); shot("small-push");
+        click("command-push"); wait();
+        // The Git reply populates the form before Qt Quick has laid out the
+        // footer. Compare the actual rendered positions on both sides.
+        QSignalSpy frames(window,&QQuickWindow::frameSwapped);
+        check(QTest::qWaitFor([&]{window->update(); return frames.size()>=2;}));
+        shot("small-push");
         const auto dismiss=item("syncCancel")->mapRectToScene(item("syncCancel")->boundingRect());
         check(dismiss.bottom()<window->height());
         click("toggle-noVerify");

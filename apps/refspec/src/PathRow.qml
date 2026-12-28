@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import QtQuick.Controls.Basic as Controls
@@ -77,7 +78,7 @@ Controls.AbstractButton {
     }
     readonly property int cut: work.prefs.stackedPaths && !path.includes(" → ") ? displayPath.lastIndexOf("/") : -1
     readonly property bool partial: !!modelData.partial
-    height: cut<0 ? 35 : 46
+    height: cut<0 ? Materials.pathHeight : 46
     padding: 0
     Accessible.name: path+(partial ? " · Partially staged" : "")
     Tip { shown: row.hovered || row.visualFocus; text: row.Accessible.name }

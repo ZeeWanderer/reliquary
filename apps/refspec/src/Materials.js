@@ -1,8 +1,24 @@
 .pragma library
 
+// Qt already maps logical units to the display backing scale. Keep the
+// denser Mac controls and their layout calculations in the same units.
+const mac = Qt.platform.os==="osx"
+const uiSize = mac ? 13 : 14
+const keyHeight = mac ? 29 : 34
+const commandWidth = mac ? 29 : 32
+const rowHeight = mac ? 26 : 32
+const pathHeight = mac ? 29 : 35
+const tabHeight = mac ? 30 : 36
+const titleHeight = mac ? 52 : 55
+const toolbarHeight = mac ? 43 : 56
+const panelHeight = mac ? 36 : 41
+const compactRowHeight = mac ? 25 : 30
+const keyPadding = mac ? 20 : 24
+const keySize = mac ? 12 : 13
+
 // Use fonts available on the platform for both the text and its metrics.
-const uiFont = Qt.platform.os==="osx" ? Qt.application.font.family : "Lato"
-const codeFont = Qt.platform.os==="osx" ? "Menlo" : "DejaVu Sans Mono"
+const uiFont = mac ? Qt.application.font.family : "Lato"
+const codeFont = mac ? "Menlo" : "DejaVu Sans Mono"
 
 const graphite = {Window:"#1b1f24",WindowBorder:"#25272d",Toolbar:"#45464e",FG1:"#dce0e5",
                   SystemAccentColor:"#ffbc61",graph:["#dcb780","#86b4d1","#89c3ae","#c68db4","#b9c783","#ada1de"],pen:1.7}

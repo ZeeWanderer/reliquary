@@ -36,8 +36,8 @@ Controls.AbstractButton {
     // more of the recessed cap until release trips the latch.
     readonly property int lift: latched ? (down ? 2 : 1) : (down || (unavailable && !programmable) ? 0 : -1)
     readonly property int legendOffset: lift+(pilot ? 2 : 0)
-    implicitHeight: 34
-    implicitWidth: !text && symbol ? 34 : Math.max(32,caption.implicitWidth+(symbol ? 44 : 24)+legendReserve)
+    implicitHeight: Materials.keyHeight
+    implicitWidth: !text && symbol ? Materials.keyHeight : Math.max(32,caption.implicitWidth+(symbol ? 44 : Materials.keyPadding)+legendReserve)
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     Accessible.name: hint
@@ -144,7 +144,7 @@ Controls.AbstractButton {
             anchors.horizontalCenterOffset: key.symbol ? 11 : -key.legendReserve/2
             text: key.text; mono: key.programmable
             color: screen.item ? screen.item.ink : key.finish.ink
-            font.weight: Font.Black; font.pixelSize: 13
+            font.weight: Materials.mac ? Font.Bold : Font.Black; font.pixelSize: Materials.keySize
         }
         KeySymbol {
             visible: !!key.symbol

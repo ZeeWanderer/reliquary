@@ -1,4 +1,5 @@
 import QtQuick
+import "Materials.js" as Materials
 
 Rectangle {
     default property alias contents: body.data
@@ -10,7 +11,7 @@ Rectangle {
     Rectangle {
         id: top
         visible: parent.headerVisible
-        width: parent.width; height: visible ? 41 : 0
+        width: parent.width; height: visible ? Materials.panelHeight : 0
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.lighter(top.parent.skin?.Toolbar || "#45464e",1.21) }
             GradientStop { position: 1; color: Qt.darker(top.parent.skin?.Toolbar || "#45464e",1.26) }

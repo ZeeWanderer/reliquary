@@ -954,7 +954,7 @@ int main(int argc,char **argv)
     for (auto *item : pathView->property("contentItem").value<QQuickItem *>()->childItems()) {
         if (item->property("path")!=nested) continue;
         auto *caption=visibleChild(item,"pathLabel");
-        label=caption && caption->property("text")==nested && item->height()==35;
+        label=caption && caption->property("text")==nested && item->property("cut").toInt()<0 && item->height()>=caption->implicitHeight();
     }
     check(label);
     check(diff->mapToScene({0,0}).y()==changesTop && !visibleChild(diff,"operation-discard"));
@@ -995,7 +995,9 @@ int main(int argc,char **argv)
     check(git({"show",":Mixer.cpp"})==second);
     work.refresh(); wait();
     choose(name);
-    git({"add","notes.md"});
+    // Four paths overflow the short inspector even with compact rows.
+    save("release.txt","release\n");
+    git({"add","notes.md","release.txt"});
     work.run("stage"); wait(true);
     check(git({"show",":Mixer.cpp"})==second);
     work.refresh(); wait();
@@ -1224,7 +1226,8 @@ int main(int argc,char **argv)
             if (!row || !!rail!=overflow) return false;
             const auto right=rail ? rail->mapToItem(list,QPointF()).x() : list->width();
             return row->mapToItem(list,QPointF()).x()==0 && row->width()==right;
-        },1200)) qFatal("Incorrect row or rail bounds for %s",qPrintable(view));
+        },1200)) qFatal("Incorrect row or rail bounds for %s: %.1f content, %.1f viewport, overflow expected %d",
+                       qPrintable(view),list->property("contentHeight").toReal(),list->height(),int(overflow));
     };
     verifyRows("changes","path-1",false);
     verifyRows("navigation","nav-heads",false);

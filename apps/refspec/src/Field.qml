@@ -12,7 +12,7 @@ Controls.TextField {
     selectByMouse: true
     leftPadding: search ? 30 : 10; rightPadding: 9
     font.family: Window.window?.work?.prefs?.uiFont || Materials.uiFont
-    font.pixelSize: (Window.window?.work?.prefs?.uiSize || 14)-1
+    font.pixelSize: (Window.window?.work?.prefs?.uiSize || Materials.uiSize)-1
     color: "#e6e9ec"; placeholderTextColor: "#9ca6af"
     selectionColor: "#995c25"
     implicitHeight: 29

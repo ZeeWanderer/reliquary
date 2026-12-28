@@ -232,7 +232,7 @@ QVariant HistoryModel::data(const QModelIndex &index,int role) const
     if (role!=Qt::UserRole || !index.isValid()) return {};
     return row(index.row());
 }
-void HistoryModel::restoreOffset(qreal offset) { d->offset = qMax(0.,offset); }
+void HistoryModel::restoreRowOffset(qreal offset) { d->offset = qMax(0.,offset); }
 int HistoryModel::tracks() const { return d->tracks; }
 int HistoryModel::total() const { return d->total; }
 QString HistoryModel::problem() const { return d->error; }
@@ -316,15 +316,15 @@ void HistoryModel::setActive(bool active)
     }
     d->plan();
 }
-void HistoryModel::visit(int first,int last,qreal offset)
+void HistoryModel::visit(qreal first,int last)
 {
     if (!d->active || !d->count) return;
-    d->first = qBound(0,first,d->count-1);
+    d->first = qBound(0,int(first),d->count-1);
     d->last = qBound(d->first,last,d->count-1);
-    d->offset = offset;
+    d->offset = first;
     d->plan();
 }
-qreal HistoryModel::offset() const { return d->offset; }
+qreal HistoryModel::rowOffset() const { return d->offset; }
 void HistoryModel::retry()
 {
     d->error.clear();

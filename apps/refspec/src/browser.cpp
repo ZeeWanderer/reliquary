@@ -449,7 +449,7 @@ struct Browser::State {
                 }
                 if (!mode.isEmpty() && t.mode.isEmpty()) {
                     t.prior={t.reference,ui.commit()["id"].toString(),t.base,t.filters,
-                             t.history?t.history->offset():0,t.selected,t.parent};
+                             t.history?t.history->rowOffset():0,t.selected,t.parent};
                 } else if (mode.isEmpty()) t.prior={};
                 t.filters=filters;
                 t.firstParent=first;
@@ -473,8 +473,8 @@ struct Browser::State {
                 t.selected = index;
                 if (!restore.reference.isEmpty() && index>=0 && !missing) {
                     t.parent=restore.parent;
-                    t.history->restoreOffset(qMax(0.,restore.offset+(index-restore.index)*32.));
-                } else if (index>0) t.history->restoreOffset(qMax(0,index-3)*32.);
+                    t.history->restoreRowOffset(restore.offset+(index-restore.index));
+                } else if (index>0) t.history->restoreRowOffset(index-3);
                 t.file = -1;
                 t.base = missing ? QString{} : base;
                 showPage();
@@ -1002,7 +1002,7 @@ void Browser::load(const QString &path,bool preserve,bool external)
     const bool automatic=settled && !old.loaded && old.history->problem().isEmpty() &&
         !state->refreshDiff && !state->details.boundary && state->patch.media.value("type")!="gitlink";
     const auto oid = preserve ? commit()["id"].toString() : QString{};
-    const auto offset = history() ? history()->offset() : 0;
+    const auto offset = history() ? history()->rowOffset() : 0;
     const bool cold = !reliquary::settingsLoaded();
     const bool restoreFocus = (state->remember || cold) && (!preserve || !old.history);
     const bool focused=restoreFocus && !cold && reliquary::Settings().value(focusKey(path)).toBool();
@@ -1051,10 +1051,10 @@ void Browser::load(const QString &path,bool preserve,bool external)
                 t.after.clear();
             }
             const bool restored=t.selected>=0;
-            if (restored) t.history->restoreOffset(offset+(t.selected-previous)*32.);
+            if (restored) t.history->restoreRowOffset(offset+(t.selected-previous));
             else if (followsHead(t.scope)) {
                 t.selected=t.history->find(t.repo.head);
-                if (t.selected>0) t.history->restoreOffset((t.selected-3)*32.);
+                if (t.selected>0) t.history->restoreRowOffset(t.selected-3);
             }
             if (state->remember) t.disclosures = reliquary::Settings().value(disclosureKey(t.repo.path)).toMap();
             auto index = tabs().indexOf(t.repo.path);

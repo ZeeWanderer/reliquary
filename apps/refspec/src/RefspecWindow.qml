@@ -114,7 +114,7 @@ Window {
     }
     Item {
         id: header
-        x: frame.rim+10; width: frame.width-2*x; height: 55
+        x: frame.rim+10; width: frame.width-2*x; height: Materials.titleHeight
         // Put the drag surface behind the controls so tabs retain their gestures.
         Item {
             anchors.fill: parent
@@ -126,7 +126,7 @@ Window {
             anchors.fill: parent; spacing: 6
             anchors.leftMargin: Math.max(0,chrome.leadingInset+12-header.x)
             RowLayout { id: leading; visible: children.length>0 }
-            Image { source: "qrc:/refspec.svg"; sourceSize: Qt.size(36,36) }
+            Image { source: "qrc:/refspec.svg"; sourceSize: Qt.size(Materials.tabHeight,Materials.tabHeight) }
             Label {
                 visible: frame.showName; text: "REFSPEC"; mono: true
                 font.letterSpacing: 2; font.pixelSize: 17; Layout.rightMargin: 8

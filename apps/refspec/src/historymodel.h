@@ -21,7 +21,7 @@ public:
     int rowCount(const QModelIndex &parent={}) const override;
     QHash<int,QByteArray> roleNames() const override;
     QVariant data(const QModelIndex &index,int role) const override;
-    void restoreOffset(qreal offset);
+    void restoreRowOffset(qreal offset);
     int tracks() const;
     int total() const;
     QString problem() const;
@@ -33,8 +33,9 @@ public:
     bool awaitOpening(const QString &head);
     void pin(int selected,const QString &base);
     void setActive(bool active);
-    Q_INVOKABLE void visit(int first,int last,qreal offset);
-    Q_INVOKABLE qreal offset() const;
+    // A fractional first row preserves partial scrolls without knowing the view's density.
+    Q_INVOKABLE void visit(qreal first,int last);
+    Q_INVOKABLE qreal rowOffset() const;
     Q_INVOKABLE void retry();
 signals:
     void extentChanged();

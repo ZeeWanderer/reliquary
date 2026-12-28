@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import "Commands.js" as Commands
 import QtQuick.Templates as T
 import "Actions.js" as Actions
@@ -145,14 +146,14 @@ Panel {
     function reportViewport() {
         if (!visible || !timeline || !table.count || table.restoring) return
         const y=Math.max(0,table.contentY-table.originY)
-        timeline.visit(Math.floor(y/32),Math.floor((y+table.height)/32),y)
+        timeline.visit(y/table.rowHeight,Math.floor((y+table.height)/table.rowHeight))
     }
     function restore() {
         if (!timeline || !visible) return
         if (!table.restoring) { reportViewport(); return }
         rail.stop()
         table.forceLayout()
-        rail.seek(timeline.offset())
+        rail.seek(timeline.rowOffset()*table.rowHeight)
         table.restoring=false
         reportViewport()
     }
@@ -289,7 +290,7 @@ Panel {
         }
     }
     component Head: Label {
-        font.weight: Font.Black; font.letterSpacing: 1; color: "#b3bdc9"; font.pixelSize: 10; height: 30
+        font.weight: Font.Black; font.letterSpacing: 1; color: "#b3bdc9"; font.pixelSize: 10; height: parent.height
     }
     RowLayout {
         id: filters
@@ -315,7 +316,7 @@ Panel {
         id: columns
         y: filters.height
         objectName: "historyColumns"
-        width: parent.width; height: 30; color: "#1b2024"
+        width: parent.width; height: Materials.compactRowHeight; color: "#1b2024"
         T.ContextMenu.onRequested: p=>{
             const option=(name,label,group=false)=>Actions.item(label,()=>history.toggle(name),history.hidden.includes(name) ? "" : "✓",group)
             columns.Window.window.showMenu(columns,p,"History",[
@@ -343,6 +344,7 @@ Panel {
     }
     ListView {
         id: table
+        readonly property int rowHeight: Materials.rowHeight
         readonly property var panel: history
         objectName: "history"
         anchors.fill: parent; anchors.topMargin: columns.y+columns.height; clip: true
@@ -376,15 +378,15 @@ Panel {
                 history.jumpTo(history.browser.commit.parents?.[history.browser.parentIndex])
             else if (event.key===Qt.Key_Up) history.step(-1)
             else if (event.key===Qt.Key_Down) history.step(1)
-            else if (event.key===Qt.Key_PageDown) history.step(Math.max(1,Math.floor(height/32)-1))
-            else if (event.key===Qt.Key_PageUp) history.step(-Math.max(1,Math.floor(height/32)-1))
+            else if (event.key===Qt.Key_PageDown) history.step(Math.max(1,Math.floor(height/rowHeight)-1))
+            else if (event.key===Qt.Key_PageUp) history.step(-Math.max(1,Math.floor(height/rowHeight)-1))
             else if (event.key===Qt.Key_Home) history.seek(0)
             else if (event.key===Qt.Key_End) history.seek(count-1)
             else return
             event.accepted=true
         }
         Keys.onReturnPressed: if (history.browser.files.length) { history.browser.compare(0); history.review() }
-        delegate: HistoryRow { history: table.panel; width: table.width }
+        delegate: HistoryRow { history: table.panel; width: table.width; height: table.rowHeight }
     }
     Rail { id: rail; objectName: "historyRail"; view: table }
     Key {

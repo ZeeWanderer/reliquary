@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Materials.js" as Materials
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import QtQuick.Layouts
@@ -23,7 +24,7 @@ Rectangle {
         if (!hidden.includes("branch")) room-=38
         if (comparing) room-=back.implicitWidth+4
         for (let i=0;i<commands.length;i++) {
-            room-=32+(startsGroup(i) ? 17 : i>0 ? 3 : 0)
+            room-=Materials.commandWidth+(startsGroup(i) ? 17 : i>0 ? 3 : 0)
             if (room<0) return i
         }
         return commands.length
@@ -197,7 +198,7 @@ Rectangle {
                     onClicked: bar.command(modelData)
                     Meter {
                         visible: page.counted
-                        x: parent.width-38; y: 8+page.legendOffset
+                        x: parent.width-38; y: Math.round((page.height-height)/2)+page.legendOffset
                         width: 32; height: 18; inset: 2
                         objectName: page.modelData+"Counter"
                         labelName: page.modelData+"Tally"
@@ -218,7 +219,7 @@ Rectangle {
                     id: commandKey
                     required property int index
                     visible: index<bar.visibleCount
-                    Layout.preferredWidth: 32
+                    Layout.preferredWidth: Materials.commandWidth
                     readonly property bool boundary: bar.startsGroup(index)
                     Layout.leftMargin: boundary ? 14 : 0
                     KeySeparator { x: -9; visible: commandKey.boundary }
@@ -264,7 +265,7 @@ Rectangle {
             Accessible.name: "Switch branch · "+bar.browser.branch
             onClicked: if (!bar.work.bare) bar.command("switch")
             Tip { shown: branch.hovered || branch.visualFocus; text: (bar.work.bare ? "" : "Switch branch · ")+bar.browser.branch; detail: bar.browser.upstream }
-            Layout.preferredWidth: bar.branchWidth; Layout.preferredHeight: 33
+            Layout.preferredWidth: bar.branchWidth; Layout.preferredHeight: Materials.keyHeight-1
             background: Readout {
                 id: branchScreen
                 backlight: Readout.Amber

@@ -141,7 +141,7 @@ RefspecWindow {
         "Appearance":[
             {key:"finish",label:"Cabinet finish",options:["Graphite","Blue steel","Bronze"],fallback:"Graphite"},
             {key:"uiFont",label:"Interface font",choice:"fonts",fallback:Materials.uiFont},
-            {key:"uiSize",label:"Interface size (12–16 px)",fallback:14},
+            {key:"uiSize",label:"Interface size (12–16 px)",fallback:Materials.uiSize},
             {key:"fixedTabs",label:"Fixed-width project tabs",toggle:true},
             {key:"hideRails",label:"Hide idle scroll bars",toggle:false}
         ],
