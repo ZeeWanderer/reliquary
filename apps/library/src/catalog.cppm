@@ -4,17 +4,17 @@ module;
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QSqlDatabase>
-#include <QSqlQuery>
 #include <QString>
 #include <QVariant>
 #include <functional>
 #include <optional>
-#include <stdexcept>
 
 export module library.catalog;
 import library.coverimage;
 import library.epub;
+import reliquary.sqlite;
+
+namespace sql = reliquary::sqlite;
 
 export struct Import {
     QString source;
@@ -42,9 +42,7 @@ export class Catalog final {
 public:
     static QString create(const QString &path);
     enum class Access { Desktop, ReadOnly, Curation };
-    struct Busy final : std::runtime_error {
-        Busy() : std::runtime_error("The library is busy. Try again in a moment.") {}
-    };
+    using Busy = sql::Busy;
     struct Snapshot {
         qint64 generation;
         QList<Collection> sections;
@@ -93,25 +91,20 @@ private:
     void writeReaderState(const QString &fileId, const std::function<void()> &write);
     void editShelf(qint64 expectedGeneration, const std::function<bool()> &edit);
     void recordAcquisition(const QString &release, qint64 revision, const QString &file);
-    struct Connection {
-        QSqlDatabase db;
-        explicit Connection(const QString &path, bool initialize, bool readOnly);
-        ~Connection();
-    };
     Catalog(const QString &path, bool initialize, Access access = Access::Desktop, const QString &expectedId = {});
     struct Format { int version; QString id; };
     Format inspectFormat() const;
     void upgradeCatalog();
     void checkIdentity() const;
     void recoverPublication();
-    QSqlQuery query(const QString &sql, const QVariantList &args = {}) const;
+    sql::Query query(const QString &sql, const QVariantList &args = {}) const;
     QString booksId() const;
-    QSqlQuery queryShelves(const QString &sql, const QVariantList &args = {}) const;
+    sql::Query queryShelves(const QString &sql, const QVariantList &args = {}) const;
     void ensureDestination(const QString &id);
     qint64 reserveFront(const QString &sectionId, qsizetype count);
     QString checkedFile(const QString &id, const QString &relative) const;
     QDir root;
-    Connection connection;
+    sql::Connection connection;
     const Access mode;
     QString libraryId;
     QString databaseIdentity;

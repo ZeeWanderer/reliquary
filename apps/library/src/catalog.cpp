@@ -8,11 +8,7 @@ module;
 #include <QJsonObject>
 #include <QLockFile>
 #include <QRegularExpression>
-#include <QSqlDatabase>
-#include <QSqlError>
-#include <QSqlQuery>
 #include <QTemporaryDir>
-#include <QUrl>
 #include <QUuid>
 #include <QVariant>
 
@@ -23,55 +19,9 @@ import library.epub;
 
 using namespace storage;
 
-[[noreturn]] static void failSql(const QSqlError &error)
+sql::Query Catalog::query(const QString &sql, const QVariantList &args) const
 {
-    // QSQLITE reports extended SQLite result codes. Only SQLITE_BUSY
-    // indicates contention with another connection. Keep SQLITE_LOCKED
-    // and other failures visible so a local query bug cannot be hidden.
-    constexpr int sqliteBusy = 5;
-    if ((error.nativeErrorCode().toInt() & 0xff) == sqliteBusy)
-        throw Catalog::Busy{};
-    fail(error.text());
-}
-
-Catalog::Connection::Connection(const QString &path, bool initialize, bool readOnly)
-{
-    if (!initialize && !QFileInfo(path).isFile())
-        fail("No catalog.sqlite found. Select a managed .library folder.");
-    db = QSqlDatabase::addDatabase("QSQLITE", uuid());
-    // SQLite mode=rw prevents a vanished library from being silently recreated.
-    auto uri = QUrl::fromLocalFile(path);
-    uri.setQuery(initialize ? "mode=rwc" : readOnly ? "mode=ro" : "mode=rw");
-    db.setDatabaseName(uri.toString(QUrl::FullyEncoded));
-    db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_URI;QSQLITE_BUSY_TIMEOUT=3000")
-                         + (readOnly ? ";QSQLITE_OPEN_READONLY" : ""));
-    if (!db.open()) {
-        const auto name = db.connectionName();
-        const auto error = db.lastError();
-        db = {};
-        QSqlDatabase::removeDatabase(name);
-        failSql(error);
-    }
-}
-
-Catalog::Connection::~Connection()
-{
-    const auto name = db.connectionName();
-    db.close();
-    db = {};
-    QSqlDatabase::removeDatabase(name);
-}
-
-QSqlQuery Catalog::query(const QString &sql, const QVariantList &args) const
-{
-    QSqlQuery q(connection.db);
-    if (!q.prepare(sql))
-        failSql(q.lastError());
-    for (const auto &arg : args)
-        q.addBindValue(arg);
-    if (!q.exec())
-        failSql(q.lastError());
-    return q;
+    return connection.query(sql,args);
 }
 
 QString Catalog::create(const QString &path)
@@ -99,7 +49,8 @@ Catalog::Catalog(const QString &path, Access access, const QString &expectedId)
 
 Catalog::Catalog(const QString &path, bool initialize, Access access, const QString &expectedId)
     : root(QFileInfo(path).canonicalFilePath()),
-      connection(databasePath(path), initialize, access == Access::ReadOnly), mode(access)
+      connection(databasePath(path,initialize), initialize ? sql::Open::Create :
+                 access == Access::ReadOnly ? sql::Open::ReadOnly : sql::Open::ReadWrite), mode(access)
 {
     databaseIdentity = fileIdentity(root.filePath("catalog.sqlite"));
     query("PRAGMA foreign_keys=ON");
@@ -110,13 +61,13 @@ Catalog::Catalog(const QString &path, bool initialize, Access access, const QStr
         QFile schema(":/catalog.sql");
         if (!schema.open(QIODevice::ReadOnly))
             fail(schema.errorString());
-        query("BEGIN IMMEDIATE");
+        auto transaction = connection.begin(sql::Begin::Immediate);
         for (const auto &statement : QString::fromUtf8(schema.readAll()).split(';')) {
             if (!statement.trimmed().isEmpty())
                 query(statement);
         }
         query("INSERT INTO library VALUES (1, ?)", {uuid()});
-        query("COMMIT");
+        transaction.commit();
     }
     const auto format = inspectFormat();
     libraryId = format.id;
@@ -166,33 +117,28 @@ void Catalog::upgradeCatalog()
     QLockFile lock(root.filePath(".publish.lock"));
     if (!lock.tryLock(3000))
         fail("The library is busy.");
-    query("BEGIN IMMEDIATE");
-    try {
-        // A competing opener may have finished while we waited for either lock.
-        const auto source = inspectFormat();
-        if (source.id != libraryId)
-            fail("The library changed before the upgrade. Reopen it first.");
-        for (int version = source.version+1; version <= currentFormat; ++version) {
-            QFile upgrade(QString(":/catalog-v%1.sql").arg(version));
-            if (!upgrade.open(QIODevice::ReadOnly))
-                fail(upgrade.errorString());
-            for (const auto &statement : QString::fromUtf8(upgrade.readAll()).split(';'))
-                if (!statement.trimmed().isEmpty())
-                    query(statement);
-            if (inspectFormat().version != version) fail("Incomplete catalog upgrade.");
-        }
-        if (source.version < currentFormat) {
-            auto integrity = query("PRAGMA integrity_check");
-            if (!integrity.next() || integrity.value(0).toString() != "ok"
-                || query("PRAGMA foreign_key_check").next())
-                fail("The catalog failed validation. The upgrade was rolled back.");
-        }
-        checkIdentity();
-        query("COMMIT");
-    } catch (...) {
-        connection.db.rollback();
-        throw;
+    auto transaction = connection.begin(sql::Begin::Immediate);
+    // A competing opener may have finished while we waited for either lock.
+    const auto source = inspectFormat();
+    if (source.id != libraryId)
+        fail("The library changed before the upgrade. Reopen it first.");
+    for (int version = source.version+1; version <= currentFormat; ++version) {
+        QFile upgrade(QString(":/catalog-v%1.sql").arg(version));
+        if (!upgrade.open(QIODevice::ReadOnly))
+            fail(upgrade.errorString());
+        for (const auto &statement : QString::fromUtf8(upgrade.readAll()).split(';'))
+            if (!statement.trimmed().isEmpty())
+                query(statement);
+        if (inspectFormat().version != version) fail("Incomplete catalog upgrade.");
     }
+    if (source.version < currentFormat) {
+        auto integrity = query("PRAGMA integrity_check");
+        if (!integrity.next() || integrity.value(0).toString() != "ok"
+            || query("PRAGMA foreign_key_check").next())
+            fail("The catalog failed validation. The upgrade was rolled back.");
+    }
+    checkIdentity();
+    transaction.commit();
 }
 
 void Catalog::checkIdentity() const

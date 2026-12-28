@@ -9,7 +9,6 @@ module;
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLockFile>
-#include <QSqlQuery>
 #include <QRegularExpression>
 #include <QSqlRecord>
 #include <QUrl>
@@ -36,7 +35,7 @@ QByteArray digest(const Object &value)
 {
     return QCryptographicHash::hash(json(value), QCryptographicHash::Sha256);
 }
-Object row(const QSqlQuery &q)
+Object row(const sql::Query &q)
 {
     Object out;
     const auto rec = q.record();
@@ -52,7 +51,7 @@ Object row(const QSqlQuery &q)
     return out;
 }
 
-Object one(QSqlQuery q)
+Object one(sql::Query q)
 {
     if (!q.next())
         fail("Record not found. Refresh the library.");
@@ -229,15 +228,15 @@ QJsonObject Curation::call(const QString &tool, const Object &args)
     }
     Catalog::CoverEdit artwork;
     Object result;
-    db.query(apply ? "BEGIN IMMEDIATE" : "BEGIN");
     try {
+        auto transaction = db.connection.begin(apply ? sql::Begin::Immediate : sql::Begin::Deferred);
         result = edit ? change(db,tool,args,artwork) : read(db,tool,args);
         result["library_id"] = libraryId;
         if (!result.contains("generation"))
             result["generation"] = db.generation();
-        db.query("COMMIT");
+        transaction.commit();
     } catch (...) {
-        db.connection.db.rollback();
+        // The transaction has unwound before recovery consults the receipt.
         if (apply) db.recoverPublication();
         throw;
     }

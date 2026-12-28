@@ -9,7 +9,6 @@ module;
 #include <QJsonObject>
 #include <QLockFile>
 #include <QSaveFile>
-#include <QSqlQuery>
 #include <QTemporaryFile>
 #include <QVariant>
 #ifdef Q_OS_UNIX
@@ -83,83 +82,78 @@ QString Catalog::importFile(const Import &request, QString *isbn)
         fail("The library is busy.");
     checkIdentity();
     recoverPublication();
-    query("BEGIN IMMEDIATE");
-    try {
-        auto prior = query("SELECT source_sha256, intent, file_id FROM import_receipt WHERE source_key=?", {key});
-        if (prior.next()) {
-            const auto file = prior.value(2).toString();
-            if (prior.value(0).toByteArray() != bytes || prior.value(1).toByteArray() != intent)
-                fail("This source was already imported with different contents or settings.");
-            if (filePath(file).isEmpty())
-                fail("The earlier import is missing from disk.");
-            prior.finish();
-            query("COMMIT");
-            return file;
-        }
-        QString edition = request.editionId;
-        if (edition.isEmpty()) {
-            const auto nameKey = section.toCaseFolded();
-            query("INSERT INTO section(id,name,name_key) VALUES (?,?,?) ON CONFLICT(name_key) DO NOTHING",
-                  {nameKey == "books" ? booksId() : uuid(), nameKey == "books" ? QStringLiteral("Books") : section, nameKey});
-            auto result = query("SELECT id FROM section WHERE name_key=?", {nameKey});
-            if (!result.next())
-                fail("Cannot find the import collection.");
-            const auto destination = result.value(0).toString();
-            result.finish();
-            const auto work = uuid();
-            query("INSERT INTO work(id,section_id,title,author,position) VALUES (?,?,?,?,?)",
-                  {work, destination, book.title, book.author.isEmpty() ? QStringLiteral("") : book.author,
-                   reserveFront(destination, 1)});
-            edition = uuid();
-            query("INSERT INTO edition VALUES (?,?)", {edition, work});
-        } else {
-            auto match = query("SELECT 1 FROM edition e JOIN work w ON e.work_id=w.id "
-                               "JOIN section s ON s.id=w.section_id WHERE e.id=? AND s.name_key=?",
-                               {edition, section.toCaseFolded()});
-            if (!match.next())
-                fail("The selected edition or collection changed.");
-        }
-        const QString file = uuid();
-        const auto folder = "books/" + file.left(2);
-        const auto destination = makeDirectory(root, folder);
-        const auto relative = folder + "/" + file + "." + format;
-        query("INSERT INTO book_file VALUES (?,?,?,?,?,?)",
-              {file, edition, relative, src.fileName(), bytes, src.size()});
-        if (!request.releaseId.isEmpty())
-            recordAcquisition(request.releaseId, request.releaseRevision, file);
-        if (!book.locator.isEmpty())
-            query("INSERT INTO progress(file_id,source,locator,observed_at) VALUES (?, 'embedded', ?, ?)",
-                  {file, book.locator, book.timestamp});
-        if (!viewer.locator.isEmpty())
-            query("INSERT INTO progress(file_id,source,locator,observed_at) VALUES (?, 'viewer', ?, ?)",
-                  {file, viewer.locator, viewer.timestamp});
-        query("INSERT INTO import_receipt VALUES (?,?,?,?)", {key, bytes, intent, file});
-        query("UPDATE library SET generation=generation+1");
-        // Atomically identify our copy before it becomes visible. After
-        // rename SQLite is the authority even if COMMIT reports an I/O error.
-        const auto record = QJsonDocument(QJsonObject{
-            {"version",1}, {"library",libraryId}, {"file",file}, {"format",format},
-            {"stage",QFileInfo(stage.fileName()).fileName()},
-            {"identity",fileIdentity(stage.fileName())}, {"size",src.size()},
-            {"sha256",QString::fromLatin1(bytes.toHex())}
-        }).toJson(QJsonDocument::Compact);
-        QSaveFile pending(root.filePath(pendingName));
-        if (!pending.open(QIODevice::WriteOnly) || pending.write(record) != record.size() || !pending.commit())
-            fail("Cannot record the pending import.");
-        syncDirectory(root.absolutePath());
-        if (!stage.rename(root.absoluteFilePath(relative)))
-            fail(stage.errorString());
-        stage.setAutoRemove(false);
-        syncDirectory(destination);
-        syncDirectory(root.filePath("books"));
-        query("COMMIT");
-        // A leftover record after a successful commit is safe to replay.
-        QFile::remove(root.filePath(pendingName));
+    auto transaction = connection.begin(sql::Begin::Immediate);
+    auto prior = query("SELECT source_sha256, intent, file_id FROM import_receipt WHERE source_key=?", {key});
+    if (prior.next()) {
+        const auto file = prior.value(2).toString();
+        if (prior.value(0).toByteArray() != bytes || prior.value(1).toByteArray() != intent)
+            fail("This source was already imported with different contents or settings.");
+        if (filePath(file).isEmpty())
+            fail("The earlier import is missing from disk.");
+        prior.finish();
+        transaction.commit();
         return file;
-    } catch (...) {
-        connection.db.rollback();
-        throw;
     }
+    QString edition = request.editionId;
+    if (edition.isEmpty()) {
+        const auto nameKey = section.toCaseFolded();
+        query("INSERT INTO section(id,name,name_key) VALUES (?,?,?) ON CONFLICT(name_key) DO NOTHING",
+              {nameKey == "books" ? booksId() : uuid(), nameKey == "books" ? QStringLiteral("Books") : section, nameKey});
+        auto result = query("SELECT id FROM section WHERE name_key=?", {nameKey});
+        if (!result.next())
+            fail("Cannot find the import collection.");
+        const auto destination = result.value(0).toString();
+        result.finish();
+        const auto work = uuid();
+        query("INSERT INTO work(id,section_id,title,author,position) VALUES (?,?,?,?,?)",
+              {work, destination, book.title, book.author.isEmpty() ? QStringLiteral("") : book.author,
+               reserveFront(destination, 1)});
+        edition = uuid();
+        query("INSERT INTO edition VALUES (?,?)", {edition, work});
+    } else {
+        auto match = query("SELECT 1 FROM edition e JOIN work w ON e.work_id=w.id "
+                           "JOIN section s ON s.id=w.section_id WHERE e.id=? AND s.name_key=?",
+                           {edition, section.toCaseFolded()});
+        if (!match.next())
+            fail("The selected edition or collection changed.");
+    }
+    const QString file = uuid();
+    const auto folder = "books/" + file.left(2);
+    const auto destination = makeDirectory(root, folder);
+    const auto relative = folder + "/" + file + "." + format;
+    query("INSERT INTO book_file VALUES (?,?,?,?,?,?)",
+          {file, edition, relative, src.fileName(), bytes, src.size()});
+    if (!request.releaseId.isEmpty())
+        recordAcquisition(request.releaseId, request.releaseRevision, file);
+    if (!book.locator.isEmpty())
+        query("INSERT INTO progress(file_id,source,locator,observed_at) VALUES (?, 'embedded', ?, ?)",
+              {file, book.locator, book.timestamp});
+    if (!viewer.locator.isEmpty())
+        query("INSERT INTO progress(file_id,source,locator,observed_at) VALUES (?, 'viewer', ?, ?)",
+              {file, viewer.locator, viewer.timestamp});
+    query("INSERT INTO import_receipt VALUES (?,?,?,?)", {key, bytes, intent, file});
+    query("UPDATE library SET generation=generation+1");
+    // Atomically identify our copy before it becomes visible. After
+    // rename SQLite is the authority even if COMMIT reports an I/O error.
+    const auto record = QJsonDocument(QJsonObject{
+        {"version",1}, {"library",libraryId}, {"file",file}, {"format",format},
+        {"stage",QFileInfo(stage.fileName()).fileName()},
+        {"identity",fileIdentity(stage.fileName())}, {"size",src.size()},
+        {"sha256",QString::fromLatin1(bytes.toHex())}
+    }).toJson(QJsonDocument::Compact);
+    QSaveFile pending(root.filePath(pendingName));
+    if (!pending.open(QIODevice::WriteOnly) || pending.write(record) != record.size() || !pending.commit())
+        fail("Cannot record the pending import.");
+    syncDirectory(root.absolutePath());
+    if (!stage.rename(root.absoluteFilePath(relative)))
+        fail(stage.errorString());
+    stage.setAutoRemove(false);
+    syncDirectory(destination);
+    syncDirectory(root.filePath("books"));
+    transaction.commit();
+    // A leftover record after a successful commit is safe to replay.
+    QFile::remove(root.filePath(pendingName));
+    return file;
 }
 
 void Catalog::recordAcquisition(const QString &release, qint64 revision, const QString &file)

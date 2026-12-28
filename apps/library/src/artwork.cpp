@@ -8,7 +8,6 @@ module;
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSaveFile>
-#include <QSqlQuery>
 #include <QTemporaryFile>
 #include <QUuid>
 #include <QVariant>

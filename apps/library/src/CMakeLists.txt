@@ -5,7 +5,7 @@ target_sources(library_core PUBLIC FILE_SET CXX_MODULES FILES
     catalog.cppm coverimage.cppm booksources.cppm epub.cppm
     PRIVATE FILE_SET internals TYPE CXX_MODULES FILES schema_p.cppm storage_p.cppm)
 target_include_directories(library_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(library_core PUBLIC Qt6::Sql libzip::zip PRIVATE reliquary_mcp)
+target_link_libraries(library_core PUBLIC reliquary_sqlite libzip::zip PRIVATE reliquary_mcp)
 qt_add_resources(library_core schema PREFIX "/" FILES catalog.sql catalog-v2.sql catalog-v3.sql)
 qt_add_resources(library_core guidance PREFIX "/librarian"
     BASE "../resources/librarian" FILES ../resources/librarian/defaults.json)

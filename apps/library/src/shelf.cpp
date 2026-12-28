@@ -22,6 +22,13 @@
 import library.covers;
 import library.rendering;
 
+static QString shelfError(const std::exception &error)
+{
+    if (dynamic_cast<const Catalog::Busy *>(&error))
+        return "The library is busy. Try again in a moment.";
+    return QString::fromUtf8(error.what());
+}
+
 Shelf::Shelf(Covers *covers) : covers(covers)
 {
     // SQLite uses a rollback journal. Coalesce database writes until the
@@ -348,14 +355,14 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
                 try {
                     result.imported = catalog.importFile({it->toLocalFile(), section},checkIsbn ? &result.isbn : nullptr);
                 } catch (const std::exception &e) {
-                    result.errors.prepend(it->fileName() + " — " + QString::fromUtf8(e.what()));
+                    result.errors.prepend(it->fileName() + " — " + shelfError(e));
                 }
             }
             result.id = catalog.id();
             result.snapshot = catalog.snapshot(refresh ? previous : -1);
         } catch (const Catalog::Busy &e) {
             if (refresh) result.retryRefresh = true;
-            else result.errors.append(QString::fromUtf8(e.what()));
+            else result.errors.append(shelfError(e));
         } catch (const std::exception &e) {
             result.errors.append(QString::fromUtf8(e.what()));
         }
@@ -460,7 +467,7 @@ void Shelf::exportEpub(const QString &fileId, const QUrl &destination)
         try {
             Catalog(directory,Catalog::Access::ReadOnly,identity).exportEpub(fileId,destination.toLocalFile());
             return QString{};
-        } catch (const std::exception &e) { return QString::fromUtf8(e.what()); }
+        } catch (const std::exception &e) { return shelfError(e); }
     }));
 }
 
@@ -522,7 +529,7 @@ void Shelf::dispatch(const QString &fileId, Destination destination)
                 if (!result.descriptor.isValid()) result.error = "Could not open the book for the KDE chooser.";
             }
         } catch (const std::exception &e) {
-            result.error = QString::fromUtf8(e.what());
+            result.error = shelfError(e);
         }
         return result;
     }));

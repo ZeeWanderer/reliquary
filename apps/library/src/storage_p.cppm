@@ -56,13 +56,15 @@ void syncDirectory(const QString &path)
 #endif
 }
 
-QString databasePath(const QString &root)
+QString databasePath(const QString &root, bool initialize)
 {
     if (root.isEmpty() || !QFileInfo(root).isDir())
         fail("Choose an existing library directory.");
     const QFileInfo file(QDir(root).filePath("catalog.sqlite"));
     if (file.isSymLink())
         fail("The catalog must be a regular file.");
+    if (!initialize && !file.isFile())
+        fail("No catalog.sqlite found. Select a managed .library folder.");
     return file.absoluteFilePath();
 }
 

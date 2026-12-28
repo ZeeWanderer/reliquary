@@ -4,7 +4,6 @@ module;
 #include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
-#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QVariant>
 #include <functional>
@@ -53,16 +52,11 @@ void Catalog::writeReaderState(const QString &fileId, const std::function<void()
     QLockFile publisher(path);
     if (QFileInfo::exists(path) && !publisher.tryLock(3000))
         fail("The library is busy.");
-    query("BEGIN IMMEDIATE");
-    try {
-        checkIdentity();
-        if (filePath(fileId).isEmpty()) fail("The book is no longer available.");
-        write();
-        query("COMMIT");
-    } catch (...) {
-        connection.db.rollback();
-        throw;
-    }
+    auto transaction = connection.begin(sql::Begin::Immediate);
+    checkIdentity();
+    if (filePath(fileId).isEmpty()) fail("The book is no longer available.");
+    write();
+    transaction.commit();
 }
 
 void Catalog::saveLocation(const QString &fileId, const Position &position)

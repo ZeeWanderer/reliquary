@@ -102,6 +102,10 @@ model {
       metadata { source 'shared/git/environment.cpp' api 'shared/git/environment.cppm' }
       description 'Clear inherited worktree overrides, disable implicit network access and terminal prompts, and suppress optional index writes. Explicit network operations can use a configured SSH prompt or the KDE helper.'
     }
+    sqlite = component 'SQLite connections and transactions' {
+      metadata { api 'shared/sqlite/connection.cppm' source 'shared/sqlite/connection.cpp' tests 'shared/tests/sqlite.cpp' build 'shared/CMakeLists.txt' }
+      description 'One connection per worker. Open read-only, require an existing writable file, or explicitly allow creation. Bind parameters and check failures through the last row. Distinguish BUSY by native code. Roll back uncommitted transactions on scope exit. Callers own schema, locks and retry decisions.'
+    }
     stdio = component 'MCP stdio session' {
       metadata { entry 'shared/mcp/entry.cpp' options 'shared/mcp/entry.cppm' source 'shared/mcp/stdio.cpp' api 'shared/mcp/stdio.cppm' protocol 'shared/mcp/protocol_p.cppm' tests 'tests/stdio.py' }
       description 'Both app-mcp executables accept an existing catalogue and optional --read-only. One handshake per pipe. Bound input, drain oversized messages, negotiate structured output, release free heap pages after bursts on glibc and exit on EOF.'
@@ -172,7 +176,7 @@ views {
   }
   view stdioServers {
     title 'Separate MCP sessions and optional backends'
-    include reliquary.stdio, reliquary.schema, reliquary.loader
+    include reliquary.stdio, reliquary.schema, reliquary.loader, reliquary.sqlite
     include linuxApp.server, linuxApp.curation, linuxApp.core, linuxApp.db, linuxApp.lookup, linuxApp.codec, linuxApp.http
     include tracker.server, tracker.store, tracker.files, tracker.http
   }

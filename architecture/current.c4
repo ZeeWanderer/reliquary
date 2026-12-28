@@ -188,6 +188,7 @@ model {
     core -> epub 'Read metadata and Calibre positions. Resolve or add a safe cover slot, retain resource paths and verify the staged image.'
     core -> calibre.annotations 'Read the original path on import and the current path on export'
     core -> loose 'Publish an independent EPUB with the latest compatible Calibre position'
+    core -> reliquary.sqlite 'Open on the calling worker. Use deferred snapshots and immediate writes. Unwind the transaction before recovering pending files.'
     core -> db 'SQLite serializes short writes. Catalog edits and imports acquire the publication lock first. Reader saves yield to announced edits before taking the SQLite writer slot.'
     previews -> cache 'Reuses scaled covers and writes through an atomic file replacement'
     previews -> files 'Reads managed artwork on a cache miss'
@@ -247,6 +248,6 @@ views {
     title 'Library desktop and catalog'
     include linuxApp.*
     include calibre.reader, calibre.annotations
-    include reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+    include reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader, reliquary.sqlite
   }
 }

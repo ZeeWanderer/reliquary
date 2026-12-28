@@ -7,7 +7,6 @@ module;
 #include <QHash>
 #include <QLockFile>
 #include <QSet>
-#include <QSqlQuery>
 #include <QTimeZone>
 #include <QUuid>
 #include <QVariant>
@@ -33,18 +32,13 @@ void Catalog::editShelf(qint64 expectedGeneration, const std::function<bool()> &
     QLockFile lock(root.absoluteFilePath(".publish.lock"));
     if (!lock.tryLock(3000))
         fail("The library is busy.");
-    query("BEGIN IMMEDIATE");
-    try {
-        checkIdentity();
-        if (generation() != expectedGeneration)
-            fail("The library changed. Review the selection and try again.");
-        if (edit())
-            query("UPDATE library SET generation=generation+1");
-        query("COMMIT");
-    } catch (...) {
-        connection.db.rollback();
-        throw;
-    }
+    auto transaction = connection.begin(sql::Begin::Immediate);
+    checkIdentity();
+    if (generation() != expectedGeneration)
+        fail("The library changed. Review the selection and try again.");
+    if (edit())
+        query("UPDATE library SET generation=generation+1");
+    transaction.commit();
 }
 
 void Catalog::shiftCollection(const QString &name, int offset, qint64 expectedGeneration)
@@ -163,7 +157,7 @@ QString Catalog::booksId() const
     return QUuid::createUuidV5(QUuid(libraryId), QByteArrayLiteral("shelf:books")).toString(QUuid::WithoutBraces);
 }
 
-QSqlQuery Catalog::queryShelves(const QString &sql, const QVariantList &args) const
+sql::Query Catalog::queryShelves(const QString &sql, const QVariantList &args) const
 {
     return query("WITH shelves AS (SELECT id,name,name_key,position,revision FROM section "
                  "UNION ALL SELECT ?,'Books','books',NULL,1 WHERE NOT EXISTS "
@@ -184,18 +178,13 @@ std::optional<Catalog::Snapshot> Catalog::snapshot(qint64 previous) const
 {
     // A separate MCP process can commit between any two queries. Publish
     // collection names, placements and the edit guard from one SQLite view.
-    query("BEGIN");
-    try {
-        const auto current = generation();
-        std::optional<Snapshot> result;
-        if (current != previous)
-            result = Snapshot{current, collections(), books()};
-        query("COMMIT");
-        return result;
-    } catch (...) {
-        query("ROLLBACK");
-        throw;
-    }
+    auto transaction = connection.begin(sql::Begin::Deferred);
+    const auto current = generation();
+    std::optional<Snapshot> result;
+    if (current != previous)
+        result = Snapshot{current, collections(), books()};
+    transaction.commit();
+    return result;
 }
 
 QList<Collection> Catalog::collections() const
