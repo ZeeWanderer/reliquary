@@ -43,6 +43,11 @@ QtObject {
     property Connections watcher: Connections {
         target: filing.drawer
         function onFoldersChanged() { filing.load() }
+        function onFolderSaved(id,removed) {
+            const book = filing.books.find(item => item.folderId === id)
+            if (filing.picking) filing.saved(book,removed)
+            else if (book?.arranging) book.cancel()
+        }
         function onSelectionChanged() {
             if (filing.browsing && filing.drawer.selected>=0) filing.clearCover()
         }
@@ -91,6 +96,7 @@ QtObject {
     }
     function picked(id) { return chosen.some(card => card.id===id) }
     function fromRow(row,modifiers) {
+        if (drawer.busy) return
         const id = tray.rowKey(row)
         if (!id) return
         if (!picking) {
@@ -131,7 +137,7 @@ QtObject {
         drawer.pickingFolder("")
     }
     function cancel() {
-        if (!picking) return
+        if (!picking || drawer.busy) return
         finish()
         ui.restoreSearch(before.term)
         tray.kind = before.kind
@@ -152,22 +158,24 @@ QtObject {
                 orders.push({name:order.name, ids:retained.concat(ids.filter(id => !retained.includes(id)))})
             }
         }
-        const id = drawer.saveFolder({id:revising?.folderId || "", title:name.trim(), stock:Stocks.paper[stock].name,
-                                     orders, order:revising?.order ?? 0})
-        if (!id) return
-        finish()
-        ui.restoreSearch("")
-        tray.status = ""
-        tray.kind = "anime"
-        tray.apply()
-        cover(books.find(book => book.folderId===id))
-        tray.restoreOffset(0)
+        drawer.saveFolder({id:revising?.folderId || "", title:name.trim(), stock:Stocks.paper[stock].name,
+                           orders, order:revising?.order ?? 0})
     }
     function dissolve() {
-        if (!revising || !drawer.saveFolder(revising.record,true)) return
+        if (revising) drawer.saveFolder(revising.record,true)
+    }
+    function saved(book,removed) {
         finish()
-        clearCover()
-        drawer.selectCard("")
+        if (removed) {
+            clearCover()
+            drawer.selectCard("")
+        } else {
+            ui.restoreSearch("")
+            tray.status = ""
+            tray.kind = "anime"
+            tray.apply()
+            cover(book)
+        }
         tray.restoreOffset(0)
     }
 }

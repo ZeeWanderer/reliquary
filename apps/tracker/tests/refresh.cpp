@@ -135,7 +135,7 @@ void checkRefresh(QQuickWindow *window, Drawer &drawer)
     check(lock.tryLock());
     std::jthread release([&]{QThread::msleep(220); lock.unlock();});
     drawer.refreshVisible();
-    check(drawer.busy());
+    check(drawer.busy() && drawer.refreshing());
     check(!drawer.edit({{"title","Do not apply this during refresh"}},false));
     const auto pt=pane->mapToScene(pane->boundingRect().center()).toPoint();
     QTest::wheelEvent(window,pt,{0,-120});
@@ -169,7 +169,7 @@ void checkRefresh(QQuickWindow *window, Drawer &drawer)
     drawer.refresh();
     QTest::qWait(90);
     drawer.stopRefresh();
-    check(!drawer.busy() && !drawer.current().contains("tmdb"));
+    check(!drawer.busy() && !drawer.refreshing() && !drawer.current().contains("tmdb"));
     drawer.refresh();
     check(QTest::qWaitFor([&]{return !drawer.busy();}));
     check(drawer.current()["available"]=="S2E4" && drawer.current()["tmdb"]=="32");

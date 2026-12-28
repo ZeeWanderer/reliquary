@@ -35,14 +35,15 @@ model {
     }
     drafts = component 'Local working copies' {
       metadata { source 'apps/tracker/src/drafts.cpp' api 'apps/tracker/src/drafts.h' tests 'apps/tracker/tests/drawer.cpp' }
-      description 'Keep incomplete card and Parts inputs private to the desktop. Store one owner-only file per canonical catalogue in XDG state. Check for competing writers and replace atomically. Demos and captures work in memory.'
+      description 'Keep incomplete card and Parts inputs in an owner-only file per canonical catalogue in XDG state. Queue an atomic replacement against the last confirmed revision. If more edits arrive during a write, follow it with the latest snapshot. Demos and captures work in memory.'
     }
     settings = component 'Local desktop preferences and provider key' {
+      description 'Read preferences and the provider key in the background. Only the newest request can initialize the form. Check the original values before saving.'
       metadata { source 'apps/tracker/src/Preferences.qml' tests 'apps/tracker/tests/refresh.cpp' }
     }
     drawer = component 'Card model, filtering and refresh' {
-      description 'Read and sort snapshots on the catalogue worker. Check the generation before applying the current filters on the GUI thread. Recent takes its order from personal saves. Retain matching rows in place until the next query, explicit sort or reload. Release checks update data in place.'
-      metadata { source 'apps/tracker/src/drawer.cpp' index 'apps/tracker/src/catalogue.cpp' api 'apps/tracker/src/catalogue.cppm' tests 'apps/tracker/tests/drawer.cpp' }
+      description 'Start watching before the first scan. Read, index and sort snapshots off the UI thread. Apply current filters only to a matching generation. Serialize catalogue writes and publish confirmed results to their original records. Recent uses personal saves. Keep matching rows in place until the next query, explicit sort or reload.'
+      metadata { source 'apps/tracker/src/drawer.cpp' index 'apps/tracker/src/catalogue.cpp' api 'apps/tracker/src/catalogue.cppm' tests 'apps/tracker/tests/drawer.cpp' responsiveness 'apps/tracker/tests/responsiveness.cpp' }
     }
     account = component 'Account comparison' {
       metadata { source 'apps/tracker/src/account.cpp' panel 'apps/tracker/src/Compare.qml' }

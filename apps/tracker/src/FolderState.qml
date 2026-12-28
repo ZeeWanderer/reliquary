@@ -62,9 +62,9 @@ QtObject {
         const nextOrders = orders.slice()
         const at = editing<0 ? nextOrders.length : editing
         nextOrders[at] = {name:name.trim(), ids:draft.slice()}
-        if (update({orders:nextOrders,order:at})) cancel()
+        update({orders:nextOrders,order:at})
     }
     function dropOrder() {
-        if (editing>0 && update({orders:orders.filter((o,i) => i!==editing),order:0})) cancel()
+        if (editing>0) update({orders:orders.filter((o,i) => i!==editing),order:0})
     }
 }

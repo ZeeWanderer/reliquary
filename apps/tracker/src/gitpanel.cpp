@@ -1,8 +1,6 @@
 #include "gitpanel.h"
-#include <QFileInfo>
-#include <QFutureWatcher>
-#include <QStandardPaths>
-#include <QtConcurrentRun>
+#include <stop_token>
+import reliquary.jobs;
 import tracker.git;
 
 using namespace tracker::git;
@@ -17,8 +15,7 @@ void GitPanel::attach(const QString &directory, bool fresh)
     feedback.clear();
     error = false;
     emit changed();
-    if (fresh && !QFileInfo::exists(directory + "/.git") && !QStandardPaths::findExecutable("git").isEmpty())
-        initialize();
+    if (fresh) initialize();
 }
 
 struct GitPanel::Task {
@@ -66,20 +63,27 @@ void GitPanel::start(const Task &task)
     feedback.clear();
     error = false;
     emit changed();
-    auto *job = new QFutureWatcher<Report>(this);
-    connect(job, &QFutureWatcher<Report>::finished, this, [this, job, epoch = generation, action = task.action] {
-        job->deleteLater();
-        if (epoch != generation) return;
-        const auto report = job->result();
+    using namespace reliquary::jobs;
+    const auto lane = task.action==Action::Inspect || task.action==Action::Open ? Lane::Io : Lane::Write;
+    const Request request{task.action,root,task.argument,task.path,snapshot};
+    if (!submit(this,"tracker.git",lane,Priority::Foreground,
+            [this,request,epoch=generation](std::stop_token) {
+                return [this,epoch,action=request.action,report=run(request)] {
+                    if (epoch!=generation) return;
+                    running.clear();
+                    data = report.details;
+                    snapshot = report.snapshot;
+                    feedback = report.message;
+                    error = report.failed;
+                    emit changed();
+                    if (!report.opened.isEmpty()) emit openRequested(report.opened);
+                    if (report.failed && action == Action::Initialize) emit warning(report.message);
+                    if (!report.failed) emit completed();
+                };
+            },{.resource=root})) {
         running.clear();
-        data = report.details;
-        snapshot = report.snapshot;
-        feedback = report.message;
-        error = report.failed;
+        error = true;
+        feedback = "Git queue busy. Try again.";
         emit changed();
-        if (!report.opened.isEmpty()) emit openRequested(report.opened);
-        if (report.failed && action == Action::Initialize) emit warning(report.message);
-        if (!report.failed) emit completed();
-    });
-    job->setFuture(QtConcurrent::run(run, Request{task.action, root, task.argument, task.path, snapshot}));
+    }
 }

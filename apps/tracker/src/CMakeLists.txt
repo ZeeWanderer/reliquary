@@ -1,8 +1,8 @@
 add_library(tracker_desktop OBJECT drafts.cpp drafts.h catalogue.cpp gitpanel.cpp gitpanel.h git.cpp desktopinstance.cpp desktopinstance.h account.cpp account.h drawer.cpp drawer.h)
 target_sources(tracker_desktop PUBLIC FILE_SET CXX_MODULES FILES git.cppm catalogue.cppm)
 target_include_directories(tracker_desktop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(tracker_desktop PUBLIC tracker_core reliquary_git reliquary_desktopplugin reliquary_activation Qt6::Quick Qt6::QuickControls2
-    Qt6::Network Qt6::Concurrent Qt6::DBus Qt6::Svg)
+target_link_libraries(tracker_desktop PUBLIC tracker_core reliquary_jobs reliquary_git reliquary_desktopplugin reliquary_activation Qt6::Quick Qt6::QuickControls2
+    Qt6::Network Qt6::DBus Qt6::Svg)
 qt_add_resources(tracker_desktop artwork PREFIX "/" BASE "../resources" FILES
     ../resources/tracker.svg
     ../resources/stamps/imdb.svg ../resources/stamps/tmdb.svg
@@ -43,7 +43,7 @@ foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
         "${CMAKE_CURRENT_BINARY_DIR}/tracker_desktop_autogen/mocs_compilation_${config}.cpp"
         PROPERTIES CXX_SCAN_FOR_MODULES ON)
 endforeach()
-set_source_files_properties(commandline.cpp main.cpp mcp/main.cpp account.cpp drawer.cpp git.cpp gitpanel.cpp desktopinstance.cpp catalogue.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
+set_source_files_properties(commandline.cpp main.cpp mcp/main.cpp account.cpp drawer.cpp drafts.cpp git.cpp gitpanel.cpp desktopinstance.cpp catalogue.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 reliquary_add_desktop(tracker main.cpp commandline.cpp)
 target_sources(tracker PRIVATE FILE_SET CXX_MODULES FILES commandline.cppm)

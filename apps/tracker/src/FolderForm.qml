@@ -6,6 +6,7 @@ import QtQuick.Controls.Basic
 
 Item {
     id: form
+    enabled: !filing.drawer.busy
     readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     required property var filing
     required property int inset

@@ -16,7 +16,9 @@ ApplicationWindow {
     readonly property bool invalid: !!finishError || stale
     property bool stale: false
     property bool editing: false
-    readonly property bool pending: checks.request>=0 || picker.visible
+    property bool reading: false
+    property bool saving: false
+    readonly property bool pending: reading || saving || checks.request>=0 || picker.visible
     readonly property bool canSave: !pending && !invalid && (!retry || hasKey)
     FinishPreview { id: checks }
     Native.FileDialog {
@@ -40,7 +42,18 @@ ApplicationWindow {
     }
     function resetDraft() {
         checks.request=-1
+        reading=true
+        error.text="Reading settings…"
         drawer.reloadPreferences()
+    }
+    function loaded(problem) {
+        if (!editing || !reading) return
+        reading=false
+        if (problem) {
+            stale=true
+            error.text=problem
+            return
+        }
         baseline=drawer.preferences
         stock=Stocks.index(baseline.stock)
         compact=baseline.compact
@@ -51,6 +64,7 @@ ApplicationWindow {
         stale=false
         finishError=""
         error.text=host.committed.error ? "Saved finish unavailable. Choose a replacement or keep it." : ""
+        if (section==="Providers" && visible && active) key.forceActiveFocus()
     }
     readonly property var stockFinish: finish?.stock ?? Materials.builtin("classic").stock
     readonly property var metalFinish: finish?.metal ?? Materials.builtin("classic").metal
@@ -118,6 +132,8 @@ ApplicationWindow {
     }
     Connections {
         target: prefs.drawer
+        function onPreferencesLoaded(problem) { prefs.loaded(problem) }
+        function onPreferencesSaved(result) { prefs.saved(result) }
         function onFinishReady(ticket,data) {
             if (prefs.editing && checks.take(ticket)) prefs.choose(Materials.resolve(data,checks))
         }
@@ -128,8 +144,15 @@ ApplicationWindow {
     }
     function save() {
         if (!canSave) return
-        const result=drawer.savePreferences({stock:Stocks.paper[stock].name,compact,tab,order,
-                                             finish:host.preview?.source ?? baseline.finish},baseline)
+        saving=true
+        error.text="Saving settings…"
+        drawer.applyPreferences({stock:Stocks.paper[stock].name,compact,tab,order,
+                                 finish:host.preview?.source ?? baseline.finish},baseline,
+                                removing || hasKey,removing ? "" : key.text)
+    }
+    function saved(result) {
+        if (!saving) return
+        saving=false
         if (result.error) {
             stale=!!result.stale
             error.text=result.error
@@ -137,7 +160,7 @@ ApplicationWindow {
         }
         baseline=drawer.preferences
         host.preview=null
-        if ((removing || hasKey) && !drawer.saveTmdbKey(removing ? "" : key.text)) {
+        if (result.keyFailed) {
             error.text="Settings saved. Key failed. Save to retry."
             return
         }
@@ -148,11 +171,13 @@ ApplicationWindow {
             else drawer.refresh()
         }
     }
-    onClosing: {
+    onClosing: event => {
+        if (saving) { event.accepted=false; return }
+        reading=false
         editing=false
         checks.request=-1
         if (picker.visible) picker.close()
-        if (host.preview || stale) drawer.reloadPreferences()
+        if (stale) drawer.reloadPreferences()
         host.preview=null
     }
     onVisibleChanged: if (!visible) {
@@ -190,6 +215,7 @@ ApplicationWindow {
     }
     Item {
         anchors.fill:parent
+        enabled: !prefs.reading && !prefs.saving
         anchors.margins:cabinet.rim+17
         anchors.topMargin:90
         anchors.bottomMargin:cabinet.base+18

@@ -15,6 +15,7 @@ FocusScope {
     property var card: ({})
     property string key: ""
     property bool changing: false
+    property bool keepFocusAfterSave: false
     readonly property bool hasCard: !!card.id
     readonly property bool editing: form.editing || partsEditor.opened
     readonly property bool modified: form.modified || partsEditor.modified
@@ -113,11 +114,12 @@ FocusScope {
     function cancel() { complete() }
     function save(quiet = false, keepFocus = false) {
         if (!editing || changing || drawer.busy) return
+        remember()
+        keepFocusAfterSave = keepFocus
         changing = true
-        const saved = partsEditor.opened ? partsEditor.save() : form.save(quiet)
+        const accepted = partsEditor.opened ? partsEditor.save() : form.save(quiet)
         changing = false
-        if (saved) complete(keepFocus)
-        else remember()
+        if (!accepted) remember()
     }
     function finishProgress(field) {
         if (changing) return
@@ -139,13 +141,10 @@ FocusScope {
             const entry = drafts.get(id)
             patches[id] = entry.partsEditor ? entry.fields : form.changes(entry)
         }
+        keepFocusAfterSave = false
         changing = true
         drawer.saveAllDrafts(patches)
         changing = false
-        if (!drafts.get(key).key) {
-            endEdit()
-            ui.afterDraft()
-        } else if (ui.showingDrafts) ui.refreshDrafts()
     }
     function reveal(field) {
         const cursor = field.cursorRectangle
@@ -156,6 +155,16 @@ FocusScope {
     }
     Connections {
         target: board.drawer
+        function onDraftsSaved(keys) {
+            // A save can finish after navigation. Only dismiss the paper
+            // that actually committed, never the newly selected one.
+            if (board.editing && keys.includes(board.key)) {
+                const keep = board.keepFocusAfterSave
+                const owner = board.key
+                board.complete(keep)
+                if (keep && owner === board.key) form.editing = true
+            } else if (board.ui.showingDrafts) board.ui.refreshDrafts()
+        }
         function onSelectionChanged() {
             if (board.changing || board.ui.showingDrafts || board.ui.filing.picking) return
             if (!board.modified) {
@@ -295,7 +304,10 @@ FocusScope {
                 PartsEditor {
                     id: partsEditor; ui: board.ui; card: board.card
                     paperInset: board.rightInset
-                    onEdited: board.queueDraft()
+                    onEdited: {
+                        if (opened && !board.changing) board.ui.keepEditing()
+                        board.queueDraft()
+                    }
                     anchors.fill: parent; anchors.leftMargin: board.inset
                 }
             }

@@ -1,9 +1,12 @@
 #include "account.h"
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <stdexcept>
+#include <stop_token>
+import reliquary.jobs;
 import tracker.comparison;
 import tracker.domain;
 import tracker.providers;
@@ -11,6 +14,7 @@ import tracker.providers;
 void Account::cancel()
 {
     delay.stop();
+    reliquary::jobs::cancel(this,"tracker.import");
     if (pending) {
         pending->disconnect(this);
         pending->abort();
@@ -38,16 +42,31 @@ void Account::compareUser(QString name)
 void Account::compareFile(QUrl url)
 {
     cancel();
-    QFile file(url.toLocalFile());
-    if (!url.isLocalFile() || !file.open(QIODevice::ReadOnly)) return finish("Cannot open this file.");
-    try {
-        rows = tracker::parseExport(QJsonDocument::fromJson(file.readAll()).object());
-        username.clear();
-        page = 1;
-        active = true;
-        if (rows.isEmpty()) return finish();
-        fetch();
-    } catch (const std::exception &e) { finish(e.what()); }
+    using namespace reliquary::jobs;
+    active = true;
+    message = "Reading export…";
+    emit changed();
+    if (!submit(this,"tracker.import",Lane::Io,Priority::Foreground,
+            [this,url](std::stop_token stop) -> Delivery {
+                QFile file(url.toLocalFile());
+                if (!url.isLocalFile() || !QFileInfo(file).isFile() || !file.open(QIODevice::ReadOnly))
+                    return [this] { finish("Cannot open this file."); };
+                try {
+                    const auto bytes = file.readAll();
+                    if (stop.stop_requested()) return {};
+                    if (file.error()!=QFile::NoError) return [this] { finish("Cannot read this file."); };
+                    const auto entries = tracker::parseExport(QJsonDocument::fromJson(bytes).object());
+                    return [this,entries] {
+                        rows = entries;
+                        username.clear();
+                        page = 1;
+                        if (rows.isEmpty()) finish();
+                        else fetch();
+                    };
+                } catch (const std::exception &e) {
+                    return [this,error=QString::fromUtf8(e.what())] { finish(error); };
+                }
+            })) finish("Import queue busy. Try again.");
 }
 
 void Account::fetch()

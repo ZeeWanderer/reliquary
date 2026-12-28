@@ -6,6 +6,7 @@ import QtQuick.Layouts
 
 Item {
     id: sheet
+    enabled: !arranging || !book.drawer.busy
     readonly property var marksFinish: Window.window?.marksFinish ?? Materials.builtin("classic").marks
     readonly property var printingFinish: Window.window?.printingFinish ?? Materials.builtin("classic").printing
     readonly property var stockFinish: Window.window?.stockFinish ?? Materials.builtin("classic").stock
@@ -25,6 +26,7 @@ Item {
         Item { Layout.fillWidth:true }
         AbstractButton {
             visible: !sheet.arranging; implicitWidth:42; implicitHeight:32
+            enabled: !sheet.book.drawer.busy
             objectName:"changeStock"; Accessible.name:"Folder color"
             onClicked: stockMenu.toggle()
             background: Item {
@@ -57,6 +59,7 @@ Item {
         Ink { text: sheet.book.title; width: parent.width; serif:true; font.bold:true; font.pixelSize:sheet.small?24:27 }
         RowLayout {
             width: parent.width; height: 34; spacing: 1; visible: !sheet.arranging
+            enabled: !sheet.book.drawer.busy
             Ink { caps:true; text: "Order"; color:sheet.printingFinish.annotation; Layout.rightMargin: 7 }
             PaperAction {
                 objectName:"chooseOrder"; Layout.minimumWidth:0; Layout.maximumWidth:155

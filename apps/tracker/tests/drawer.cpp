@@ -8,19 +8,21 @@
 #include <QLockFile>
 #include <QSignalSpy>
 #include <QTest>
+import reliquary.jobs;
 
 #define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
 
 int main(int argc,char **argv)
 {
     QCoreApplication app(argc,argv);
+    reliquary::jobs::DrainOnExit drain;
     QTemporaryDir state;
     check(state.isValid());
     qputenv("XDG_STATE_HOME",state.path().toUtf8());
     qputenv("XDG_CONFIG_HOME",state.path().toUtf8());
     {
         QTemporaryDir root;
-        Drawer drawer(root.path());
+        Drawer drawer(root.path(),Drawer::Mode::Fixture);
         const QString valid=R"({"version":1,"app":"tracker","name":"Ink: test","base":"carbon","overrides":{"sheet.ink":"#FFFFFF","paper.grain":0.4}})";
         const auto choice=drawer.decodeFinish(valid);
         check(choice.value("name")=="Ink: test");
@@ -42,7 +44,7 @@ int main(int argc,char **argv)
         changed["finish"]=choice.value("source");
         check(drawer.savePreferences(changed,original).isEmpty());
         check(!drawer.savePreferences(original,original).isEmpty());
-        Drawer next(root.path());
+        Drawer next(root.path(),Drawer::Mode::Fixture);
         check(next.preferences()==changed);
         check(next.savePreferences(original,changed).isEmpty());
     }
@@ -84,7 +86,7 @@ int main(int argc,char **argv)
     }
     {
         QTemporaryDir root;
-        Drawer recent(root.path());
+        Drawer recent(root.path(),Drawer::Mode::Fixture);
         QAbstractItemModelTester model(&recent,QAbstractItemModelTester::FailureReportingMode::Fatal);
         for (const auto *title : {"One","Two","Three"}) {
             check(recent.edit({{"title",title},{"status","active"},{"kind","novel"}},true));
@@ -134,7 +136,7 @@ int main(int argc,char **argv)
         check(recent.current()["id"]==id && recent.selected()==1);
     }
     QTemporaryDir temp;
-    Drawer drawer(temp.path());
+    Drawer drawer(temp.path(),Drawer::Mode::Fixture);
     QAbstractItemModelTester tester(&drawer,QAbstractItemModelTester::FailureReportingMode::Fatal);
     QString error;
     QObject::connect(&drawer,&Drawer::notice,[&](QString text){error=text;});
@@ -173,7 +175,7 @@ int main(int argc,char **argv)
     check(drawer.rowCount()==2 && drawer.selected()==0);
     drawer.step(0,false);
     check(drawer.current()["position"]=="7.40");
-    Drawer other(temp.path());
+    Drawer other(temp.path(),Drawer::Mode::Fixture);
     other.reload();
     other.filter("Fiction","","","Title");
     check(other.current().isEmpty());
@@ -227,7 +229,7 @@ int main(int argc,char **argv)
     lock.unlock();
 
     QTemporaryDir destination;
-    Drawer fixture(destination.path());
+    Drawer fixture(destination.path(),Drawer::Mode::Fixture);
     check(fixture.edit({{"title","Another catalogue"},{"kind","movie"},{"status","planned"}},true));
     other.watch();
     other.openCatalogue(destination.path());

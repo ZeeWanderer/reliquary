@@ -16,6 +16,8 @@
 #include <memory>
 #include <stdexcept>
 
+import reliquary.jobs;
+import reliquary.settings;
 import reliquary.application;
 import reliquary.mcp_entry;
 import tracker.commandline;
@@ -82,22 +84,26 @@ int main(int argc, char **argv)
             if (start != DesktopInstance::Start::Primary)
                 return start == DesktopInstance::Start::Forwarded ? 0 : 1;
         }
-        const auto root = parser.catalogue();
+        reliquary::jobs::DrainOnExit drain;
+        reliquary::startSettings();
+        const bool interactive = !parser.isSet("capture") && !parser.isSet("demo");
+        const auto root = interactive ? parser.value("root") : parser.catalogue();
         QGuiApplication::setApplicationDisplayName("Tracker");
         QGuiApplication::setDesktopFileName("tracker");
         QGuiApplication::setWindowIcon(QIcon(":/tracker.svg"));
         QQuickStyle::setStyle("Basic");
-        Drawer drawer(root);
-        // Watch before scanning so changes during window construction are observed.
-        const bool interactive = !parser.isSet("capture") && !parser.isSet("demo");
+        Drawer drawer(root,parser.isSet("capture") ? Drawer::Mode::Fixture : Drawer::Mode::Desktop);
+        // Start reading the catalogue during engine construction when the
+        // settings worker already knows its path. Never wait at this point.
         if (interactive) {
+            reliquary::primeSettings(0);
             drawer.watch();
-            drawer.reload();
         }
         Account account;
         QQmlApplicationEngine engine;
         engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},
                                      {"demo",parser.isSet("demo")},{"rememberWindow",interactive}});
+        reliquary::primeSettings();
         engine.loadFromModule("Tracker.App","Main");
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         if (!window) return 1;

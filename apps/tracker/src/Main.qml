@@ -67,8 +67,8 @@ ApplicationWindow {
         sequence: "Ctrl+Shift+N"; onActivated: files.begin()
     }
     Shortcut {
-        enabled: win.available && !win.writing && !win.showingDrafts &&
-                 (files.locked || !!files.current || win.drawer.selected>=0)
+        enabled: win.available && !win.closePending && !win.writing && !win.showingDrafts &&
+                 !(files.locked && win.drawer.busy) && (files.locked || !!files.current || win.drawer.selected>=0)
         sequence: "Esc"; onActivated: win.deselect()
     }
     Shortcut {
@@ -153,14 +153,38 @@ ApplicationWindow {
         }
         if (directory && directory !== drawer.path) drawer.openCatalogue(directory)
     }
+    // Closing can wait for a catalogue change and then a separate, guarded
+    // draft write. The event loop, including the close button, stays live.
+    property bool closePending: false
+    function keepEditing() {
+        if (!closePending) return
+        closePending = false
+        toastTimer.stop()
+    }
+    Shortcut { sequence: "Esc"; enabled: win.closePending; onActivated: win.keepEditing() }
+    function resumeClose(ok) {
+        if (!ok) closePending = false
+        else if (closePending) Qt.callLater(function() {
+            if (win.closePending && !win.drawer.saving) win.close()
+        })
+    }
+    Connections {
+        target: win.drafts
+        function onSettled(success) { win.resumeClose(success) }
+        function onEdited() { win.keepEditing() }
+    }
     onClosing: event => {
         if (gitSheet.item?.locked) {
             event.accepted = false
             info("Wait for the Git operation to finish.")
         } else {
             board.remember()
-            event.accepted = drafts.flush()
-            if (event.accepted && prefs.item?.visible) prefs.item.close()
+            closePending = true
+            event.accepted = !drawer.saving && drafts.flush()
+            if (event.accepted) {
+                closePending = false
+                if (prefs.item?.visible) prefs.item.close()
+            } else if (closePending) info("Saving changes…  Esc to keep editing")
         }
     }
     function showReport(heading, text) {
@@ -182,17 +206,29 @@ ApplicationWindow {
 
     Connections {
         target: win.drawer
-        function onCatalogueChanging() { board.remember() }
+        property bool switching: false
+        function onWriteFinished(success) { win.resumeClose(success) }
+        function onCatalogueChanging() {
+            switching = true
+            board.remember()
+        }
         function onTmdbRequired(all) { prefs.get().start(true,all) }
         function onPathChanged() {
             win.account.cancel()
-            search.clear()
-            debounce.stop()
-            tray.startup()
+            // Keep searches and navigation entered while the initial read
+            // was pending. Only switching catalogues resets the tray.
+            if (switching) {
+                search.clear()
+                debounce.stop()
+                tray.startup()
+                switching = false
+            } else if (!tray.kind && !tray.status && tray.order === "Recent") {
+                tray.startup()
+            }
             board.showCard()
         }
         function onNotice(message) { win.info(message) }
-        function onResultsChanged() { toastTimer.stop() }
+        function onResultsChanged() { if (!win.closePending) toastTimer.stop() }
         function onReport(message) { win.showReport("Catalogue report",message) }
         function onLocate(id) { search.clear(); debounce.stop(); tray.clearFilters() }
     }
@@ -203,7 +239,7 @@ ApplicationWindow {
     Shortcut { enabled: win.ready && win.draftKeys.length > 0 && !win.drawer.busy; sequence: "Ctrl+Shift+S"; onActivated: board.saveAll() }
     Shortcut { enabled: win.ready && win.writing; sequences: [StandardKey.Save]; onActivated: board.save() }
     Shortcut {
-        enabled: win.ready && win.writing; sequence: "Esc"
+        enabled: win.ready && win.writing && !win.closePending && !win.drawer.busy; sequence: "Esc"
         onActivated: board.activeFocus ? board.cancel() : board.focusPaper()
     }
 
@@ -401,7 +437,7 @@ ApplicationWindow {
         x: tray.mapToItem(parent,tray.width/2,0).x-width/2
         y: tray.mapToItem(parent,0,tray.height).y-height-68
         width: Math.min(tray.width-100,toastText.implicitWidth+30); height: toastText.implicitHeight+18
-        visible: toastTimer.running; opacity: toastHover.hovered ? 0 : 1
+        visible: toastTimer.running || win.closePending; opacity: toastHover.hovered ? 0 : 1
         color: "#172f2c"; border.color: "#f5d7a1"; radius: 6
         Ink {
             id: toastText; objectName: "noticeText"; anchors.centerIn: parent; width: parent.width-30

@@ -9,12 +9,12 @@ class Account final : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool running READ running NOTIFY changed)
     Q_PROPERTY(bool failed READ failed NOTIFY changed)
-    Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
 public:
     explicit Account(QNetworkAccessManager *provider = nullptr) : network(provider) {}
     QString status() const { return message; }
     bool running() const { return active; }
     bool failed() const { return failure; }
+    QJsonArray snapshot() const { return active ? QJsonArray{} : rows; }
     QVariantList entries() const { return active ? QVariantList{} : rows.toVariantList(); }
     Q_INVOKABLE void compareUser(QString name);
     Q_INVOKABLE void compareFile(QUrl file);

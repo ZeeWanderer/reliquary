@@ -102,7 +102,7 @@ void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture)
     click("remove0");
     click("saveFiling");
     check(ids(1).size()==3 && !ids(1).contains(keys[0]) && drawer.looseCount()==3);
-    Drawer reopened(drawer.path());
+    Drawer reopened(drawer.path(),Drawer::Mode::Fixture);
     reopened.reload();
     check(reopened.folders()==drawer.folders() && reopened.selected()==-1);
     auto bad = first();

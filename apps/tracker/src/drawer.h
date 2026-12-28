@@ -23,10 +23,13 @@ class Drawer final : public QAbstractListModel {
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
     Q_PROPERTY(bool tmdbConfigured READ tmdbConfigured NOTIFY settingsChanged)
     Q_PROPERTY(QString activity READ activity NOTIFY activityChanged)
+    Q_PROPERTY(bool refreshing READ refreshing NOTIFY busyChanged)
+    Q_PROPERTY(bool saving READ saving NOTIFY busyChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY busyChanged)
 public:
-    explicit Drawer(const QString &root, QNetworkAccessManager *network = nullptr);
+    enum class Mode { Desktop, Fixture };
+    explicit Drawer(const QString &root, Mode mode = Mode::Desktop, QNetworkAccessManager *network = nullptr);
     ~Drawer() override;
     int rowCount(const QModelIndex &parent = {}) const override;
     QHash<int,QByteArray> roleNames() const override;
@@ -37,11 +40,15 @@ public:
     QVariantMap kindCounts() const;
     QVariantMap archivedCounts() const;
     int reviews() const;
+    bool saving() const;
+    bool refreshing() const;
     bool busy() const;
     bool loading() const;
     QString path() const;
     QVariantMap preferences() const;
-    Q_INVOKABLE QVariantMap savePreferences(const QVariantMap &values, const QVariantMap &expected);
+    QVariantMap savePreferences(const QVariantMap &values, const QVariantMap &expected);
+    Q_INVOKABLE void applyPreferences(const QVariantMap &values, const QVariantMap &expected,
+                                      bool changeKey, const QString &key);
     Q_INVOKABLE QVariantMap decodeFinish(const QString &source) const;
     Q_INVOKABLE int importFinish(const QUrl &url);
     Q_INVOKABLE void reloadPreferences();
@@ -55,7 +62,7 @@ public:
     Q_INVOKABLE int looseRow(int row) const;
     Q_INVOKABLE void pickingFolder(const QString &id);
     bool tmdbConfigured() const;
-    Q_INVOKABLE bool saveTmdbKey(const QString &key);
+    bool saveTmdbKey(const QString &key);
     Q_INVOKABLE void openCatalogue(const QString &directory);
     Q_INVOKABLE void reload();
     QObject *gitPanel() const;
@@ -69,7 +76,7 @@ public:
     Q_INVOKABLE void selectRow(int row);
     Q_INVOKABLE void step(int row, bool repeat, bool back = false);
     Q_INVOKABLE bool progress(QString value, bool repeat);
-    Q_INVOKABLE bool edit(const QVariantMap &changes, bool create = false);
+    Q_INVOKABLE bool edit(const QVariantMap &changes, bool create = false, const QString &key = {});
     Q_INVOKABLE bool saveDraft(const QString &id, const QString &revision, const QVariantMap &changes);
     Q_INVOKABLE void saveAllDrafts(const QVariantMap &patches);
     Q_INVOKABLE QVariantMap draftIssue(const QVariantMap &draft, bool create) const;
@@ -84,12 +91,19 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void refreshVisible(bool skipSeries = false);
     Q_INVOKABLE void stopRefresh();
-    Q_INVOKABLE QVariantList differences(const QVariantList &entries);
-    Q_INVOKABLE bool applyEntry(const QVariantList &entries, QString id, bool changeStatus);
+    Q_INVOKABLE void compare(QObject *service);
+    Q_INVOKABLE bool applyEntry(QObject *service, QString id, bool changeStatus);
 signals:
     void catalogueChanging();
     void pathChanged();
     void settingsChanged();
+    void preferencesLoaded(const QString &error);
+    void preferencesSaved(const QVariantMap &result);
+    void writeFinished(bool success);
+    void folderSaved(const QString &id, bool removed);
+    void draftsSaved(const QStringList &keys);
+    void comparisonApplied();
+    void comparisonReady(const QVariantList &results);
     void finishReady(int ticket, const QVariantMap &data);
     void foldersChanged();
     void looseChanged();
@@ -106,9 +120,9 @@ private:
     std::unique_ptr<State> d;
     struct Scan;
     enum class Read { Reload, Choose, Watch };
-    void rebuild(Scan *scan = nullptr);
+    void rebuild(Scan *scan);
     void projectRows(bool replaced = false);
-    bool editSource(int source, const QVariantMap &changes);
+    bool editSource(int source, const QVariantMap &changes, const QString &key);
     void updateSource(int source);
     void removeVisible(int row);
     void checkExternalChanges();

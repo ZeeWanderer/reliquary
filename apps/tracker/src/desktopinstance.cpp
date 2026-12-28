@@ -8,6 +8,8 @@
 #include <QWindow>
 #include <sys/stat.h>
 #include <utility>
+#include <stop_token>
+import reliquary.jobs;
 
 namespace {
 const QString endpoint = "/org/tracker/Window";
@@ -73,7 +75,17 @@ void DesktopInstance::Activate(const QString &token,const QString &directory)
         return;
     }
     reliquary::activateWindow(window, token);
-    if (directory.isEmpty() || QDir::isAbsolutePath(directory))
-        QMetaObject::invokeMethod(window,"activatedFromDesktop",Q_ARG(QVariant,directory),
-                                  Q_ARG(QVariant,directory.isEmpty() && executableReplaced()));
+    if (!directory.isEmpty()) {
+        if (QDir::isAbsolutePath(directory))
+            QMetaObject::invokeMethod(window,"activatedFromDesktop",Q_ARG(QVariant,directory),Q_ARG(QVariant,false));
+        return;
+    }
+    using namespace reliquary::jobs;
+    submit(this,"tracker.activation",Lane::Io,Priority::Idle,[this](std::stop_token) -> Delivery {
+        if (!executableReplaced()) return {};
+        return [this] {
+            if (window) QMetaObject::invokeMethod(window,"activatedFromDesktop",
+                                                   Q_ARG(QVariant,QString{}),Q_ARG(QVariant,true));
+        };
+    });
 }

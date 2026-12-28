@@ -12,6 +12,8 @@ PaperDialog {
     required property var ui
     readonly property var service: ui.account
     property var results: []
+    property real returnOffset: 0
+    property bool comparing: false
     readonly property bool reviewing: results.length > 0
     readonly property int markWidth: 142
     readonly property int actionWidth: 150
@@ -23,11 +25,9 @@ PaperDialog {
     height: Math.min(implicitHeight,ui.height-58)
 
     function update(keepPosition) {
-        const distance = keepPosition ? review.offset : 0
-        const entries = service.entries
-        results = entries.length ? ui.drawer.differences(entries) : []
-        review.stop()
-        Qt.callLater(function() { if (dialog.visible) review.seek(distance) })
+        returnOffset = keepPosition ? review.offset : 0
+        comparing = true
+        ui.drawer.compare(service)
     }
     function readUser() {
         if (username.text.trim() && !service.running) service.compareUser(username.text.trim())
@@ -36,7 +36,20 @@ PaperDialog {
         update(false)
         if (!reviewing) username.forceActiveFocus()
     }
-    onClosed: if (service.running) service.cancel()
+    onClosed: {
+        if (service.running) service.cancel()
+        ui.drawer.compare(null)
+    }
+    Connections {
+        target: dialog.ui.drawer
+        function onComparisonApplied() { if (dialog.visible) dialog.update(true) }
+        function onComparisonReady(entries) {
+            dialog.comparing = false
+            dialog.results = entries
+            review.stop()
+            Qt.callLater(function() { if (dialog.visible) review.seek(dialog.returnOffset) })
+        }
+    }
     Connections {
         target: dialog.service
         function onChanged() { if (dialog.visible) dialog.update(false) }
@@ -96,7 +109,7 @@ PaperDialog {
             Ink {
                 visible: !dialog.service.running && !dialog.service.failed
                 mono: true; font.pixelSize: 14
-                text: dialog.results.length ? dialog.results.length + " to review" : "Nothing to review"
+                text: dialog.comparing ? "Comparing…" : dialog.results.length ? dialog.results.length + " to review" : "Nothing to review"
                 color: dialog.printingFinish.positive
             }
             PaperAction { visible: dialog.service.running; text: "Cancel"; onClicked: dialog.service.cancel() }
@@ -179,7 +192,7 @@ PaperDialog {
                                 Column {
                                     anchors.centerIn: parent; visible: !entry.offer.warning; spacing: 3
                                     readonly property bool protectedCard: dialog.ui.protects(entry.offer.cardId)
-                                    enabled: !protectedCard
+                                    enabled: !protectedCard && !dialog.ui.drawer.busy && !dialog.comparing
                                     PaperCheck {
                                         id: adopt; text: "Use status"; font.pixelSize: 13
                                         anchors.horizontalCenter: parent.horizontalCenter
@@ -192,8 +205,7 @@ PaperDialog {
                                         onClicked: {
                                             if (!dialog.ui.acceptAction(this,entry.offer.id)) return
                                             const service = dialog.service
-                                            if (dialog.ui.drawer.applyEntry(service.entries,entry.offer.id,adopt.checked))
-                                                dialog.update(true)
+                                            dialog.ui.drawer.applyEntry(service,entry.offer.id,adopt.checked)
                                         }
                                     }
                                 }

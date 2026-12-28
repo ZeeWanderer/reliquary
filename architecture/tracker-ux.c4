@@ -12,20 +12,29 @@ model {
         interaction 'pressKey' surface 'Enamel cabinet keys and brass window keys' gesture 'Press and hold a key'
         guard 'Enabled, raised key' result 'Face, legend and highlight move together until both edges meet the fixed seat. Release inside to activate.'
         recovery 'Drag off and release to raise the key without activating it. The hit area and focus outline stay fixed.'
-        evidence ['source result apps/tracker/src/WindowKeys.qml#L24-L58@859f2b582efd7037', 'source result apps/tracker/src/CabinetKey.qml#L11-L67@be34f82120eb0cfb', 'test recovery apps/tracker/tests/window.cpp#L261-L284@e6c086b8a3bb9d4e']
+        evidence ['source result apps/tracker/src/WindowKeys.qml#L24-L58@859f2b582efd7037', 'source result apps/tracker/src/CabinetKey.qml#L11-L67@be34f82120eb0cfb', 'test recovery apps/tracker/tests/window.cpp#L271-L294@e6c086b8a3bb9d4e']
+      }
+      close = component 'Close the cabinet' {
+        metadata {
+          interaction 'close' surface 'Window close key and saving notice' gesture 'Close Tracker'
+          guard 'Wait for a locked Git operation to finish'
+          result 'Close once catalogue writes and the latest draft have finished'
+          recovery 'Escape or another edit cancels a pending close. A failed save leaves the window open with the draft intact'
+          evidence ['source guard apps/tracker/src/Main.qml#L156-L189@b1a5f9bbc24beeef', 'test recovery apps/tracker/tests/responsiveness.cpp#L148-L165@9e008d6169fc95f7', 'test result apps/tracker/tests/responsiveness.cpp#L167-L183@0f557b61a6090a96']
+        }
       }
       search = component 'Search within the tray' {
         metadata {
           interaction 'search' surface 'Recessed search field' gesture 'Ctrl+F or click and type'
-          evidence ['source surface apps/tracker/src/Main.qml#L242-L286@cfe6fea63c6b0c92', 'test recovery apps/tracker/tests/window.cpp#L242-L259@7eb0a32f335402ec']
-          input 'Title, alias, author, link or ID' result 'Filter the active tray after typing stops'
+          evidence ['source surface apps/tracker/src/Main.qml#L278-L322@cfe6fea63c6b0c92', 'test recovery apps/tracker/tests/window.cpp#L252-L269@7eb0a32f335402ec', 'test result apps/tracker/tests/responsiveness.cpp#L76-L87@e8e99af56fb0fba9']
+          input 'Title, alias, author, link or ID' result 'Accept text during startup and filter the loaded tray with the current query'
           recovery 'Clear the field and keep keyboard focus in search'
         }
       }
       drafts = component 'Return to unfinished work' {
         metadata {
           interaction 'drafts' surface 'Drafts key' gesture 'Click Drafts'
-          evidence ['source gesture apps/tracker/src/Main.qml#L289-L297@725af7b97cc11b03', 'test recovery apps/tracker/tests/clipboard.cpp#L500-L507@80fc0f386864441d']
+          evidence ['source gesture apps/tracker/src/Main.qml#L325-L333@725af7b97cc11b03', 'test recovery apps/tracker/tests/clipboard.cpp#L500-L507@80fc0f386864441d']
           guard 'Pending work or already viewing drafts' result 'Mark the key and list existing and new working copies'
           recovery 'Press the same key to restore the previous filters, selection and offset'
         }
@@ -77,7 +86,7 @@ model {
       archive = component 'File or restore a record' {
         metadata {
           interaction 'archive' surface 'Row menu or clipboard footer' gesture 'Choose Archive or Restore'
-          evidence ['source gesture apps/tracker/src/IndexCard.qml#L312-L332@bc25612ebe9489fd', 'test recovery apps/tracker/tests/clipboard.cpp#L332-L357@307ed06460db436e']
+          evidence ['source gesture apps/tracker/src/IndexCard.qml#L324-L344@bc25612ebe9489fd', 'test recovery apps/tracker/tests/clipboard.cpp#L332-L357@307ed06460db436e']
           guard 'Idle drawer and no draft on the target' result 'Move one card between the active and archived trays'
           recovery 'Open Archived cards, restore the record and return to the previous tray position'
         }
@@ -90,7 +99,7 @@ model {
       write = component 'Write directly on the sheet' {
         metadata {
           interaction 'write' surface 'Ruled fields' gesture 'Click a field, a printed alternate title or Edit card'
-          evidence ['source gesture apps/tracker/src/CardEditor.qml#L236-L251@9080964a82d013f1', 'test result apps/tracker/tests/clipboard.cpp#L125-L135@914425f0f3d7a32a', 'source guard apps/tracker/src/CardEditor.qml#L528-L542@c907492166d665eb', 'test gesture apps/tracker/tests/clipboard.cpp#L670-L681@5d7767e15c323fa5']
+          evidence ['source gesture apps/tracker/src/CardEditor.qml#L239-L254@9080964a82d013f1', 'test result apps/tracker/tests/clipboard.cpp#L125-L135@914425f0f3d7a32a', 'source guard apps/tracker/src/CardEditor.qml#L531-L545@c907492166d665eb', 'test gesture apps/tracker/tests/clipboard.cpp#L670-L681@5d7767e15c323fa5']
           guard 'Writable card' result 'Keep text baselines and reveal the caret'
           recovery 'Undoing every change releases the working copy'
           field 'apps/tracker/src/PaperField.qml' multiline 'apps/tracker/src/PaperText.qml'
@@ -100,7 +109,7 @@ model {
         description 'Each blue value has its own outlined +1. Keep the two counters together and move the release below them on narrow paper. Keep the writing in place through edits.'
         metadata {
           interaction 'progress' surface 'Progress and Repeat on the clipboard' gesture 'Click +1, right-click to step back or type a correction and press Enter or leave the field'
-          evidence ['source surface apps/tracker/src/CardEditor.qml#L304-L318@cebea3edf47cab00', 'source gesture apps/tracker/src/CardEditor.qml#L366-L376@a4919368777b00ce', 'test surface apps/tracker/tests/clipboard.cpp#L618-L631@a23d9a5c8f3d5d76', 'test surface apps/tracker/tests/clipboard.cpp#L644-L661@1e8d647591d399eb', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4', 'source guard apps/tracker/src/CardEditor.qml#L20-L25@766b3dc4e5dccf8a', 'source result apps/tracker/src/IndexCard.qml#L122-L133@4e5e0f842bfb1ef1', 'test recovery apps/tracker/tests/clipboard.cpp#L558-L573@7fb50665b45f3ff3']
+          evidence ['source surface apps/tracker/src/CardEditor.qml#L307-L321@cebea3edf47cab00', 'source gesture apps/tracker/src/CardEditor.qml#L369-L379@a4919368777b00ce', 'test surface apps/tracker/tests/clipboard.cpp#L618-L631@a23d9a5c8f3d5d76', 'test surface apps/tracker/tests/clipboard.cpp#L644-L661@1e8d647591d399eb', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4', 'source guard apps/tracker/src/CardEditor.qml#L20-L28@abe8ce8b4bd93d14', 'source result apps/tracker/src/IndexCard.qml#L124-L135@4e5e0f842bfb1ef1', 'test recovery apps/tracker/tests/clipboard.cpp#L558-L573@7fb50665b45f3ff3']
           guard 'Saved writable card for stepping. Only position fields changed for quick entry' result 'Save a valid position without submitting other fields'
           recovery 'Escape cancels. Incomplete input remains editable'
         }
@@ -108,7 +117,7 @@ model {
       repeat = component 'Reread or rewatch' {
         metadata {
           interaction 'repeat' surface 'Repeat beside Progress' gesture 'Choose Repeat, then use the second counter'
-          evidence ['source gesture apps/tracker/src/CardEditor.qml#L357-L364@ace9b72885083ef9', 'test result apps/tracker/tests/clipboard.cpp#L610-L617@e19a3a31385c49e5', 'test recovery apps/tracker/tests/clipboard.cpp#L632-L641@2f9c592fb5312174']
+          evidence ['source gesture apps/tracker/src/CardEditor.qml#L360-L367@ace9b72885083ef9', 'test result apps/tracker/tests/clipboard.cpp#L610-L617@e19a3a31385c49e5', 'test recovery apps/tracker/tests/clipboard.cpp#L632-L641@2f9c592fb5312174']
           guard 'Saved progress on a writable card other than a film' result 'Track a separate position until it catches up'
           recovery 'Stop removes the repeat position and keeps the main one'
         }
@@ -116,7 +125,7 @@ model {
       latest = component 'Check one release' {
         metadata {
           interaction 'latest' surface 'Latest and Refresh' gesture 'Click Refresh on the selected sheet'
-          evidence ['source surface apps/tracker/src/CardEditor.qml#L432-L455@de0d4f645f6e46a4', 'test result apps/tracker/tests/clipboard.cpp#L597-L609@82d505e6465d7ba2', 'source result apps/tracker/src/releases.cpp#L21-L46@7e721fc9b0b22cf0']
+          evidence ['source surface apps/tracker/src/CardEditor.qml#L435-L458@de0d4f645f6e46a4', 'test result apps/tracker/tests/clipboard.cpp#L597-L609@82d505e6465d7ba2', 'source result apps/tracker/src/releases.cpp#L21-L46@7e721fc9b0b22cf0']
           guard 'Saved card with a supported provider and no pending edits'
           result 'Show the latest known release separately from both editable positions'
           recovery 'Ask for a missing key or show the provider error. Leave the positions intact'
@@ -125,7 +134,7 @@ model {
       status = component 'Change status' {
         metadata {
           interaction 'status' surface 'Status stamp' gesture 'Choose a status'
-          evidence ['source result apps/tracker/src/CardEditor.qml#L210-L233@183472acfae130d5', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
+          evidence ['source result apps/tracker/src/CardEditor.qml#L213-L236@183472acfae130d5', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
           guard 'Writable card' result 'Apply immediately when reading, or update the working copy when editing'
         }
       }
@@ -140,7 +149,7 @@ model {
       parts = component 'Arrange releases' {
         metadata {
           interaction 'parts' surface 'Parts ledger' gesture 'Open Parts from an anime card'
-          evidence ['source surface apps/tracker/src/PartsEditor.qml#L79-L92@97fa962ecada96d7', 'source choice apps/tracker/src/PartsEditor.qml#L181-L196@720267e9f968e6ed', 'source result apps/tracker/src/drawer.cpp#L871-L897@3681d48e9bd4d4df', 'test result apps/tracker/tests/clipboard.cpp#L684-L713@bd5dcfd43358e107', 'test recovery apps/tracker/tests/clipboard.cpp#L540-L556@b5c960990a5cb11d']
+          evidence ['source surface apps/tracker/src/PartsEditor.qml#L80-L93@97fa962ecada96d7', 'source choice apps/tracker/src/PartsEditor.qml#L182-L197@720267e9f968e6ed', 'source result apps/tracker/src/drawer.cpp#L1195-L1221@3681d48e9bd4d4df', 'test result apps/tracker/tests/clipboard.cpp#L684-L713@bd5dcfd43358e107', 'test recovery apps/tracker/tests/clipboard.cpp#L540-L556@b5c960990a5cb11d']
           guard 'Saved, writable anime card outside edit mode'
           choice 'Keep a single position or map it to watched counts'
           result 'Preview numbered ranges, aired episodes, Progress and Latest before saving'
@@ -151,15 +160,16 @@ model {
       save = component 'Save the visible draft' {
         metadata {
           interaction 'save' surface 'Double-rule action below the page' gesture 'Click Save or press Ctrl+S'
-          evidence ['source surface apps/tracker/src/PaperAction.qml#L6-L55@cfcf29f0b26c5c6d', 'source result apps/tracker/src/drawer.cpp#L779-L790@6f8eec8229ed549d', 'test recovery apps/tracker/tests/clipboard.cpp#L218-L222@0fb8aef9d8232c21', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
-          result 'Validate against the original revision and retire the saved draft'
-          recovery 'Keep invalid input and display the issue above the actions'
+          evidence ['source surface apps/tracker/src/PaperAction.qml#L6-L55@cfcf29f0b26c5c6d', 'source result apps/tracker/src/drawer.cpp#L1075-L1086@b69bc0b1399fbfc7', 'test recovery apps/tracker/tests/clipboard.cpp#L218-L222@0fb8aef9d8232c21', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4', 'test result apps/tracker/tests/responsiveness.cpp#L92-L108@946ae5e2cbb44e47', 'test recovery apps/tracker/tests/responsiveness.cpp#L142-L165@f20edd3c8e56ef00']
+          guard 'An editable draft and an idle drawer'
+          result 'Check the original revision. Retire only the confirmed draft version and preserve any later selection'
+          recovery 'Keep invalid or conflicting edits. Escape cannot discard a submitted draft'
         }
       }
       batch = component 'Save all drafts' {
         metadata {
           interaction 'saveAll' surface 'Drafts strip or catalogue menu' gesture 'Save all or Ctrl+Shift+S'
-          evidence ['source result apps/tracker/src/drawer.cpp#L792-L827@0b85440acf682145', 'test recovery apps/tracker/tests/clipboard.cpp#L576-L595@86e986c2c0d1dfa5']
+          evidence ['source result apps/tracker/src/drawer.cpp#L1088-L1147@261f9253db87e380', 'test recovery apps/tracker/tests/clipboard.cpp#L576-L595@86e986c2c0d1dfa5']
           result 'Validate all drafts independently, including filtered entries'
           recovery 'List failures in a report and retain the affected drafts'
         }
@@ -180,7 +190,7 @@ model {
       compare = component 'Review differences' {
         metadata {
           interaction 'compare' surface 'Compare AniList sheet' gesture 'Read lists or choose an export'
-          evidence ['source guard apps/tracker/src/Compare.qml#L176-L200@4bc25dc71ac1c244', 'source result apps/tracker/src/Compare.qml#L161-L170@f9bbae26213c1ee4', 'test result apps/tracker/tests/tabs.cpp#L171-L174@8541f8b024300459', 'test result apps/tracker/tests/tabs.cpp#L189-L216@d30634e74c2bd2d8']
+          evidence ['source guard apps/tracker/src/Compare.qml#L189-L212@244042ca3b1dd226', 'source result apps/tracker/src/Compare.qml#L174-L183@f9bbae26213c1ee4', 'test result apps/tracker/tests/tabs.cpp#L171-L174@798f26e0c792826b', 'test result apps/tracker/tests/tabs.cpp#L189-L216@d30634e74c2bd2d8']
           guard 'Linked media, live cabinet' result 'Review each suggestion using the same season numbering as the local position'
           recovery 'Cancel the request or leave an uncertain match untouched'
           source 'apps/tracker/src/Compare.qml'
@@ -189,7 +199,7 @@ model {
       catalogue = component 'Manage the catalogue' {
         metadata {
           interaction 'catalogue' surface 'Catalogue and Git sheet' gesture 'Choose Catalogue and Git from the menu'
-          evidence ['source result apps/tracker/src/GitSheet.qml#L40-L61@02b6f65c787781db', 'test result apps/tracker/tests/git.cpp#L238-L252@ba79e2085beb0133']
+          evidence ['source result apps/tracker/src/GitSheet.qml#L40-L61@02b6f65c787781db', 'test result apps/tracker/tests/git.cpp#L233-L264@3ef5d5890a2fb12f']
           choice 'Open, create, clone, initialize, commit or push' guard 'Live cabinet, drawer idle'
           result 'Inspect locally before choosing any remote operation'
           recovery 'Back leaves an unsubmitted form. The sheet stays open while an operation runs'
@@ -199,8 +209,8 @@ model {
       settings = component 'Settings window' {
         metadata {
           interaction 'settings' surface 'Separate cabinet with Appearance, Startup and Providers dividers' gesture 'Settings, Ctrl+, or a missing-key prompt'
-          evidence ['source surface apps/tracker/src/Preferences.qml#L60-L87@e25b205dabf60d06', 'source gesture apps/tracker/src/Main.qml#L202-L202@cc7e5fea8b2283b9', 'source gesture apps/tracker/src/Main.qml#L343-L343@ccb99fabe0065664', 'source result apps/tracker/src/Preferences.qml#L87-L111@cf614eea73413968', 'test recovery apps/tracker/tests/folders.cpp#L211-L224@30ef3602afaf8a04']
-          result 'Start on Appearance or raise the open draft. A missing-key prompt goes straight to Providers. Save local defaults before the separate provider key'
+          evidence ['source surface apps/tracker/src/Preferences.qml#L74-L101@e25b205dabf60d06', 'source gesture apps/tracker/src/Main.qml#L238-L238@cc7e5fea8b2283b9', 'source gesture apps/tracker/src/Main.qml#L379-L379@ccb99fabe0065664', 'source result apps/tracker/src/Preferences.qml#L101-L125@cf614eea73413968', 'test recovery apps/tracker/tests/folders.cpp#L211-L224@30ef3602afaf8a04', 'test result apps/tracker/tests/responsiveness.cpp#L128-L140@f3e59211916b57ab']
+          result 'Raise the open draft or load the latest request into Appearance. A missing-key prompt focuses Providers when ready. Save local defaults before the separate provider key'
           recovery 'Cancel or skip series during a batch refresh. A failed key write leaves confirmed settings intact'
           source 'apps/tracker/src/Preferences.qml'
         }
@@ -208,7 +218,7 @@ model {
       refresh = component 'Check matching records' {
         metadata {
           interaction 'refresh' surface 'Refresh results confirmation sheet' gesture 'Confirm the current scope'
-          evidence ['source guard apps/tracker/src/drawer.cpp#L928-L953@50142d1198211a6f', 'test result apps/tracker/tests/refresh.cpp#L187-L195@fdb8a51c6f90d2b6', 'test result apps/tracker/tests/refresh.cpp#L197-L214@e469d4f7a59574fe']
+          evidence ['source guard apps/tracker/src/drawer.cpp#L1252-L1277@50142d1198211a6f', 'test result apps/tracker/tests/refresh.cpp#L187-L195@fdb8a51c6f90d2b6', 'test result apps/tracker/tests/refresh.cpp#L197-L214@e469d4f7a59574fe']
           guard 'Live catalogue and matching cards' result 'Refresh linked cards and skip unfinished edits'
           recovery 'Stop outstanding requests and review completed updates and failures in the report'
         }
@@ -228,13 +238,14 @@ model {
       tab = component 'Scroll paper' {
         metadata {
           interaction 'scrollPaper' surface 'Clipboard, Parts, comparison or report'
-          evidence ['source surface apps/tracker/src/IndexCard.qml#L278-L301@85a8deaba9d6c2f2', 'test result apps/tracker/tests/scroll.cpp#L186-L224@58cd6f90d9a96153', 'test result apps/tracker/tests/scroll.cpp#L251-L264@c0c5182f38dcc6f1']
+          evidence ['source surface apps/tracker/src/IndexCard.qml#L287-L313@5fb888b492a61405', 'test result apps/tracker/tests/scroll.cpp#L186-L224@58cd6f90d9a96153', 'test result apps/tracker/tests/scroll.cpp#L251-L264@c0c5182f38dcc6f1']
           gesture 'Wheel, touchpad or drag the folded tab including its exposed lip'
           result 'Move only the selected writing area. Hide the tab without changing text width when everything fits'
         }
       }
     }
   }
+  tracker.ui.fascia.close -> tracker.drafts 'Wait for local changes'
   tracker.ui.fascia.search -> tracker.ui.index.filter 'Narrow the current collection'
   tracker.ui.fascia.drafts -> tracker.ui.index.select 'Choose an unfinished card'
   tracker.ui.fascia.create -> tracker.ui.sheet.write 'Start a fresh sheet'

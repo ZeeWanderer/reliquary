@@ -36,7 +36,7 @@ model {
         guard 'Open draft, current request and readable ink on the selected stock'
         result 'Preview the cabinet, Settings and owned sheets together. Save the choice locally'
         recovery 'Dismiss the innermost popup first. Cancel, Escape or window close restores the last confirmed choice. Reload a stale draft'
-        evidence ['source surface apps/tracker/src/Preferences.qml#L236-L252@12c1f615409658f7', 'test result apps/tracker/tests/clipboard.cpp#L76-L97@6f486210c018ee71', 'source gesture apps/tracker/src/FinishPicker.qml#L14-L34@062422c9754a57e1', 'source guard apps/tracker/src/Preferences.qml#L16-L40@48e20fa2cbb02ea4', 'test result apps/tracker/tests/folders.cpp#L124-L145@360a6bb9bb18154a', 'test recovery apps/tracker/tests/folders.cpp#L185-L201@ec781c907afaf592']
+        evidence ['source surface apps/tracker/src/Preferences.qml#L263-L278@50bb7cd0ca90e260', 'test result apps/tracker/tests/clipboard.cpp#L76-L97@6f486210c018ee71', 'source gesture apps/tracker/src/FinishPicker.qml#L14-L34@062422c9754a57e1', 'source guard apps/tracker/src/Preferences.qml#L16-L42@3eeb11b05fae9381', 'test result apps/tracker/tests/folders.cpp#L124-L145@360a6bb9bb18154a', 'test recovery apps/tracker/tests/folders.cpp#L185-L201@ec781c907afaf592']
         source 'apps/tracker/src/FinishPicker.qml' tests 'apps/tracker/tests/folders.cpp'
       }
     }
@@ -74,8 +74,8 @@ model {
 views {
   dynamic view finishRestore {
     variant sequence
-    title 'Restore Tracker before the first frame'
-    tracker.ui -> tracker.settings 'Read the stored choice'
+    title 'Restore the Tracker finish at startup'
+    tracker.ui -> tracker.settings 'Read the stored choice in the background. Use Classic for the first frame if settings miss the startup deadline'
     alt {
       when 'Built-in ID' {
         tracker.settings -> tracker.finish 'Select the compiled definition'
@@ -125,7 +125,7 @@ views {
         tracker.ui.slips.settings -> tracker.finish 'Clear preview and reveal the latest confirmed choice'
       }
       else 'Save' {
-        tracker.ui.slips.settings -> tracker.settings 'Compare the baseline and sync changed fields'
+        tracker.ui.slips.settings -> tracker.settings 'Queue the baseline check and changed fields. Keep the draft visible until the write finishes'
         alt {
           when 'Changed baseline or write failure' {
             tracker.settings -> tracker.ui.slips.settings 'Retain the draft. Offer reload on conflict or retry on failure'

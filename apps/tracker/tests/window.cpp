@@ -14,10 +14,12 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <algorithm>
+import reliquary.jobs;
 import tracker.mcp;
 
 #define check(condition) do { if (!(condition)) qFatal("Failed line %d: %s",__LINE__,#condition); } while (false)
 
+void checkResponsiveness(const QString &path, const QUrl &source);
 void checkScrolling(QQuickWindow *window, Drawer &drawer);
 void checkFolders(QQuickWindow *window, Drawer &drawer, const QString &capture);
 void checkTabs(QQuickWindow *window, Drawer &drawer);
@@ -76,12 +78,13 @@ int main(int argc, char **argv)
         QCoreApplication app(argc,argv);
         QTemporaryDir catalogue;
         check(catalogue.isValid());
-        Drawer setup(catalogue.path());
+        Drawer setup(catalogue.path(),Drawer::Mode::Fixture);
         check(setup.saveTmdbKey("sample-key"));
         std::unique_ptr<QNetworkAccessManager> mock(testProvider());
         return tracker::mcp::serve(catalogue.path(),false,mock.get());
     }
     QGuiApplication app(argc,argv);
+    reliquary::jobs::DrainOnExit drain;
     // The interactive window, demo and captures share the baked cabinet.
     check(QImageReader(":/materials/oak.png").size()==QSize(1536,768));
     check(QImageReader(":/materials/steel.png").size()==QSize(320,320));
@@ -92,8 +95,15 @@ int main(int argc, char **argv)
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
     QTemporaryDir temp;
     check(temp.isValid());
+    if (app.arguments().contains("--responsiveness")) {
+        qputenv("HOME",config.path().toUtf8());
+        app.setApplicationName("tracker");
+        app.setOrganizationName("tracker");
+        checkResponsiveness(temp.path(),QUrl::fromLocalFile(app.arguments().at(1)));
+        return 0;
+    }
     std::unique_ptr<QNetworkAccessManager> provider(testProvider());
-    Drawer drawer(temp.path(),provider.get());
+    Drawer drawer(temp.path(),Drawer::Mode::Fixture,provider.get());
     Account account(provider.get());
     if (app.arguments().contains("--draft-recovery")) {
         checkDraftRecovery(temp.path(),QUrl::fromLocalFile(app.arguments().at(1)),account);

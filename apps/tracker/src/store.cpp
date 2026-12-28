@@ -11,6 +11,7 @@ module;
 #include <QSettings>
 #include <QUuid>
 #include <stdexcept>
+#include <stop_token>
 module tracker.store;
 
 namespace tracker {
@@ -83,7 +84,7 @@ Store::Store(QString directory, Mode mode) : root(QDir(directory).absolutePath()
     if (!QFileInfo::exists(root + "/.gitignore")) writeFile(root + "/.gitignore", "/.write.lock\n");
 }
 
-QList<Record> Store::load(QStringList &issues, const QList<Record> &previous) const
+QList<Record> Store::load(QStringList &issues, const QList<Record> &previous, std::stop_token stop) const
 {
     checkCatalogue(root);
     // A watcher event can be our own atomic save. Reuse validated records
@@ -95,6 +96,7 @@ QList<Record> Store::load(QStringList &issues, const QList<Record> &previous) co
     const auto entries = QDir(root + "/cards").entryInfoList({"*.json"}, QDir::Files);
     records.reserve(entries.size());
     for (const auto &entry : entries) {
+        if (stop.stop_requested()) return {};
         try {
             const auto bytes = readFile(entry.absoluteFilePath());
             const auto hash = revision(bytes);

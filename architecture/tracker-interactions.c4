@@ -248,9 +248,29 @@ views {
       }
       else 'Save or Save all' {
         tracker.clipboard -> tracker.drawer 'Build the same validated changes for one card or every draft, including those outside the filter'
-        tracker.drawer -> tracker.store 'Save each valid card independently. Reject stale revisions and duplicates'
-        tracker.drawer -> tracker.drafts 'Remove successes. Keep invalid and conflicting entries for correction'
-        tracker.drawer -> tracker.ui 'Report remaining issues and refresh the tray after the batch'
+        tracker.drawer -> tracker.store 'Queue work against the original revisions. Save each valid card independently and reject stale revisions and duplicates'
+        tracker.tray -> tracker.clipboard 'Allow selection to move while the save runs'
+        tracker.drawer -> tracker.drafts 'Remove only confirmed drafts whose fields still match the submitted version'
+        tracker.drawer -> tracker.ui 'Update the saved rows without taking back the selection. Report remaining issues'
+      }
+    }
+  }
+
+  dynamic view trackerClose {
+    variant sequence
+    title 'Tracker • Close with unsaved work'
+    tracker.ui -> tracker.clipboard 'Remember the current paper. A locked Git sheet asks to wait before starting a close'
+    tracker.ui -> tracker.drawer 'Wait for admitted writes while the window remains responsive'
+    alt {
+      when 'Escape or a new edit' {
+        tracker.ui -> tracker.clipboard 'Cancel the close request and keep the draft. Let the submitted write finish'
+      }
+      when 'A catalogue write failed' {
+        tracker.drawer -> tracker.ui 'Keep the window open and explain the failure'
+      }
+      else 'Catalogue ready' {
+        tracker.ui -> tracker.drafts 'Flush the newest local edits against the confirmed draft file revision'
+        tracker.drafts -> tracker.ui 'Resume a pending close on success. Keep unsaved work available after a storage error'
       }
     }
   }
@@ -358,6 +378,7 @@ views {
         tracker.drawer -> tracker.providers 'Use the linked TV ID directly'
       }
     }
+    tracker.providers -> tracker.drawer 'Use the last aired episode for Latest. Season counts and the date of the next episode do not establish that it has aired'
     alt {
       when 'Cancelled, missing match or invalid details' {
         tracker.ui <- tracker.drawer 'Leave this card unchanged. Show failures by title and continue past individual mismatches'

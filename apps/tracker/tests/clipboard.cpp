@@ -722,7 +722,7 @@ void checkDraftRecovery(const QString &path, const QUrl &source, Account &accoun
     const auto notes = QString("A long note with an unfinished thought.\n").repeated(70);
     qreal offset = 0;
     for (int pass=0; pass<3; ++pass) {
-        Drawer drawer(path);
+        Drawer drawer(path,Drawer::Mode::Fixture);
         if (!pass) check(drawer.edit({{"title","Original"},{"kind","series"},{"status","active"}},true));
         drawer.watch();
         drawer.reload();

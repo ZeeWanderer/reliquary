@@ -554,6 +554,7 @@ Item {
             }
         }
         Rectangle {
+            id: emptyNotice
             visible: !tray.count && !tray.files.hasFolders
             anchors.centerIn: parent; anchors.horizontalCenterOffset: -14
             width: Math.min(parent.width-62,372); height: message.height+46
@@ -600,8 +601,11 @@ Item {
             }
             Item { Layout.fillWidth: true }
             Ink { visible: tray.picking; color: "#fff1cb"; text: "Search keeps your selection"; font.pixelSize: 13 }
-            Ink { visible: tray.drawer.busy; text: tray.drawer.activity; color: "#fff4ce"; font.bold: true }
-            CabinetKey { visible: tray.drawer.busy && !tray.drawer.loading; text: "Stop"; onClicked: tray.drawer.stopRefresh() }
+            Ink {
+                visible: tray.drawer.busy && !(tray.drawer.loading && emptyNotice.visible && !tray.picking)
+                text: tray.drawer.activity; color: "#fff4ce"; font.bold: true
+            }
+            CabinetKey { visible: tray.drawer.refreshing; text: "Stop"; onClicked: tray.drawer.stopRefresh() }
             CabinetKey {
                 visible: !tray.picking && !tray.drawer.busy && tray.linkedKind
                 text: "Compare AniList…"; size: 13; legend: true

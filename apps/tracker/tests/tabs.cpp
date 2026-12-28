@@ -159,7 +159,7 @@ void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, con
     shot("entry");
     check(!visibleButton(window->contentItem(),"Read lists")->isEnabled());
     account.compareFile(QUrl::fromLocalFile(drawer.path()+"/absent.json"));
-    check(account.failed() && window->findChild<QQuickItem *>("comparisonStatus")->isVisible());
+    check(QTest::qWaitFor([&]{return account.failed();}) && window->findChild<QQuickItem *>("comparisonStatus")->isVisible());
     shot("error");
     username->setProperty("text","reader");
     click("Read lists");
@@ -170,7 +170,7 @@ void checkComparison(QQuickWindow *window, Drawer &drawer, Account &account, con
     click("Read lists");
     check(QTest::qWaitFor([&]{return list->property("count").toInt()==8;},6000));
     shot("results");
-    const auto second = drawer.differences(account.entries()).at(1).toMap();
+    const auto second = dialog->property("results").toList().at(1).toMap();
     check(second["remote"]==5 && second["remotePosition"]=="S1E16" && second["localProgress"]=="S1E10");
     check(!account.failed() && !account.running());
     window->resize(window->minimumSize());

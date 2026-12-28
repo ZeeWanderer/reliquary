@@ -22,7 +22,10 @@ Column {
                                                 (creating && Object.values(drafts).some(Boolean)))
     readonly property bool quickProgress: quick && modified &&
         Object.keys(input).every(k => k === "progress" || k === "repeat" || input[k] === original[k])
-    onInputChanged: paper.queueDraft()
+    onInputChanged: {
+        if (editing && !paper.changing) paper.ui.keepEditing()
+        paper.queueDraft()
+    }
     onEditingLinksChanged: paper.queueDraft()
     onShowTmdbChanged: paper.queueDraft()
     property bool editingLinks: false
@@ -193,7 +196,7 @@ Column {
             return false
         }
         errorMessage = ""
-        return creating ? drawer.edit(patch,true) : drawer.saveDraft(card.id,card.revision,patch)
+        return creating ? drawer.edit(patch,true,paper.key) : drawer.saveDraft(card.id,card.revision,patch)
     }
     function write(field) {
         if (!writable) return

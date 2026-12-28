@@ -17,6 +17,7 @@ ColumnLayout {
     property var preview: ({})
     readonly property bool modified: opened && (partsChanged || track.checked !== !!card.trackParts)
     visible: opened
+    enabled: !drawer.busy
     spacing: 7
     function updatePreview() {
         if (opened) preview = drawer.previewParts(card,snapshot().fields)

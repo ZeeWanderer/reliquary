@@ -20,10 +20,11 @@ QString keyPath()
     return QFileInfo(QSettings("tracker","tracker").fileName()).dir().filePath("tmdb.key");
 }
 
-QString tmdbKey()
+QString tmdbKey(const QString &path)
 {
-    QFile file(keyPath());
-    if (file.symLinkTarget().isEmpty() && file.open(QIODevice::ReadOnly))
+    QFile file(path.isEmpty() ? keyPath() : path);
+    const QFileInfo info(file);
+    if (!info.isSymLink() && info.isFile() && file.open(QIODevice::ReadOnly))
         return QString::fromUtf8(file.readAll()).trimmed();
     return {};
 }

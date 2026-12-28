@@ -13,7 +13,7 @@ struct Request { QUrl url; QByteArray body; bool lookup = false; };
 inline const QString mediaFields = "id type format episodes chapters title {english romaji native} synonyms";
 
 QString keyPath();
-QString tmdbKey();
+QString tmdbKey(const QString &file = {});
 Request accountPage(const QString &name,bool anime,int page);
 QJsonArray accountEntries(const Card &collection,bool anime);
 bool usesTmdb(const Card &card);

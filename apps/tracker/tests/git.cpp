@@ -261,7 +261,7 @@ void checkGit(QQuickWindow *window, Drawer &drawer, const QString &capture)
     wait();
     check(QTest::qWaitFor([&] { return !drawer.loading() && drawer.path() == copy; }));
     check(!sheet->property("visible").toBool() && drawer.total() == 1);
-    check(QSettings("tracker", "tracker").value("catalogue") == copy);
+    check(QTest::qWaitFor([&] { return QSettings("tracker", "tracker").value("catalogue") == copy; }));
     check(run({Action::Clone, root, remote, copy}).failed);
     checkUpdates(root, copy, remote, card);
     checkScope(sandbox.path());

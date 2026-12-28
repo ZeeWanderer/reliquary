@@ -1,4 +1,5 @@
 #include "drawer.h"
+#include "account.h"
 #include "drafts.h"
 #include "gitpanel.h"
 #include <QSettings>
@@ -9,9 +10,10 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
-#include <QFileSystemWatcher>
-#include <QFutureWatcher>
-#include <QtConcurrentRun>
+#include <QSocketNotifier>
+#include <QStandardPaths>
+#include <sys/inotify.h>
+#include <unistd.h>
 #include <atomic>
 #include <QSaveFile>
 #include <QGuiApplication>
@@ -27,6 +29,11 @@
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
+#include <functional>
+#include <vector>
+#include <stop_token>
+import reliquary.jobs;
+import reliquary.settings;
 import reliquary.finish;
 import tracker.store;
 import tracker.catalogue;
@@ -34,6 +41,7 @@ import tracker.providers;
 import tracker.comparison;
 
 using namespace tracker;
+using namespace reliquary::jobs;
 
 namespace {
 // Only the visual tray folds cards. Refresh, comparison and progress still
@@ -68,11 +76,66 @@ QString scopeFor(const QString &kind, const QString &status)
 {
     return status=="archive" ? "archive:"+kind : kind;
 }
+
+// Register both directories on the scan worker before enumerating cards.
+// Changes during the initial scan wait in the kernel queue until publication.
+struct CatalogueWatch {
+    int fd = ::inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
+    bool valid = false;
+    explicit CatalogueWatch(const QString &directory)
+    {
+        if (fd<0) return;
+        const auto add = [&](const QString &path) {
+            return ::inotify_add_watch(fd,QFile::encodeName(path).constData(),
+                IN_CREATE|IN_DELETE|IN_MOVED_FROM|IN_MOVED_TO|IN_CLOSE_WRITE|IN_DELETE_SELF|IN_MOVE_SELF)>=0;
+        };
+        valid = add(directory) && add(directory+"/cards");
+    }
+    ~CatalogueWatch() { if (fd>=0) ::close(fd); }
+    CatalogueWatch(const CatalogueWatch &) = delete;
+    void drain() {
+        // Bound work per activation even during a sustained import.
+        alignas(inotify_event) char buffer[16384];
+        const auto bytes = ::read(fd,buffer,sizeof buffer);
+        for (qsizetype at=0;at<bytes;) {
+            const auto *event = reinterpret_cast<const inotify_event *>(buffer+at);
+            if (event->mask & (IN_IGNORED|IN_DELETE_SELF|IN_MOVE_SELF|IN_Q_OVERFLOW)) valid = false;
+            at += sizeof(inotify_event)+event->len;
+        }
+    }
+};
+
+bool shouldInitialize(const Store &store)
+{
+    return store.created() && !QFileInfo::exists(store.path()+"/.git") &&
+           !QStandardPaths::findExecutable("git").isEmpty();
+}
 }
 
+struct Drawer::Scan {
+    std::optional<Store> store;
+    QList<Record> rows;
+    std::optional<CatalogueIndex> index;
+    Folders folders;
+    QStringList errors;
+    bool failed = false;
+    Drafts::Snapshot drafts;
+    std::shared_ptr<CatalogueWatch> watch;
+    bool initialize = false;
+    QString key;
+};
+
 struct Drawer::State {
-    explicit State(QString path) : store(path) {}
-    Store store;
+    State(QString path,Mode mode) : directory(std::move(path)), live(mode==Mode::Desktop) {
+        if (!live) {
+            store.emplace(directory);
+            directory = store->path();
+            key = tmdbKey();
+        }
+    }
+    QString directory, key;
+    bool live, watching = false, saving = false, savingSettings = false;
+    std::optional<Store> store;
     Folders folders;
     LooseCards loose;
     QString picking;
@@ -98,15 +161,31 @@ struct Drawer::State {
     QNetworkAccessManager *network = nullptr;
     QPointer<QNetworkReply> pending;
     QTimer timer, debounce;
-    std::unique_ptr<QFileSystemWatcher> watcher;
+    std::shared_ptr<CatalogueWatch> watch;
+    std::unique_ptr<QSocketNotifier> notifier;
+    void listen(Drawer *owner,std::shared_ptr<CatalogueWatch> next)
+    {
+        notifier.reset();
+        watch = std::move(next);
+        if (!watch || !watch->valid) {
+            emit owner->notice("Automatic updates unavailable. Use Reload from disk.");
+            return;
+        }
+        notifier = std::make_unique<QSocketNotifier>(watch->fd,QSocketNotifier::Read);
+        QObject::connect(notifier.get(),&QSocketNotifier::activated,owner,[this] {
+            watch->drain();
+            dirty = true;
+            if (!debounce.isActive()) debounce.start();
+        });
+    }
     bool suspended = false, dirty = false, reading = false;
     int finishRequest = 0;
-    quint64 generation = 0;
+    quint64 generation = 0, preferencesRead = 0;
     QList<QList<Record>> batches;
     int jobSize = 0, processed = 0, updated = 0;
     QStringList failures;
     int selected = -1;
-    bool busy = false, loading = false;
+    bool loading = false;
     bool accepts(int source) {
         return catalogue.accepts(source,rows.at(source).card,kind,status,query);
     }
@@ -119,22 +198,98 @@ struct Drawer::State {
         if (selected < 0) fail("Select a card first.");
         return at(selected);
     }
-    void save(int index, Card card)
+    // One destructive command at a time. Its projection and any associated
+    // editor dismissal are published together, only after the store commits.
+    using Receipt = std::function<bool()>;
+    using Command = std::function<Receipt()>;
+    bool write(Drawer *owner, const QString &label, Command command)
     {
-        if (index >= 0 && rows.at(index).card == card) return;
+        if (owner->busy() || !store) return false;
+        auto work = [this,owner,command=std::move(command)](std::stop_token) -> Delivery {
+            try {
+                return [this,owner,apply=command()] {
+                    ++generation;
+                    const bool complete = apply();
+                    saving = false;
+                    emit owner->busyChanged();
+                    emit owner->activityChanged();
+                    emit owner->writeFinished(complete);
+                };
+            } catch (const std::exception &e) {
+                return [this,owner,message=QString::fromUtf8(e.what())] {
+                    saving = false;
+                    emit owner->busyChanged();
+                    emit owner->activityChanged();
+                    emit owner->notice(message);
+                    emit owner->writeFinished(false);
+                };
+            }
+        };
+        if (!live) {
+            // Offline fixtures drive the same transaction without an event loop.
+            const auto before = generation;
+            work({})();
+            return generation!=before;
+        }
+        saving = true;
+        emit owner->busyChanged();
+        emit owner->activityChanged();
+        if (reliquary::jobs::submit(owner,label,Lane::Write,Priority::Control,std::move(work),{.resource=directory})) return true;
+        saving = false;
+        emit owner->busyChanged();
+        emit owner->activityChanged();
+        emit owner->notice("The save queue is busy. Retry your changes.");
+        return false;
+    }
+
+    static Record commit(const Store &store, const Record &previous, Card card)
+    {
+        if (previous.card==card) return previous;
         card["updated"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-        // Never sleep on another writer's lock on the GUI thread.
-        auto record = store.save(card,index < 0 ? QByteArray{} : rows.at(index).revision,0);
-        ++generation;
-        selectedId = record.card["id"].toString();
-        if (index < 0) rows.append(record);
-        else rows[index] = record;
+        return store.save(card,previous.revision,0);
+    }
+
+    bool save(Drawer *owner, int source, Card card, Delivery apply, bool select=true,
+              const std::shared_ptr<Scan> &scan={})
+    {
+        if (!store) return false;
+        if (scan) scan->rows = rows;
+        return write(owner,"tracker.card",
+            [this,source,card,apply,select,store=*store,previous=rows.value(source),scan,
+             selection=selectedId,scope=kind,filter=text,state=status,sort=order] {
+                const auto record = commit(store,previous,card);
+                // Only structural edits rebuild membership and duplicate keys.
+                // Ordinary progress changes still update a single in-memory row.
+                if (scan) {
+                    if (source<0) scan->rows.append(record);
+                    else scan->rows[source] = record;
+                    scan->index.emplace(scan->rows);
+                    scan->index->sorted(source<0 ? "Recent" : sort);
+                }
+                return [this,source,record,apply,select,selection,scope,filter,state,sort,scan] {
+                    if (!scan) rows[source] = record;
+                    if (select && selection==selectedId && scope==kind && filter==text && state==status && sort==order)
+                        selectedId = record.card["id"].toString();
+                    apply();
+                    return true;
+                };
+            });
     }
 };
 
-Drawer::Drawer(const QString &root, QNetworkAccessManager *network) : d(std::make_unique<State>(root))
+Drawer::Drawer(const QString &root, Mode mode, QNetworkAccessManager *network)
+    : d(std::make_unique<State>(root,mode))
 {
     d->network = network;
+    if (d->live) {
+        if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance()))
+            connect(app,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state) {
+                if (state==Qt::ApplicationActive && d->watching && d->watch && !d->watch->valid) {
+                    d->dirty = true;
+                    checkExternalChanges();
+                }
+            });
+    }
     d->loose.setSourceModel(this);
     connect(&d->loose,&QAbstractItemModel::modelReset,this,&Drawer::looseChanged);
     connect(&d->loose,&QAbstractItemModel::rowsInserted,this,&Drawer::looseChanged);
@@ -155,12 +310,11 @@ Drawer::~Drawer()
 {
     if (d->cancel) d->cancel->store(true);
 }
-QString Drawer::path() const { return d->store.path(); }
-bool Drawer::tmdbConfigured() const { return !tmdbKey().isEmpty(); }
+QString Drawer::path() const { return d->directory; }
+bool Drawer::tmdbConfigured() const { return !d->key.isEmpty(); }
 
-QVariantMap Drawer::preferences() const
+static QVariantMap readPreferences(const auto &settings)
 {
-    QSettings settings("tracker","tracker");
     const auto valid = [&](const QString &key, const QStringList &values) {
         const auto value = settings.value(key).toString();
         return values.contains(value) ? value : values.first();
@@ -170,6 +324,12 @@ QVariantMap Drawer::preferences() const
             {"compact",settings.value("appearance/compact",false).toBool()},
             {"tab",valid("startup/tab",QStringList{""}+kinds)},
             {"order",valid("startup/order",{"Recent","Title","Type"})}};
+}
+
+QVariantMap Drawer::preferences() const
+{
+    if (d->live) return readPreferences(reliquary::Settings{});
+    return readPreferences(QSettings("tracker","tracker"));
 }
 
 namespace {
@@ -192,43 +352,37 @@ QVariantMap Drawer::decodeFinish(const QString &source) const
 
 int Drawer::importFinish(const QUrl &url)
 {
-    const auto ticket=++d->finishRequest;
-    auto *job=new QFutureWatcher<QVariantMap>(this);
-    connect(job,&QFutureWatcherBase::finished,this,[this,job,ticket] {
-        job->deleteLater();
-        emit finishReady(ticket,job->result());
-    });
-    job->setFuture(QtConcurrent::run([url]() -> QVariantMap {
-        using namespace reliquary::finish;
-        QFile file(url.toLocalFile());
-        if (!url.isLocalFile() || !url.host().isEmpty() || !QFileInfo(file).isFile() || !file.open(QIODevice::ReadOnly))
-            return {{"error","Choose a readable local finish file."}};
-        const auto bytes=file.read(byteLimit+1);
-        if (file.error()!=QFile::NoError) return {{"error","Could not read the finish."}};
-        return decode(bytes,finishes());
-    }));
+    const auto ticket = ++d->finishRequest;
+    if (!reliquary::jobs::submit(this,"tracker.finish",Lane::Io,Priority::Foreground,[this,url,ticket](std::stop_token) {
+            const auto read = [&]() -> QVariantMap {
+                using namespace reliquary::finish;
+                QFile file(url.toLocalFile());
+                if (!url.isLocalFile() || !url.host().isEmpty() || !QFileInfo(file).isFile() || !file.open(QIODevice::ReadOnly))
+                    return {{"error","Choose a readable local finish file."}};
+                const auto bytes = file.read(byteLimit+1);
+                if (file.error()!=QFile::NoError) return {{"error","Could not read the finish."}};
+                return decode(bytes,finishes());
+            };
+            return [this,ticket,data=read()] { emit finishReady(ticket,data); };
+        })) QTimer::singleShot(0,this,[this,ticket] { emit finishReady(ticket,{{"error","Import queue busy. Try again."}}); });
     return ticket;
 }
 
-void Drawer::reloadPreferences()
-{
-    QSettings("tracker","tracker").sync();
-    emit settingsChanged();
-}
+namespace {
+const QMap<QString,QString> fields{
+        {"stock","appearance/stock"}, {"compact","appearance/compact"}, {"finish","appearance/finish"},
+        {"tab","startup/tab"}, {"order","startup/order"}};
 
-QVariantMap Drawer::savePreferences(const QVariantMap &values, const QVariantMap &expected)
+QVariantMap writePreferences(const QVariantMap &values, const QVariantMap &expected)
 {
     QSettings settings("tracker","tracker");
     settings.sync();
     if (settings.status()!=QSettings::NoError) return {{"error","Could not read settings."}};
-    if (preferences()!=expected) return {{"stale",true},{"error","Settings changed. Reload before saving."}};
+    if (readPreferences(settings)!=expected) return {{"stale",true},{"error","Settings changed. Reload before saving."}};
     if (values==expected) return {};
     const auto source=values.value("finish").toString();
-    if (source!=expected.value("finish") && !finishes().bases.contains(source) && decodeFinish(source).contains("error"))
+    if (source!=expected.value("finish") && !finishes().bases.contains(source) && reliquary::finish::decode(source.toUtf8(),finishes()).contains("error"))
         return {{"error","Choose a valid finish."}};
-    static const QMap<QString,QString> fields{
-        {"stock","appearance/stock"}, {"compact","appearance/compact"}, {"finish","appearance/finish"},
-        {"tab","startup/tab"}, {"order","startup/order"}};
     QVariantMap before;
     for (auto it=fields.begin();it!=fields.end();++it) {
         if (values.value(it.key())==expected.value(it.key())) continue;
@@ -244,11 +398,10 @@ QVariantMap Drawer::savePreferences(const QVariantMap &values, const QVariantMap
         }
         return {{"error","Could not save settings."}};
     }
-    emit settingsChanged();
     return {};
 }
 
-bool Drawer::saveTmdbKey(const QString &key)
+bool writeKey(const QString &key)
 {
     const auto path = keyPath();
     const auto bytes = key.trimmed().toUtf8();
@@ -260,6 +413,85 @@ bool Drawer::saveTmdbKey(const QString &key)
             !output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
             output.write(bytes)!=bytes.size() || !output.commit()) return false;
     }
+    return true;
+}
+}
+
+void Drawer::reloadPreferences()
+{
+    // The settings lane delivers every read. Only the newest one may
+    // populate a settings window that closed and reopened in the meantime.
+    const auto request = ++d->preferencesRead;
+    auto work = [this,request](std::stop_token) -> Delivery {
+        QSettings settings("tracker","tracker");
+        settings.sync();
+        if (settings.status()!=QSettings::NoError)
+            return [this,request] {
+                if (request==d->preferencesRead) emit preferencesLoaded("Could not read settings.");
+            };
+        QVariantMap snapshot;
+        for (const auto &key : fields) snapshot.insert(key,settings.value(key));
+        return [this,request,snapshot,key=tmdbKey()] {
+            if (request!=d->preferencesRead) return;
+            if (d->live)
+                for (auto it=snapshot.cbegin();it!=snapshot.cend();++it)
+                    reliquary::Settings{}.adopt(it.key(),it.value());
+            d->key = key;
+            emit settingsChanged();
+            emit preferencesLoaded({});
+        };
+    };
+    if (!d->live) return work({})();
+    if (!reliquary::jobs::submit(this,"tracker.preferences.read",Lane::Settings,Priority::Foreground,work))
+        emit preferencesLoaded("Settings queue busy. Retry loading.");
+}
+
+void Drawer::applyPreferences(const QVariantMap &values, const QVariantMap &expected,
+                              bool changeKey, const QString &key)
+{
+    if (d->savingSettings) return;
+    ++d->preferencesRead;
+    d->savingSettings = true;
+    emit busyChanged();
+    auto work = [this,values,expected,changeKey,key=key.trimmed()](std::stop_token) {
+        auto result = writePreferences(values,expected);
+        if (result.isEmpty() && changeKey && !writeKey(key)) result["keyFailed"] = true;
+        return [this,result,values,changeKey,key] {
+            d->savingSettings = false;
+            emit busyChanged();
+            if (!result.contains("error")) {
+                if (d->live)
+                    for (auto it=fields.cbegin();it!=fields.cend();++it)
+                        reliquary::Settings{}.adopt(it.value(),values.value(it.key()));
+                if (changeKey && !result.contains("keyFailed")) d->key = key;
+                emit settingsChanged();
+            }
+            emit preferencesSaved(result);
+            emit writeFinished(result.isEmpty());
+        };
+    };
+    if (!d->live) return work({})();
+    if (!reliquary::jobs::submit(this,"tracker.preferences.save",Lane::Settings,Priority::Control,work)) {
+        d->savingSettings = false;
+        emit busyChanged();
+        emit preferencesSaved({{"error","Settings queue busy. Try again."}});
+    }
+}
+
+// Synchronous fixture helpers are never exposed to the desktop.
+QVariantMap Drawer::savePreferences(const QVariantMap &values, const QVariantMap &expected)
+{
+    Q_ASSERT(!d->live);
+    const auto result = writePreferences(values,expected);
+    if (result.isEmpty()) emit settingsChanged();
+    return result;
+}
+
+bool Drawer::saveTmdbKey(const QString &key)
+{
+    Q_ASSERT(!d->live);
+    if (!writeKey(key)) return false;
+    d->key = key.trimmed();
     emit settingsChanged();
     return true;
 }
@@ -273,7 +505,9 @@ int Drawer::reviews() const { return d->catalogue.reviews(d->kind); }
 int Drawer::total() const { return d->catalogue.total; }
 QVariantMap Drawer::kindCounts() const { return d->catalogue.counts; }
 QVariantMap Drawer::archivedCounts() const { return d->catalogue.archivedCounts; }
-bool Drawer::busy() const { return d->busy || d->loading; }
+bool Drawer::saving() const { return d->saving || d->savingSettings; }
+bool Drawer::refreshing() const { return d->jobSize>0; }
+bool Drawer::busy() const { return refreshing() || d->loading || d->saving; }
 bool Drawer::loading() const { return d->loading; }
 int Drawer::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : d->visible.size(); }
 QHash<int,QByteArray> Drawer::roleNames() const { return {{Qt::UserRole,"summary"}}; }
@@ -341,7 +575,7 @@ QVariantMap Drawer::member(const QString &id) const
 
 QString Drawer::saveFolder(QVariantMap folder, bool remove)
 {
-    if (busy()) return {};
+    if (busy() || !d->store) return {};
     try {
         auto next = d->folders;
         QString id = folder["id"].toString();
@@ -362,12 +596,17 @@ QString Drawer::saveFolder(QVariantMap folder, bool remove)
             if (at<0) next.items.prepend(value);
             else next.items[at] = value;
         }
-        d->store.saveFolders(next);
-        ++d->generation;
-        d->folders = std::move(next);
-        pickingFolder({});
-        emit foldersChanged();
-        return id;
+        const bool accepted = d->write(this,"tracker.folder",[this,store=*d->store,next,id,remove]() mutable {
+            store.saveFolders(next);
+            return [this,next,id,remove] {
+                d->folders = next;
+                pickingFolder({});
+                emit foldersChanged();
+                emit folderSaved(id,remove);
+                return true;
+            };
+        });
+        return accepted ? id : QString{};
     } catch (const std::exception &e) { emit notice(e.what()); return {}; }
 }
 
@@ -376,20 +615,18 @@ bool Drawer::markComplete(const QString &id, bool completed)
     if (busy()) return false;
     const auto source = d->catalogue.byId.value(id,-1);
     if (source<0 || member(id)["unavailable"].toBool()) return false;
-    const auto selection = d->selectedId;
     try {
         auto card = d->rows.at(source).card;
         card["status"] = completed ? "completed" : position(card).isEmpty() ? "planned" : "active";
-        d->save(source,card);
-        d->selectedId = selection;
-        d->summaries[source].clear();
-        d->catalogue.update(source,card);
-        const int row = d->visiblePosition.at(source);
-        if (row>=0 && !d->accepts(source)) removeVisible(row);
-        else if (row>=0) emit dataChanged(index(row),index(row),{Qt::UserRole});
-        else projectRows();
-        if (selection==id) emit selectionChanged();
-        return true;
+        return d->save(this,source,card,[this,source,id] {
+            d->summaries[source].clear();
+            d->catalogue.update(source,d->rows.at(source).card);
+            const int row = d->visiblePosition.at(source);
+            if (row>=0 && !d->accepts(source)) removeVisible(row);
+            else if (row>=0) emit dataChanged(index(row),index(row),{Qt::UserRole});
+            else projectRows();
+            if (d->selectedId==id) emit selectionChanged();
+        },false);
     } catch (const std::exception &e) { emit notice(e.what()); return false; }
 }
 
@@ -417,18 +654,23 @@ QObject *Drawer::drafts() const { return &d->drafts; }
 // that overlaps a local edit must never install its older snapshot.
 void Drawer::watch()
 {
-    d->drafts.attach(path());
-    d->history.attach(path(),d->store.created());
-    d->watcher = std::make_unique<QFileSystemWatcher>();
-    connect(d->watcher.get(),&QFileSystemWatcher::directoryChanged,this,[this] {
-        d->dirty = true;
-        d->debounce.start();
+    d->watching = true;
+    if (!d->live) {
+        d->drafts.attach(path());
+        d->history.attach(path(),shouldInitialize(*d->store));
+        d->listen(this,std::make_shared<CatalogueWatch>(path()));
+        return;
+    }
+    d->loading = true;
+    reliquary::settingsReady(this,[this] {
+        if (d->directory.isEmpty())
+            d->directory = reliquary::Settings{}.value("catalogue",QDir::homePath()+"/.tracker").toString();
+        if (d->kind.isEmpty() && d->status.isEmpty() && d->order=="Recent")
+            d->order = preferences().value("order").toString();
+        emit settingsChanged();
+        readCatalogue(path(),Read::Reload);
+        reliquary::jobs::dispatch();
     });
-    d->watcher->addPath(path());
-    if (!d->watcher->addPath(path()+"/cards"))
-        QMetaObject::invokeMethod(this,[this] {
-            emit notice("Automatic updates unavailable. Use Reload from disk.");
-        },Qt::QueuedConnection);
 }
 
 bool Drawer::suspended() const { return d->suspended; }
@@ -445,95 +687,120 @@ void Drawer::checkExternalChanges()
     readCatalogue(path(),Read::Watch);
 }
 
-struct Drawer::Scan {
-    Store store;
-    QList<Record> rows;
-    std::optional<CatalogueIndex> index;
-    Folders folders;
-    QStringList errors;
-    bool failed = false;
-};
-
 void Drawer::readCatalogue(const QString &directory, Read reason)
 {
-    const bool background = reason == Read::Watch;
-    const bool switching = QDir(directory) != QDir(path());
-    // Background scans are optimistic. A foreground read keeps the old
-    // catalogue available for browsing but prevents edits until it finishes.
+    const bool background = reason==Read::Watch;
+    const bool switching = !d->store || QDir::cleanPath(directory)!=path();
     if (background) d->reading = true;
     else {
+        // A manual read supersedes a speculative reconciliation.
+        d->reading = false;
         d->loading = true;
         emit busyChanged();
         emit activityChanged();
     }
     if (!switching) d->dirty = false;
-    auto read = [store=d->store,directory,switching,previous=switching ? QList<Record>{} : d->rows,
-                 byId=d->catalogue.byId,order=d->order] {
-        Scan scan{store};
+    auto scan = std::make_shared<Scan>();
+    scan->store = d->store;
+    const auto previous = switching ? QList<Record>{} : d->rows;
+    const bool attaching = switching && d->watching;
+    const bool rearm = d->watching && (attaching || !d->watch || !d->watch->valid);
+    auto open = [scan,directory,switching,rearm](std::stop_token) -> Delivery {
         try {
-            if (switching) scan.store = Store(directory);
-            scan.rows = scan.store.load(scan.errors,previous);
-            try { scan.folders = scan.store.folders(); }
-            catch (const std::exception &e) { scan.errors << e.what(); }
-            const auto differs = [&](const Record &row) {
-                const int i = byId.value(row.card["id"].toString(),-1);
-                return i < 0 || previous.at(i).revision != row.revision;
-            };
-            // Build and sort changed snapshots on the reader thread. Apply
-            // the current filter only after the generation check on the GUI.
-            if (switching || scan.rows.size() != previous.size() ||
-                std::any_of(scan.rows.cbegin(),scan.rows.cend(),differs)) {
-                scan.index.emplace(scan.rows);
-                scan.index->sorted(switching ? "Recent" : order);
-            }
+            if (switching) scan->store.emplace(directory);
+            if (rearm) scan->watch = std::make_shared<CatalogueWatch>(scan->store->path());
         } catch (const std::exception &e) {
-            scan.failed = true;
-            scan.errors << e.what();
+            scan->failed = true;
+            scan->errors << e.what();
         }
-        return scan;
+        return {};
     };
-    auto apply = [this,switching,reason,background,generation=d->generation](Scan scan) {
+    auto read = [scan,previous](std::stop_token stop) -> Delivery {
+        if (!scan->store || scan->failed) return {};
+        try {
+            scan->rows = scan->store->load(scan->errors,previous,stop);
+            if (stop.stop_requested()) return {};
+            try { scan->folders = scan->store->folders(); }
+            catch (const std::exception &e) { scan->errors << e.what(); }
+        } catch (const std::exception &e) {
+            scan->failed = true;
+            scan->errors << e.what();
+        }
+        return {};
+    };
+    const auto settingsPath = attaching && d->live ? reliquary::Settings{}.fileName() : QString{};
+    auto attach = [scan,attaching,settingsPath,initial=!d->store](std::stop_token) -> Delivery {
+        if (attaching && scan->store) {
+            scan->drafts = Drafts::read(scan->store->path());
+            scan->initialize = shouldInitialize(*scan->store);
+            if (initial && !settingsPath.isEmpty())
+                scan->key = tmdbKey(QFileInfo(settingsPath).dir().filePath("tmdb.key"));
+        }
+        return {};
+    };
+    auto sort = [scan,previous,byId=d->catalogue.byId,switching,order=d->order](std::stop_token) -> Delivery {
+        if (scan->failed) return {};
+        const auto differs = [&](const Record &row) {
+            const int i = byId.value(row.card["id"].toString(),-1);
+            return i<0 || previous.at(i).revision!=row.revision;
+        };
+        if (switching || scan->rows.size()!=previous.size() ||
+            std::any_of(scan->rows.cbegin(),scan->rows.cend(),differs)) {
+            scan->index.emplace(scan->rows);
+            scan->index->sorted(order);
+        }
+        return {};
+    };
+    auto apply = [this,scan,switching,attaching,reason,background,generation=d->generation](bool ready) {
         if (background) {
             d->reading = false;
-            if (d->dirty || generation != d->generation || busy() || suspended()) {
+            if (d->dirty || generation!=d->generation || busy() || suspended()) {
                 d->dirty = true;
                 d->debounce.start();
                 return;
             }
         }
-        if (!scan.failed) {
+        if (ready && !scan->failed) {
             if (switching) {
-                emit catalogueChanging();
-                if (!d->drafts.flush()) {
-                    d->loading = false;
-                    emit busyChanged();
-                    emit activityChanged();
-                    return;
-                }
-                d->store = std::move(scan.store);
+                const bool initial = !d->store;
+                d->store = std::move(scan->store);
+                d->directory = d->store->path();
                 d->selectedId.clear();
                 d->picks.clear();
                 d->picking.clear();
-                d->clearFilters();
-                if (d->watcher) watch();
-                else d->drafts.attach({});
+                if (!initial) d->clearFilters();
+                if (attaching) {
+                    d->drafts.install(std::move(scan->drafts),d->live);
+                    d->history.attach(path(),scan->initialize);
+                    if (initial) {
+                        d->key = std::move(scan->key);
+                        emit settingsChanged();
+                    }
+                } else d->drafts.attach({});
             }
-            const bool changed = switching || scan.folders.revision!=d->folders.revision;
-            if (changed) d->folders = std::move(scan.folders);
-            if (scan.index) {
+            if (scan->watch) d->listen(this,std::move(scan->watch));
+            const bool changed = switching || scan->folders.revision!=d->folders.revision;
+            if (changed) d->folders = std::move(scan->folders);
+            if (scan->index) {
                 ++d->generation;
-                rebuild(&scan);
+                rebuild(scan.get());
             } else if (reason==Read::Reload && d->order=="Recent") projectRows();
             if (changed) {
                 pickingFolder(d->picking);
                 emit foldersChanged();
             }
             if (switching) emit pathChanged();
-            if (reason == Read::Choose) {
-                QSettings settings("tracker","tracker");
-                settings.setValue("catalogue",path());
-                settings.sync();
-                if (settings.status()!=QSettings::NoError) emit notice("Opened for this session. Could not save the location.");
+            if (reason==Read::Choose) {
+                if (!reliquary::jobs::submit(this,"tracker.location",Lane::Settings,Priority::Control,
+                        [this,root=path()](std::stop_token) {
+                            QSettings settings("tracker","tracker");
+                            settings.setValue("catalogue",root);
+                            settings.sync();
+                            return [this,root,ok=settings.status()==QSettings::NoError] {
+                                if (ok) reliquary::Settings{}.adopt("catalogue",root);
+                                else emit notice("Opened for this session. Could not save the location.");
+                            };
+                        })) emit notice("Opened for this session. Could not save the location.");
             }
         }
         if (!background) {
@@ -541,16 +808,47 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
             emit busyChanged();
             emit activityChanged();
         }
-        if (!scan.errors.isEmpty()) emit report(scan.errors.join('\n'));
+        if (!scan->errors.isEmpty()) emit report(scan->errors.join('\n'));
     };
-    // Unwatched sample and capture sessions need a populated first frame.
-    if (!d->watcher) return apply(read());
-    auto *task = new QFutureWatcher<Scan>(this);
-    connect(task,&QFutureWatcher<Scan>::finished,this,[task,apply] {
-        task->deleteLater();
-        apply(task->future().takeResult());
-    });
-    task->setFuture(QtConcurrent::run(std::move(read)));
+    auto publish = [this,scan,switching,apply] {
+        if (switching && d->store && !scan->failed) {
+            emit catalogueChanging();
+            if (!d->drafts.flush()) {
+                if (d->drafts.inFlight())
+                    connect(&d->drafts,&Drafts::settled,this,apply,Qt::SingleShotConnection);
+                else apply(false);
+                return;
+            }
+        }
+        apply(true);
+    };
+    if (!d->watching && !d->live) {
+        open({}); read({}); attach({}); sort({}); publish();
+        return;
+    }
+    std::vector<Step> plan{
+        {"open",Lane::Io,{},open},
+        {"cards",Lane::Io,{0},read},
+        {"index",Lane::Cpu,{1},sort}
+    };
+    std::vector<unsigned> inputs{2};
+    if (attaching) {
+        plan.push_back({"drafts",Lane::Io,{0},attach});
+        inputs.push_back(3);
+    }
+    plan.push_back({"publish",Lane::Cpu,inputs,[publish](std::stop_token) { return publish; }});
+    if (!submitGraph(this,"tracker.catalogue",background ? Priority::Idle : Priority::Foreground,std::move(plan))) {
+        if (background) {
+            d->reading = false;
+            d->dirty = true;
+            d->debounce.start();
+        } else {
+            d->loading = false;
+            emit busyChanged();
+            emit activityChanged();
+            emit notice("Read queue busy. Reload to try again.");
+        }
+    }
 }
 
 void Drawer::filter(const QString &text, const QString &status, const QString &kind, const QString &order, bool reapply)
@@ -577,12 +875,8 @@ void Drawer::rebuild(Scan *scan)
     // Qt consumers may still inspect the old rows during modelAboutToBeReset.
     beginResetModel();
     d->beforeArchive.clear(); // Source indices belong to this catalogue snapshot.
-    if (scan) {
-        d->rows = std::move(scan->rows);
-        d->catalogue = std::move(*scan->index);
-    } else {
-        d->catalogue = CatalogueIndex(d->rows);
-    }
+    d->rows = std::move(scan->rows);
+    d->catalogue = std::move(*scan->index);
     d->summaries.fill({},d->rows.size());
     projectRows(true);
 }
@@ -649,7 +943,7 @@ void Drawer::updateSource(int source)
     } else if (d->order=="Recent") {
         // Save recency now, but keep a repeat click on the same card. The next
         // filter, explicit sort or reload takes a fresh ordering snapshot.
-        d->selected = row;
+        d->selected = d->visiblePosition.value(d->catalogue.byId.value(d->selectedId,-1),-1);
         emit dataChanged(index(row),index(row),{Qt::UserRole});
     } else {
         // The remaining rows are sorted. Find the insertion point on
@@ -665,9 +959,9 @@ void Drawer::updateSource(int source)
             beginMoveRows({},row,row,{},insertion);
             d->visible.move(row,next);
             d->positions();
-            d->selected = next;
+            d->selected = d->visiblePosition.value(d->catalogue.byId.value(d->selectedId,-1),-1);
             endMoveRows();
-        } else d->selected = row;
+        } else d->selected = d->visiblePosition.value(d->catalogue.byId.value(d->selectedId,-1),-1);
         emit dataChanged(index(next),index(next),{Qt::UserRole});
     }
     emit selectionChanged();
@@ -704,8 +998,7 @@ void Drawer::step(int row, bool repeat, bool back)
         auto card = d->at(row).card;
         if (!(back ? retreat(card,repeat) : advance(card,repeat))) fail("Edit the position manually for this card.");
         const int source = d->visible.at(row);
-        d->save(source,card);
-        updateSource(source);
+        d->save(this,source,card,[this,source] { updateSource(source); });
     } catch (const std::exception &e) { emit notice(e.what()); }
 }
 
@@ -716,9 +1009,7 @@ bool Drawer::progress(QString text, bool repeat)
         auto card = d->current().card;
         setProgress(card,text,repeat);
         const int source = d->visible.at(selected());
-        d->save(source,card);
-        updateSource(source);
-        return true;
+        return d->save(this,source,card,[this,source] { updateSource(source); });
     } catch (const std::exception &e) { emit notice(e.what()); return false; }
 }
 
@@ -727,7 +1018,7 @@ QString Drawer::aniListId(const QString &input, const QString &kind) const
     return providerId("anilist",input,kind);
 }
 
-QVariantMap Drawer::draftIssue(const QVariantMap &draft, bool create) const
+static QVariantMap validateDraft(const QVariantMap &draft, bool create, const QList<Record> &rows)
 {
     const auto card = Card::fromVariantMap(draft);
     const auto issue = [](const QString &field, const QString &message) {
@@ -753,7 +1044,7 @@ QVariantMap Drawer::draftIssue(const QVariantMap &draft, bool create) const
     if (create) {
         const auto imdb = linkedId(card,"imdb");
         const auto tmdb = linkedId(card,"tmdb");
-        for (const auto &row : std::as_const(d->rows)) {
+        for (const auto &row : rows) {
             const auto &other = row.card;
             const auto conflict = [&](const QString &field) {
                 return issue(field,QString("Already linked to “%1”.").arg(other["title"].toString().left(60)));
@@ -770,10 +1061,15 @@ QVariantMap Drawer::draftIssue(const QVariantMap &draft, bool create) const
     return {};
 }
 
-bool Drawer::edit(const QVariantMap &changes, bool create)
+QVariantMap Drawer::draftIssue(const QVariantMap &draft, bool create) const
+{
+    return validateDraft(draft,create,d->rows);
+}
+
+bool Drawer::edit(const QVariantMap &changes, bool create, const QString &key)
 {
     if (!create && selected()<0) return false;
-    return editSource(create ? -1 : d->visible.at(selected()),changes);
+    return editSource(create ? -1 : d->visible.at(selected()),changes,key);
 }
 
 bool Drawer::saveDraft(const QString &id, const QString &revision, const QVariantMap &changes)
@@ -786,76 +1082,104 @@ bool Drawer::saveDraft(const QString &id, const QString &revision, const QVarian
         emit notice("This card changed. Copy your edits before cancelling and reloading.");
         return false;
     }
-    return editSource(source,changes);
+    return editSource(source,changes,id);
 }
 
 void Drawer::saveAllDrafts(const QVariantMap &patches)
 {
-    if (busy()) return;
-    // Validate independently, then refresh the projection once. A failed
-    // card keeps its raw input and never prevents the next save.
-    const auto selection = d->selectedId;
-    QStringList failures;
-    int saved = 0;
-    for (const auto &key : d->drafts.keys()) {
-        const auto entry = d->drafts.get(key);
-        const auto patch = patches.value(key).toMap();
-        const bool create = entry["creating"].toBool();
-        try {
-            const int source = create ? -1 : d->catalogue.byId.value(key,-1);
-            if (!create && (source<0 || d->rows.at(source).card["archived"].toBool() ||
-                QString::fromLatin1(d->rows.at(source).revision.toHex())!=entry["card"].toMap()["revision"].toString()))
-                fail("The original card changed or is missing.");
-            if (!entry["partsEditor"].toBool()) {
-                const auto issue = draftIssue(patch,create);
-                if (!issue.isEmpty()) fail(issue["message"].toString());
-            }
-            const auto previous = create ? Card{} : d->rows.at(source).card;
-            d->save(source,editCard(previous,Card::fromVariantMap(patch)));
-            d->drafts.remove(key);
-            ++saved;
-        } catch (const std::exception &e) {
-            failures << entry["title"].toString().left(65)+" — "+e.what();
-        }
+    if (busy() || !d->store) return;
+    const auto keys = d->drafts.keys();
+    QHash<QString,QVariantMap> entries;
+    QHash<QString,quint64> versions;
+    for (const auto &key : keys) {
+        entries.insert(key,d->drafts.get(key));
+        versions.insert(key,d->drafts.version(key));
     }
-    d->selectedId = selection;
-    if (saved) rebuild();
-    d->drafts.flush();
-    const auto summary = QString("Saved %1. Remaining drafts: %2.").arg(saved).arg(failures.size());
-    if (failures.isEmpty()) emit notice(summary);
-    else emit report(summary+"\n\n"+failures.join('\n'));
+    d->write(this,"tracker.drafts.commit",
+        [this,store=*d->store,keys,entries,versions,patches,rows=d->rows,byId=d->catalogue.byId,sort=d->order]() mutable {
+            // Validate each against earlier successes. One conflicting card
+            // never rolls back another or discards its raw input.
+            QStringList failures, saved;
+            for (const auto &key : keys) {
+                const auto entry = entries.value(key);
+                const auto patch = patches.value(key).toMap();
+                const bool create = entry["creating"].toBool();
+                try {
+                    const int source = create ? -1 : byId.value(key,-1);
+                    if (!create && (source<0 || rows.at(source).card["archived"].toBool() ||
+                        QString::fromLatin1(rows.at(source).revision.toHex())!=entry["card"].toMap()["revision"].toString()))
+                        fail("The original card changed or is missing.");
+                    if (!entry["partsEditor"].toBool()) {
+                        const auto issue = validateDraft(patch,create,rows);
+                        if (!issue.isEmpty()) fail(issue["message"].toString());
+                    }
+                    const auto previous = rows.value(source);
+                    const auto record = State::commit(store,previous,editCard(previous.card,Card::fromVariantMap(patch)));
+                    if (create) rows.append(record);
+                    else rows[source] = record;
+                    saved << key;
+                } catch (const std::exception &e) {
+                    failures << entry["title"].toString().left(65)+" — "+e.what();
+                }
+            }
+            auto scan = std::make_shared<Scan>();
+            if (!saved.isEmpty()) {
+                scan->rows = std::move(rows);
+                scan->index.emplace(scan->rows);
+                scan->index->sorted(sort);
+            }
+            return [this,scan,versions,saved,failures] {
+                if (scan->index) rebuild(scan.get());
+                QStringList cleared;
+                for (const auto &key : saved)
+                    if (d->drafts.version(key)==versions.value(key)) {
+                        d->drafts.remove(key);
+                        cleared << key;
+                    }
+                emit draftsSaved(cleared);
+                d->drafts.flush();
+                const auto summary = QString("Saved %1. Remaining drafts: %2.").arg(saved.size()).arg(d->drafts.keys().size());
+                if (failures.isEmpty()) emit notice(summary);
+                else emit report(summary+"\n\n"+failures.join('\n'));
+                return failures.isEmpty();
+            };
+        });
 }
 
-bool Drawer::editSource(int source, const QVariantMap &changes)
+bool Drawer::editSource(int source, const QVariantMap &changes, const QString &key)
 {
     if (busy()) return false;
     try {
         const bool create = source<0;
         const auto previous = create ? Card{} : d->rows.at(source).card;
         const auto card = editCard(previous,QJsonObject::fromVariantMap(changes));
-        if (!create && card==previous) return true;
         const bool archive = !create && card["archived"].toBool()!=previous["archived"].toBool();
         const bool structural = create || card["kind"]!=previous["kind"] ||
             card["parts"]!=previous["parts"] || needsReview(card)!=needsReview(previous) ||
             card["trackParts"]!=previous["trackParts"];
-        const int row = d->visiblePosition.value(source,-1);
-        const auto selection = d->selectedId;
-        d->save(source,card);
-        if (create) {
-            d->clearFilters();
-            emit locate(d->selectedId);
-        } else if (row<0) d->selectedId = selection;
-        if (archive && row>=0) {
-            // Counts and duplicate flags change, but every other row stays put.
-            d->catalogue = CatalogueIndex(d->rows);
-            if (d->order!="Recent") d->catalogue.sorted(d->order);
-            d->summaries.fill({},d->rows.size());
-            removeVisible(row);
-            if (rowCount()) emit dataChanged(index(0),index(rowCount()-1),{Qt::UserRole});
-            emit selectionChanged();
-        } else if (archive || structural) rebuild();
-        else updateSource(source);
-        return true;
+        const auto scan = archive || structural ? std::make_shared<Scan>() : nullptr;
+        return d->save(this,source,card,
+            [this,source,key,create,archive,scan,submitted=d->drafts.version(key)] {
+                const int row = d->visiblePosition.value(source,-1);
+                if (create && d->selectedId==scan->rows.last().card["id"].toString()) {
+                    d->clearFilters();
+                    emit locate(d->selectedId);
+                }
+                if (archive && row>=0) {
+                    d->rows = std::move(scan->rows);
+                    d->catalogue = std::move(*scan->index);
+                    d->summaries.fill({},d->rows.size());
+                    removeVisible(row);
+                    if (rowCount()) emit dataChanged(index(0),index(rowCount()-1),{Qt::UserRole});
+                    emit selectionChanged();
+                } else if (scan) rebuild(scan.get());
+                else updateSource(source);
+                if (!key.isEmpty() && d->drafts.version(key)==submitted) {
+                    d->drafts.remove(key);
+                    emit draftsSaved({key});
+                    d->drafts.flush();
+                }
+            },create || d->visiblePosition.value(source,-1)>=0,scan);
     } catch (const std::exception &e) { emit notice(e.what()); return false; }
 }
 
@@ -958,7 +1282,6 @@ void Drawer::beginRefresh(bool all, bool skipSeries)
     d->jobSize = records.size();
     d->processed = d->updated = 0;
     d->failures = std::move(skipped);
-    d->busy = true;
     d->cancel = std::make_shared<std::atomic_bool>(false);
     emit busyChanged();
     emit activityChanged();
@@ -967,7 +1290,7 @@ void Drawer::beginRefresh(bool all, bool skipSeries)
 
 void Drawer::stopRefresh()
 {
-    if (!d->jobSize) return;
+    if (!refreshing()) return;
     d->cancel->store(true);
     d->timer.stop();
     if (auto *reply = d->pending.data()) {
@@ -984,7 +1307,8 @@ void Drawer::stopRefresh()
 QString Drawer::activity() const
 {
     if (d->loading) return "Reading catalogue…";
-    if (!d->busy) return {};
+    if (d->saving) return "Saving…";
+    if (!refreshing()) return {};
     return QString("%1 / %2 checked").arg(d->processed).arg(d->jobSize);
 }
 
@@ -992,7 +1316,6 @@ void Drawer::nextBatch()
 {
     if (d->batches.isEmpty()) {
         const int count = d->jobSize;
-        d->busy = false;
         d->jobSize = 0;
         d->cancel.reset();
         emit busyChanged();
@@ -1013,7 +1336,7 @@ void Drawer::nextBatch()
     const auto batch = d->batches.takeFirst();
     const bool series = usesTmdb(batch.first().card);
     try {
-        const auto query = batchRequest(batch,series ? tmdbKey() : QString{});
+        const auto query = batchRequest(batch,series ? d->key : QString{});
         QNetworkRequest request(query.url);
         if (series) request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::SameOriginRedirectPolicy);
         request.setTransferTimeout(20000);
@@ -1058,11 +1381,8 @@ void Drawer::nextBatch()
             // The worker receives value snapshots only. All model access
             // and notifications stay on the GUI thread.
             d->applying = true;
-            auto *watcher = new QFutureWatcher<RefreshResult>(this);
-            connect(watcher,&QFutureWatcher<RefreshResult>::finished,this,[this,watcher,series] {
-                watcher->deleteLater();
+            auto apply = [this,series](const RefreshResult &result) {
                 d->applying = false;
-                const auto result = watcher->result();
                 d->failures.append(result.failures);
                 d->processed += result.checked;
                 d->updated += result.saved.size();
@@ -1086,8 +1406,16 @@ void Drawer::nextBatch()
                 if (changed.contains(selected())) emit selectionChanged();
                 emit activityChanged();
                 d->timer.start(d->batches.isEmpty() ? 0 : series ? 250 : 2100);
-            });
-            watcher->setFuture(QtConcurrent::run(commitRefresh,d->store,batch,reply->readAll(),d->cancel));
+            };
+            if (!reliquary::jobs::submit(this,"tracker.refresh",Lane::Write,Priority::Foreground,
+                    [store=*d->store,batch,payload=reply->readAll(),cancel=d->cancel,apply](std::stop_token) {
+                        return [apply,result=commitRefresh(store,batch,payload,cancel)] { apply(result); };
+                    },{.resource=path()})) {
+                d->applying = false;
+                d->failures << "The save queue is busy. Retry the refresh.";
+                d->batches.clear();
+                nextBatch();
+            }
         });
     } catch (const std::exception &e) {
         d->failures << e.what();
@@ -1096,31 +1424,59 @@ void Drawer::nextBatch()
     }
 }
 
-QVariantList Drawer::differences(const QVariantList &entries)
+void Drawer::compare(QObject *service)
 {
-    QVariantList result;
-    try {
-        for (const auto &offer : compareAccount(d->rows,QJsonArray::fromVariantList(entries)))
-            result << offer.description;
-    } catch (const std::exception &e) { emit notice(e.what()); }
-    return result;
+    const auto *account = qobject_cast<Account *>(service);
+    const auto entries = account ? account->snapshot() : QJsonArray{};
+    cancel(this,"tracker.compare");
+    if (entries.isEmpty()) return emit comparisonReady({});
+    auto work = [this,rows=d->rows,entries](std::stop_token) -> Delivery {
+        try {
+            QVariantList results;
+            for (const auto &offer : compareAccount(rows,entries)) results << offer.description;
+            return [this,results] { emit comparisonReady(results); };
+        } catch (const std::exception &e) {
+            return [this,error=QString::fromUtf8(e.what())] {
+                emit comparisonReady({});
+                emit notice(error);
+            };
+        }
+    };
+    if (!d->live) return work({})();
+    if (!reliquary::jobs::submit(this,"tracker.compare",Lane::Cpu,Priority::Visible,work)) {
+        emit comparisonReady({});
+        emit notice("Comparison queue busy. Retry opening the list.");
+    }
 }
 
-bool Drawer::applyEntry(const QVariantList &entries, QString id, bool changeStatus)
+bool Drawer::applyEntry(QObject *service, QString id, bool changeStatus)
 {
-    if (busy()) return false;
-    try {
-        // Re-evaluate against current rows, including previous changes to a
-        // different part of the same card. Store checks the on-disk revision.
-        for (auto offer : compareAccount(d->rows,QJsonArray::fromVariantList(entries))) {
-            const auto &view = offer.description;
-            if (view["id"] != id || view.contains("warning")) continue;
-            if (changeStatus && view["statusChoice"].toBool()) offer.change["status"]=view["state"].toString();
-            else if (!view.contains("action")) break;
-            d->save(offer.row,offer.change);
-            rebuild();
-            return true;
-        }
-        fail("No applicable change. Refresh the comparison.");
-    } catch (const std::exception &e) { emit notice(e.what()); return false; }
+    const auto *account = qobject_cast<Account *>(service);
+    if (busy() || !d->store || !account) return false;
+    return d->write(this,"tracker.compare.apply",
+        [this,id,changeStatus,entries=account->snapshot(),rows=d->rows,store=*d->store,
+         sort=d->order,selection=d->selectedId]() mutable -> State::Receipt {
+            // Re-evaluate against the admitted snapshot, including previous
+            // changes to other parts. Store guards the actual disk revision.
+            for (auto offer : compareAccount(rows,entries)) {
+                const auto &view = offer.description;
+                if (view["id"]!=id || view.contains("warning")) continue;
+                if (changeStatus && view["statusChoice"].toBool()) offer.change["status"]=view["state"].toString();
+                else if (!view.contains("action")) break;
+                const auto record = State::commit(store,rows.value(offer.row),offer.change);
+                if (offer.row<0) rows.append(record);
+                else rows[offer.row] = record;
+                auto scan = std::make_shared<Scan>();
+                scan->rows = std::move(rows);
+                scan->index.emplace(scan->rows);
+                scan->index->sorted(sort);
+                return [this,scan,selection,target=record.card["id"].toString()] {
+                    if (d->selectedId==selection) d->selectedId = target;
+                    rebuild(scan.get());
+                    emit comparisonApplied();
+                    return true;
+                };
+            }
+            fail("No applicable change. Refresh the comparison.");
+        });
 }
