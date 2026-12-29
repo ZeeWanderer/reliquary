@@ -31,6 +31,13 @@ if("tracker" IN_LIST apps OR "refspec" IN_LIST apps)
     set_target_properties(reliquary_git PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 endif()
 
+if("multitap" IN_LIST apps)
+    add_library(reliquary_steamgames STATIC steam/games.cpp)
+    target_sources(reliquary_steamgames PUBLIC FILE_SET CXX_MODULES FILES steam/games.cppm)
+    target_link_libraries(reliquary_steamgames PUBLIC Qt6::Core)
+    set_target_properties(reliquary_steamgames PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+endif()
+
 if(RELIQUARY_PLASMA)
     add_library(reliquary_activation STATIC desktop/activation.cpp)
     target_sources(reliquary_activation PUBLIC FILE_SET CXX_MODULES FILES desktop/activation.cppm)

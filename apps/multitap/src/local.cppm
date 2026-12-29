@@ -1,17 +1,14 @@
-module;
-#include <QString>
-#include <QVariant>
-
 export module multitap.local;
+import reliquary.steamgames;
 
 export namespace multitap::local
 {
-QString steamRoot();
+using reliquary::steamgames::games;
+using reliquary::steamgames::installed;
+using reliquary::steamgames::steamRoot;
+using reliquary::steamgames::title;
 // Only a registered client has a positive PID. Zero means confirmed absent.
 constexpr int Unknown = -1, Starting = -2;
 int clientPid();
 int registeredPid();
-QString title(const QString &root, const QString &app);
-QVariantList games(const QString &root);
-bool installed(const QString &root, const QString &app);
 }

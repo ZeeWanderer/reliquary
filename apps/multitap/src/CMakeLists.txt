@@ -1,6 +1,6 @@
 add_library(multitap_local STATIC local.cpp)
 target_sources(multitap_local PUBLIC FILE_SET CXX_MODULES FILES local.cppm)
-target_link_libraries(multitap_local PUBLIC Qt6::Core)
+target_link_libraries(multitap_local PUBLIC Qt6::Core reliquary_steamgames)
 set_target_properties(multitap_local PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 
 find_package(zydis CONFIG REQUIRED)
