@@ -18,7 +18,14 @@ Rectangle {
         if (host.pending) parts.push(host.pending+" PENDING")
         return parts.length ? parts.join("   ") : host.ready ? "READY" : "IDLE"
     }
-    readonly property string status: !pads?.enabled ? "" : !pads.available ? "SHARING ON" :
+    readonly property string status: pads?.armed ? "NEXT LAUNCH" : pads?.driving ? "PAD "+pads.driving+" IN CONTROL" :
+                                     pads?.awaitingAdapter ? "WAITING" :
+                                     pads?.handoff ? "HANDOFF PENDING" :
+                                     pads?.selected && pads?.issue ? "CHECK PADS" : !pads?.enabled ? "" :
+                                     pads.live==="starting" ? "STARTING" : pads.live==="reorder" ? "SHARE BLOCKED" :
+                                     pads.live==="recovering" ? "SYNCING PADS" :
+                                     pads.connectPads ? "CONNECT PADS" :
+                                     pads.live==="focus" || !pads.available ? "PAUSED" :
                                      pads.active ? pads.contributors+" PADS → 1" : "WAITING"
     radius:12
     gradient: Gradient {
@@ -77,7 +84,7 @@ Rectangle {
             height: 26; spacing:16
             Pixel { objectName:"sessionCount"; text:glass.count }
             Item { id: gap; width:1; height:20; visible:glass.status!=="" }
-            Pixel { text:glass.status; visible:glass.status!=="" }
+            Pixel { objectName:"padStatus"; text:glass.status; visible:glass.status!=="" }
         }
     }
     // The divider is etched in the cover, outside the emitting plane.

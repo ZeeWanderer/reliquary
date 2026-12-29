@@ -39,7 +39,7 @@ Popup {
                       "No Steam compatibility warnings.")) :
                       !report.light.host.session.connected ? "Multitap couldn’t load a required Steam interface." :
                       report.light.critical ? "You can browse friends. Invitations and guest controls are unavailable." :
-                      report.light.adapterOnly ? "Invites and guest permissions still work. The game reads the first controller only." :
+                      report.light.adapterOnly ? "Invites and guest permissions still work. Use Separate to play with individual controllers." :
                       report.light.host.friendsOnly ? "This game needs desktop sharing. You can still host supported Steam games." :
                       report.light.host.session.devices!==7 ? "Multitap can’t change the listed input permissions. Check Steam’s Remote Play Together panel if available." :
                       "Session management is available. Some Steam features are limited."
@@ -50,7 +50,9 @@ Popup {
             width: parent.width; wrapMode: Text.WordWrap; color: "#d4c4f4"
             text: report.pads?.available ?
                   "Controllers detected: "+report.pads.controllers+"\nContributing to shared input: "+report.pads.contributors :
-                  report.pads?.detected ? "The game has paused controller polling." : "No shared controller adapter detected."
+                  report.pads?.detected ? "The game has paused controller polling." :
+                  report.pads?.waiting ? "The launcher is ready. Waiting for the game to read Steam Input." :
+                  "No shared controller adapter detected."
         }
         Recess {
             visible: !report.healthy

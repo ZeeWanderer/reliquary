@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from unittest.mock import patch
 
 exe = Path(sys.argv[1]).resolve()
 assert os.environ.get("DBUS_SESSION_BUS_ADDRESS")
@@ -35,6 +36,18 @@ def wait_exit():
 with tempfile.TemporaryDirectory() as root:
     os.environ.update(HOME=root, XDG_RUNTIME_DIR=root, XDG_CONFIG_HOME=root,
                       QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
+    with patch.dict(os.environ, PATH=root):
+        assert run("launcher", "check", good=False)["status"] == "Bubblewrap"
+        probe = Path(root, "bwrap")
+        probe.write_text('#!/bin/sh\nfor last do :; done\ntest "$last" = /usr/bin/true\n')
+        probe.chmod(0o700)
+        assert run("launcher", "check") == {"ok": True, "status": "Ready"}
+        assert run("launcher", "option")["option"].endswith('" %command%')
+        failed = run("launcher", "check", root, good=False)
+        assert failed["status"] == "Package" and "error" in failed and root not in str(failed)
+        run("launcher", "option", root, good=False)
+        run("--start", "launcher", "check", good=False)
+        demo("launcher", "check", good=False)
     run("status", good=False)
     run("guest", "--start", good=False)
     run("--demo", "--start", "input", "a", "invalid", "on", good=False)
@@ -68,7 +81,25 @@ with tempfile.TemporaryDirectory() as root:
     a, b = first["ref"], second["ref"]
     demo("pad", a, "button_a", "on")
     assert demo("pad", b, "button_b", "on")["gamepad"]["buttons"] == ["button_a"]
+    demo("test-pads", "maybe", good=False)
+    testing = demo("test-pads", "on")["gamepad"]
+    assert not testing["enabled"] and testing["testing"] and 0 < testing["remaining"] <= 15
+    assert testing["check"] == {"complete": False, "sampled": 2, "detected": 2, "peak": 2}
+    assert [d["player"] for d in testing["order"]] == [1, 2]
+    assert all(d["active"] and d["seen"] and not d["local"] and not d["contributing"] for d in testing["order"])
+    assert [d["slot"] for d in testing["order"]] == [1, 2]
+    assert all(set(d) == {"slot", "player", "local", "known", "permitted", "active", "seen", "contributing",
+                          "solo", "withHost"} and not d["solo"] and not d["withHost"]
+               for d in testing["order"])
+    stopped = demo("test-pads", "off")["gamepad"]
+    assert "check" not in stopped
+    assert not stopped["testing"] and all(not d["active"] and not d["seen"] for d in stopped["order"])
+    demo("share", "attach", good=False)
+    demo("share", "live", good=False)
+    demo("share", "next", good=False)
     shared = demo("share", "on")["gamepad"]
+    assert all(d["contributing"] for d in shared["order"])
+    assert demo("test-pads", "on")["gamepad"]["active"]
     assert shared["active"] and shared["buttons"] == ["button_a", "button_b"]
     demo("pad", b, "button_a", "on")
     assert demo("pad", a, "button_a", "off")["gamepad"]["buttons"] == ["button_a", "button_b"]
@@ -78,11 +109,13 @@ with tempfile.TemporaryDirectory() as root:
     demo("pad", b, "move", "nan", "0", good=False)
     demo("pad", b, "unknown", "on", good=False)
     revoked = demo("input", b, "gamepad", "off")["gamepad"]
+    assert not any(revoked["order"][1][k] for k in ("active", "seen", "permitted", "contributing"))
     assert not revoked["active"] and not revoked["buttons"] and revoked["move"] == [0, 0]
     demo("pad", b, "button_a", "on", good=False)
     assert not demo("input", b, "gamepad", "on")["gamepad"]["buttons"]
     assert len(demo("remove", second["ref"])["players"]) == 1
     finished = demo("end")
+    assert not finished["gamepad"]["testing"] and not finished["gamepad"]["order"]
     assert not finished["players"] and not finished["gamepad"]["enabled"]
     demo("quit")
     wait_exit()
@@ -113,10 +146,48 @@ with tempfile.TemporaryDirectory() as root:
             (folder / ".steam/steam.pid").write_text(str(standin.pid))
             live = run("--start", "status")
             assert live["connected"] and not live["demo"] and live["game"] == "43"
+            order = run("order")["lastSteamOrder"]
+            assert order["connected"] == 3 and order["visible"] == 2 and "token" not in order
+            assert not order["movable"] and not order["groupReady"]
+            run("order", "first", "2", good=False)
+            run("order", "move", "0", "2", good=False)
             demo("guest", good=False)
             run("guest", good=False)
             run("share", "on", good=False)
+            run("handoff", "1", good=False)
+            run("handoff", "2", good=False)
+            assert run("handoff", "off")["ok"]
+            assert run("test-pads", "on")["gamepad"]["testing"]
+            assert not run("test-pads", "off")["gamepad"]["testing"]
+            assert "idle" in run("share", "next", good=False)["error"]
             assert run("panel")["pid"] == live["pid"]
+            before = run("order")["lastSteamOrder"]
+            assert before["movable"]
+            run("order", "first", "5", good=False)  # No emulated slot.
+            first = run("order", "first", "2")["lastSteamOrder"]
+            assert first["rows"][0] == before["rows"][1]
+            assert run("order", "undo")["lastSteamOrder"]["rows"] == before["rows"]
+            run("order", "undo", good=False)
+            moved = run("order", "move", "1", "4")["lastSteamOrder"]
+            assert moved["rows"][3] == before["rows"][0] and not moved["rows"][0]["number"]
+            assert run("order", "undo")["lastSteamOrder"]["rows"] == before["rows"]
+            run("quit")
+            wait_exit()
+            os.environ["MULTITAP_TEST_START"] = "exit-game"
+            assert not run("--start", "order")["lastSteamOrder"]["movable"]
+            assert run("--start", "share", "next-live")["gamepad"]["allowTemporary"]
+            run("quit")
+            wait_exit()
+            (folder / "steamapps/common/Wolf").mkdir(parents=True)
+            (folder / "steamapps/appmanifest_3884860.acf").write_text(
+                '"appid" "3884860" "name" "Wolf" "installdir" "Wolf" "stateflags" "4"')
+            armed = run("--start", "share", "next")["gamepad"]
+            assert armed["armed"] and not armed["enabled"] and not armed["allowTemporary"]
+            assert not run("share", "off")["gamepad"]["armed"]
+            run("share", "next")
+            run("quit")
+            wait_exit()
+            assert not run("--start", "status")["gamepad"]["armed"]
             run("quit")
             wait_exit()
         finally:

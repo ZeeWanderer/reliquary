@@ -48,7 +48,7 @@ Item {
             font.pixelSize: 15; background: null; selectByMouse: true
             onTextChanged: if (box.ready) box.filter()
             Keys.onEscapePressed: clear()
-            onAccepted: if (list.count>0) box.host.contact(box.host.panel.friends[0])
+            onAccepted: if (!box.host.panel.filtering && list.count>0) box.host.contact(box.host.panel.friends[0])
         }
         Legend {
             anchors.right: parent.right; anchors.rightMargin: 11; anchors.verticalCenter: parent.verticalCenter
@@ -61,6 +61,7 @@ Item {
     property real previous: 0
     Connections {
         target: box.host.panel
+        function onInitialFilterLoaded() { mode.currentIndex=box.host.panel.startupFilter }
         function onRefreshing() { if (list.count) box.previous=grip.offset }
         function onResetDirectory() { mode.currentIndex=0; field.clear(); box.filter() }
         function onRefreshed() {
@@ -74,7 +75,7 @@ Item {
     Choice {
         id: mode
         objectName: "filter"
-        anchors.right: parent.right; y: 1; width: 121; height: 34
+        anchors.right: parent.right; y: 1; width: 121
         enabled: !!box.host.session.connected; opacity: enabled?1:0.6
         onEnabledChanged: if (!enabled) popup.close()
         model: ["All","Online","Favorites"]
@@ -92,6 +93,7 @@ Item {
             model: box.host.panel.friends
             delegate: Item {
                 id: row
+                enabled: !box.host.panel.filtering
                 required property var modelData
                 required property int index
                 readonly property var friend: modelData
@@ -114,13 +116,24 @@ Item {
                     }
                 }
                 Column {
-                    x: 51; y: 3; width: star.x-x-4
+                    x: 51; y: 3; width: action.x-x-6
                     RosterLine {
+                        id: friendName
                         objectName: "rosterName"
                         width: parent.width; text: row.friend.name; color: "#f5f4fc"; font.bold: true
+                        HoverHandler { id: nameHover }
+                        ToolTip {
+                            visible: nameHover.hovered && friendName.truncated
+                            delay: 450
+                            background: PopupPanel { radius: 7; face: "#292934" }
+                            contentItem: Legend {
+                                text: row.friend.name; color: "#f5f3fb"; font.pixelSize: 13
+                                width: Math.min(implicitWidth, 320); wrapMode: Text.Wrap
+                            }
+                        }
                     }
                     Row {
-                        spacing: 6; width: parent.width; height: 18
+                        spacing: 6; width: parent.width-30; height: 18
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 6; height: 6; radius: 3
@@ -135,7 +148,8 @@ Item {
                 }
                 AbstractButton {
                     id: star
-                    anchors.right: action.left; anchors.rightMargin: 7; width: 28; height: parent.height
+                    enabled: box.host.panel.favoritesAvailable
+                    anchors.right: action.left; anchors.rightMargin: 5; width: 28; height: 24; y: 23
                     hoverEnabled: true
                     opacity: row.friend.starred || hovered || visualFocus ? 1 : 0.32
                     Accessible.name: row.friend.starred?"Remove from favorites":"Add to favorites"
@@ -151,14 +165,16 @@ Item {
                     id: action
                     objectName: "invite"+row.index
                     anchors.right: parent.right; anchors.rightMargin: 8; y: 7
-                    width: 86; height: 31
+                    readonly property bool compact: row.width < 350
+                    readonly property string label: row.seat?(row.seat.pending?"Pending":"Joined"):"Invite"
+                    width: compact?40:86; faceHeight: 31
                     face: row.seat?(row.seat.pending?"#eeb869":"#74ceb0"):"#b499ed"
                     ink: "#251e3b"; size: 13
                     enabled: box.host.ready
-                    hint: box.host.friendsOnly?"Remote Play invitations are unavailable on this Steam client.":""
-                    text: row.seat?(row.seat.pending?"Pending":"Joined"):"Invite"
+                    hint: box.host.friendsOnly?"Remote Play invitations are unavailable on this Steam client.":compact?label+" "+row.friend.name:""
+                    text: compact?"":label
                     glyph: row.seat?(row.seat.pending?"wait":"pad"):"plus"
-                    Accessible.name: text+" "+row.friend.name
+                    Accessible.name: label+" "+row.friend.name
                     onClicked: box.host.contact(row.friend)
                 }
             }

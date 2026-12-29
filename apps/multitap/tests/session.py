@@ -10,9 +10,16 @@ from tempfile import TemporaryDirectory
 def start(*args):
     handle = subprocess.Popen([sys.argv[1],"--demo",*args], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True)
-    friends = json.loads(handle.stdout.readline())["friends"]
+    session = json.loads(handle.stdout.readline())
+    assert session["connected"]
+    friends = []
+    while len(friends)<768:
+        frame = json.loads(handle.stdout.readline())
+        assert frame["total"]==768 and frame["offset"]==len(friends)
+        assert 0<len(frame["friends"])<=64
+        friends.extend(frame["friends"])
     assert len(friends)==768
-    return handle,json.loads(handle.stdout.readline())
+    return handle,session
 
 def step(handle,action,**args):
     print(json.dumps(dict(action=action,**args)),file=handle.stdin,flush=True)

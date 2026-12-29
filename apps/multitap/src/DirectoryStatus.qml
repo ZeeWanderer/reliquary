@@ -16,7 +16,9 @@ Column {
         width: parent.width; height: 42; wrapMode: Text.WordWrap
         color: "#eceaf6"; font.pixelSize: 16; font.bold: true
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-        text: status.closed?"Start Steam to see your friends":status.session.connected?"No matching friends":
+        text: status.closed?"Start Steam to see your friends":
+              status.session.connected && status.host.panel.filtering?"Reading friends…":
+              status.session.connected?"No matching friends":
               status.session.reason || status.session.waiting || "Waiting for Steam…"
     }
     Row {

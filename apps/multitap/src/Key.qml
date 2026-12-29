@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import Multitap.Panel
 
 AbstractButton {
     id: key
@@ -12,8 +13,14 @@ AbstractButton {
     property int size: 14
     property int glyphSize: 17
     property alias recessed: cap.recessed
+    property alias latched: cap.latched
+    // Include the visible wall in the hit target. Padding keeps the
+    // legend centered on the cap throughout its travel.
+    property int faceHeight: 32
+    bottomInset: Faceplate.KeyDrop
+    bottomPadding: bottomInset
     implicitWidth: Math.max(32, label.implicitWidth+20)
-    implicitHeight: 32
+    implicitHeight: faceHeight+bottomInset
     hoverEnabled: true
     activeFocusOnTab: true
     Accessible.name: hint || text
@@ -27,6 +34,7 @@ AbstractButton {
     contentItem: Item {
         Row {
             id: label
+            objectName: "keyLegend"
             opacity: key.enabled ? 1 : 0.6
             anchors.centerIn: parent
             anchors.verticalCenterOffset: cap.travel

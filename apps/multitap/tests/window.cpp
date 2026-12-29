@@ -1,6 +1,9 @@
 #include "panel.h"
 #include <QClipboard>
+#include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -16,6 +19,9 @@
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTest>
+#include <stop_token>
+import reliquary.jobs;
+import reliquary.settings;
 
 class WindowTest : public QObject
 {
@@ -29,14 +35,19 @@ class WindowTest : public QObject
         return nullptr;
     }
 
-    static void click(QQuickWindow *window, const QString &name)
+    static void waitForLayout(QQuickWindow *window)
     {
-        QTRY_VERIFY_WITH_TIMEOUT(findItem(window->contentItem(), name), 1500);
         // A just-created row needs a layout pass before its switches have
         // distinct hit targets. Wait for the actual window to render.
         QSignalSpy rendered(window, &QQuickWindow::frameSwapped);
         window->update();
         QTRY_VERIFY_WITH_TIMEOUT(!rendered.isEmpty(), 1000);
+    }
+
+    static void click(QQuickWindow *window, const QString &name)
+    {
+        QTRY_VERIFY_WITH_TIMEOUT(findItem(window->contentItem(), name), 1500);
+        waitForLayout(window);
         auto item = findItem(window->contentItem(), name);
         QVERIFY(item);
         QVERIFY(item->isEnabled());
@@ -45,6 +56,31 @@ class WindowTest : public QObject
     }
 
 private slots:
+    void initTestCase()
+    {
+        // Construct a panel and begin searching before the GUI has had a
+        // chance to receive the settings snapshot from the worker.
+        QSettings{}.setValue("friends/startupFilter", 2);
+        reliquary::startSettings();
+        Panel searching({QDir::homePath(), {}, [] { return 0; }});
+        Panel selectedAll({QDir::homePath(), {}, [] { return 0; }});
+        Panel untouched({QDir::homePath(), {}, [] { return 0; }});
+        QSignalSpy applySearch(&searching, &Panel::initialFilterLoaded);
+        QSignalSpy applyAll(&selectedAll, &Panel::initialFilterLoaded);
+        QSignalSpy applyDefault(&untouched, &Panel::initialFilterLoaded);
+        QVERIFY(!reliquary::settingsLoaded());
+        searching.search("Pip", 0);
+        selectedAll.search({}, 0);
+        QTRY_VERIFY(reliquary::settingsLoaded());
+        QCOMPARE(searching.startupFilter(), 2);
+        QCOMPARE(applySearch.size(), 0);
+        QCOMPARE(selectedAll.startupFilter(), 2);
+        QCOMPARE(applyAll.size(), 0);
+        QCOMPARE(untouched.startupFilter(), 2);
+        QCOMPARE(applyDefault.size(), 1);
+        untouched.setStartupFilter(0);
+    }
+
     void desktopReadout()
     {
         Panel panel(true, 2, true);
@@ -95,6 +131,47 @@ private slots:
         }
         click(win, "confirm");
         QTRY_VERIFY(!state().value("enabled").toBool());
+    }
+
+    void delayedHelper()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        QFile helper(temp.filePath("helper"));
+        QVERIFY(helper.open(QIODevice::WriteOnly));
+        helper.write(R"(#!/bin/sh
+echo '{"friends":[{"id":"7","name":"Pip","presence":1}],"offset":0,"total":2,"owner":"755"}'
+echo '{"connected":true,"players":[],"game":"42"}'
+read line
+echo '{"friends":[{"id":"9","name":"Arc","presence":0}],"offset":1,"total":2,"owner":"755"}'
+while IFS= read -r line; do :; done
+exec /usr/bin/sleep 1
+)");
+        helper.close();
+        QVERIFY(helper.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        auto panel = std::make_unique<Panel>(Panel::Environment{temp.path(),helper.fileName(),[] { return 1; }});
+        QTRY_VERIFY(panel->session().value("connected").toBool());
+        QVERIFY(panel->friends().isEmpty());
+        panel->search("pip",0);
+        panel->search("arc",0);
+        QVERIFY(panel->filtering());
+        panel->command({{"resume",true}});
+        QTRY_COMPARE(panel->friends().size(),1);
+        QCOMPARE(panel->friends().first().toMap().value("id").toString(),"9");
+        panel->search({},0);
+        QTRY_COMPARE(panel->friends().size(),2);
+        panel->favorite("9");
+        QTRY_COMPARE(QSettings().value("accounts/755/favorites").toStringList(),QStringList{"9"});
+        // The process deliberately holds its pipe open after EOF. Destruction
+        // must release the UI immediately while the child is being reaped.
+        QElapsedTimer timer;
+        timer.start();
+        panel.reset();
+        QVERIFY(timer.elapsed()<300);
+        QTimer pulse;
+        QSignalSpy ticks(&pulse,&QTimer::timeout);
+        pulse.start(5);
+        QTRY_VERIFY_WITH_TIMEOUT(ticks.size()>=4,400);
     }
 
     void controllerFocusLoss()
@@ -164,19 +241,26 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         click(win, "settings");
         QCOMPARE(settings().size(), 1);
         QCOMPARE(settings().first(), prefs);
-        QTRY_VERIFY(findItem(prefs->contentItem(), "copyLaunch"));
+        QTRY_COMPARE(panel.controllerSetup().value("game").toString(), "none");
+        QVERIFY(!findItem(prefs->contentItem(), "copyLaunch"));
+        QVERIFY(!findItem(prefs->contentItem(), "steamOrder"));
         const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
         if (!frames.isEmpty()) {
             QTest::qWait(120);
             QVERIFY(prefs->grabWindow().save(frames + "/settings.png"));
         }
-        click(prefs, "copyLaunch");
-        QVERIFY(panel.launchOption().endsWith("\" %command%"));
-        QCOMPARE(QGuiApplication::clipboard()->text(), panel.launchOption());
         click(prefs, "startupFilter");
         click(prefs, "startupFilterOption2");
         QCOMPARE(panel.startupFilter(), 2);
         QCOMPARE(findItem(win->contentItem(), "filter")->property("currentIndex").toInt(), 0);
+        QVERIFY(!panel.autoGroup());
+        click(prefs, "autoGroup");
+        click(prefs, "autoGroupOption1");
+        QVERIFY(panel.autoGroup());
+        QVERIFY(!panel.checkSlots());
+        click(prefs, "checkSlots");
+        click(prefs, "checkSlotsOption1");
+        QVERIFY(panel.checkSlots());
         click(prefs, "diagnostics");
         QTRY_VERIFY(findItem(prefs->contentItem(), "compatibilitySummary"));
         QTest::keyClick(prefs, Qt::Key_Escape);
@@ -194,6 +278,121 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         Panel next(Panel::Environment{{}, {}, [] { return 0; }});
         QCOMPARE(next.startupFilter(), 2);
         next.setStartupFilter(0);
+        QVERIFY(next.autoGroup());
+        QVERIFY(next.checkSlots());
+        next.setCheckSlots(false);
+        next.setAutoGroup(false);
+        Panel restored(Panel::Environment{{}, {}, [] { return 0; }});
+        QVERIFY(!restored.autoGroup());
+        QVERIFY(!restored.checkSlots());
+    }
+
+    void controllerOrder()
+    {
+        Panel panel(true, 6);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        auto pads = [&] { return panel.session().value("gamepad").toMap(); };
+        QTRY_VERIFY(win->isExposed() && pads().value("detected").toBool());
+        click(win, "settings");
+        QQuickWindow *prefs = nullptr;
+        for (auto *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible() && w->objectName() == "settingsWindow") prefs = qobject_cast<QQuickWindow *>(w);
+        QVERIFY(prefs);
+        QTRY_VERIFY(prefs->isExposed());
+        click(prefs, "checkPads");
+        QTRY_VERIFY(findItem(prefs->contentItem(), "padName0"));
+        const auto player = panel.session().value("players").toList().first().toMap();
+        QCOMPARE(findItem(prefs->contentItem(), "padName0")->property("text"), player.value("name"));
+        click(prefs, "testPads");
+        QTRY_VERIFY(pads().value("testing").toBool());
+        QVERIFY(!pads().value("enabled").toBool());
+        panel.command({{"action", "pad"}, {"request", "pulse"}, {"game", panel.session().value("game")},
+                       {"target", player.value("token")},
+                       {"control", "button_a"}, {"enabled", true}});
+        QTRY_VERIFY(pads().value("order").toList().first().toMap().value("active").toBool());
+        auto *lamp = findItem(prefs->contentItem(), "padLight0");
+        QVERIFY(lamp);
+        QTRY_COMPARE(lamp->property("color").value<QColor>(), QColor("#9bffbc"));
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(prefs->grabWindow().save(frames + "/controllers.png"));
+        }
+        QTest::keyClick(prefs, Qt::Key_Escape);
+        QTRY_VERIFY(!pads().value("testing").toBool());
+        QVERIFY(prefs->isVisible());
+        click(prefs, "checkPads");
+        click(prefs, "testPads");
+        QTRY_VERIFY(pads().value("testing").toBool());
+        click(prefs, "done");
+        QTRY_VERIFY(!prefs->isVisible() && !pads().value("testing").toBool());
+    }
+
+    void scopeBuddy()
+    {
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        const auto config = qgetenv("XDG_CONFIG_HOME"), path = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] {
+            qputenv("XDG_CONFIG_HOME", config);
+            qputenv("PATH", path);
+        });
+        qputenv("XDG_CONFIG_HOME", home.path().toUtf8());
+        qputenv("PATH", home.path().toUtf8());
+        const auto put = [&](const QString &name, const QByteArray &data) {
+            QFile file(home.filePath(name));
+            return QDir().mkpath(QFileInfo(file).absolutePath()) && file.open(QIODevice::WriteOnly) &&
+                   file.write(data) == data.size() && file.setPermissions(QFile::ReadOwner | QFile::ExeOwner);
+        };
+        QVERIFY(put("helper", R"(#!/bin/sh
+echo '{"friends":[],"owner":"22"}'
+echo '{"connected":true,"players":[],"game":"3884860","title":"Fixture","gamepad":{}}'
+while IFS= read -r line; do :; done
+)"));
+        QVERIFY(put("scb", "test") && put("bwrap", "test") && put("scopebuddy/noscope.conf", "# fixture"));
+        QVERIFY(put("userdata/22/config/localconfig.vdf", R"vdf(
+"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" {
+  "3884860" { "LaunchOptions" "SCB_NOSCOPE=1 scb -- %command%" }
+} } } } }
+)vdf"));
+        Panel panel({home.path(), home.filePath("helper"), [] { return 1; }});
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed() && panel.session().value("connected").toBool());
+        click(win, "settings");
+        QQuickWindow *prefs = nullptr;
+        for (auto *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible() && w->objectName() == "settingsWindow") prefs = qobject_cast<QQuickWindow *>(w);
+        QVERIFY(prefs);
+        QTRY_VERIFY(prefs->isExposed());
+        const auto file = home.filePath("scopebuddy/AppID/3884860.conf");
+        QTRY_COMPARE(panel.controllerSetup().value("scope").toString(), "available");
+        click(prefs, "scopeProfile");
+        QTRY_VERIFY(findItem(prefs->contentItem(), "scopeConfirm"));
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(prefs->grabWindow().save(frames + "/scope.png"));
+        }
+        QTest::keyClick(prefs, Qt::Key_Escape);
+        QTRY_VERIFY(!findItem(prefs->contentItem(), "scopeConfirm"));
+        QVERIFY(!QFile::exists(file));
+        click(prefs, "scopeProfile");
+        click(prefs, "scopeConfirm");
+        QTRY_COMPARE(panel.controllerSetup().value("scope").toString(), "linked");
+        QVERIFY(QFile::exists(file));
+        click(prefs, "scopeProfile");
+        click(prefs, "scopeConfirm");
+        QTRY_COMPARE(panel.controllerSetup().value("scope").toString(), "available");
+        QVERIFY(!QFile::exists(file));
+        click(prefs, "done");
     }
 
     void liveControls()
@@ -202,11 +401,18 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         // the same controls as Steam. No account or live links required.
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
+        const auto path = qgetenv("PATH");
+        const auto restorePath = qScopeGuard([&] { qputenv("PATH", path); });
+        QVERIFY(QFile::link("/usr/bin/true", temp.filePath("bwrap")));
+        qputenv("PATH", temp.path().toUtf8());
         QFile helper(temp.filePath("helper"));
         QVERIFY(helper.open(QIODevice::WriteOnly));
         helper.write(R"(#!/bin/sh
 echo '{"connected":true,"players":[],"game":"42"}'
-while IFS= read -r line; do printf '%s\n' "$line"; done
+while IFS= read -r line; do
+    case "$line" in *'"action":"input"'*) printf '%s\n' "$line" >> "$0.inputs" ;; esac
+    printf '%s\n' "$line"
+done
 )");
         helper.close();
         QVERIFY(helper.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
@@ -217,7 +423,7 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         QVERIFY(win);
         QTRY_VERIFY(win->isExposed() && panel.session().value("connected").toBool());
-        const QStringList names{"Mira", "Dax", "Sora", "Juno", "Pip", "Theo", "Kestrel", "Iris", "Tess", "Lark"};
+        const QStringList names{"Mira Moonlight", "Dax & the Satellites", "Sora", "Juno", "Pip", "Theo", "Kestrel", "Iris", "Tess", "Lark"};
         QVariantList friends, players;
         for (int i = 0; i < names.size(); ++i) {
             const auto id = QString::number(i + 1);
@@ -246,6 +452,143 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
             QTest::qWait(180);
             QVERIFY(win->grabWindow().save(frames + "/session.png"));
         }
+        click(win, "settings");
+        QQuickWindow *profile = nullptr;
+        for (auto *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible() && w->objectName() == "settingsWindow") profile = qobject_cast<QQuickWindow *>(w);
+        QVERIFY(profile);
+        QTRY_COMPARE(panel.controllerSetup().value("files").toString(), "ready");
+        click(profile, "copyLaunch");
+        QVERIFY(panel.launchOption().endsWith("\" %command%"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), panel.launchOption());
+        click(profile, "done");
+        auto show = [&](QVariantMap input) {
+            panel.command({{"connected", true}, {"ready", true}, {"game", "3884860"},
+                           {"title", "The Wolf Among Us Remastered"}, {"gamepad", input},
+                           {"devices", 7}, {"players", players}});
+        };
+        // A pending revoke retains the last confirmed position. A timeout
+        // removes the grant. The same slot can then belong to another guest.
+        auto guest = players.first().toMap();
+        guest["requested"] = 0;
+        guest["awaiting"] = 1;
+        players[0] = guest;
+        show(pads);
+        // A restored compact window scrolls to the newest invitation.
+        auto *slotsView = item("players");
+        QVERIFY(slotsView && QMetaObject::invokeMethod(slotsView, "positionViewAtBeginning"));
+        QTRY_VERIFY(item("input0_0"));
+        auto *pad = item("input0_0");
+        QTRY_VERIFY(pad->property("waiting").toBool());
+        QVERIFY(pad->property("latched").toBool());
+        guest["mask"] = 0;
+        guest["awaiting"] = 0;
+        guest["unknown"] = 1;
+        players[0] = guest;
+        show(pads);
+        QTRY_VERIFY(pad->property("unknown").toBool());
+        QVERIFY(!pad->property("latched").toBool());
+        waitForLayout(win);
+        const auto point = pad->mapToScene(pad->boundingRect().center()).toPoint();
+        QVERIFY(slotsView->contains(slotsView->mapFromScene(point)));
+        QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, point);
+        QVERIFY(pad->property("down").toBool());
+        guest["token"] = "new";
+        guest["unknown"] = 0;
+        players[0] = guest;
+        show(pads);
+        QTRY_VERIFY(!item("input0_0")->property("unknown").toBool());
+        QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, point);
+        // A second request arriving during a press must not be inverted.
+        QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, point);
+        QVERIFY(item("input0_0")->property("down").toBool());
+        guest["requested"] = 1;
+        guest["awaiting"] = 1;
+        players[0] = guest;
+        show(pads);
+        QTRY_VERIFY(item("input0_0")->property("waiting").toBool());
+        QVERIFY(!item("input0_0")->property("latched").toBool());
+        QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, point);
+        // A fresh click must send exactly one request for the new token.
+        click(win, "input0_0");
+        guest["awaiting"] = 0;
+        guest["mask"] = 1;
+        players[0] = guest;
+        show(pads);
+        QTRY_VERIFY(item("input0_0")->property("latched").toBool());
+        QFile commands(helper.fileName()+".inputs");
+        QVERIFY(commands.open(QIODevice::ReadOnly));
+        const auto inputs = commands.readAll();
+        QCOMPARE(inputs.count('\n'), 1);
+        QVERIFY(inputs.contains(R"("target":"new")"));
+        QVERIFY(inputs.contains(R"("enabled":false)"));
+
+        // An ordinary launch offers an explicit trial. Never carry that
+        // confirmation over to a newly detected launch adapter.
+        show({{"canLive", true}, {"enabled", false}});
+        QTRY_VERIFY(!item("sharedMode")->property("latched").toBool());
+        click(win, "sharedMode");
+        QTRY_VERIFY(item("confirm"));
+        QCOMPARE(item("confirm")->property("text").toString(), "Try live sharing");
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(win->grabWindow().save(frames + "/live.png"));
+        }
+        auto live = pads;
+        live["active"] = false;
+        live["contributors"] = 0;
+        live["live"] = "reorder";
+        live["outputSlot"] = 4;
+        live["order"] = QVariantList{
+            QVariantMap{{"slot", 1}, {"player", 1}, {"model", "Xbox 360"}, {"permitted", true}},
+            QVariantMap{{"slot", 2}, {"player", 1}, {"model", "PS4"}, {"permitted", true}},
+            QVariantMap{{"slot", 3}, {"local", true}, {"model", "PS4"}, {"permitted", true}}};
+        show(live);
+        QTRY_VERIFY(!item("confirm"));
+        QTRY_VERIFY(item("padStatus"));
+        QTRY_COMPARE(item("padStatus")->property("text").toString(), "SHARE BLOCKED");
+        click(win, "settings");
+        QQuickWindow *orderWindow = nullptr;
+        for (auto *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible() && w->objectName() == "settingsWindow") orderWindow = qobject_cast<QQuickWindow *>(w);
+        QVERIFY(orderWindow);
+        click(orderWindow, "checkPads");
+        const auto control = [orderWindow](const QString &name) { return findItem(orderWindow->contentItem(), name); };
+        QTRY_VERIFY(control("padName3"));
+        QCOMPARE(control("padName3")->property("text").toString(), "Multitap · Xbox 360");
+        QCOMPARE(control("padName2")->property("text").toString(), "Host · PS4");
+        QVERIFY(!control("testPads")->isEnabled());
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(orderWindow->grabWindow().save(frames + "/reorder.png"));
+        }
+        live.remove("order");
+        live.remove("outputSlot");
+        live["live"] = "recovering";
+        show(live);
+        QTRY_COMPARE(item("padStatus")->property("text").toString(), "SYNCING PADS");
+        QTRY_VERIFY(item("sharedMode")->property("latched").toBool());
+        QTRY_VERIFY(control("padReceipt")->property("text").toString().contains("Input paused"));
+        click(orderWindow, "done");
+        QTRY_VERIFY(!orderWindow->isVisible());
+        live["live"] = "focus";
+        show(live);
+        QTRY_COMPARE(item("padStatus")->property("text").toString(), "PAUSED");
+        const auto lamp = [&] { return findItem(item("sharedMode"), "keyLamp")->property("color").value<QColor>(); };
+        QVERIFY(item("sharedMode")->property("latched").toBool());
+        QCOMPARE(lamp(), QColor("#ffbc69"));
+        auto interrupted = live;
+        interrupted["selected"] = true;
+        interrupted["enabled"] = false;
+        interrupted["issue"] = "Worker stopped.";
+        show(interrupted);
+        QTRY_COMPARE(lamp(), QColor("#ff857d"));
+        QVERIFY(item("sharedMode")->property("latched").toBool());
+        show(pads);
+        QTRY_COMPARE(item("padStatus")->property("text").toString(), "3 PADS → 1");
+        QCOMPARE(lamp(), QColor("#a9f4c5"));
+        // At 2x scale the fourth socket is below the three visible rows.
+        QVERIFY(QMetaObject::invokeMethod(item("players"), "positionViewAtEnd"));
         click(win, "port3");
         QTRY_VERIFY(item("search")->hasActiveFocus());
         click(win, "pendingLink2");
@@ -255,6 +598,247 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         QTest::keyClick(win, Qt::Key_Escape);
         QTRY_VERIFY(!item("confirm"));
         QVERIFY(win->isVisible());
+        const auto idle = [&](bool armed) {
+            panel.command({{"connected", true}, {"game", "0"}, {"title", "Start a game"},
+                           {"players", QVariantList{}}, {"gamepad", QVariantMap{{"canArm", true}, {"canArmLive", true}, {"armed", armed}}}});
+        };
+        idle(false);
+        QTRY_COMPARE(win->property("activeCount").toInt(), 0);
+        win->resize(796, 844);
+        QTRY_COMPARE(slotsView->property("rows").toInt(), 6);
+        QTRY_VERIFY(item("port5"));
+        waitForLayout(win);
+        for (int i=0; i<6; ++i) {
+            const auto id = QString::number(i);
+            auto *port = item("port"+id);
+            QVERIFY(port);
+            auto *plate = findItem(port, "nameplate");
+            auto *first = item("input"+id+"_0");
+            auto *last = item("input"+id+"_2");
+            QVERIFY(plate && first && last);
+            const auto field = plate->mapRectToScene(plate->boundingRect());
+            const auto start = first->mapRectToScene(first->boundingRect());
+            const auto end = last->mapRectToScene(last->boundingRect());
+            QCOMPARE(start.left(), field.left());
+            QCOMPARE(end.right(), field.right());
+            QVERIFY(start.top() - field.bottom() >= 6);
+            QVERIFY(!first->isEnabled() && !last->isEnabled());
+        }
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(win->grabWindow().save(frames + "/open-ports.png"));
+        }
+        click(win, "settings");
+        QTRY_COMPARE(panel.controllerSetup().value("game").toString(), "idle");
+        auto *hint = findItem(profile->contentItem(), "controllerHint");
+        QVERIFY(hint);
+        QTRY_COMPARE(hint->property("lineCount").toInt(), 2);
+        QVERIFY(!hint->property("truncated").toBool());
+        const auto textBottom = hint->mapToScene({0, hint->property("contentHeight").toReal()}).y();
+        for (auto key : {"copyLaunch", "checkPads"}) {
+            auto *button = findItem(profile->contentItem(), key);
+            QVERIFY(button);
+            QVERIFY(button->mapToScene({0, 0}).y() - textBottom >= 10);
+        }
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(profile->grabWindow().save(frames + "/idle-settings.png"));
+        }
+        click(profile, "done");
+        win->resize(882, 648);
+        QTRY_VERIFY(!item("sharedMode")->property("latched").toBool());
+        click(win, "sharedMode");
+        QTRY_VERIFY(item("confirm"));
+        QCOMPARE(item("confirm")->property("text").toString(), "Share once");
+        QTRY_VERIFY(item("launchChoice"));
+        QCOMPARE(item("launchChoice")->property("currentIndex").toInt(), 0);
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(win->grabWindow().save(frames + "/share-next.png"));
+        }
+        click(win, "launchChoice");
+        click(win, "launchChoiceOption1");
+        QTRY_COMPARE(item("launchChoice")->property("currentIndex").toInt(), 1);
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(win->grabWindow().save(frames + "/share-next-live.png"));
+        }
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!item("confirm"));
+        click(win, "sharedMode");
+        QTRY_VERIFY(item("launchChoice"));
+        QCOMPARE(item("launchChoice")->property("currentIndex").toInt(), 0);
+        idle(true);
+        QTRY_VERIFY(!item("confirm"));
+        QTRY_VERIFY(item("padStatus") && item("padStatus")->property("text") == "NEXT LAUNCH");
+        click(win, "separateMode");
+        QTRY_VERIFY(item("confirm"));
+        QCOMPARE(item("confirm")->property("text").toString(), "Cancel sharing");
+        QVERIFY(!item("launchChoice"));
+        show({{"waiting", true}, {"enabled", true}, {"detected", false}});
+        QTRY_VERIFY(!item("confirm"));
+        click(win, "separateMode");
+        QTRY_VERIFY(item("confirm"));
+        QCOMPARE(item("confirm")->property("text").toString(), "Stop sharing");
+        QTest::keyClick(win, Qt::Key_Escape);
+        live["live"] = "ready";
+        live["connectPads"] = true;
+        live["controllers"] = 0;
+        show(live);
+        QTRY_VERIFY(!item("confirm"));
+        QTRY_VERIFY(item("padStatus") && item("padStatus")->property("text") == "CONNECT PADS");
+        live["live"] = "focus";
+        show(live);
+        QTRY_COMPARE(panel.session().value("gamepad").toMap().value("live").toString(), "focus");
+        QTRY_VERIFY(item("padStatus") && item("padStatus")->property("text") == "CONNECT PADS");
+        live.remove("connectPads");
+        live["firstPad"] = true;
+        live["controllers"] = 2;
+        QVariantMap check{{"complete", true}, {"detected", 2}, {"sampled", 2}, {"peak", 2}, {"applied", true}};
+        live["check"] = check;
+        live["order"] = QVariantList{
+            QVariantMap{{"local", true}, {"permitted", true}, {"seen", true}},
+            QVariantMap{{"player", 1}, {"permitted", true}, {"seen", true}}};
+        show(live);
+        click(win, "settings");
+        QQuickWindow *prefs = nullptr;
+        for (auto *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible() && w->objectName() == "settingsWindow") prefs = qobject_cast<QQuickWindow *>(w);
+        QVERIFY(prefs);
+        QTRY_COMPARE(findItem(prefs->contentItem(), "adapterStatus")->property("text").toString(), "FIRST PAD");
+        click(prefs, "checkPads");
+        auto result = findItem(prefs->contentItem(), "padResult");
+        QVERIFY(result);
+        QTRY_VERIFY(result->property("text").toString().contains("2 of 2 detected · 2 at once"));
+        auto receipt = findItem(prefs->contentItem(), "padReceipt");
+        QVERIFY(receipt);
+        QTRY_COMPARE(receipt->property("text").toString(), "The game read shared input during the test.");
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(prefs->grabWindow().save(frames + "/pad-result.png"));
+        }
+        check["applied"] = false;
+        live["check"] = check;
+        show(live);
+        QTRY_COMPARE(receipt->property("text").toString(), "The game didn’t read shared input during the test.");
+        show({{"detected", true}, {"enabled", true}, {"check", check}});
+        QTRY_VERIFY(receipt->property("text").toString().contains("No other pad"));
+        show({{"canCheck", true}, {"check", QVariantMap{{"complete", true}, {"sampled", 2}, {"detected", 2}, {"peak", 2}}},
+              {"order", QVariantList{
+                  QVariantMap{{"local", true}, {"model", "PS4"}, {"permitted", true}, {"seen", true}, {"gamepadSlot", 0}},
+                  QVariantMap{{"player", 1}, {"model", "Xbox 360"}, {"permitted", true}, {"seen", true}, {"gamepadSlot", 1}},
+                  QVariantMap{{"local", true}, {"permitted", true}, {"sampled", false}, {"gamepadSlot", -1}}}}});
+        const auto slot = [prefs](int i) {
+            auto *row = findItem(prefs->contentItem(), "padSlot" + QString::number(i));
+            return row ? row->property("text").toString() : QString{};
+        };
+        QTRY_COMPARE(slot(0), "—");
+        QTRY_COMPARE(slot(1), "01");
+        QTRY_COMPARE(slot(2), "?");
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(prefs->grabWindow().save(frames + "/native-check.png"));
+        }
+        click(prefs, "done");
+    }
+
+    void steamOrder()
+    {
+        QTemporaryDir temp;
+        QFile helper(temp.filePath("helper"));
+        QVERIFY(helper.open(QIODevice::WriteOnly));
+        helper.write(R"(#!/bin/sh
+echo '{"connected":true,"players":[{"name":"Mira","external":true}],"canOrder":true,"game":"43","title":"Moon Rally"}'
+while IFS= read -r line; do
+    case "$line" in
+    *'"action":"order"'*)
+        echo '{"connected":true,"players":[],"canOrder":true,"game":"43","title":"Moon Rally","gamepad":{"instance":"first","canHandoff":true,"order":[{"local":true,"generation":1,"permitted":true},{"player":1,"generation":2,"permitted":true},{"player":2,"generation":3,"permitted":false}]},"steamOrder":{"token":"123","movable":true,"groupReady":true,"connected":3,"visible":2,"rows":[{"number":2,"type":31},{"number":1,"type":34},{},{},{"number":3,"type":34,"unassigned":true}]}}' ;;
+    *'"action":"handoff"'*) printf '%s\n' "$line" > "$0.driver" ;;
+    *'"action":"swap"'*) printf '%s\n' "$line" > "$0.move" ;;
+    *) printf '%s\n' "$line" ;;
+    esac
+done
+)");
+        helper.close();
+        QVERIFY(helper.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        Panel panel({temp.path(), helper.fileName(), [] { return 1; }});
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed() && panel.session().value("canOrder").toBool());
+        QVERIFY(!win->property("ownsSession").toBool());
+        QVERIFY(!findItem(win->contentItem(), "missingSlot"));
+        panel.setCheckSlots(true);
+        QTRY_VERIFY(findItem(win->contentItem(), "missingSlot"));
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(win->grabWindow().save(frames + "/missing-slot.png"));
+        }
+        click(win, "missingSlot");
+        QQuickWindow *prefs = nullptr;
+        for (auto *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible() && w->objectName() == "settingsWindow") prefs = qobject_cast<QQuickWindow *>(w);
+        QVERIFY(prefs);
+        QTRY_VERIFY(findItem(prefs->contentItem(), "padLayout4"));
+        click(prefs, "done");
+        panel.setCheckSlots(false);
+        QVERIFY(!findItem(win->contentItem(), "missingSlot"));
+        click(win, "settings");
+        const auto item = [prefs](const QString &name) { return findItem(prefs->contentItem(), name); };
+        QTRY_COMPARE(panel.controllerSetup().value("game").toString(), "current");
+        QCOMPARE(item("profileTitle")->property("text").toString(), "Moon Rally");
+        QVERIFY(item("copyLaunch") && !panel.launchOption().isEmpty());
+        click(prefs, "steamOrder");
+        QTRY_VERIFY(item("firstSlot1") && item("padLayout4"));
+        QVERIFY(!item("firstSlot4"));
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(prefs->grabWindow().save(frames + "/make-first.png"));
+        }
+        click(prefs, "firstSlot1");
+        QFile quick(helper.fileName() + ".move");
+        QTRY_VERIFY(quick.exists());
+        QVERIFY(quick.open(QIODevice::ReadOnly));
+        const auto first = quick.readAll();
+        QVERIFY(first.contains(R"("from":1)") && first.contains(R"("to":0)"));
+        QVERIFY(quick.remove());
+        click(prefs, "handoffPage");
+        QTRY_VERIFY(item("drivePad1") && item("drivePad2"));
+        QVERIFY(!item("drivePad2")->isEnabled() && !item("moveSlot1"));
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(prefs->grabWindow().save(frames + "/handoff.png"));
+        }
+        click(prefs, "drivePad1");
+        QFile drive(helper.fileName() + ".driver");
+        QTRY_VERIFY(drive.exists());
+        QVERIFY(drive.open(QIODevice::ReadOnly));
+        const auto selected = drive.readAll();
+        QVERIFY(selected.contains(R"("instance":"first")"));
+        QVERIFY(selected.contains(R"("slot":2)") && selected.contains(R"("generation":2)"));
+        click(prefs, "handoffPage");
+        click(prefs, "moveSlot0");
+        QVERIFY(item("moveSlot0")->property("latched").toBool());
+        QCOMPARE(item("moveSlot1")->property("text").toString(), "Swap");
+        QVERIFY(item("moveSlot2"));
+        QVERIFY(!item("moveSlot4"));
+        if (!frames.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(prefs->grabWindow().save(frames + "/steam-order.png"));
+        }
+        click(prefs, "moveSlot1");
+        QFile moves(helper.fileName() + ".move");
+        QTRY_VERIFY(moves.exists());
+        QVERIFY(moves.open(QIODevice::ReadOnly));
+        const auto command = moves.readAll();
+        QVERIFY(command.contains("\"from\":0") && command.contains("\"to\":1") && command.contains("\"token\":\"123\""));
+        click(prefs, "moveSlot0");
+        panel.command({{"connected",true},{"players",QVariantList{}},{"game","44"}});
+        QTRY_VERIFY(!item("steamBack") && !item("steamOrder"));
+        click(prefs, "done");
     }
 
     void keyTravel()
@@ -268,38 +852,87 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         QTRY_VERIFY(win->isExposed());
         QTRY_COMPARE(win->property("activeCount").toInt(), 2);
         auto rect = [](QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); };
-        for (const auto name : {"settings", "link", "end", "input0_0", "separateMode", "sharedMode"}) {
-            auto key = findItem(win->contentItem(), name);
+        const auto item = [win](const QString &name) { return findItem(win->contentItem(), name); };
+        const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
+        auto capture = [&](const QString &stage) {
+            if (frames.isEmpty()) return;
+            QTest::qWait(90);
+            QVERIFY(win->grabWindow().save(frames + "/" + stage + ".png"));
+        };
+        capture("rest");
+        for (const auto name : {"settings", "link", "end", "input0_0", "input0_1", "separateMode", "sharedMode"}) {
+            auto key = item(name);
             QVERIFY(key);
             auto face = findItem(key, "keyFace");
             auto opening = findItem(key, "keyOpening");
-            QVERIFY(face && opening);
-            const auto rest = rect(face);
-            const auto seat = rect(opening);
-            const auto target = rect(key);
-            const auto center = target.center().toPoint();
-            QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, center);
-            QTRY_VERIFY(rect(face).top() > rest.top());
+            auto legend = findItem(key, "keyLegend");
+            auto lamp = findItem(key, "keyLamp");
+            QVERIFY(face && opening && legend);
+            const auto rest = rect(face), seat = rect(opening), target = rect(key);
+            const auto label = rect(legend), lens = lamp ? rect(lamp) : QRectF{};
+            const bool latched = key->property("latched").toBool();
+            const int travel = latched ? 1 : 2;
+            QCOMPARE(rest, seat.translated(0, latched ? 1 : -3));
+            QCOMPARE(target.bottom(), seat.bottom());
+            QCOMPARE(face->parentItem()->clip(), latched);
+            QSignalSpy clicks(key, SIGNAL(clicked()));
+            QVERIFY(clicks.isValid());
+            QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, target.center().toPoint());
+            QTRY_COMPARE(rect(face), rest.translated(0, travel));
             QCOMPARE(rect(opening), seat);
             QCOMPARE(rect(key), target);
-            QCOMPARE(rect(face).left(), rest.left());
-            QCOMPARE(rect(face).right(), rest.right());
-            if (qstrcmp(name, "separateMode") == 0) {
-                QCOMPARE(rect(face).bottom(), rest.bottom());
-                QVERIFY(rect(face).top() > seat.top());
-            } else {
-                QCOMPARE(rect(face).size(), rest.size());
-                QVERIFY(rect(face).top() <= seat.top());
-                QVERIFY(rect(face).bottom() < seat.bottom());
-            }
-            const auto frames = qEnvironmentVariable("MULTITAP_FRAMES");
-            if (!frames.isEmpty()) {
-                QTest::qWait(90);
-                QVERIFY(win->grabWindow().save(frames + "/held-" + name + "-" + QString::number(win->devicePixelRatio()) + ".png"));
-            }
-            QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, {5, 5});
+            QCOMPARE(rect(legend), label.translated(0, travel));
+            if (lamp) QCOMPARE(rect(lamp), lens.translated(0, travel));
+            capture(QString("held-") + name);
+            QTest::mouseMove(win, {5, 5});
             QTRY_COMPARE(rect(face), rest);
+            QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, {5, 5});
+            QCOMPARE(clicks.size(), 0);
+            QCOMPARE(rect(face), rest);
+            QCOMPARE(rect(legend), label);
+            QCOMPARE(key->property("latched").toBool(), latched);
         }
+
+        auto *vacant = item("input2_0");
+        QVERIFY(vacant && !vacant->isEnabled());
+        QSignalSpy disabled(vacant, SIGNAL(clicked()));
+        const auto unused = rect(vacant).center().toPoint();
+        QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, unused);
+        QVERIFY(!vacant->property("down").toBool());
+        QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, unused);
+        QCOMPARE(disabled.size(), 0);
+
+        auto *separate = item("separateMode"), *shared = item("sharedMode");
+        QVERIFY(separate->property("latched").toBool());
+        click(win, "separateMode");
+        QVERIFY(!item("confirm"));
+        const auto seat = rect(findItem(shared, "keyOpening"));
+        const QPoint lip(qRound(seat.center().x()), qRound(seat.bottom())-1);
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, lip);
+        QTRY_VERIFY(item("confirm"));
+        QVERIFY(separate->property("latched").toBool());
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!item("confirm"));
+        QVERIFY(separate->property("latched").toBool());
+        click(win, "sharedMode");
+        click(win, "confirm");
+        QTRY_VERIFY(shared->property("latched").toBool());
+        QVERIFY(!separate->property("latched").toBool());
+        shared->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyPress(win, Qt::Key_Space);
+        QCOMPARE(rect(findItem(shared, "keyFace")), seat.translated(0, 2));
+        capture("shared-space");
+        QTest::keyRelease(win, Qt::Key_Space);
+        QCOMPARE(rect(findItem(shared, "keyFace")), seat.translated(0, 1));
+        QVERIFY(!item("confirm"));
+        auto *pad = item("input0_0");
+        const auto before = pad->property("latched").toBool();
+        click(win, "input0_0");
+        QTRY_COMPARE(pad->property("latched").toBool(), !before);
+        pad->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(win, Qt::Key_Space);
+        QTRY_COMPARE(pad->property("latched").toBool(), before);
+        capture("released");
     }
 
     void rows()
@@ -342,20 +975,23 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         QTRY_COMPARE(grid->property("rows").toInt(), 2);
         QVERIFY(list->height() >= 4*48);
         panel.search("alvaro", 0);
-        QCOMPARE(panel.friends().size(), 1);
+        QTRY_COMPARE(panel.friends().size(), 1);
         QSignalSpy filtered(&panel, &Panel::filtered);
         panel.search("  ÁLVARO ", 0);
         QCOMPARE(filtered.size(), 0);
         panel.search("teddy", 2);
+        QTRY_VERIFY(!panel.filtering());
         QCOMPARE(panel.friends().size(), 1);
         panel.favorite("3");
-        QVERIFY(panel.friends().isEmpty());
+        QTRY_VERIFY(panel.friends().isEmpty());
         panel.favorite("3");
-        QCOMPARE(panel.friends().size(), 1);
+        QTRY_COMPARE(panel.friends().size(), 1);
+        for (int i=0;i<20;++i) panel.search(QString::number(i),0);
         panel.search("last player", 0);
+        QTRY_VERIFY(!panel.filtering());
         QCOMPARE(panel.friends().first().toMap().value("id").toString(), "768");
         panel.search("", 2);
-        QCOMPARE(panel.friends().size(), 3);
+        QTRY_COMPARE(panel.friends().size(), 3);
         QVERIFY(!win->grabWindow().isNull());
     }
 
@@ -373,7 +1009,7 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         QVERIFY(list);
 
         // Use the same names in the directory and in the narrower player cells.
-        const QStringList names{"Lark", "نجم", "千の星\nSecond line"};
+        const QStringList names{"Lark and the Satellites", "نجم", "千の星\nSecond line"};
         QVariantList friends;
         for (int i = 0; i < names.size(); ++i) {
             friends.append(QVariantMap{{"id", QString::number(i+1)}, {"name", names[i]},
@@ -413,6 +1049,13 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
                 QVERIFY(cell->boundingRect().contains(label));
                 QVERIFY(cell->boundingRect().contains(detail));
                 QVERIFY(label.bottom() <= detail.top());
+                if (!directory) {
+                    QVERIFY(label.width() >= 220);
+                    const auto input = findItem(win->contentItem(), "input" + QString::number(i) + "_0");
+                    QVERIFY(input);
+                    const auto key = input->mapRectToItem(cell, input->boundingRect());
+                    QVERIFY(label.bottom() <= key.top() && detail.right() <= key.left());
+                }
                 if (!i) firstStatus = detail;
                 QCOMPARE(detail, firstStatus);
             }
@@ -769,6 +1412,7 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         panel.favorite("6");
         // Online favorites, offline favorites, then each presence group
         // in its original order, even after changing favorites.
+        QTRY_VERIFY(!panel.filtering());
         const auto ordered = panel.friends();
         const auto id = [&](int i) { return ordered.at(i).toMap().value("id").toString(); };
         QCOMPARE(id(0), "6");
@@ -865,7 +1509,7 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
             const auto start = row.mid(row.lastIndexOf(") ") + 2).split(' ').at(19);
             QFile marker(runtime.filePath("multitap-pad-3884860"));
             QVERIFY(marker.open(QIODevice::WriteOnly));
-            marker.write(QByteArray::number(QCoreApplication::applicationPid()) + " " + start + " Proton");
+            marker.write(QByteArray::number(QCoreApplication::applicationPid()) + " " + start + " Proton Experimental");
         }
         const auto previous = qgetenv("MULTITAP_TEST_MISSING");
         const auto restore = qScopeGuard([&] {
@@ -946,6 +1590,7 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         if (fault == "adapter") {
             QVERIFY(panel.session().value("gamepad").toMap().value("issue").toString().contains("Proton"));
             QVERIFY(lamp->property("adapterOnly").toBool());
+            QCOMPARE(panel.session().value("gamepad").toMap().value("build").toString(), "Proton Experimental");
             QVERIFY(!item("sharedMode")->isEnabled());
         }
         if (fault == "several") {
@@ -979,6 +1624,22 @@ while IFS= read -r line; do printf '%s\n' "$line"; done
         } else {
             QTest::keyClick(win, Qt::Key_Escape);
             QTRY_VERIFY(!item("compatibilitySummary"));
+            if (fault == "adapter") {
+                click(win, "settings");
+                QQuickWindow *prefs = nullptr;
+                for (auto *w : QGuiApplication::topLevelWindows())
+                    if (w->isVisible() && w->objectName() == "settingsWindow") prefs = qobject_cast<QQuickWindow *>(w);
+                QVERIFY(prefs);
+                auto key = [&](const QString &name) { return findItem(prefs->contentItem(), name); };
+                QTRY_COMPARE(key("adapterStatus")->property("text").toString(), "SKIPPED");
+                QVERIFY(key("checkPads")->isEnabled());
+                QVERIFY(!key("controllerHint")->property("truncated").toBool());
+                if (!frames.isEmpty()) {
+                    QTest::qWait(120);
+                    QVERIFY(prefs->grabWindow().save(frames + "/skipped.png"));
+                }
+                click(prefs, "done");
+            }
         }
     }
 
@@ -1070,6 +1731,7 @@ int main(int argc, char **argv)
     qputenv("XDG_CACHE_HOME", home.filePath("cache").toUtf8());
     QGuiApplication app(argc, argv);
     Panel::configureUi();
+    reliquary::jobs::DrainOnExit drain;
     WindowTest test;
     return QTest::qExec(&test, argc, argv);
 }

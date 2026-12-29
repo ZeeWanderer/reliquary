@@ -59,6 +59,7 @@ struct Seat {
     Player joined{};
     Inputs inputs;
     pad::State demoPad;
+    bool external = false;
 
     bool link() const { return !stream && player.user == GuestLink; }
     bool accepts(Player p) const

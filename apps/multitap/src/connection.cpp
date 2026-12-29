@@ -1,9 +1,11 @@
 #include "panel.h"
+#include "sessionpipe.h"
 #include <QCoreApplication>
 #include <QFile>
-#include <QSettings>
-#include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
+#include <stop_token>
+import reliquary.jobs;
+import reliquary.settings;
 import multitap.local;
 
 namespace
@@ -12,7 +14,7 @@ constexpr int maxAttempts = 6;
 }
 
 Panel::Panel(bool demo, int guests, bool desktopDemo)
-    : Panel({demo ? QString{} : multitap::local::steamRoot(),
+    : Panel({{},
              QCoreApplication::applicationDirPath() + "/" MULTITAP_HELPER, multitap::local::clientPid},
             demo, guests, desktopDemo)
 {}
@@ -26,9 +28,39 @@ Panel::Panel(Environment local, bool demo, int guests, bool desktopDemo)
         arguments = {"--demo", "--guests", QString::number(guests)};
         if (desktopDemo) arguments << "--desktop-demo";
         stars = {"1", "2", "3"};
+        settingsLoaded = true;
     } else {
-        const int saved = QSettings().value("friends/startupFilter", 0).toInt();
-        if (saved >= 0 && saved <= 2) initialFilter = mode = saved;
+        reliquary::settingsReady(this,[this] {
+            settingsLoaded = true;
+            emit favoritesAvailableChanged();
+            const bool automatic = reliquary::Settings{}.value("remotePlay/autoGroup", false).toBool();
+            if (prepareOnLaunch != automatic) {
+                prepareOnLaunch = automatic;
+                emit autoGroupChanged();
+            }
+            const bool slotsEnabled = reliquary::Settings{}.value("remotePlay/checkSlots", false).toBool();
+            if (checkSteamSlots != slotsEnabled) {
+                checkSteamSlots = slotsEnabled;
+                emit checkSlotsChanged();
+            }
+            const int saved = reliquary::Settings{}.value("friends/startupFilter", 0).toInt();
+            if (saved>=0 && saved<=2) {
+                // Settings always shows the saved preference. Only an untouched
+                // directory should adopt it as the current filter.
+                if (initialFilter != saved) {
+                    initialFilter = saved;
+                    emit startupFilterChanged();
+                }
+                if (!filterEdited) {
+                    mode = saved;
+                    emit initialFilterLoaded();
+                }
+            }
+            if (!owner.isEmpty()) {
+                loadFavorites();
+                update();
+            }
+        });
     }
     watchdog.setSingleShot(true);
     watchdog.setObjectName("sessionWatchdog");
@@ -44,31 +76,17 @@ Panel::Panel(Environment local, bool demo, int guests, bool desktopDemo)
     });
     connect(&watchdog, &QTimer::timeout, this, [this] {
         offline("Multitap lost contact with Steam. Check sharing in Steam.");
-        helper.kill();
+        if (helper) QMetaObject::invokeMethod(helper,&QProcess::kill,Qt::QueuedConnection);
     });
-    connect(&helper, &QProcess::readyReadStandardOutput, this, &Panel::receive);
-    connect(&helper, &QProcess::finished, this, [this] {
-        receive();
-        if (listening) offline("Multitap stopped receiving updates. Check sharing in Steam.");
-        // Retire the old process and drain its entire pipe before any retry.
-        if (sample) return;
-        const int delay = attempts >= maxAttempts ? 3000 : std::min(15000, 1000 << std::max(0, attempts - 1));
-        poll.start(delay);
-    });
-    connect(&helper, &QProcess::errorOccurred, this, [this](auto error) {
-        if (error == QProcess::FailedToStart) {
-            offline("Could not launch the Multitap helper.", false);
-            if (!sample) poll.start(3000);
-        }
-    });
-    helper.setStandardErrorFile(QProcess::nullDevice());
     waiting();
-    retry();
+    // Give the helper the saved policy before it sees the first game.
+    if (sample) retry();
+    else reliquary::settingsReady(this,[this] { retry(); });
 }
 
 void Panel::retry()
 {
-    if (listening || helper.state() != QProcess::NotRunning || dispatchRequested) return;
+    if (!settingsLoaded || listening || running || dispatchRequested) return;
     attempts = 0;
     if (sample) startHelper();
     else probe();
@@ -76,31 +94,45 @@ void Panel::retry()
 
 void Panel::probe()
 {
-    if (checking || listening || helper.state() != QProcess::NotRunning) return;
+    if (checking || listening || running) return;
     poll.stop();
     checking = true;
     // A click during a background check needs a fresh check after validating
     // the installation, never a launch based on the old result.
     const bool launching = dispatchRequested;
     const auto app = launching ? requestedApp : QString();
-    QtConcurrent::run([local = environment, app] {
-        const bool valid = app.isEmpty() || multitap::local::installed(local.root, app);
-        return std::pair{local.presence(), valid};
-    }).then(this, [this, launching](std::pair<int, bool> result) {
+    using namespace reliquary::jobs;
+    if (!submit(this,"multitap.presence",Lane::Io,Priority::Foreground,
+                [this,local=environment,app,launching,checkPid=launcherPid](std::stop_token) {
+                    const auto root = local.root.isEmpty() ? multitap::local::steamRoot() : local.root;
+                    const bool valid = app.isEmpty() || multitap::local::installed(root,app);
+                    const bool exited = checkPid>0 && !QFile::exists("/proc/"+QString::number(checkPid));
+                    return [this,launching,pid=local.presence(),valid,exited,root] {
+                        completeProbe(launching,pid,valid,exited,root);
+                    };
+                })) {
         checking = false;
-        if (dispatchRequested && !launching) {
-            probe();
-            return;
-        }
-        const auto [pid, valid] = result;
-        if (launching) {
-            dispatchRequested = false;
-            if (!valid) finishLaunch("This game is no longer installed.");
-            else if (pid != 0) finishLaunch("Steam’s status changed. No launch was sent.");
-            else dispatch();
-        }
-        attach(pid);
-    });
+        poll.start(1000);
+    }
+}
+
+void Panel::completeProbe(bool launching, int pid, bool valid, bool exited, const QString &root)
+{
+    checking = false;
+    environment.root = root;
+    if (dispatchRequested && !launching) {
+        probe();
+        return;
+    }
+    if (launching) {
+        dispatchRequested = false;
+        if (!valid) finishLaunch("This game is no longer installed.");
+        else if (pid != 0) finishLaunch("Steam’s status changed. No launch was sent.");
+        else return dispatch();
+    }
+    if (!pid && exited && launchDeadline.interval()-launchDeadline.remainingTime()>=5000)
+        finishLaunch("The launcher exited before Steam appeared.");
+    attach(pid);
 }
 
 void Panel::attach(int pid)
@@ -108,9 +140,6 @@ void Panel::attach(int pid)
     // A bootstrap handoff can briefly look like an exit. Keep the same
     // card and retry budget until absence has been observed twice.
     if (pid == 0) {
-        if (launcherPid > 0 && launchDeadline.interval() - launchDeadline.remainingTime() >= 5000 &&
-            !QFile::exists("/proc/" + QString::number(launcherPid)))
-            finishLaunch("The launcher exited before Steam appeared.");
         if (launchDeadline.isActive() || (client != 0 && !confirmingExit)) {
             confirmingExit = true;
             poll.start(1000);
@@ -150,8 +179,27 @@ void Panel::startHelper()
 {
     resetControl();
     listening = true;
+    indexing = true;
+    setFiltering(true);
     if (!sample) watchdog.start(15000);
-    helper.start(environment.helper, arguments);
+    if (!helper) {
+        helper = new SessionPipe;
+        connect(helper,&SessionPipe::frames,this,&Panel::receive);
+        connect(helper,&SessionPipe::stopped,this,[this](bool startupError) {
+            running = false;
+            if (startupError) offline("Could not launch the Multitap helper.", false);
+            else if (listening) offline("Multitap stopped receiving updates. Check sharing in Steam.");
+            if (sample) return;
+            const int delay = attempts>=maxAttempts ? 3000 : std::min(15000,1000<<std::max(0,attempts-1));
+            poll.start(delay);
+        });
+    }
+    running = true;
+    auto args = arguments;
+    if (prepareOnLaunch && !sample) args << "--auto-group";
+    QMetaObject::invokeMethod(helper,[pipe=helper,path=environment.helper,args] {
+        pipe->launch(path,args);
+    },Qt::QueuedConnection);
 }
 
 void Panel::waiting()
@@ -179,9 +227,5 @@ void Panel::offline(const QString &message, bool retryable, const QVariantList &
     } else {
         waiting();
     }
-    if (!source.isEmpty()) {
-        emit refreshing();
-        source.clear();
-        update();
-    }
+    clearDirectory();
 }

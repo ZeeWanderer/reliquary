@@ -6,8 +6,9 @@
 #include <dlfcn.h>
 #include <link.h>
 #include <span>
+#include <string_view>
 import multitap.wine;
-import multitap.gamepad;
+
 
 using namespace multitap::wine;
 extern "C" {
@@ -38,8 +39,13 @@ __attribute__((constructor)) void forward()
     void *stock = path && *path == '/' ? dlopen(path, RTLD_NOW | RTLD_LOCAL) : nullptr;
     uintptr_t base = 0, wowBase = 0;
     const auto count = stock ? copyTable(stock, "__wine_unix_call_funcs", __wine_unix_call_funcs, base) : 0;
-    if (!count || copyTable(stock, "__wine_unix_call_wow64_funcs", __wine_unix_call_wow64_funcs, wowBase) != count ||
-        base != wowBase) {
+    const auto layout = std::getenv("MULTITAP_PAD_LAYOUT");
+    // Split Wine installs use a separate 32-bit library. The launcher
+    // checks that it is present and leaves its mount unchanged.
+    const bool split = layout && std::string_view(layout).starts_with("input006-split-v2 ");
+    const auto wow = stock ? copyTable(stock, "__wine_unix_call_wow64_funcs",
+                                        __wine_unix_call_wow64_funcs, wowBase) : 0;
+    if (!count || (split ? wow != 0 : (wow != count || base != wowBase))) {
         // The launcher's preflight already checked these exports. Continuing
         // with null dispatch entries after a loader failure would crash Wine.
         std::fputs("Multitap: cannot load the original Proton bridge. Remove the launch option.\n", stderr);
@@ -49,7 +55,7 @@ __attribute__((constructor)) void forward()
     if (!app) return;
     unsigned id;
     const auto [end, error] = std::from_chars(app, app + std::strlen(app), id);
-    if (error == std::errc{} && !*end && id == multitap::pad::wolf.app)
-        attach({__wine_unix_call_funcs, count}, base, std::getenv("MULTITAP_PAD_LAYOUT"), id);
+    if (error == std::errc{} && !*end && id && id <= 0xffffff)
+        attach({__wine_unix_call_funcs, count}, base, layout, id);
 }
 }

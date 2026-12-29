@@ -1,10 +1,15 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import Multitap.Panel
 
 ComboBox {
     id: mode
     property bool openAbove: false
+    property int faceHeight: 34
+    implicitHeight: faceHeight+bottomInset
+    bottomInset: Faceplate.KeyDrop
+    bottomPadding: topPadding+bottomInset
     leftPadding: 11; rightPadding: 22
     indicator: Glyph {
         x: mode.width-25; y: 7+cap.travel; width: 16; symbol: "down"
@@ -41,7 +46,7 @@ ComboBox {
         }
     }
     popup: Popup {
-        y: mode.openAbove ? -height-7 : mode.height+7; width: mode.width
+        y: mode.openAbove ? -height-7 : mode.height-mode.bottomInset+7; width: mode.width
         padding: 5; implicitHeight: menuList.contentHeight+2*padding
         contentItem: ListView {
             id: menuList

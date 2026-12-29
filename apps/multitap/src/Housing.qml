@@ -22,12 +22,12 @@ Faceplate {
     }
     Key {
         objectName: "minimizeButton"
-        x: parent.width-96; y: 20; width: 30; height: 26; corners: 10
+        x: parent.width-96; y: 20; width: 30; faceHeight: 26; corners: 10
         glyph: "minimize"; hint: "Minimize"; onClicked: shell.minimize()
     }
     Key {
         objectName: "closeButton"
-        x: parent.width-58; y: 20; width: 30; height: 26; corners: 10; ink: "#ffb3ac"
+        x: parent.width-58; y: 20; width: 30; faceHeight: 26; corners: 10; ink: "#ffb3ac"
         glyph: "close"; hint: "Close"; onClicked: shell.host.close()
     }
     Row {

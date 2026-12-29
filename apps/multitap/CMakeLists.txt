@@ -4,6 +4,12 @@ if(BUILD_TESTING)
     add_subdirectory(lab)
     add_test(NAME multitap_setup COMMAND test-multitap-setup)
     add_test(NAME multitap_pads COMMAND test-multitap-pads)
+    add_test(NAME multitap_live COMMAND Python3::Interpreter
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/live.py" "$<TARGET_FILE:test-multitap-host>")
+    set_tests_properties(multitap_live PROPERTIES TIMEOUT 40)
+    add_test(NAME multitap_startup COMMAND Python3::Interpreter
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/startup.py" "$<TARGET_FILE:test-multitap-host>")
+    set_tests_properties(multitap_startup PROPERTIES TIMEOUT 30)
     add_test(NAME multitap_pad_launch COMMAND Python3::Interpreter -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/pad_launch.py")
     add_test(NAME multitap_compatibility COMMAND test-multitap-compatibility)
@@ -21,8 +27,8 @@ if(BUILD_TESTING)
     add_test(NAME multitap_overlay COMMAND Python3::Interpreter
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/overlay.py" "$<TARGET_FILE:test-multitap-host>")
     add_test(NAME multitap_window COMMAND test-multitap)
-    add_test(NAME multitap_fractional COMMAND test-multitap display multilingualNames compatibility keyTravel)
-    add_test(NAME multitap_hidpi COMMAND test-multitap display multilingualNames compatibility keyTravel)
+    add_test(NAME multitap_fractional COMMAND test-multitap display multilingualNames compatibility keyTravel controllerOrder steamOrder scopeBuddy liveControls)
+    add_test(NAME multitap_hidpi COMMAND test-multitap display multilingualNames compatibility keyTravel controllerOrder steamOrder scopeBuddy liveControls)
     set_tests_properties(multitap_window multitap_fractional multitap_hidpi PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/display.json;QT_QUICK_BACKEND=software")
     set_tests_properties(multitap_window multitap_fractional multitap_hidpi multitap_guest_mouse PROPERTIES

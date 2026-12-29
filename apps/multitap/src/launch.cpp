@@ -1,9 +1,11 @@
 #include "panel.h"
 #include <QFileInfo>
 #include <QScreen>
-#include <QSettings>
+#include <QProcess>
 #include <QStandardPaths>
-#include <QtConcurrent/QtConcurrentRun>
+#include <stop_token>
+import reliquary.jobs;
+import reliquary.settings;
 import multitap.local;
 
 namespace
@@ -50,17 +52,26 @@ void Panel::discover()
 {
     if (sample || !experimental || !state.value("closed").toBool()) return;
     const auto current = ++scan;
-    QtConcurrent::run(multitap::local::games, environment.root).then(this, [this, current](QVariantList games) {
-        if (current != scan) return;
-        QSettings settings;
-        for (auto &game : games) {
-            auto fields = game.toMap();
-            fields["search"] = normalized(fields.value("name").toString());
-            fields["profile"] = settings.value("hosting/" + fields.value("id").toString(), "ordinary");
-            game = fields;
-        }
-        emit discovered(games, settings.value("hosting/recent").toString());
-    });
+    using namespace reliquary::jobs;
+    if (!submit(this,"multitap.games",Lane::Io,Priority::Visible,
+                [this,current,root=environment.root](std::stop_token) {
+                    auto games = multitap::local::games(root);
+                    for (auto &game : games) {
+                        auto fields = game.toMap();
+                        fields["search"] = normalize(fields.value("name").toString());
+                        game = fields;
+                    }
+                    return [this,current,games=std::move(games)]() mutable {
+                        if (current!=scan) return;
+                        reliquary::Settings settings;
+                        for (auto &game : games) {
+                            auto fields = game.toMap();
+                            fields["profile"] = settings.value("hosting/"+fields.value("id").toString(),"ordinary");
+                            game = fields;
+                        }
+                        emit discovered(games,settings.value("hosting/recent").toString());
+                    };
+                })) emit notice("Game lookup is busy. Try again.");
 }
 
 void Panel::launch(const QString &app, const QString &profile)
@@ -75,31 +86,31 @@ void Panel::launch(const QString &app, const QString &profile)
     probe();
 }
 
-void Panel::dispatch()
+static QString startGame(const FullscreenModes &screen,const QString &helper,
+                         const QString &requestedApp,const QString &requestedProfile,qint64 &launcherPid)
 {
     auto steam = QStandardPaths::findExecutable("bazzite-steam");
     if (steam.isEmpty()) steam = QStandardPaths::findExecutable("steam");
-    if (steam.isEmpty()) return finishLaunch("Couldn’t find the native steam command.");
+    if (steam.isEmpty()) return "Couldn’t find the native steam command.";
     QProcess launcher;
     QStringList args;
     if (requestedProfile == "ordinary") {
         launcher.setProgram(steam);
     } else {
-        const FullscreenModes screen(window);
         if (!screen.pixels.isValid() || !screen.keys.contains(requestedProfile))
-            return finishLaunch("The display mode changed. Choose a fullscreen mode again.");
+            return "The display mode changed. Choose a fullscreen mode again.";
         auto env = QProcessEnvironment::systemEnvironment();
         if (env.value("WAYLAND_DISPLAY").isEmpty())
-            return finishLaunch("The guest mouse fix needs a Wayland desktop.");
+            return "The guest mouse fix needs a Wayland desktop.";
         if (env.value("LD_PRELOAD").contains("libextest.so"))
-            return finishLaunch("Start Multitap outside the extest launcher to use the mouse fix.");
+            return "Start Multitap outside the extest launcher to use the mouse fix.";
         const auto gamescope = QStandardPaths::findExecutable("gamescope");
         if (gamescope.isEmpty() || QStandardPaths::findExecutable("Xwayland").isEmpty())
-            return finishLaunch("Install Gamescope and Xwayland to use the guest mouse fix.");
-        if (!QFileInfo(environment.helper).isExecutable())
-            return finishLaunch("Couldn’t find the Multitap helper.");
+            return "Install Gamescope and Xwayland to use the guest mouse fix.";
+        if (!QFileInfo(helper).isExecutable())
+            return "Couldn’t find the Multitap helper.";
         launcher.setProgram(gamescope);
-        env.insert("WLR_XWAYLAND", environment.helper);
+        env.insert("WLR_XWAYLAND", helper);
         env.insert("MULTITAP_XWAYLAND", "1");
         launcher.setProcessEnvironment(env);
         const auto inner = requestedProfile == "1080p" ? QSize(1920, 1080) : screen.pixels;
@@ -117,8 +128,33 @@ void Panel::dispatch()
     }
     if (!requestedApp.isEmpty()) args << "-applaunch" << requestedApp;
     launcher.setArguments(args);
-    if (!launcher.startDetached(&launcherPid)) return finishLaunch("Couldn’t start " + launcher.program() + ".");
-    launchDeadline.start(requestedApp.isEmpty() ? 45000 : 90000);
+    if (!launcher.startDetached(&launcherPid)) return "Couldn’t start " + launcher.program() + ".";
+    return {};
+}
+
+void Panel::dispatch()
+{
+    const FullscreenModes screen(window);
+    using namespace reliquary::jobs;
+    checking = true;
+    if (!submit(this,"multitap.launch",Lane::Write,Priority::Control,
+                [this,screen,helper=environment.helper,app=requestedApp,profile=requestedProfile](std::stop_token) {
+                    qint64 pid = 0;
+                    const auto problem = startGame(screen,helper,app,profile,pid);
+                    return [this,pid,problem] {
+                        checking = false;
+                        if (!problem.isEmpty()) finishLaunch(problem);
+                        else {
+                            launcherPid = pid;
+                            launchDeadline.start(requestedApp.isEmpty() ? 45000 : 90000);
+                        }
+                        attach(0);
+                    };
+                })) {
+        checking = false;
+        finishLaunch("Launcher busy. Try again.");
+        attach(0);
+    }
 }
 
 void Panel::confirmLaunch()
@@ -128,7 +164,7 @@ void Panel::confirmLaunch()
     if (!state.value("ready").toBool()) return;
     if (state.value("game").toString() != requestedApp)
         return finishLaunch("Steam is running a different game.");
-    QSettings settings;
+    reliquary::Settings settings;
     settings.setValue("hosting/recent", requestedApp);
     settings.setValue("hosting/" + requestedApp, requestedProfile);
     finishLaunch();

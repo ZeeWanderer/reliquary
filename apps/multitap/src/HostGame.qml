@@ -199,7 +199,7 @@ Popup {
             Choice {
                 id: mode
                 objectName: "profile"; openAbove: true
-                anchors.right: parent.right; y: 2; width: 166; height: 34
+                anchors.right: parent.right; y: 2; width: 166
                 model: picker.display.names
                 currentIndex: picker.display.keys.indexOf(picker.profile)
                 onActivated: index => picker.profile=picker.display.keys[index]

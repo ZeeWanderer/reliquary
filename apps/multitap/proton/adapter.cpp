@@ -1,6 +1,7 @@
 module;
 #include <array>
 #include <charconv>
+#include <algorithm>
 #include <string_view>
 #include <cstdint>
 #include <cstdlib>
@@ -8,6 +9,7 @@ module;
 #include <span>
 module multitap.wine;
 import multitap.gamepad;
+import multitap.actions;
 using namespace multitap::wine;
 namespace wine = multitap::wine;
 
@@ -21,11 +23,6 @@ unsigned endpoint;
 // virtual methods and the lifetime of the interface entirely on its side.
 struct Input {
     void *iface;
-    uint64_t find(Call method, const char *name) const
-    {
-        Name request{iface, 0, name};
-        return stock[method](&request) == 0 ? request.action : 0;
-    }
     bool session(uint64_t handle, uint32_t &id) const
     {
         Remote request{iface, 0, handle};
@@ -33,130 +30,137 @@ struct Input {
         id = request.session;
         return true;
     }
-    template <typename T> T read(Call method, uint64_t handle, uint64_t action) const
+    template <typename T> bool read(Call method, uint64_t handle, uint64_t action, T &result) const
     {
-        T result{};
         Read<T> request{iface, &result, handle, action};
-        return stock[method](&request) == 0 ? result : T{};
+        return stock[method](&request) == 0;
     }
 };
 
 class SharedActions {
     Client client;
     Report report;
-    unsigned selected = 0, activeButtons = 0, activeSticks = 0;
-    Mixer mixer;
-    State state;
-    uint64_t primary = 0;
-    std::array<uint64_t, wolf.buttons.size()> digital{};
-    std::array<uint64_t, wolf.sticks.size()> analog{};
+    unsigned selected = 0, generation = 0, pulse = 0;
+    bool returned = false, testing = false;
     std::array<uint64_t, limit> sources{};
-    Policy previous;
-    unsigned count = 0;
-    bool manifest = false;
+    GuestHandles guests;
+    Activity activity;
     void *owner = nullptr;
+    multitap::native::ActionMixer mixer;
+    unsigned sampled = 0, changedBy = 0;
+
+    void clearCheck()
+    {
+        sampled = changedBy = pulse = 0;
+        activity = {};
+    }
+
+    void refresh(Input input, const uint64_t *handles, unsigned size, const Policy &policy)
+    {
+        // Starting a diagnostic check must not reset a held stick.
+        bool changed = size != report.controllers;
+        const auto previous = selected;
+        Report next{.controllers = size};
+        selected = 0;
+        for (unsigned i = 0; i < size; ++i) {
+            auto &d = next.devices[i];
+            const auto id = handles[i];
+            if (id && input.session(id, d.session) && guests.identify(id, d.session)) {
+                d.known = 1;
+                if (policy.permits(d.known, d.session)) selected |= 1u << i;
+            }
+            const auto &old = report.devices[i];
+            if (i >= report.controllers || sources[i] != id || d.known != old.known || d.session != old.session) {
+                d.generation = ++generation;
+                changed = true;
+            } else d.generation = old.generation;
+        }
+        std::copy_n(handles, size, sources.begin());
+        testing = policy.testing;
+        if ((selected & 1) && policy.enabled) {
+            for (unsigned i = 0; i < size; ++i) {
+                next.devices[i].contributing = (selected >> i) & 1;
+                next.contributors += next.devices[i].contributing;
+            }
+        } else if ((selected & 1) && policy.driver && policy.primary == next.devices[0].generation) {
+            for (unsigned i = 1; i < size; ++i)
+                if ((selected & (1u << i)) && next.devices[i].generation == policy.driver)
+                    next.driver = i + 1;
+        }
+        changed |= previous != selected || next.driver != report.driver || next.contributors != report.contributors;
+        if (changed || client.changed()) clearCheck();
+        if (changed) {
+            mixer = {};
+            returned = false;
+        }
+        report = next;
+    }
+
   public:
     void frame(Input input, const uint64_t *handles, int size)
     {
         if (owner != input.iface) {
-            manifest = false;
-            count = 0;
+            guests = {};
+            report = {};
+            clearCheck();
             mixer = {};
+            returned = false;
             owner = input.iface;
         }
-        primary = 0;
-        sample(input, handles, size, client.poll(endpoint));
-        client.respond(report);
-    }
-
-  private:
-    void sample(Input input, const uint64_t *handles, int size, const Policy &policy)
-    {
-        report = {};
-        if (handles && size > 0 && size <= limit) report.controllers = size;
-        if (!handles || size < 1 || size > limit || !policy.enabled) {
-            count = 0;
-            previous = {};
-            mixer = {};
-            return;
-        }
-        if (!manifest) {
-            for (unsigned i = 0; i < wolf.buttons.size(); ++i)
-                if (!(digital[i] = input.find(ButtonName, wolf.buttons[i]))) return;
-            for (unsigned i = 0; i < wolf.sticks.size(); ++i)
-                if (!(analog[i] = input.find(StickName, wolf.sticks[i]))) return;
-            manifest = true;
-        }
-        // Session identity may require a round trip to Steam. Refresh on
-        // a policy heartbeat or device change, never once per action.
-        if (previous != policy || count != unsigned(size) ||
-            std::memcmp(sources.data(), handles, size * sizeof(uint64_t))) {
-            count = size;
-            previous = policy;
-            std::memcpy(sources.data(), handles, size * sizeof(uint64_t));
+        const auto policy = client.poll(endpoint);
+        bool valid = handles && size > 0 && size <= limit;
+        for (int i = 0; valid && i < size; ++i)
+            valid = handles[i] && std::find(handles, handles + i, handles[i]) == handles + i;
+        if (!valid || !policy.sent) {
+            // A game can stop polling while the host chooses a controller.
+            // Retain only unchanged identities across a socket timeout.
+            // Re-read every session before considering a fresh request.
+            if (!valid || report.controllers != unsigned(size) ||
+                !std::equal(handles, handles + size, sources.begin())) report = {};
             selected = 0;
-            for (int i = 0; i < size; ++i) {
-                uint32_t session;
-                if (!input.session(handles[i], session)) continue;
-                // Steam reports zero for a local pad in any slot. Only the
-                // destination is slot-specific, never the host's participation.
-                if (!session || policy.allows(session)) selected |= 1u << i;
-            }
-        }
-        // Never redirect a different guest's controls into an unselected guest.
-        constexpr auto target = 1u << wolf.destination;
-        if (!(selected & target) || selected == target) {
-            report.contributors = selected == target;
+            report.driver = report.contributors = report.returned = report.ready = 0;
+            report.sampled = 0;
+            for (auto &d : report.devices) d.contributing = d.nativeSample = 0;
+            clearCheck();
             mixer = {};
-            return;
+            returned = testing = false;
+        } else {
+            if (testing && pulse) activity.observe(pulse, report);
+            if (client.pending() || report.controllers != unsigned(size) ||
+                !std::equal(handles, handles + size, sources.begin()))
+                refresh(input, handles, size, policy);
+            report.ready = policy.enabled || policy.testing || policy.driver;
+            report.sampled = testing && sampled ? policy.testing : 0;
+            for (unsigned i = 0; i < report.controllers; ++i)
+                report.devices[i].nativeSample = (sampled >> i & 1) * Device::Sampled |
+                                                 (changedBy >> i & 1) * Device::Returned;
+            report.returned = returned;
         }
-        activeButtons = activeSticks = 0;
-        std::array<Source, limit> inputs{};
-        for (int i = 0; i < size; ++i) {
-            if (!(selected & (1u << i))) continue;
-            auto &source = inputs[report.contributors++];
-            source.handle = handles[i];
-            for (unsigned j = 0; j < digital.size(); ++j) {
-                auto data = input.read<Digital>(Button, handles[i], digital[j]);
-                if (!data.bActive) continue;
-                activeButtons |= 1u << j;
-                if (data.bState) source.state.pressed |= 1u << j;
-            }
-            for (unsigned j = 0; j < analog.size(); ++j) {
-                auto data = input.read<Analog>(wine::Stick, handles[i], analog[j]);
-                if (!data.bActive) continue;
-                activeSticks |= 1u << j;
-                source.state.axes[j] = {data.x, data.y};
-            }
+        if (client.pending()) {
+            activity.write(report);
+            client.respond(report);
+            clearCheck();
         }
-        primary = handles[wolf.destination];
-        state = mixer.combine({inputs.data(), report.contributors});
+        pulse = 0;
     }
 
-  public:
-    void button(const Read<Digital> &read) const
+    template<class T> void action(const Read<T> &read, Call method)
     {
-        if (!primary || owner != read.input || primary != read.handle || !client.current()) return;
-        auto &data = *read.result;
-        for (unsigned i = 0; i < digital.size(); ++i)
-            if (digital[i] == read.action) {
-                data.bState = (state.pressed >> i) & 1;
-                data.bActive = (activeButtons >> i) & 1;
-                return;
-            }
-    }
-
-    void stick(const Read<Analog> &read) const
-    {
-        if (!primary || owner != read.input || primary != read.handle || !client.current()) return;
-        auto &data = *read.result;
-        for (unsigned i = 0; i < analog.size(); ++i)
-            if (analog[i] == read.action) {
-                data.x = state.axes[i].x;
-                data.y = state.axes[i].y;
-                data.bActive = (activeSticks >> i) & 1;
-                return;
-            }
+        if ((!testing && report.contributors < 2 && !report.driver) ||
+            !report.controllers || owner != read.input || !read.action || !read.result ||
+            read.handle != sources[0] || !client.current()) return;
+        const multitap::native::Sources inputs{
+            {sources.data(), report.controllers}, selected, report.contributors > 1, testing, report.driver};
+        const auto result = mixer.read(inputs, read.action, *read.result,
+            [&](uint64_t handle, uint64_t action, T &sample) {
+                return Input{owner}.read(method, handle, action, sample);
+            }, [&] { return client.current(); });
+        returned |= result.changed || result.handed;
+        if (testing) {
+            sampled |= result.sampled;
+            pulse |= result.activity;
+            changedBy |= result.changed;
+        }
     }
 };
 
@@ -167,19 +171,19 @@ int32_t controllers(void *args)
 {
     const auto status = stock[Controllers](args);
     const auto &list = *static_cast<List *>(args);
-    sharedActions.frame({list.input}, list.handles, status ? 0 : list.count);
+    sharedActions.frame({list.input}, list.handles, status ? -1 : list.count);
     return status;
 }
 int32_t button(void *args)
 {
     const auto status = stock[Button](args);
-    if (!status) sharedActions.button(*static_cast<Read<Digital> *>(args));
+    if (!status) sharedActions.action(*static_cast<Read<Digital> *>(args), Button);
     return status;
 }
 int32_t stick(void *args)
 {
     const auto status = stock[wine::Stick](args);
-    if (!status) sharedActions.stick(*static_cast<Read<Analog> *>(args));
+    if (!status) sharedActions.action(*static_cast<Read<Analog> *>(args), wine::Stick);
     return status;
 }
 }
@@ -187,9 +191,9 @@ int32_t stick(void *args)
 bool multitap::wine::attach(std::span<Entry> table, uintptr_t base, const char *layout, unsigned app)
 {
     std::string_view text = layout ? layout : "";
-    constexpr std::string_view profile = "input006-v1 ";
-    if (!text.starts_with(profile)) return false;
-    text.remove_prefix(profile.size());
+    const auto version = text.substr(0, text.find(' '));
+    if ((version != "input006-v2" && version != "input006-split-v2") || version == text) return false;
+    text.remove_prefix(version.size() + 1);
     auto number = [&](auto &value) {
         const auto [next, error] = std::from_chars(text.data(), text.data() + text.size(), value);
         if (error != std::errc{}) return false;
@@ -201,7 +205,7 @@ bool multitap::wine::attach(std::span<Entry> table, uintptr_t base, const char *
     if (!number(count) || count != table.size()) return false;
     for (unsigned i = 0; i < Calls; ++i) {
         uintptr_t offset;
-        if (!number(slots[i]) || !number(offset) || slots[i] >= count ||
+        if (!number(slots[i]) || !number(offset) || slots[i] >= count || !table[slots[i]] ||
             reinterpret_cast<uintptr_t>(table[slots[i]]) - base != offset) return false;
         for (unsigned j = 0; j < i; ++j)
             if (slots[j] == slots[i]) return false;

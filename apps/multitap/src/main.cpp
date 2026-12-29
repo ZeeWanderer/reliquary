@@ -12,6 +12,8 @@
 import multitap.control;
 import reliquary.activation;
 import reliquary.application;
+import reliquary.jobs;
+import reliquary.settings;
 
 int main(int argc, char **argv)
 {
@@ -49,23 +51,40 @@ int main(int argc, char **argv)
         } else if (!lock.tryLock())
             return 1;
     }
+    reliquary::jobs::DrainOnExit drain;
+    if (!demo) reliquary::startSettings();
     Panel panel(demo, guests, args.isSet("desktop-demo"));
+    // Overlap the settings read and Steam presence probe with QML startup.
+    reliquary::jobs::dispatch();
     if (capture.isEmpty() && bus.isConnected() &&
         !bus.registerObject(path, &panel, QDBusConnection::ExportScriptableSlots))
         return 1;
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+    if (!demo) reliquary::primeSettings();
     engine.loadFromModule("Multitap.Panel", "Main");
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     if (!window) return 1;
     panel.window = window;
+    QTimer snapshot;
     if (!capture.isEmpty()) {
         QTimer::singleShot(12000, &app, [&] { app.exit(1); });
+        snapshot.setSingleShot(true);
+        QObject::connect(&snapshot,&QTimer::timeout,&app,[&] {
+            app.exit(window->grabWindow().save(capture) ? 0 : 1);
+        });
         auto save = [&] {
-            if (!panel.session().value("connected").toBool()) return;
-            QTimer::singleShot(250, &app, [&] { app.exit(window->grabWindow().save(capture) ? 0 : 1); });
+            // Demo contacts arrive independently from the first session.
+            // Wait only for capture. A live window can already show sockets.
+            if (!panel.session().value("connected").toBool() ||
+                panel.filtering() || panel.friends().isEmpty()) {
+                snapshot.stop();
+                return;
+            }
+            if (!snapshot.isActive()) snapshot.start(250);
         };
         QObject::connect(&panel, &Panel::changed, &app, save);
+        QObject::connect(&panel, &Panel::filteringChanged, &app, save);
         save();
     }
     return app.exec();

@@ -9,6 +9,7 @@ ApplicationWindow {
     required property var panel
     readonly property var session: panel.session
     readonly property var people: session.players || []
+    readonly property bool ownsSession: !!session.reserved || people.some(s=>!s.external)
     readonly property bool friendsOnly: !!session.connected &&
         (session.sessions===false || (!!session.desktop && session.desktopSharing===false))
     readonly property bool ready: !!session.ready
@@ -40,8 +41,12 @@ ApplicationWindow {
         previousCount=session.connected ? people.length : -1
     }
     onSessionChanged: if (sheet?.showing) sheet.item.validate(session)
-    function settings() {
+    function settings(order=false) {
         const window=preferences.get()
+        if (order && window.canOrder) {
+            window.checking=false
+            window.ordering=true
+        }
         window.showNormal()
         if (Qt.platform.pluginName==="xcb") window.raise()
         window.requestActivate()
@@ -55,7 +60,7 @@ ApplicationWindow {
     function findFriend() { directory.find() }
     function message(s) { info.text=s; toast.open(); timer.restart() }
     onClosing: event => {
-        if (!panel.demo && !confirmedClose && (people.length || session.reserved)) {
+        if (!panel.demo && !confirmedClose && ownsSession) {
             event.accepted=false
             sheet.get().ask("quit",{})
         } else if (preferences.showing) preferences.item.close()
@@ -88,15 +93,37 @@ ApplicationWindow {
     }
     Legend {
         x: win.margin+4; y: mode.y+10
+        visible: !slotKey.visible
         text: "GAMEPAD MODE"; color: "#e1e1eb"
         font.pixelSize: 12; font.letterSpacing: 1.45; font.weight: Font.Black
         style: Text.Sunken; styleColor: "#82000000"
     }
+    // Looking at the console is enough to catch a missing slot, even before
+    // inviting anyone. Leave a focused game alone. The order page refreshes
+    // its own snapshot while open.
+    Timer {
+        running: win.active && slotKey.checking && !preferences.showing
+        interval: 2500; triggeredOnStart: true; repeat: true
+        onTriggered: win.panel.command({action:"order",game:win.session.game})
+    }
+    CaseKey {
+        id: slotKey
+        objectName: "missingSlot"
+        readonly property bool checking: win.panel.checkSlots && !mode.shared && !!win.session.canOrder &&
+                                         Number(win.session.game)>0 && !win.session.desktop
+        visible: checking && !!win.session.steamOrder?.rows?.some(pad=>pad.unassigned)
+        x: win.margin+4; centerY: mode.y+19; width: Math.min(146,mode.x-x-12)
+        text: "No slot"; glyph: "pad"; ink: "#ffdb9e"
+        hint: "A controller has no Steam slot. Check controller order."
+        onClicked: win.settings(true)
+    }
     PadMode {
         id: mode
         x: bank.x+bank.width-width; y: 131; width: 212; height: 39
-        shared: !!win.session.gamepad?.enabled
-        available: !!win.session.gamepad?.detected
+        shared: !!(win.session.gamepad?.selected ?? win.session.gamepad?.enabled) || !!win.session.gamepad?.armed
+        delivering: !!win.session.gamepad?.active && !!win.session.gamepad?.available
+        interrupted: !!win.session.gamepad?.issue || win.session.gamepad?.live==="reorder"
+        available: shared || !!win.session.gamepad?.detected || !!win.session.gamepad?.canLive || !!win.session.gamepad?.canArm
         onChangeRequested: sheet.get().ask("controller",{})
     }
     Recess {
@@ -153,7 +180,7 @@ ApplicationWindow {
         x: win.width-win.margin-10-width; centerY: win.footerCenter
         glyph: "power"; hint: "End session"; ink: enabled?"#fff0df":"#c4a7b0"
         face: enabled?"#b34449":"#494956"
-        enabled: win.people.length>0 || !!win.session.reserved
+        enabled: win.ownsSession
         onClicked: sheet.get().ask("end",{})
     }
     PopupLoader {

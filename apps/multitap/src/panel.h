@@ -3,23 +3,31 @@
 #include <QHash>
 #include <QObject>
 #include <QPointer>
-#include <QProcess>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QSet>
 #include <QTimer>
 #include <QVariant>
 #include <QWindow>
 #include <functional>
 
+class SessionPipe;
+
 class Panel final : public QObject
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.reliquary.Multitap")
     Q_PROPERTY(QVariantMap session READ session NOTIFY changed)
+    Q_PROPERTY(bool favoritesAvailable READ favoritesAvailable NOTIFY favoritesAvailableChanged)
+    Q_PROPERTY(bool filtering READ filtering NOTIFY filteringChanged)
     Q_PROPERTY(QVariantList friends READ friends NOTIFY filtered)
     Q_PROPERTY(bool experimentalHosting READ experimentalHosting CONSTANT)
     Q_PROPERTY(bool demo READ demo CONSTANT)
     Q_PROPERTY(int startupFilter READ startupFilter WRITE setStartupFilter NOTIFY startupFilterChanged)
-    Q_PROPERTY(QString launchOption READ launchOption CONSTANT)
+    Q_PROPERTY(bool autoGroup READ autoGroup WRITE setAutoGroup NOTIFY autoGroupChanged)
+    Q_PROPERTY(bool checkSlots READ checkSlots WRITE setCheckSlots NOTIFY checkSlotsChanged)
+    Q_PROPERTY(QVariantMap controllerSetup READ controllerSetup NOTIFY controllerSetupChanged)
+    Q_PROPERTY(QString launchOption READ launchOption NOTIFY controllerSetupChanged)
   public:
     struct Environment {
         QString root, helper;
@@ -30,6 +38,8 @@ class Panel final : public QObject
     Panel(bool demo, int guests, bool desktopDemo = false);
     ~Panel() override;
     QVariantMap session() const { return state; }
+    bool favoritesAvailable() const { return settingsLoaded; }
+    bool filtering() const { return pendingFilter; }
     QVariantList friends() const { return visible; }
     bool experimentalHosting() const { return experimental; }
     bool demo() const { return sample; }
@@ -43,6 +53,13 @@ class Panel final : public QObject
     Q_INVOKABLE void launch(const QString &app, const QString &profile);
     int startupFilter() const { return initialFilter; }
     void setStartupFilter(int filter);
+    bool autoGroup() const { return prepareOnLaunch; }
+    void setAutoGroup(bool enabled);
+    bool checkSlots() const { return checkSteamSlots; }
+    void setCheckSlots(bool enabled);
+    QVariantMap controllerSetup() const { return setup; }
+    Q_INVOKABLE void checkControllers();
+    Q_INVOKABLE void configureScope(bool enable);
     QString launchOption() const;
     Q_INVOKABLE bool copyLaunchOption();
     Q_INVOKABLE void copyLink(const QString &token);
@@ -54,7 +71,14 @@ class Panel final : public QObject
   signals:
     void changed();
     void filtered();
+    void filteringChanged();
+    void favoritesAvailableChanged();
     void startupFilterChanged();
+    void autoGroupChanged();
+    void checkSlotsChanged();
+    void initialFilterLoaded();
+    void controllerSetupChanged();
+    void scopeFinished(bool success);
     void refreshing();
     void refreshed();
     void resetDirectory();
@@ -67,8 +91,16 @@ class Panel final : public QObject
     void resetControl();
     QString generation;
     QHash<QString, QDBusMessage> requests;
+    static QString normalize(const QString &input);
     void update();
-    void receive();
+    void setFiltering(bool active);
+    void receive(const QList<QJsonObject> &batch);
+    void sendToHelper(const QVariantMap &request);
+    void directory(const QJsonObject &snapshot);
+    void setAccount(const QString &account);
+    void loadFavorites();
+    void clearDirectory();
+    void completeProbe(bool launching, int pid, bool valid, bool exited, const QString &root);
     Panel(Environment local, bool demo, int guests, bool desktopDemo);
     void probe();
     void attach(int pid);
@@ -79,24 +111,31 @@ class Panel final : public QObject
     void dispatch();
     void confirmLaunch();
     void finishLaunch(const QString &message = {});
-    const Environment environment;
+    Environment environment;
     const bool sample;
     const bool experimental = qgetenv("MULTITAP_EXPERIMENTAL_HOSTING") == "1";
     bool confirmingExit = false;
-    QProcess helper;
+    SessionPipe *helper = nullptr;
+    bool running = false;
     QTimer watchdog{this}, poll{this}, launchDeadline{this};
     bool checking = false, listening = false, dispatchRequested = false;
     qint64 launcherPid = 0;
     int client = 0, attempts = 0, scan = 0;
     QString owner, requestedApp, requestedProfile;
     QStringList arguments;
-    QVariantMap state;
-    struct Friend {
+    QVariantMap state, setup;
+    unsigned checkNumber = 0;
+    struct Contact {
         QVariantMap fields;
-        QString search;
-        bool online, starred;
+        QString search, id;
+        bool online;
     };
-    QList<Friend> source;
+    QList<Contact> source;
+    bool indexing = false;
+    bool preserving = false, filterEdited = false, settingsLoaded = false, pendingFilter = false;
+    bool prepareOnLaunch = false;
+    bool checkSteamSlots = false;
+    quint64 directoryVersion = 0;
     QVariantList visible;
     QSet<QString> stars;
     QString query;

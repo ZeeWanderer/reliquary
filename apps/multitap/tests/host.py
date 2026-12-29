@@ -39,6 +39,7 @@ def run(folder, loss):
             return until(lambda f: "players" in f and check(f["players"]))
 
         roster(lambda players: not players)
+        assert "game-group-requested" not in events
         request("invite",target="1")
         pending=roster(lambda players: players and players[0]["submitted"])["players"][0]
         assert pending["pending"] and pending["url"]
@@ -46,7 +47,7 @@ def run(folder, loss):
             assert events.index("game-group-requested") < events.index("group-request-declined")
             assert events.index("group-request-declined") < events.index("overlay-requested") < events.index("group-ready") < events.index("invite-created")
         else:
-            assert events.index("game-group-requested") < events.index("group-reused") < events.index("invite-created")
+            assert events.index("game-group-requested") < events.index("group-ready") < events.index("invite-created")
             assert "overlay-requested" not in events
         assert events.index("stream-reserved") < events.index("chat-submitted")
         if loss in ("end","exit-game"):
@@ -121,14 +122,21 @@ def partial(folder, missing):
     env = {**os.environ, "MULTITAP_TEST_MISSING": missing, "MULTITAP_DIAGNOSTICS": "0"}
     with subprocess.Popen([sys.argv[1]], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           env=env, text=True) as helper:
-        def frame():
-            return json.loads(helper.stdout.readline())
+        def frame(key="players"):
+            # Heartbeats and directory updates can arrive between any two
+            # roster transitions, including the join and its permission reply.
+            for line in helper.stdout:
+                data = json.loads(line)
+                if key in data:
+                    return data
+                assert data == {"heartbeat": True} or "friends" in data, data
+            raise AssertionError(f"Helper stopped before sending {key}")
 
         def send(action, **fields):
             print(json.dumps(dict(action=action, game="43", **fields)), file=helper.stdin, flush=True)
 
-        assert len(frame()["friends"]) == 2
         status = frame()
+        assert len(frame("friends")["friends"]) == 2
         assert status["connected"] and status["ready"] == (missing != "sessions")
         issue, = status["apiIssues"]
         assert set(issue) == {"feature", "api", "reason"}
