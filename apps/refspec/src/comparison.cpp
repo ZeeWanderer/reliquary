@@ -63,6 +63,8 @@ Patch compare(const QString &path, const Change &file, std::stop_token stop,cons
     if (large && patch.notice.startsWith("Binary")) return pageObjects(path,before,after,stop);
     if (raw.isEmpty() && patch.media.isEmpty() && options.filtered()) return {"No differences with the current whitespace filters."};
     patch.snapshotLimited|=large;
+    patch.baseRoot=path;
+    patch.baseBlob=before;
     return patch;
 }
 

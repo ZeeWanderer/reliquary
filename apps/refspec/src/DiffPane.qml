@@ -5,6 +5,7 @@ import "Materials.js" as Materials
 import QtQuick.Templates as T
 import "Actions.js" as Actions
 import QtQuick.Layouts
+import Refspec.Preview 1.0
 import QtQuick.Dialogs
 import QtQuick.Controls.Basic as Controls
 
@@ -44,12 +45,57 @@ Panel {
     readonly property bool localPatch: source===work && work.section==="changes" &&
                                        work.files[work.file]?.status!=="?"
     readonly property bool canApply: stageable && !filtered && !loading && !work.writing
-    readonly property var rows: paired ? source.split : source.lines
+    readonly property var rows: paired ? reader.split : reader.lines
+    readonly property var gaps: positions.folds || ({})
+    readonly property var tail: gaps[source.lines.length]
+    readonly property bool foldBusy: reader.busy
+    property int failedGap: -1
+    property string foldProblem: ""
+    property var folding: null
+    function fold(id,direction) {
+        if (loading || reader.busy || work.writing) return
+        failedGap=-1
+        rail.stop()
+        reader.reveal(id,direction,options)
+    }
+    FoldReader {
+        id: reader
+        input: view.source.comparison
+        onInputChanged: view.failedGap=-1
+        onRestyleRequested: {
+            view.pending=null
+            reader.reveal(-1,"restyle",view.options)
+        }
+        onFailed: (id,message)=>{ view.failedGap=id; view.foldProblem=message }
+        onReplacing: id=>{
+            const a=view.anchor(true)
+            a.fold=id
+            const r=view.range
+            if (r) {
+                a.begin=view.first(view.rows[r.first])
+                a.end=view.first(view.rows[r.last])
+            }
+            view.folding=a
+        }
+        onReplaced: {
+            const a=view.folding
+            view.folding=null
+            view.markedRow=view.visibleIndex(a.mark)
+            if (view.range) {
+                const lo=view.visibleIndex(a.begin), hi=view.visibleIndex(a.end)
+                view.range=lo<0 || hi<lo ? null : Object.assign({},view.range,{first:lo,last:hi})
+            }
+            if (view.chosen.some(n=>n<0))
+                view.chosen=view.chosen.filter(n=>n>=0 || reader.position(n,0,false)>=0)
+            if (view.startLine<0 && reader.position(view.startLine,0,false)<0) view.startLine=null
+            view.restoreAnchor(a)
+        }
+    }
     readonly property bool keys: visible && !!title && !loading && !Window.window?.popup
     property bool wrap: true
     property int block: 0
     property int hunk: 0
-    readonly property bool reviewHeld: !!media.item?.holding || chosen.length>0 || !!range || saveDialog.visible || rail.scrolling || fileKey.pressed || applyKey.pressed
+    readonly property bool reviewHeld: reader.busy || !!media.item?.holding || chosen.length>0 || !!range || saveDialog.visible || rail.scrolling || fileKey.pressed || applyKey.pressed
     property var chosen: []
     readonly property var selected: new Set(chosen)
     property var range: null
@@ -76,7 +122,7 @@ Panel {
             else view.source.exportPatch(expected,selectedFile)
         }
     }
-    property int startLine: -1
+    property var startLine: null
     property bool startLeft: false
     onTitleChanged: { pending=null; rail?.stop() }
     onRatioChanged: rail?.stop()
@@ -84,8 +130,11 @@ Panel {
     property var pending: null
     property int markedRow: -1
     function part(row,old) { return paired ? (old ? row.before : row.after) : row }
-    function first(row) { return paired ? row.before || row.after : row }
-    readonly property var positions: paired ? source.splitLayout : source.unifiedLayout
+    function first(row) { return paired ? row?.before || row?.after : row }
+    function visibleIndex(line) {
+        return line ? reader.position(line.ordinal,line.pair,paired) : -1
+    }
+    readonly property var positions: paired ? reader.splitLayout : reader.unifiedLayout
     readonly property var blocks: positions.blocks || []
     readonly property var hunks: positions.hunks || []
     readonly property real offset: code.contentY-code.originY
@@ -148,9 +197,19 @@ Panel {
         }
         // Both layouts are indexed by the reader. A wrap or column switch
         // needs no line search and must not take focus from the controls.
-        const index=row=>paired ? row.pair : row.ordinal
-        if (a.layout && a.mark) selectRow(index(a.mark),false)
-        const i=a.layout && a.top ? index(a.top) : lineIndex(a.line,a.old)
+        if (a.layout && a.mark) selectRow(visibleIndex(a.mark),false)
+        restoreAnchor(a)
+    }
+    function restoreAnchor(a) {
+        // If the top row was itself the fold, leave its replacement at the
+        // same pixel. Navigating to the original hunk would hide the reveal.
+        if (a.top?.sign==="@" && a.top.ordinal===a.fold) {
+            restore(a.offset)
+            return
+        }
+        let i=a.layout && a.top ? visibleIndex(a.top) : lineIndex(a.line,a.old)
+        if (i<0 && a.layout && a.top?.contextId<source.lines.length)
+            i=visibleIndex(source.lines[a.top.contextId])
         if (!(i>=0 && i<rows.length)) { restore(a.offset); return }
         code.forceLayout()
         code.positionViewAtIndex(i,ListView.Beginning)
@@ -159,7 +218,9 @@ Panel {
     }
     function display(settings,where=null) {
         const onlyStyle=Object.keys(settings).every(k=>k==="colors" || k==="marks")
-        pending=onlyStyle ? {appearance:true,path:title} : where || anchor()
+        // A style change may require a fresh comparison when syntax inputs
+        // were never loaded. Do not carry projected row numbers across it.
+        pending=onlyStyle && !reader.expanded ? {appearance:true,path:title} : where || anchor()
         work.setDiffOptions(settings)
     }
     function setWrap(value) {
@@ -176,9 +237,12 @@ Panel {
     function pick(ordinal,left,modifiers) {
         code.forceActiveFocus()
         const edit=canApply
-        if ((modifiers & Qt.ShiftModifier) && startLine>=0 && (edit || !paired || left===startLeft)) {
-            const lo=Math.min(startLine,ordinal),hi=Math.max(startLine,ordinal)
-            chosen=source.lines.slice(lo,hi+1).filter(l=>edit ? l.sign==="+" || l.sign==="-" :
+        if ((modifiers & Qt.ShiftModifier) && startLine!==null && (edit || !paired || left===startLeft)) {
+            const lines=edit ? source.lines : reader.lines
+            const a=edit ? startLine : reader.position(startLine,0,false)
+            const b=edit ? ordinal : reader.position(ordinal,0,false)
+            if (a<0 || b<0) return
+            chosen=lines.slice(Math.min(a,b),Math.max(a,b)+1).filter(l=>edit ? l.sign==="+" || l.sign==="-" :
                 l.sign!=="@" && (!paired || !!(left ? l.left : l.right))).map(l=>l.ordinal)
         } else {
             startLine=ordinal
@@ -189,7 +253,7 @@ Panel {
         }
     }
     function copyDiff() {
-        Window.window.browser.copyText(source.lines.map(l=>l.sign==="@" ? l.line : l.sign+l.line).join("\n"))
+        Window.window.browser.copyText(reader.lines.map(l=>l.sign==="@" ? l.line : l.sign+l.line).join("\n"))
     }
     function rangeText() {
         const chunks=[]
@@ -210,7 +274,7 @@ Panel {
     }
     function copySelection() {
         if (range) { Window.window.browser.copyText(rangeText()); return }
-        Window.window.browser.copyText(source.lines.filter(l=>selected.has(l.ordinal)).map(l=>l.line).join("\n"))
+        Window.window.browser.copyText(reader.lines.filter(l=>selected.has(l.ordinal)).map(l=>l.line).join("\n"))
     }
     function locate(error="") {
         prompt.discard=false
@@ -338,7 +402,7 @@ Panel {
             const win=cell.Window.window
             const verb=view.staged ? "unstage" : "stage"
             const label=view.staged ? "Unstage" : "Stage"
-            const canStage=view.canApply
+            const canStage=view.canApply && line.contextId===undefined
             win.showMenu(cell,p,view.title,[
                 view.range && Actions.item("Copy selection",()=>view.copySelection(),"Ctrl+C"),
                 (view.historical || (view.localPatch && !view.filtered)) && Actions.item("Save file patch…",()=>view.savePatch()),
@@ -369,15 +433,15 @@ Panel {
             const pos=body.mapFromItem(code.contentItem,p.x,p.y)
             return body.positionAt(pos.x,pos.y)
         }
-        readonly property int gutter: view.paired ? 77 : 122
+        readonly property int gutter: (view.paired ? 77 : 122)+code.extraWidth
         // Empty sides can retain a previously wrapped TextEdit height
         // after changing layout. Only the side with text sets the row size.
         implicitHeight: dataRow ? Math.max(code.minimumRowHeight,body.implicitHeight+6) : code.minimumRowHeight
         color: chosen ? "#69502b" : mark==="+" ? (view.Window.window?.skin?.["Diff.AddedBG"] || "#18382e") :
                mark==="-" ? (view.Window.window?.skin?.["Diff.DeletedBG"] || "#402629") :
                mark==="@" ? "#203342" : dataRow ? "#111719" : "#151d1e"
-        NumberLabel { text: (view.paired && !cell.leftSide ? cell.dataRow?.right : cell.dataRow?.left) || "" }
-        NumberLabel { visible: !view.paired; x: 46; text: cell.dataRow?.right || "" }
+        NumberLabel { x: code.extraWidth; text: (view.paired && !cell.leftSide ? cell.dataRow?.right : cell.dataRow?.left) || "" }
+        NumberLabel { visible: !view.paired; x: 46+code.extraWidth; text: cell.dataRow?.right || "" }
         Label {
             x: cell.gutter-22; height: 23; mono: true; font.bold: true
             text: cell.chosen && view.canApply ? "✓" : cell.mark==="@" ? "" : cell.mark
@@ -431,13 +495,13 @@ Panel {
                 if (!endCell?.dataRow) return
                 const dest=endCell.characterAt(p)
                 const reverse=index<cell.rowIndex || (index===cell.rowIndex && dest<start)
-                if (!view.range) {view.chosen=[]; view.startLine=-1; code.forceActiveFocus()}
+                if (!view.range) {view.chosen=[]; view.startLine=null; code.forceActiveFocus()}
                 view.range={left:cell.leftSide,first:Math.min(index,cell.rowIndex),last:Math.max(index,cell.rowIndex),
                             begin:reverse ? dest : start,end:reverse ? start : dest}
             }
             onClicked: event=>{
                 if (view.range) return
-                view.selectRow(cell.rowIndex,false)
+                if (cell.dataRow.contextId===undefined) view.selectRow(cell.rowIndex,false)
                 if (!view.loading && !view.work.writing && (view.canApply ? cell.delta : cell.mark!=="@"))
                     view.pick(cell.dataRow.ordinal,cell.leftSide,event.modifiers)
             }
@@ -451,7 +515,8 @@ Panel {
         clip: true; boundsBehavior: Flickable.StopAtBounds
         // Recoloring the same lines must not destroy their delegates.
         readonly property var displayed: view.rows
-        model: displayed.length
+        model: displayed.length+(view.tail ? 1 : 0)
+        readonly property int extraWidth: view.positions.numberInset || 0
         readonly property int minimumRowHeight: 23
         readonly property real page: height-(sideScroll.visible ? sideScroll.height : 0)
         // If all logical rows fit on one page, wrapping alone can produce
@@ -463,7 +528,7 @@ Panel {
         TextMetrics { id: columnMetric; text: "M"; font: metrics.font }
         readonly property real firstWidth: view.paired ? Math.round(width*view.ratio) : width
         readonly property real narrowest: view.paired ? Math.min(firstWidth,width-firstWidth) : width
-        contentWidth: width+(view.wrap ? 0 : Math.max(0, (view.paired ? 108 : 153)+
+        contentWidth: width+(view.wrap ? 0 : Math.max(0, (view.paired ? 108 : 153)+code.extraWidth+
                       columnMetric.advanceWidth*(view.positions.columns || 0)-narrowest))
         flickableDirection: Flickable.AutoFlickIfNeeded
         T.ScrollBar.horizontal: T.ScrollBar {
@@ -481,6 +546,7 @@ Panel {
         footer: Item { height: sideScroll.visible ? sideScroll.height : 0 }
         onDisplayedChanged: {
             rail?.stop()
+            if (view.folding) return
             // A pending discard refers to this exact review, even if the
             // refreshed file occupies the same slot.
             if (prompt.visible && prompt.discard) prompt.close()
@@ -489,7 +555,7 @@ Panel {
                 return
             }
             view.range=null
-            if (!view.pending?.layout) { view.chosen=[]; view.startLine=-1 }
+            if (!view.pending?.layout) { view.chosen=[]; view.startLine=null }
             view.hunk=0; view.block=0; view.markedRow=-1
             contentX=0
             if (view.pending && view.rows.length) Qt.callLater(view.resume)
@@ -499,11 +565,13 @@ Panel {
             id: row
             function cellAt(left) { return left ? before : after }
             readonly property var entry: code.displayed[index]
+            readonly property var line: view.first(entry)
+            readonly property var gap: !entry ? view.tail : line?.sign==="@" ? view.gaps[line.ordinal] : null
             required property int index
             // Slide the text in each column, preserving both gutters and the divider.
             x: code.contentX
             width: code.width
-            height: Math.max(before.implicitHeight,view.paired ? after.implicitHeight : 0)
+            height: gap ? 26 : Math.max(before.implicitHeight,view.paired ? after.implicitHeight : 0)
             Cell {
                 id: before; rowIndex: row.index
                 height: row.height
@@ -515,6 +583,11 @@ Panel {
                 id: after; rowIndex: row.index
                 visible: view.paired; x: before.width; height: row.height
                 width: row.width-x; dataRow: row.entry?.after; leftSide: false
+            }
+            Loader {
+                active: !!row.gap || row.line?.contextId!==undefined
+                anchors.fill: parent
+                sourceComponent: FoldMark { pane: view; gap: row.gap; line: row.line }
             }
             Rectangle {
                 visible: row.index===view.markedRow
@@ -586,7 +659,7 @@ Panel {
             onPaint: {
                 const c=getContext("2d")
                 c.reset()
-                const stride=height/Math.max(1,view.rows.length)
+                const stride=height/Math.max(1,code.count)
                 const w=view.paired ? width/2 : width
                 for (const left of [true,false]) {
                     const runs=(left ? layout.removed : layout.added) || []

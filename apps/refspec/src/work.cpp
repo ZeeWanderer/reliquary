@@ -265,15 +265,20 @@ static QByteArray readLocal(const QString &root, const QString &name)
 
 // The file on disk says nothing about a deleted file or either side of
 // a staged change. Inspect both blob headers in one process before diff.
-static qint64 largestObject(const Runner &git,const QString &left,const QString &right={})
+static qint64 largestObject(const Runner &git,const QString &left,const QString &right,QString &baseBlob)
 {
     QByteArray input;
     for (const auto &id : {left,right})
         if (!id.isEmpty()) input+=id.toUtf8()+'\0';
     if (input.isEmpty()) return 0;
     qint64 size=0;
-    for (const auto &row : git.run({"cat-file","-z","--batch-check=%(objecttype) %(objectsize)"},input).split('\n'))
-        if (row.startsWith("blob ")) size=std::max(size,row.mid(5).toLongLong());
+    const auto rows=git.run({"cat-file","-z","--batch-check=%(objecttype) %(objectsize) %(objectname)"},input).split('\n');
+    for (const auto &row : rows) {
+        if (!row.startsWith("blob ")) continue;
+        const auto fields=row.split(' ');
+        size=std::max(size,fields.value(1).toLongLong());
+        if (!left.isEmpty() && row==rows.first()) baseBlob=QString::fromLatin1(fields.value(2));
+    }
     return size;
 }
 
@@ -367,10 +372,11 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
             if (entry.staged || right.isEmpty()) return pageObjects(git.root,left,right,stop);
             return pageLocal(git.root,entry.path,left,stop);
         };
+        QString baseBlob;
         auto size=entry.staged || right.isEmpty() ? 0 :
             reliquary::git::metadata(git.root,entry.path).size;
         if (size<=diffInputBudget)
-            size=std::max(size,largestObject(git,left,entry.staged ? right : QString{}));
+            size=std::max(size,largestObject(git,left,entry.staged ? right : QString{},baseBlob));
         if (size>diffInputBudget || (size>1024*1024 && (left.isEmpty() || right.isEmpty()))) {
             p.patch=versions();
             verify();
@@ -386,6 +392,8 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
             if (!p.patch.previewLimit.isEmpty() || !p.patch.media.isEmpty()) { verify(); p.raw.clear(); return p; }
             if (p.raw.isEmpty() && prefs.diff.filtered()) p.patch.notice="No differences with the current whitespace filters.";
             p.patch.snapshotLimited=size>1024*1024;
+            p.patch.baseRoot=git.root;
+            p.patch.baseBlob=baseBlob;
             if (!p.patch.rows.isEmpty() && prefs.colors && !p.patch.snapshotLimited) {
                 // A valid small patch can belong to a much larger file.
                 // Optional syntax context must not disable partial staging.
@@ -444,7 +452,8 @@ Patch workingPatch(const QString &root,const QString &id,const Change &change,co
     const auto versions=[&] {
         return change.status=="D" ? pageObjects(root,base,{},stop) : pageLocal(root,change.after,base,stop);
     };
-    const auto size=std::max(reliquary::git::metadata(root,change.after).size,largestObject(git,base));
+    QString baseBlob;
+    const auto size=std::max(reliquary::git::metadata(root,change.after).size,largestObject(git,base,{},baseBlob));
     if (size>diffInputBudget || (size>1024*1024 && (base.isEmpty() || change.status=="D"))) return versions();
     Patch patch;
     try { patch=readDiff(root,args+prefs.diff.arguments()+QStringList{id,"--",path},stop,raw,true); }
@@ -453,6 +462,8 @@ Patch workingPatch(const QString &root,const QString &id,const Change &change,co
     if (raw.isEmpty()) patch.notice="No differences. The working file or display filters may have changed.";
     ComparisonFiles sides;
     patch.snapshotLimited=size>1024*1024;
+    patch.baseRoot=root;
+    patch.baseBlob=baseBlob;
     if (patch.snapshotLimited && patch.notice.startsWith("Binary")) return versions();
     if (prefs.colors && !patch.rows.isEmpty() && !patch.snapshotLimited) {
         try {

@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "foldreader.h"
 #include "testhome.h"
 #ifdef Q_OS_MACOS
 #include "windowcontrols_macos.h"
@@ -306,6 +307,152 @@ int main(int argc,char **argv)
         QTest::keyClick(window,Qt::Key_Q);
         QTest::keyClick(window,Qt::Key_Escape);
         check(ui("search")->property("text").toString().isEmpty());
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="folds") {
+        window->resize(1600,900);
+        QByteArray original;
+        for (int i=1;i<=140;++i) {
+            QByteArray line="    // Frame "+QByteArray::number(i);
+            switch (i) {
+            case 12: line="void Mixer::process(Block& block) {"; break;
+            case 13: line="    const auto channels = block.channels();"; break;
+            case 14: line="    const auto frames = block.frames();"; break;
+            case 15: case 25: case 29: case 100: case 104: line.clear(); break;
+            case 16: line="    float peak = lastPeak;"; break;
+            case 17: line="    for (int ch = 0; ch < channels; ++ch) {"; break;
+            case 18: line="        auto* out = block.data(ch);"; break;
+            case 19: line="        const float gain = gains[ch];"; break;
+            case 20: line="        for (int i = 0; i < frames; ++i) {"; break;
+            case 21: line="            out[i] *= gain;"; break;
+            case 22: line="            peak = std::max(peak, std::abs(out[i]));"; break;
+            case 23: line="        }"; break;
+            case 24: line="    }"; break;
+            case 26: line="    lastPeak = peak;"; break;
+            case 27: line="    meter.setLevel(peak);"; break;
+            case 28: case 103: line="}"; break;
+            case 30: line="void Mixer::reset() {}"; break;
+            case 97: line="void Mixer::setGain(int ch, float gain) {"; break;
+            case 98: line="    if (ch < 0 || ch >= channelCount)"; break;
+            case 99: line="        return;"; break;
+            case 101: line="    gains[ch] = gain;"; break;
+            case 102: line="    notifyListeners(ch);"; break;
+            }
+            original+=line+'\n';
+        }
+        const auto path=QStringLiteral("mixer.cpp");
+        save(path,original);
+        git({"add",path}); git({"commit","-qm","Mixer"});
+        auto edited=original;
+        edited.replace("= lastPeak;","= 0.0f;").replace("setLevel(peak)","setLevel(std::min(peak, 1.0f))")
+              .replace("= gain;\n    notify","= std::clamp(gain, 0.0f, 2.0f);\n    notify");
+        save(path,edited);
+        browser.open(root); wait();
+        click("changesPage"); wait();
+        const auto ui=[&](const QString &name){return visibleChild(window->contentItem(),name);};
+        auto *diff=ui("workDiff");
+        auto *list=ui("patch");
+        check(diff && list && work.lines().size()==27);
+        QTest::qWait(80);
+        const auto contextLine=[&](int number) {
+            auto *reader=diff->findChild<FoldReader *>();
+            check(reader);
+            return reader->lines().value(reader->position(-number,0,false)).toMap();
+        };
+        const auto rows=[&]{return list->property("count").toInt();};
+        const auto fold=[&](const QString &id) {
+            click("fold-"+id);
+            check(QTest::qWaitFor([&]{return !diff->property("foldBusy").toBool();}));
+            QTest::qWait(50);
+            check(diff->property("failedGap").toInt()==-1);
+        };
+        const auto initial=rows();
+        const auto patch=work.patchTarget();
+        check(initial==25 && ui("fold-up-0") && ui("fold-both-9") && ui("fold-down-18"));
+        const auto pos=ui("fold-both-9")->mapToScene(QPointF());
+        shot("folded");
+        fold("both-9");
+        check(rows()==initial+3 && work.patchTarget()==patch);
+        check(ui("diffText--20") && ui("diffText--20")->property("text").toString().contains("frames"));
+        check(ui("fold-close-9") && ui("fold-close-9")->mapToScene(QPointF())==pos);
+        shot("expanded");
+        click("diff-split");
+        check(rows()==initial+6 && ui("fold-close-9"));
+        shot("unified");
+        fold("close-9");
+        check(rows()==initial+3 && ui("fold-both-9"));
+        click("diff-split");
+        fold("down-18");
+        check(rows()==initial+20 && ui("diffText--31"));
+        click("diff-lastChange");
+        check(diff->property("block")==2 && diff->property("hunk")==2);
+        fold("up-18");
+        check(rows()==initial+40);
+        check(contextLine(50)["left"]=="50" && contextLine(51).isEmpty());
+        check(contextLine(78)["left"]=="78" && contextLine(77).isEmpty());
+        click("diff-lastChange");
+        fold("down-27");
+        check(rows()==initial+60);
+        check(contextLine(124)["right"]=="124" && contextLine(125).isEmpty());
+        check(QMetaObject::invokeMethod(list,"positionViewAtBeginning"));
+        QTest::qWait(70);
+        fold("up-0");
+        check(rows()==initial+71 && ui("diffText--1"));
+        click("diff-syntax"); wait();
+        check(QTest::qWaitFor([&]{return !diff->property("foldBusy").toBool();}));
+        check(work.diffOptions()["colors"]==false);
+        check(rows()==initial+71 && ui("fold-close-0") && contextLine(124)["right"]=="124");
+        // Re-read without any syntax inputs to exercise the lazy blob path.
+        click("diff-spaces"); wait();
+        click("diff-spaces"); wait();
+        click("diff-firstChange");
+        fold("both-9");
+        check(ui("diffText--22") && ui("diffText--22")->property("text").toString().contains("std::abs"));
+        click("diff-spaces"); wait();
+        check(!ui("fold-both-9") && !ui("fold-up-0"));
+        click("diff-spaces"); wait();
+        click("diff-firstChange");
+        click("diffCell-13");
+        fold("both-9");
+        click("diff-marks"); wait();
+        check(QTest::qWaitFor([&]{return !diff->property("foldBusy").toBool();}));
+        check(ui("fold-close-9") && ui("diffCell-13")->property("chosen").toBool());
+        check(diff->property("hunk")==1 && ui("applyHunk")->property("text").toString().contains("1 line"));
+        click("diffCell-14");
+        click("applyHunk"); wait();
+        auto staged=original;
+        staged.replace("setLevel(peak)","setLevel(std::min(peak, 1.0f))");
+        check(git({"show",":mixer.cpp"})==staged);
+        for (const auto &file : work.files()) if (file.toMap()["staged"].toBool()) {
+            work.choose(file.toMap()["index"].toInt()); wait(); break;
+        }
+        check(ui("fold-up-0"));
+        fold("up-0");
+        check(ui("diffText--23"));
+        click("applyHunk"); wait();
+        check(git({"show",":mixer.cpp"})==original);
+        git({"stash","push","-qm","Gain"});
+        work.show("stashes"); wait();
+        fold("both-9");
+        check(ui("diffText--20") && !ui("applyHunk"));
+        // A revision with an insertion has different line numbers on each side.
+        // The same omitted text must be anchored to the right line on both.
+        edited.replace("float peak = 0.0f;","float peak = 0.0f;\n    // Apply gain");
+        save(path,edited);
+        git({"commit","-qam","Gain"});
+        click("dashboardPage"); wait();
+        browser.refresh(); wait();
+        browser.select(0); wait();
+        browser.compare(0); wait();
+        diff=ui("review");
+        check(diff);
+        diff->setProperty("expanded",true);
+        QTest::qWait(80);
+        fold("both-10");
+        check(ui("diffCell--20"));
+        const auto line=contextLine(20);
+        check(line["left"]=="20" && line["right"]=="21" && line["line"].toString().contains("frames"));
         window->close();
         return 0;
     }

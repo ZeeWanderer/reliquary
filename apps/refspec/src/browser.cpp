@@ -1,5 +1,6 @@
 #include "browser.h"
 #include "pagereader.h"
+#include "foldreader.h"
 #include "repositories.h"
 #include "workspace.h"
 #include <QClipboard>
@@ -487,6 +488,7 @@ struct Browser::State {
 
 void Browser::configureUi()
 {
+    qmlRegisterType<FoldReader>("Refspec.Preview",1,0,"FoldReader");
     qmlRegisterType<PageReader>("Refspec.Preview",1,0,"PageReader");
     QCoreApplication::setApplicationVersion(REFSPEC_VERSION);
     QQuickStyle::setStyle("Basic");
@@ -911,6 +913,7 @@ bool Browser::boundary() const { return state->details.boundary; }
 QVariantList Browser::files() const { return state->files; }
 int Browser::file() const { return state->tab().file; }
 int Browser::pendingFile() const { return busy() ? state->pendingFile : -1; }
+QVariant Browser::comparison() const { return QVariant::fromValue(state->patch); }
 QVariantList Browser::lines() const { return state->patch.rows; }
 QVariantMap Browser::media() const { return state->patch.media; }
 bool Browser::snapshotLimited() const { return state->patch.snapshotLimited; }

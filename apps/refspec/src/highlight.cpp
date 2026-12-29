@@ -311,9 +311,12 @@ void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
                 columns=qMax(columns,int(text.size()+text.count('\t')*(prefs.tabWidth-1)));
             const auto rich = render(text,lines.value(number-1),theme,prefix,(prefix || suffix) ? text.size()-suffix : 0,leftSide,prefs.marks);
             row.insert("rich",rich);
-            row.insert("ordinal",index);
+            // Display-only context already carries its source identity.
+            if (!row.contains("contextId")) {
+                row.insert("ordinal",index);
+                row.insert("hunk",qMax(0,hunk));
+            }
             row.insert("pair",int(patch.split.size()));
-            row.insert("hunk",qMax(0,hunk));
             rows[index] = row;
             halves.insert(leftSide ? "before" : "after",row);
         }
@@ -338,7 +341,10 @@ void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
             ++i;
         }
     }
-    patch.unifiedLayout=unified.finish(int(rows.size()),columns);
-    patch.splitLayout=split.finish(int(patch.split.size()),columns);
+    // A restyle can change the column count, but never the original hunks.
+    // Keep their gap index and markers shared with the displayed comparison.
+    patch.unifiedLayout.insert(unified.finish(int(rows.size()),columns));
+    patch.splitLayout.insert(split.finish(int(patch.split.size()),columns));
+    if (patch.gaps.isEmpty()) indexContext(patch);
 }
 }

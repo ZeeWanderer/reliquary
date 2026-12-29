@@ -31,6 +31,7 @@ class Workspace final : public QObject {
     Q_PROPERTY(QString operation READ operation NOTIFY filesChanged)
     Q_PROPERTY(int pendingFile READ pendingFile NOTIFY activityChanged)
     Q_PROPERTY(int file READ file NOTIFY previewChanged)
+    Q_PROPERTY(QVariant comparison READ comparison NOTIFY previewChanged)
     Q_PROPERTY(QVariantList lines READ lines NOTIFY previewChanged)
     Q_PROPERTY(QVariantList split READ split NOTIFY previewChanged)
     Q_PROPERTY(QVariantMap unifiedLayout READ unifiedLayout NOTIFY previewChanged)
@@ -85,6 +86,7 @@ public:
     QString operation() const;
     int file() const;
     int pendingFile() const;
+    QVariant comparison() const;
     QVariantList lines() const;
     QVariantList split() const;
     QVariantMap unifiedLayout() const;

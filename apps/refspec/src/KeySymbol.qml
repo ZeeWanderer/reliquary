@@ -18,6 +18,17 @@ Canvas {
         c.beginPath()
         function stroke(x,y,u,v) { c.moveTo(x,y); c.lineTo(u,v) }
         switch (glyph) {
+        case "fold-both":
+            stroke(9,2,9,16)
+            stroke(4.5,6.5,9,2); c.lineTo(13.5,6.5)
+            stroke(4.5,11.5,9,16); c.lineTo(13.5,11.5); break
+        case "fold-close":
+            stroke(4.5,2.5,9,7); c.lineTo(13.5,2.5)
+            stroke(4.5,15.5,9,11); c.lineTo(13.5,15.5); break
+        case "fold-up": case "fold-down":
+            if (glyph==="fold-down") { c.translate(0,18); c.scale(1,-1) }
+            stroke(9,2,9,11); stroke(4.5,6.5,9,2); c.lineTo(13.5,6.5)
+            stroke(3,15,15,15); break
         case "merge":
             stroke(5,5,5,13); c.moveTo(13,5); c.bezierCurveTo(13,10,5,8,5,13)
             for (const [x,y] of [[5,3],[13,3],[5,15]]) { c.moveTo(x+1.8,y); c.arc(x,y,1.8,0,Math.PI*2) }

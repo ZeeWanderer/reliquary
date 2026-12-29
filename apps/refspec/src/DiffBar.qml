@@ -83,7 +83,7 @@ RowLayout {
             entries.push(Actions.item("Copy displayed text",()=>pane.copyDiff(),"",true))
             if ((pane.localPatch && !pane.filtered) || pane.historical)
                 entries.push(Actions.item("Copy file as patch",()=>pane.source.copyPatch()))
-            if (pane.chosen.length) entries.push(Actions.item("Clear selected lines",()=>{ pane.chosen=[]; pane.startLine=-1 }))
+            if (pane.chosen.length) entries.push(Actions.item("Clear selected lines",()=>{ pane.chosen=[]; pane.startLine=null }))
         }
         bar.Window.window.showMenu(more,Qt.point(0,more.height+4),"Comparison",entries)
     }

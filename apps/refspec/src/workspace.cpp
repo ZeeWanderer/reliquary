@@ -638,11 +638,11 @@ struct Workspace::State {
 
     static bool sameReview(const refspec::Preview &a,const refspec::Preview &b)
     {
-        // Conflict drafts can change independently of Git. Syntax inputs are
-        // private to the worker and never determine what the user sees.
+        // The omitted lines are part of the review, even when the visible
+        // patch stayed the same. Use the pinned base without comparing blobs.
         if (a.editable || b.editable || a.wholeFile || b.wholeFile) return false;
         const auto &x=a.patch, &y=b.patch;
-        return a.raw==b.raw && x.notice==y.notice && x.previewLimit==y.previewLimit &&
+        return a.raw==b.raw && x.baseBlob==y.baseBlob && x.notice==y.notice && x.previewLimit==y.previewLimit &&
             x.snapshotLimited==y.snapshotLimited &&
             x.insertions==y.insertions && x.deletions==y.deletions &&
             x.media==y.media && x.rows==y.rows && x.split==y.split &&
@@ -853,6 +853,7 @@ QString Workspace::sequenceProgress() const { return d->snapshot.info.value("pro
 QString Workspace::operation() const { return d->recoveries.value(root()).toString(); }
 int Workspace::file() const { return d->selected; }
 int Workspace::pendingFile() const { return busy() ? d->pendingFile : -1; }
+QVariant Workspace::comparison() const { return QVariant::fromValue(d->preview.patch); }
 QVariantList Workspace::lines() const { return d->preview.patch.rows; }
 QVariantMap Workspace::unifiedLayout() const { return d->preview.patch.unifiedLayout; }
 QVariantMap Workspace::splitLayout() const { return d->preview.patch.splitLayout; }

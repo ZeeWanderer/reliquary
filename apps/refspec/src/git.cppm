@@ -100,6 +100,13 @@ struct PatchSource {
     bool context=false;
 };
 
+// An unfiltered Git gap has identical text on both sides. The old blob
+// identifies that text even when syntax inputs were not requested.
+struct ContextGap {
+    int ordinal, pair, left, right, count;
+    QString range, scope;
+};
+
 struct Patch {
     QString notice;
     QVariantList rows;
@@ -111,6 +118,8 @@ struct Patch {
     // A bounded comparison is a complete result with no actionable patch.
     QString previewLimit;
     bool snapshotLimited = false;
+    QString baseRoot, baseBlob;
+    QList<ContextGap> gaps;
     static Patch oversized() {
         return {.notice="Preview limited to files up to 1 MiB.",.previewLimit="Over 1 MiB",.snapshotLimited=true};
     }
@@ -267,6 +276,19 @@ struct Preferences {
     DiffOptions diff;
     bool operator==(const Preferences &) const = default;
 };
+
+struct FoldState {
+    struct Extent { int down=0, up=0; };
+    QHash<int,Extent> open;
+    QByteArray base;
+    QList<int> ordinals, pairs;
+    QHash<int,int> extraOrdinals, extraPairs;
+    QVariantList lines, split;
+    QVariantMap unifiedLayout, splitLayout;
+};
+void indexContext(Patch &patch);
+FoldState revealContext(const Patch &patch,FoldState state,int ordinal,const QString &direction,
+                        const Preferences &prefs,std::stop_token stop);
 
 QVariantMap sharedIssues(const QString &path);
 void shareIssue(const QString &path,const QString &expected,const QVariantMap &rule,bool remove);

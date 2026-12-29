@@ -28,7 +28,9 @@ Ctrl+click **Fetch**, **Pull** or **Push** to run directly. The shortcuts are Ct
 
 Press **F1** to search shortcuts for the current view. The **☰** menu (F10) opens Settings (Ctrl+,) and SSH identities. You can copy a public key or its fingerprint from `~/.ssh/*.pub`.
 
-**Diff** uses Ctrl+G for a line on either side, Ctrl+Alt+↑ or ↓ for a change and F7 for a hunk. Ctrl+Shift+D opens read-only copies in the two-file diff program from Settings.
+**Diff** shows arrows beside omitted lines. Click ↕ to open a short gap or ↓ and ↑ to reveal up to 20 lines at a time from either end. Click the inward chevrons to fold it back. Both columns move together. This leaves the original hunks intact for staging.
+
+Use Ctrl+G for a line on either side, Ctrl+Alt+↑ or ↓ for a change and F7 for a hunk. Ctrl+Shift+D opens read-only copies in the two-file diff program from Settings.
 
 Large files and patches open in a scrollable reader. Use **Go to byte** to jump to an offset. When a diff would require loading too much data, switch between **Before** and **After**. Hunk actions require a complete editable diff.
 
