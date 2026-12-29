@@ -12,6 +12,11 @@ set_target_properties(multitap_compatibility PROPERTIES AUTOMOC OFF AUTOUIC OFF 
 add_library(multitap_pad STATIC gamepad.cpp)
 target_sources(multitap_pad PUBLIC FILE_SET CXX_MODULES FILES gamepad.cppm)
 
+add_library(multitap_setup STATIC setup.cpp)
+target_sources(multitap_setup PUBLIC FILE_SET CXX_MODULES FILES setup.cppm)
+target_link_libraries(multitap_setup PUBLIC Qt6::Core)
+set_target_properties(multitap_setup PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
+
 # The launch option uses the stock Proton selected by Steam. Keep both
 # products independent of Qt, the Steam SDK and external Proton sources.
 set(proton "${CMAKE_CURRENT_SOURCE_DIR}/../proton")
@@ -30,6 +35,7 @@ set_target_properties(multitap-bridge PROPERTIES PREFIX "" OUTPUT_NAME lsteamcli
     LINK_DEPENDS "${proton}/exports.map" SKIP_BUILD_RPATH YES)
 target_link_options(multitap-bridge PRIVATE "LINKER:--version-script=${proton}/exports.map" "LINKER:-z,defs")
 set(pad_command "multitap-pad/launch$<$<CONFIG:Debug>:d>")
+target_compile_definitions(multitap_setup PRIVATE MULTITAP_LAUNCHER="${pad_command}")
 set(pad_launcher "${PROJECT_BINARY_DIR}/bin/${pad_command}")
 add_custom_command(OUTPUT "${pad_launcher}"
     COMMAND "${CMAKE_COMMAND}" "-Dbridge=$<TARGET_FILE:multitap-bridge>" "-Dlauncher=${pad_launcher}"
@@ -66,6 +72,9 @@ qt_add_resources(multitap icon PREFIX "/" BASE "../resources" FILES ../resources
 target_link_libraries(multitap PRIVATE multitap_control multitap_panel multitap_panelplugin reliquary_activation Qt6::Svg)
 set_source_files_properties(main.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 if(BUILD_TESTING)
+    add_executable(test-multitap-setup ../tests/setup.cpp)
+    target_link_libraries(test-multitap-setup PRIVATE multitap_setup)
+    set_target_properties(test-multitap-setup PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
     add_executable(test-multitap-pads ../tests/pads.cpp)
     target_link_libraries(test-multitap-pads PRIVATE multitap_wine ${CMAKE_DL_LIBS})
     set_target_properties(test-multitap-pads PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
