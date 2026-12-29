@@ -181,7 +181,10 @@ void WindowPlacement::open(QWindow *host, const QString &role, QSize opening)
         auto *settled = new QTimer(this);
         settled->setSingleShot(true);
         settled->setInterval(100);
-        connect(settled, &QTimer::timeout, this, &WindowPlacement::rememberSize);
+        connect(settled, &QTimer::timeout, this, [this] {
+            // Cocoa can report a smaller, hidden content rect after save().
+            if (window && window->isVisible()) rememberSize();
+        });
         connect(host, &QWindow::widthChanged, settled, [settled] { settled->start(); });
         connect(host, &QWindow::heightChanged, settled, [settled] { settled->start(); });
     }
