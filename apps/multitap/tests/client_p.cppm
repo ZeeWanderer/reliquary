@@ -203,6 +203,9 @@ class Client
             notify(receive, 1100029, InputSettings{guest, 0, 0, 1});
         } else if (stage == "reconnect") {
             ++slotsNow.devices[1].handle;
+        } else if (stage == "sparse-order") {
+            std::swap(slotsNow.devices[0], slotsNow.devices[5]);
+            ++slotsNow.revision;
         } else if (stage == "native-only") {
             slotsNow.devices = {};
             slotsNow.types = {34};

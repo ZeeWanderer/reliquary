@@ -244,13 +244,15 @@ class Host
         QJsonArray rows;
         int visible = 0;
         if (order.valid) {
-            int count = 0;
+            // Moving the highest pad into an empty lower slot must leave
+            // the original slot available as a destination for Undo.
+            int count = undoTo + 1;
             auto unassigned = order.types;
             for (int i = 0; i < int(order.devices.size()); ++i) {
                 if (order.devices[i].controller < 0) continue;
                 unassigned[order.devices[i].controller] = 0;
                 ++visible;
-                count = std::max(4, i + 1);
+                count = std::max({count, 4, i + 1});
             }
             for (int i = 0; i < count; ++i) {
                 const auto &slot = order.devices[i];

@@ -38,7 +38,7 @@ def session(start="", missing="", *, automatic=False):
     env = {**os.environ, "MULTITAP_TEST_START": start, "MULTITAP_TEST_MISSING": missing,
            "MULTITAP_DIAGNOSTICS": "1"}
     with TemporaryDirectory() as folder, subprocess.Popen(
-            [sys.argv[1], *(["--auto-group"] if automatic else [])], cwd=folder, env=env, stdin=subprocess.PIPE,
+            [sys.argv[1], *(["--auto-group"] if automatic else [])], cwd=folder, env=dict(env, XDG_RUNTIME_DIR=folder), stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, text=True) as helper:
         yield Session(folder, helper)
         helper.stdin.close()
@@ -111,6 +111,22 @@ with session("existing") as s:
     swapped = s.wait()["steamOrder"]
     assert "changed" in swapped["message"] and "undoFrom" not in swapped
     assert not s.events
+
+# Moving out of the last visible slot must not let the unassigned pad
+# below the list take the place of the undo destination.
+with session("existing") as s:
+    s.wait()
+    s.stage("sparse-order")
+    s.send("order")
+    before = s.wait()["steamOrder"]
+    assert [r["number"] for r in before["rows"]] == [0, 2, 0, 0, 0, 1, 3]
+    s.send("swap", token=before["token"], **{"from": 5, "to": 0})
+    moved = s.wait()["steamOrder"]
+    assert (moved["undoFrom"], moved["undoTo"]) == (0, 5)
+    assert moved["rows"][5]["number"] == 0 and moved["rows"][6]["unassigned"]
+    s.send("swap", token=moved["token"], **{"from": moved["undoFrom"], "to": moved["undoTo"]})
+    restored = s.wait()["steamOrder"]
+    assert restored["rows"] == before["rows"] and "undoFrom" not in restored
 
 # Steam can expose a working local pad with no gamepad index. After a
 # layout change the same pad becomes assignable. Never reuse the old row
