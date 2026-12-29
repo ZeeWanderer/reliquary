@@ -32,14 +32,28 @@ int main()
     auto methods = classify(table);
     CHECK(methods.support().sessions && methods.support().devices == 7);
     CHECK(!methods.support().desktop && !methods.support().create && !methods.support().overlay);
-    CHECK(methods.issues.size() == 5);
+    CHECK(methods.issues.size() == 6);
     CHECK(methods.issues.first().api == "BCreateRemotePlayGroup");
     auto complete = table;
     complete << entry("BCreateRemotePlayGroup", {4}, 1)
              << entry("BStreamingDesktopToRemotePlayTogetherEnabled", {}, 1)
              << entry("SetStreamingDesktopToRemotePlayTogetherEnabled", {1})
-             << entry("UpdateRemotePlayTogetherGroup", {4}) << entry("ShowRemotePlayTogetherUI", {4});
+             << entry("UpdateRemotePlayTogetherGroup", {4}) << entry("ShowRemotePlayTogetherUI", {4})
+             << entry("OnRemotePlayUIMovedController");
     CHECK(classify(complete).issues.isEmpty());
+    auto controllers = table.mid(0, 32);
+    controllers << entry("GetGamepadIndexChangeCounter", {}, 4)
+                << entry("GetControllerIndexForGamepadIndex", {4}, 4)
+                << entry("GetNumConnectedControllers", {}, 4)
+                << entry("GetHandleForGamepadIndex", {4}, 8)
+                << entry("GetActualControllerDetails", {4}, 1);
+    CHECK(!classify(controllers, Service::Controllers).has(PadDetails));
+    controllers.last().reads.append(PadDetailsBytes);
+    controllers << entry("BSwapGamepadIndex", {4, 4, 4}, 1);
+    CHECK(classify(controllers, Service::Controllers).issues.isEmpty());
+    controllers.last().writes = {4, 4};
+    const auto readOnly = classify(controllers, Service::Controllers);
+    CHECK(!readOnly.has(SwapSlots) && readOnly.has(ControllerAt) && readOnly.has(OrderRevision));
     const auto unknown = classify({});
     CHECK(unknown.issues.size() == 1 && unknown.issues.first().api == "IClientRemoteClientManager");
     CHECK(resolve(nullptr, nullptr).issues.size() == 1);
@@ -48,7 +62,7 @@ int main()
     table[4].writes = {4, 36};
     methods = classify(table);
     CHECK(methods[Mouse] == 0 && methods[Invite] == 4 && methods.reversed[Mouse] && methods.reversed[Invite]);
-    CHECK(methods.issues.size() == 5);
+    CHECK(methods.issues.size() == 6);
     const char *reasons[] = {"Unsupported argument layout", "Unsupported reply layout",
                              "Could not verify method name", "Unrecognized call structure",
                              "Unrecognized call structure", "Method not found", "Multiple matches"};

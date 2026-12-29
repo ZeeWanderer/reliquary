@@ -38,7 +38,7 @@ add_custom_command(OUTPUT "${pad_launcher}"
 add_custom_target(multitap-launcher DEPENDS "${pad_launcher}")
 
 add_executable(multitap-steam worker.cpp steam.cpp)
-target_sources(multitap-steam PRIVATE FILE_SET CXX_MODULES FILES steam.cppm events_p.cppm client_p.cppm roster_p.cppm pads_p.cppm)
+target_sources(multitap-steam PRIVATE FILE_SET CXX_MODULES FILES steam.cppm events_p.cppm interface_p.cppm client_p.cppm roster_p.cppm pads_p.cppm)
 target_link_libraries(multitap-steam PRIVATE multitap_pad multitap_local multitap_compatibility Qt6::Core ${CMAKE_DL_LIBS})
 set_target_properties(multitap-steam PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON DEBUG_POSTFIX d)
 

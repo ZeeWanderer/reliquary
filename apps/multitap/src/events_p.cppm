@@ -1,12 +1,30 @@
 module;
 #include <cstddef>
 #include <cstdint>
+#include <array>
 module multitap.steam:events_p;
 
 namespace multitap
 {
 using Id = std::uint64_t;
 using Number = std::uint32_t;
+
+// Steam's emulated slots and the game's native action handles are separate.
+// Handles are used only for change detection and never leave the helper.
+struct SteamOrder {
+    struct Slot {
+        int controller = -1;
+        Id handle = 0;
+        bool operator==(const Slot &) const = default;
+    };
+    std::array<Slot, 16> devices{};
+    // Indexed by physical controller, including those with no gamepad slot.
+    std::array<int, 16> types{};
+    Number revision = 0;
+    int connected = -1;
+    bool valid = false;
+    bool operator==(const SteamOrder &) const = default;
+};
 
 #pragma pack(push, 1)
 struct Player {

@@ -44,13 +44,22 @@ const Signature signatures[] = {
     {Gamepad, "SetPerUserControllerInputEnabled", {36, 1}, 0, "Gamepad access"},
     {UpdateGroup, "UpdateRemotePlayTogetherGroup", {4}, 0, "Group updates"},
     {Show, "ShowRemotePlayTogetherUI", {4}, 0, "Steam overlay"},
+    {Moved, "OnRemotePlayUIMovedController", {}, 0, "Controller order"},
+    {OrderRevision, "GetGamepadIndexChangeCounter", {}, 4, "Controller order"},
+    {ControllerAt, "GetControllerIndexForGamepadIndex", {4}, 4, "Controller order"},
+    {ControllerCount, "GetNumConnectedControllers", {}, 4, "Controller count"},
+    {SwapSlots, "BSwapGamepadIndex", {4, 4, 4}, 1, "Controller order"},
+    {SlotHandle, "GetHandleForGamepadIndex", {4}, 8, "Controller model"},
+    {PadDetails, "GetActualControllerDetails", {4}, 1, "Controller model"},
 };
 static_assert(std::size(signatures) == MethodCount);
 
-Methods unavailable(const char *reason)
+Methods unavailable(Service service, const char *reason)
 {
     Methods result;
-    result.issues.append({"Session management", "IClientRemoteClientManager", reason});
+    if (service == Service::Controllers)
+        result.issues.append({"Controller order", "IClientControllerSerialized", reason});
+    else result.issues.append({"Session management", "IClientRemoteClientManager", reason});
     return result;
 }
 
@@ -128,7 +137,7 @@ struct Image {
     }
 };
 
-Wrapper observe(const Image &image, const ZydisDecoder &decoder, Address pc)
+Wrapper observe(const Image &image, const ZydisDecoder &decoder, Address pc, Service service)
 {
     Wrapper result;
     const auto end = image.bound(pc);
@@ -144,7 +153,8 @@ Wrapper observe(const Image &image, const ZydisDecoder &decoder, Address pc)
         const auto &dst = args[0];
         if (ins.mnemonic == ZYDIS_MNEMONIC_LEA && args[1].mem.base == ZYDIS_REGISTER_RIP) {
             const auto name = image.label(pc + args[1].mem.disp.value);
-            if (name == "IClientRemoteClientManager") result.scoped = true;
+            if (name == (service == Service::Controllers ? "IClientControllerSerialized" : "IClientRemoteClientManager"))
+                result.scoped = true;
             else if (!name.isEmpty()) {
                 if (dst.reg.value == ZYDIS_REGISTER_R8) {
                     result.names.insert(name);
@@ -184,7 +194,7 @@ Wrapper observe(const Image &image, const ZydisDecoder &decoder, Address pc)
 }
 }
 
-Methods classify(const QList<Wrapper> &table)
+Methods classify(const QList<Wrapper> &table, Service service)
 {
     Methods methods;
     QHash<QByteArray, QSet<int>> claims;
@@ -201,8 +211,9 @@ Methods classify(const QList<Wrapper> &table)
         ++dispatches[w.dispatch];
         if (w.writer) ++writers[w.writer];
     }
-    if (independent <= table.size() / 2) return unavailable("Could not verify the method table");
+    if (independent <= table.size() / 2) return unavailable(service, "Could not verify the method table");
     for (const auto &signature : signatures) {
+        if ((signature.key >= OrderRevision) != (service == Service::Controllers)) continue;
         const auto reject = [&](const char *reason) {
             methods.issues.append({signature.feature, signature.name, reason});
         };
@@ -223,6 +234,7 @@ Methods classify(const QList<Wrapper> &table)
         }
         QList<int> reply{1};
         if (signature.result) reply.append(signature.result);
+        if (signature.key == PadDetails) reply.append(PadDetailsBytes);
         if (w.reads != reply) {
             reject("Unsupported reply layout");
             continue;
@@ -242,23 +254,25 @@ Methods classify(const QList<Wrapper> &table)
     return methods;
 }
 
-Methods resolve(void *factory, void *manager)
+Methods resolve(void *factory, void *manager, Service service)
 {
+    const auto failed = [service](const char *reason) { return unavailable(service, reason); };
     Dl_info origin{};
-    if (!manager) return unavailable("Interface unavailable");
-    if (!dladdr(factory, &origin)) return unavailable("Could not identify the Steam library");
+    if (!manager) return failed("Interface unavailable");
+    if (!dladdr(factory, &origin)) return failed("Could not identify the Steam library");
     Image image{reinterpret_cast<Address>(origin.dli_fbase), {}, {}, {}, {}};
     dl_iterate_phdr(Image::collect, &image);
     const auto table = read<Address>(reinterpret_cast<Address>(manager));
     if (!image.tables.contains(table - sizeof(Address), sizeof(Address)))
-        return unavailable("Unrecognized method table");
+        return failed("Unrecognized method table");
     const auto type = read<Address>(table - sizeof(Address));
+    const auto expected = service == Service::Controllers ? "30IClientControllerSerializedMap" : "29IClientRemoteClientManagerMap";
     if (!image.tables.contains(type, 2 * sizeof(Address)) ||
-        image.label(read<Address>(type + sizeof(Address))) != "29IClientRemoteClientManagerMap")
-        return unavailable("Unexpected interface type");
+        image.label(read<Address>(type + sizeof(Address))) != expected)
+        return failed("Unexpected interface type");
     ZydisDecoder decoder;
     if (!ZYAN_SUCCESS(ZydisDecoderInit(&decoder, ZYDIS_MACHINE_MODE_LONG_64, ZYDIS_STACK_WIDTH_64)))
-        return unavailable("Could not initialize the instruction decoder");
+        return failed("Could not initialize the instruction decoder");
     QList<Wrapper> wrappers;
     for (auto loc = table; image.tables.contains(loc, sizeof(Address)); loc += sizeof(Address)) {
         const auto entry = read<Address>(loc);
@@ -269,11 +283,11 @@ Methods resolve(void *factory, void *manager)
                 !image.code.contains(read<Address>(loc + sizeof(Address)))) break;
             wrappers.append(Wrapper{});
         } else {
-            wrappers.append(observe(image, decoder, entry));
+            wrappers.append(observe(image, decoder, entry, service));
         }
-        if (wrappers.size() > 512) return unavailable("Method table exceeds the supported size");
+        if (wrappers.size() > 512) return failed("Method table exceeds the supported size");
     }
-    return classify(wrappers);
+    return classify(wrappers, service);
 }
 
 Support Methods::support() const

@@ -10,6 +10,7 @@ module;
 
 module multitap.steam:client_p;
 import :events_p;
+import :interface_p;
 import multitap.local;
 import multitap.compatibility;
 
@@ -27,28 +28,15 @@ struct GameInfo {
 static_assert(sizeof(GameInfo) == 24);
 constexpr int Immediate = 4;
 
-struct Interface {
-    void *object = nullptr;
-
-    template <typename R, typename... A> R call(int slot, A... args) const
-    {
-        using Function = R (*)(void *, A...);
-        if (!object || slot < 0) return R();
-        const auto entry = (*static_cast<void ***>(object))[slot];
-        if (!entry) return R();
-        return reinterpret_cast<Function>(entry)(object, args...);
-    }
-};
-
 class Client
 {
-    Interface client, user, friends, manager, remote;
+    Interface client, user, friends, manager, remote, controllers;
     int pid = 0;
     int pipe = 0, handle = 0;
     bool (*next)(int, Callback *) = nullptr;
     void (*release)(int) = nullptr;
 
-    Methods methods;
+    Methods methods, orderMethods;
 
     bool availableApi(bool present, const char *api, const char *feature = "Session management")
     {
@@ -70,9 +58,15 @@ class Client
         manager.object = engine.call<void *>(56, pipe);
         methods = resolve(reinterpret_cast<void *>(factory), manager.object);
         support = methods.support();
+        // The versioned engine returns a pipe-specific controller interface.
+        // Do not initialize Steam Input, activate a layout or reset slots.
+        controllers.object = engine.call<void *>(66, pipe);
+        orderMethods = resolve(reinterpret_cast<void *>(factory), controllers.object, Service::Controllers);
+        methods.issues.append(orderMethods.issues);
     }
 
   public:
+    static unsigned controllerEndpoint(Number app) { return app; }
     Support support;
     const QList<ApiIssue> &issues() const { return methods.issues; }
     Id self = 0;
@@ -153,6 +147,46 @@ class Client
     // Both calls serialize a 32-bit AppID. A zero key can create a
     // different group from the one Steam looks up for the game overlay.
     Number group(Number app) const { return manager.call<Number>(methods[Group], app); }
+    bool hasSessions() const { return remote.call<Number>(0) != 0; }
+    bool canReadOrder() const { return orderMethods.has(OrderRevision) && orderMethods.has(ControllerAt); }
+    bool canSwap() const { return canReadOrder() && orderMethods.has(SwapSlots) && methods.has(Moved); }
+    SteamOrder order() const
+    {
+        SteamOrder result;
+        if (!canReadOrder()) return result;
+        result.revision = controllers.call<Number>(orderMethods[OrderRevision]);
+        if (orderMethods.has(ControllerCount))
+            result.connected = controllers.call<int>(orderMethods[ControllerCount]);
+        unsigned seen = 0;
+        for (unsigned i = 0; i < result.devices.size(); ++i) {
+            auto &slot = result.devices[i];
+            slot.controller = controllers.call<int>(orderMethods[ControllerAt], i);
+            if (slot.controller == -1) continue;
+            if (unsigned(slot.controller) >= result.devices.size() || (seen & (1u << slot.controller))) return {};
+            seen |= 1u << slot.controller;
+            if (orderMethods.has(SlotHandle)) slot.handle = controllers.call<Id>(orderMethods[SlotHandle], i);
+        }
+        if (orderMethods.has(PadDetails)) {
+            // GetActualControllerDetails uses Steam's internal controller
+            // type at byte 48, not the ISteamInput type. Keep no device IDs.
+            for (unsigned i = 0; i < result.types.size(); ++i) {
+                std::array<unsigned char, PadDetailsBytes> details{};
+                if (!controllers.call<bool>(orderMethods[PadDetails], i, details.data()) || details[60] != 1)
+                    continue;
+                int type = 0;
+                std::memcpy(&type, details.data() + 48, sizeof(type));
+                result.types[i] = type > 0 ? type : -1;
+            }
+        }
+        result.valid = result.revision == controllers.call<Number>(orderMethods[OrderRevision]);
+        return result;
+    }
+    bool swap(Number revision, unsigned from, unsigned to) const
+    {
+        if (!canSwap() || !controllers.call<bool>(orderMethods[SwapSlots], revision, from, to)) return false;
+        manager.call<void>(methods[Moved]);
+        return true;
+    }
     bool create(Number app) const { return manager.call<bool>(methods[Create], app); }
     void publish(Number id) const { manager.call<void>(methods[UpdateGroup], id); }
     // A private stream can exist before anyone joins. Use the public Remote

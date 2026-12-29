@@ -13,8 +13,11 @@ export namespace multitap
 // Symbolic keys, never positions in the Steam interface.
 enum Method {
     StreamPlayer, Stop, Create, Group, Available, Invite, Cancel, DesktopEnabled,
-    Desktop, PlayerSession, Keyboard, Mouse, Gamepad, UpdateGroup, Show, MethodCount
+    Desktop, PlayerSession, Keyboard, Mouse, Gamepad, UpdateGroup, Show, Moved,
+    OrderRevision, ControllerAt, ControllerCount, SwapSlots, SlotHandle, PadDetails, MethodCount
 };
+enum class Service { RemotePlay, Controllers };
+constexpr int PadDetailsBytes = 84;
 
 struct Support {
     bool sessions = false, desktop = false, create = false, overlay = false, publish = false;
@@ -47,6 +50,6 @@ struct Wrapper {
     QList<int> writes, reads;
 };
 
-Methods classify(const QList<Wrapper> &table);
-Methods resolve(void *factory, void *manager);
+Methods classify(const QList<Wrapper> &table, Service service = Service::RemotePlay);
+Methods resolve(void *factory, void *manager, Service service = Service::RemotePlay);
 }
