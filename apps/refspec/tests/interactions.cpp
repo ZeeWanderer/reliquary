@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "pagereader.h"
 #include "testhome.h"
 #ifdef Q_OS_MACOS
 #include "windowcontrols_macos.h"
@@ -164,21 +165,38 @@ int main(int argc,char **argv)
         const auto ready=[&] {
             check(work.error().isEmpty() && item("operationState")->property("text")=="READY");
         };
-        const auto limited=[&](const QString &part) {
+        const auto paged=[&] {
             ready();
             check(work.lines().isEmpty() && work.split().isEmpty() && work.patchTarget().isEmpty());
-            check(!work.previewLimit().isEmpty() && work.summary().contains(part));
-            check(item("diffSummary")->property("text")==work.previewLimit());
+            check(work.previewLimit().isEmpty() && work.media()["type"]=="paged");
+            check(QTest::qWaitFor([&]{return !item("pagedReview")->property("loading").toBool();}));
+            check(item("pagedReview")->property("problem").toString().isEmpty());
+            return item("pagedText")->property("text").toString();
         };
         window->resize(1600,850);
-        save("a-large",QByteArray(1024*1024+1,'a'));
+        const auto first=QByteArray(4095,'a')+"€"+QByteArray(4093,'b')+"\r\n🎵é\r\n";
+        save("a-large",first+QByteArray(1024*1024,'c')+"last byte");
         save("b-text","ordinary\n");
         save("c-lines",QByteArray("line\n").repeated(8001));
-        save("d-long",QByteArray(16385,'x'));
+        const auto record=QByteArray("{\"body\":\"")+QByteArray(24156,'x')+"\"}";
+        save("d-long.jsonl",record+"\n");
         save("e-image",QByteArray("a\0b",3));
         press("changesPage");
         check(work.file()==index("a-large"));
-        limited("1 MiB");
+        check(paged().startsWith(QString::fromUtf8(first).replace("\r\n","\n")));
+        // Guard bytes move split UTF-8 and CRLF into the preceding block.
+        auto *reader=item("pagedReview")->findChild<PageReader *>();
+        check(reader && reader->byteOffset(0,4096)==4098 && reader->byteOffset(1,4094)==4095);
+        check(reader->byteOffset(2,2)==4 && reader->byteOffset(2,3)==6 && reader->byteOffset(2,4)==8);
+        press("pageEnd");
+        check(paged().endsWith("last byte"));
+        auto atEnd=[&] {
+            auto *viewport=item("pageViewport");
+            const auto visibleEnd=viewport->property("contentY").toReal()+viewport->height();
+            check(qAbs(visibleEnd-viewport->property("contentHeight").toReal())<1);
+            check(item("pagedReview")->property("at")==item("pagedReview")->property("bytes"));
+        };
+        atEnd();
         check(item("openOriginal")->isEnabled() && !item("diff-external")->isEnabled());
         check(item("changePosition")->property("fullText")=="File 1/5");
         check(item("hunkPosition")->property("fullText")=="Untracked");
@@ -187,9 +205,12 @@ int main(int argc,char **argv)
         ready();
         check(work.file()==index("b-text") && work.lines().size()==1 && work.previewLimit().isEmpty());
         check(!visibleChild(window->contentItem(),"openOriginal"));
-        press("path-0"); limited("1 MiB");
-        press("path-2"); limited("8,000");
-        press("path-3"); limited("16 KiB");
+        press("path-0"); check(!paged().contains("last byte"));
+        press("path-2"); ready();
+        check(work.lines().size()==8001 && work.lines().last().toMap()["right"]=="8001");
+        press("path-3"); ready();
+        check(work.lines().size()==1 && work.lines().first().toMap()["line"]==QString::fromUtf8(record));
+        shot("record");
         check(item("diff-external")->isEnabled());
         press("path-4"); ready();
         check(item("diffSummary")->property("text")=="+3 B");
@@ -229,6 +250,62 @@ int main(int argc,char **argv)
         work.choose(index("c-lines")); wait();
         check(work.file()==index("c-lines") && work.lines().size()==1);
         check(work.files().size()==6 && work.error().isEmpty());
+
+        // Exercise the Git object path and a generated patch which cannot
+        // be materialized as a single row. Require the end of both.
+        git({"add","a-large"});
+        work.refresh(); wait();
+        work.choose(index("a-large")); wait();
+        check(paged().startsWith(QString::fromUtf8(first).replace("\r\n","\n")));
+        press("pageEnd");
+        check(paged().endsWith("last byte"));
+        atEnd();
+        save("score.txt",QByteArray(4*1024*1024+1,'t')+"spooled end\n");
+        work.refresh(); wait();
+        work.choose(index("score.txt")); wait();
+        check(paged().contains("diff --git"));
+        press("pageEnd");
+        check(paged().endsWith("spooled end\n"));
+        atEnd();
+        // A very large modified file exposes its two sources, with no
+        // hunk target. The old index blob must still be accessible.
+        QFile modified("score.txt");
+        check(modified.open(QIODevice::WriteOnly));
+        check(modified.write(QByteArray(12288,'v'))==12288);
+        check(modified.seek(33*1024*1024) && modified.write("large end")==9);
+        modified.close();
+        work.refresh(); wait();
+        check(paged().startsWith("vvv"));
+        auto *viewport=item("pageViewport");
+        viewport->setProperty("contentY",viewport->property("contentHeight").toReal()-viewport->height());
+        check(QTest::qWaitFor([&]{return item("pagedReview")->property("center").toReal()>0;}));
+        const auto sideWidth=item("pageSide")->width();
+        press("pageSide");
+        check(paged()=="first\n");
+        check(item("pageSide")->width()==sideWidth);
+        press("pageSide");
+        check(paged().startsWith("vvv"));
+
+        // An untracked sparse file must not be scanned, indexed or staged.
+        constexpr qint64 end=qint64(1)<<40;
+        QFile sparse("sparse");
+        check(sparse.open(QIODevice::WriteOnly));
+        check(sparse.write(QByteArray(12288,'z'))==12288);
+        check(sparse.seek(end/2) && sparse.write(QByteArray(4096,'m'))==4096);
+        check(sparse.seek(end-4096) && sparse.write(QByteArray(4096,'t'))==4096);
+        sparse.close();
+        work.refresh(); wait();
+        work.choose(index("sparse")); wait();
+        check(paged().startsWith("zzz") && item("pagedReview")->property("bytes").toLongLong()==end);
+        auto *jump=item("byteOffset");
+        jump->forceActiveFocus();
+        jump->setProperty("text",QString::number(end/2));
+        QTest::keyClick(window,Qt::Key_Return);
+        check(paged().contains(QString(4096,'m')));
+        press("pageEnd");
+        check(paged().endsWith(QString(4096,'t')));
+        atEnd();
+        check(item("pagedReview")->property("at").toLongLong()==end);
         return 0;
     }
     if (pressure) {

@@ -15,6 +15,7 @@ RowLayout {
         if (textDiff) return pane.source.summary
         if (pane.limited) return pane.source.previewLimit
         const media=pane.source.media
+        if (media.type==="paged") return media.mode
         if (media.type==="gitlink") return "Submodule"
         if (media.sides?.length===2) {
             const delta=media.sides[1].size-media.sides[0].size

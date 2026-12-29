@@ -14,7 +14,7 @@ import :process_p;
 namespace refspec {
 QStringList DiffOptions::arguments() const
 {
-    QStringList args{"--unified="+QString::number(full ? 8000 : std::clamp(context,1,100))};
+    QStringList args{"--unified="+QString::number(full ? 1000000000 : std::clamp(context,1,100))};
     if (spaces) args << "--ignore-space-change" << "--ignore-blank-lines";
     if (cr) args << "--ignore-cr-at-eol";
     return args;
@@ -38,26 +38,32 @@ Patch compare(const QString &path, const Change &file, std::stop_token stop,cons
         return {file.oldMode==file.mode ? "Renamed without changes to content."
                                         : "File mode changed from "+file.oldMode+" to "+file.mode+"."};
 
-    constexpr int maxBlob = 1024*1024;
-    const bool added = file.status=="A";
-    const bool removed = file.status=="D";
-    for (const auto &id : {file.oldId,file.id}) {
-        if (id==file.oldId ? added : removed) continue;
+    const bool added=file.status=="A", removed=file.status=="D";
+    const auto before=added ? QString{} : file.oldId, after=removed ? QString{} : file.id;
+    bool large=false;
+    for (const auto &id : {before,after}) {
+        if (id.isEmpty()) continue;
         bool ok = false;
         const auto size = git.line({"cat-file","-s",id}).toLongLong(&ok);
         if (!ok || size<0) throw std::runtime_error("Cannot read the revision size.");
-        if (size>maxBlob) return Patch::oversized();
+        large|=size>1024*1024;
+        if (size>diffInputBudget || ((added || removed) && large))
+            return pageObjects(path,before,after,stop);
     }
-
     if (added || removed)
-        return parsePatch(git.read({"cat-file","blob",added ? file.id : file.oldId},maxBlob),added,removed,stop);
+        return parsePatch(git.read({"cat-file","blob",added ? file.id : file.oldId}),added,removed,stop);
 
-    // Object IDs only. Display names are neither pathspecs nor command arguments.
-    const auto data = git.read(QStringList{"diff","--no-ext-diff","--no-textconv","--no-color",
+    const auto args=QStringList{"diff","--no-ext-diff","--no-textconv","--no-color",
         "--no-color-moved","--output-indicator-new=+","--output-indicator-old=-",
-        "--output-indicator-context= "}+options.arguments()+QStringList{file.oldId,file.id,"--"},3*maxBlob);
-    if (data.isEmpty() && options.filtered()) return {"No differences with the current whitespace filters."};
-    return parsePatch(data,false,false,stop);
+        "--output-indicator-context= "}+options.arguments()+QStringList{file.oldId,file.id,"--"};
+    QByteArray raw;
+    Patch patch;
+    try { patch=readDiff(path,args,stop,raw,false); }
+    catch (const LargePatch &) { return pageObjects(path,before,after,stop); }
+    if (large && patch.notice.startsWith("Binary")) return pageObjects(path,before,after,stop);
+    if (raw.isEmpty() && patch.media.isEmpty() && options.filtered()) return {"No differences with the current whitespace filters."};
+    patch.snapshotLimited|=large;
+    return patch;
 }
 
 Patch coloredCompare(const QString &path, const Change &file, const Preferences &prefs, std::stop_token stop)
@@ -108,7 +114,7 @@ Patch coloredCompare(const QString &path, const Change &file, const Preferences 
         patch.media=mediaPreview(readSides(path,file,stop),file.status=="A",file.status=="D");
     }
     if (patch.rows.isEmpty()) return patch;
-    const auto sides=prefs.colors ? readSides(path,file,stop) : ComparisonFiles{};
+    const auto sides=prefs.colors && !patch.snapshotLimited ? readSides(path,file,stop) : ComparisonFiles{};
     decorate(patch,sides.left,sides.right,path+"/"+displayPath(file.before),path+"/"+displayPath(file.after),prefs,stop);
     return patch;
 }
@@ -156,13 +162,19 @@ QByteArray revisionPatch(const QString &root,const QString &base,const QString &
 
 Patch parsePatch(const QByteArray &data, bool added, bool removed, std::stop_token stop)
 {
+    // Avoid building and then discarding thousands of row maps for a
+    // line-dense file. The append guard below also covers a final partial line.
+    constexpr qsizetype rowBudget=16384;
+    if (data.count('\n')>rowBudget+8 && !data.contains('\0'))
+        return pageBytes(data,added,removed);
     Patch patch;
     int left = 1, right = 1;
     auto append = [&](char sign, const QByteArray &bytes) {
         if (stop.stop_requested()) throw std::runtime_error("Read cancelled.");
-        if (patch.rows.size()>=8000 || bytes.size()>16384) {
-            patch={.notice="Preview limited to 8,000 lines and 16 KiB per line.",
-                   .previewLimit=bytes.size()>16384 ? "Line > 16 KiB" : "Over 8,000 lines"};
+        // Keep the rich model bounded. The byte reader retains the complete
+        // input instead of creating an enormous delegate or dropping rows.
+        if (patch.rows.size()>=rowBudget || bytes.size()>65536) {
+            patch=pageBytes(data,added,removed);
             return false;
         }
         QString oldNumber, number;
@@ -198,7 +210,7 @@ Patch parsePatch(const QByteArray &data, bool added, bool removed, std::stop_tok
 
     static const QRegularExpression hunk(R"(^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@)");
     bool inHunk = false;
-    // Stop parsing at the row budget without allocating a list for every line.
+    // Parse in place without allocating a list for every line.
     for (qsizetype offset=0;offset<data.size();) {
         const auto end=data.indexOf('\n',offset);
         const auto line=data.mid(offset,end<0 ? -1 : end-offset);

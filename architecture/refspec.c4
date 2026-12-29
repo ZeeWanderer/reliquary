@@ -442,6 +442,10 @@ diff refspec 'Refspec — proposed Git desktop' {
         when 'Navigation or presentation' {
           refspec.diffView -> refspec.frame 'Locate the changed block or numbered line. Keep the file and comparison endpoints'
         }
+        when 'Paged content' {
+          refspec.diffView -> refspec.reads 'Seek in the displayed file, revision or patch by byte offset'
+          refspec.reads -> refspec.diffView 'Publish only the current window. Retry a changed source through Refresh'
+        }
         when 'Context or whitespace' {
           refspec.diffView -> refspec.reads 'Recompute the bounded preview. Restore the numbered line when present'
           refspec.reads -> refspec.diffView 'Return signed lines, split pairs and explicit filter state'

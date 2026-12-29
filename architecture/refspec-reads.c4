@@ -156,10 +156,12 @@ views {
     refspecApp.workPage -> refspecApp.workspace 'Choose a path and side. Hold the last comparison and block writes to it'
     refspecApp.workspace -> refspecApp.workingGit 'Cancel the old read. Verify the file and index before and after the new read'
     refspecApp.workingGit -> refspecApp.patch 'Build a bounded preview. A small diff can still fit when its full file does not'
-    refspecApp.patch -> refspecApp.workspace 'Return the comparison or its limit. Drop cancelled results'
+    refspecApp.patch -> refspecApp.workspace 'Return rich rows, a paged source or an encoding warning. Drop cancelled results'
     alt {
-      when 'Preview limit' {
-        refspecApp.workspace -> refspecApp.workPage 'Show the limit at the file. Drop partial rows. Keep navigation and any valid whole-file actions'
+      when 'Paged source' {
+        refspecApp.workspace -> refspecApp.workPage 'Show the file, a unified patch or switchable versions. Keep only valid whole-file actions'
+        refspecApp.workPage -> refspecApp.pages 'Scroll, drag the rail, jump to a byte or choose a side. Cancel prior demand'
+        refspecApp.pages -> refspecApp.workPage 'Anchor the next window at the visible character. Show a local error and request refresh if the file changed'
         refspecApp.workPage -> refspecApp.tools 'Open the actual working copy in the editor on request'
       }
       when 'File changed or read failed' {

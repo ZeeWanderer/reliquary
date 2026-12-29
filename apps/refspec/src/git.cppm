@@ -291,6 +291,13 @@ Details workingChanges(const QString &root,const QString &id,std::stop_token sto
 Patch workingPatch(const QString &root,const QString &id,const Change &change,const Preferences &prefs,std::stop_token stop);
 Details stashDetails(const QString &path, const QVariantMap &stash, std::stop_token stop);
 Patch coloredCompare(const QString &path, const Change &file, const Preferences &prefs, std::stop_token stop);
+// Resolve just the byte window requested by the preview surface on an I/O worker.
+struct PageWindow {
+    QVariantMap view;
+    // TextEdit reports UTF-16 positions. Only non-identity blocks need a map.
+    QList<QList<quint16>> byteOffsets;
+};
+PageWindow readPage(const QVariantMap &media,int side,qint64 offset,int radius,std::stop_token stop);
 QVariantMap syntaxOptions();
 struct ComparisonFiles { QByteArray left, right; };
 QVariantMap mediaPreview(const ComparisonFiles &sides,bool added,bool removed);
@@ -315,6 +322,12 @@ void readNetwork(Snapshot &snapshot,const Runner &git,const QString &action);
 QString synchronize(const Snapshot &snapshot,const Command &command,const Runner &git);
 void checkLocation(const Runner &git, const Location &seen);
 QByteArray localDiff(const Runner &git, const Entry &entry,const DiffOptions &options);
+inline constexpr qint64 diffInputBudget=32*1024*1024;
+Patch pageBytes(const QByteArray &bytes,bool added,bool removed);
+Patch pageLocal(const QString &root,const QByteArray &path,const QString &base,std::stop_token stop);
+Patch pageObjects(const QString &root,const QString &before,const QString &after,std::stop_token stop);
+struct LargePatch {};
+Patch readDiff(const QString &root,const QStringList &args,std::stop_token stop,QByteArray &raw,bool worktree);
 Patch parsePatch(const QByteArray &data, bool added, bool removed, std::stop_token stop);
 void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
               const QString &before, const QString &after, const Preferences &prefs, std::stop_token stop);

@@ -28,16 +28,17 @@ Panel {
     readonly property var options: work.diffOptions
     readonly property int contextLines: options.contextLines || 3
     readonly property bool mediaPreview: !!source.media?.type
+    readonly property bool paged: source.media?.type==="paged"
     readonly property var entry: source.files[source.file] || ({})
     readonly property string fileKind: ({"?":"Untracked",A:"Added",D:"Deleted",M:"Modified",
                                          R:"Renamed",T:"Type change",C:"Copied"})[entry.status] || ""
     readonly property string readError: source===work ? work.previewError : source.error
     readonly property bool limited: !!source.previewLimit
-    readonly property bool editOriginal: limited && localControls && !staged && !!entry.name && entry.status!=="D"
+    readonly property bool editOriginal: (limited || paged) && localControls && !staged && !!entry.name && entry.status!=="D"
     // A partial action must never enlarge its scope just because a text
     // comparison was filtered, failed or hit a limit.
     readonly property bool wholeFile: localControls && !!entry.path && !entry.conflict &&
-                                      (!stageable || mediaPreview) && !readError
+                                      (!stageable || (mediaPreview && !paged)) && !readError
     readonly property bool filtered: !mediaPreview && (!!options.ignoreSpaces || !!options.ignoreCR)
     readonly property bool loading: source.busy
     readonly property bool localPatch: source===work && work.section==="changes" &&
@@ -48,7 +49,7 @@ Panel {
     property bool wrap: true
     property int block: 0
     property int hunk: 0
-    readonly property bool reviewHeld: chosen.length>0 || !!range || saveDialog.visible || rail.scrolling || fileKey.pressed || applyKey.pressed
+    readonly property bool reviewHeld: !!media.item?.holding || chosen.length>0 || !!range || saveDialog.visible || rail.scrolling || fileKey.pressed || applyKey.pressed
     property var chosen: []
     readonly property var selected: new Set(chosen)
     property var range: null
@@ -607,7 +608,9 @@ Panel {
         anchors.fill: code
         active: view.mediaPreview
         visible: active
-        sourceComponent: MediaReview { pane: view }
+        sourceComponent: view.paged ? pages : images
+        Component { id: pages; PageReview { pane: view } }
+        Component { id: images; MediaReview { pane: view } }
     }
     Column {
         anchors.centerIn: code; width: Math.max(0,code.width-36); spacing: 12

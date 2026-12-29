@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "pagereader.h"
 #include "repositories.h"
 #include "workspace.h"
 #include <QClipboard>
@@ -9,6 +10,7 @@
 #include <QSaveFile>
 #include <QFont>
 #include <QQuickWindow>
+#include <QtQml/qqml.h>
 #include <QQuickStyle>
 #include <QGuiApplication>
 #include <QPointer>
@@ -485,6 +487,7 @@ struct Browser::State {
 
 void Browser::configureUi()
 {
+    qmlRegisterType<PageReader>("Refspec.Preview",1,0,"PageReader");
     QCoreApplication::setApplicationVersion(REFSPEC_VERSION);
     QQuickStyle::setStyle("Basic");
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);

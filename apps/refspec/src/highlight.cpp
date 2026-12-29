@@ -132,7 +132,7 @@ struct Syntax {
             if (timer.hasExpired(1500)) break;
             auto end = bytes.indexOf('\n',offset);
             if (end<0) end = bytes.size();
-            if (end-offset>16384) break;
+            if (end-offset>65536) break;
             const auto text = QByteArrayView(bytes).sliced(offset,end-offset);
             offset = end+1;
             const int i = doc.checkpoints.size();

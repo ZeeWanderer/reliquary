@@ -687,7 +687,8 @@ struct Workspace::State {
         const auto background=quiet ? unsigned(page=="changes" ? Events::Files : Events::Stash) : 0u;
         const auto prefs=refspec::Preferences(ui.diffOptions());
         const bool reuse=quiet && selected>=0 && page=="changes" && error.isEmpty() &&
-            !preview.editable && !preview.wholeFile && !preview.patch.rows.isEmpty();
+            !preview.editable && !preview.wholeFile &&
+            (!preview.patch.rows.isEmpty() || preview.patch.media.value("type")=="paged");
         read([this,path=root,prefs,where=position(),page,start,quiet,observed=events,
               reuse,priorEntry=reuse ? snapshot.entries.at(selected) : refspec::Entry{},priorLocation=snapshot.location,
               priorRows=files,shown=preview](std::stop_token token) {

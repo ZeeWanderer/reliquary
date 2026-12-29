@@ -2077,7 +2077,7 @@ int main(int argc,char **argv)
         save(file,QByteArray(4*1024*1024+1,'x'));
         work.refresh(); wait();
         choose(file);
-        check(work.lines().isEmpty() && work.previewLimit().contains("4 MiB"));
+        check(work.lines().isEmpty() && work.previewLimit().isEmpty() && work.media()["mode"]=="Unified diff");
         check(work.snapshotLimited() && work.error().isEmpty() && work.patchTarget().isEmpty());
         git({"restore","--worktree","--",file});
         work.show("dashboard"); wait();

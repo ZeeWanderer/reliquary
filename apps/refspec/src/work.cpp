@@ -16,6 +16,7 @@ module;
 module refspec.git;
 import :command_p;
 import reliquary.git;
+import reliquary.git.metadata;
 
 namespace refspec {
 namespace {
@@ -25,10 +26,6 @@ struct OutputLimit : std::runtime_error { using std::runtime_error::runtime_erro
 struct FileLimit : std::runtime_error {
     FileLimit() : std::runtime_error("Preview limited to files up to 1 MiB.") {}
 };
-Patch oversizedDiff()
-{
-    return {.notice="This diff exceeds the 4 MiB preview limit.",.previewLimit="Diff > 4 MiB",.snapshotLimited=true};
-}
 }
 QString cleanMessage(QString message)
 {
@@ -234,14 +231,20 @@ Snapshot scan(const QString &path, const QString &section, std::stop_token stop,
     return result;
 }
 
-QByteArray localDiff(const Runner &git, const Entry &entry,const DiffOptions &options)
+static QStringList diffArguments(const Entry &entry,const DiffOptions &options)
 {
     QStringList args{"diff","--no-ext-diff","--no-textconv","--no-renames","--no-color","--no-color-moved",
                      "--src-prefix=a/","--dst-prefix=b/","--full-index","--no-relative",
                      "--output-indicator-new=+","--output-indicator-old=-","--output-indicator-context= "};
     args << options.arguments();
     if (entry.staged) args << "--cached";
-    return git.run(args << "--" << localName(entry.path));
+    return args << "--" << localName(entry.path);
+}
+
+QByteArray localDiff(const Runner &git, const Entry &entry,const DiffOptions &options)
+{
+    // Mutations require the complete patch and still fail closed on overflow.
+    return git.run(diffArguments(entry,options));
 }
 
 static QByteArray readLocal(const QString &root, const QString &name)
@@ -258,6 +261,20 @@ static QByteArray readLocal(const QString &root, const QString &name)
     if (input.error()!=QFile::NoError) throw std::runtime_error("Cannot read this file.");
     if (bytes.size()>1024*1024) throw FileLimit{};
     return bytes;
+}
+
+// The file on disk says nothing about a deleted file or either side of
+// a staged change. Inspect both blob headers in one process before diff.
+static qint64 largestObject(const Runner &git,const QString &left,const QString &right={})
+{
+    QByteArray input;
+    for (const auto &id : {left,right})
+        if (!id.isEmpty()) input+=id.toUtf8()+'\0';
+    if (input.isEmpty()) return 0;
+    qint64 size=0;
+    for (const auto &row : git.run({"cat-file","-z","--batch-check=%(objecttype) %(objectsize)"},input).split('\n'))
+        if (row.startsWith("blob ")) size=std::max(size,row.mid(5).toLongLong());
+    return size;
 }
 
 ComparisonFiles readSides(const Snapshot &state,int index,std::stop_token stop)
@@ -343,21 +360,33 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
         }
     } else {
         QByteArray before, after;
+        const auto left=entry.status=="A" || entry.status=="?" ? QString{} :
+                        (entry.staged ? snapshot.location.head : QString{})+":"+name;
+        const auto right=entry.status=="D" ? QString{} : ":"+name;
+        const auto versions=[&] {
+            if (entry.staged || right.isEmpty()) return pageObjects(git.root,left,right,stop);
+            return pageLocal(git.root,entry.path,left,stop);
+        };
+        auto size=entry.staged || right.isEmpty() ? 0 :
+            reliquary::git::metadata(git.root,entry.path).size;
+        if (size<=diffInputBudget)
+            size=std::max(size,largestObject(git,left,entry.staged ? right : QString{}));
+        if (size>diffInputBudget || (size>1024*1024 && (left.isEmpty() || right.isEmpty()))) {
+            p.patch=versions();
+            verify();
+            return p;
+        }
         if (entry.status=="?") {
             after = local();
             if (!p.patch.previewLimit.isEmpty()) { verify(); return p; }
             p.patch = parsePatch(after,true,false,stop);
         } else {
-            try { p.raw = localDiff(git,entry,prefs.diff); }
-            catch (const OutputLimit &) {
-                verify();
-                p.patch=oversizedDiff();
-                return p;
-            }
-            p.patch = parsePatch(p.raw,false,false,stop);
-            if (!p.patch.previewLimit.isEmpty()) { verify(); p.raw.clear(); return p; }
+            try { p.patch=readDiff(git.root,diffArguments(entry,prefs.diff),stop,p.raw,true); }
+            catch (const LargePatch &) { p.patch=versions(); }
+            if (!p.patch.previewLimit.isEmpty() || !p.patch.media.isEmpty()) { verify(); p.raw.clear(); return p; }
             if (p.raw.isEmpty() && prefs.diff.filtered()) p.patch.notice="No differences with the current whitespace filters.";
-            if (!p.patch.rows.isEmpty() && prefs.colors) {
+            p.patch.snapshotLimited=size>1024*1024;
+            if (!p.patch.rows.isEmpty() && prefs.colors && !p.patch.snapshotLimited) {
                 // A valid small patch can belong to a much larger file.
                 // Optional syntax context must not disable partial staging.
                 const auto context = [&](bool old) -> QByteArray {
@@ -379,8 +408,8 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
             try {
                 const auto sides=entry.status=="?" ? ComparisonFiles{{},after} : readSides(snapshot,index,stop);
                 p.patch.media=mediaPreview(sides,entry.status=="?" || entry.status=="A",entry.status=="D");
-            } catch (const FileLimit &) { p.patch=Patch::oversized(); }
-              catch (const OutputLimit &) { p.patch=Patch::oversized(); }
+            } catch (const FileLimit &) { p.patch=versions(); }
+              catch (const OutputLimit &) { p.patch=versions(); }
         }
         const auto path = git.root+"/"+name;
         decorate(p.patch,before,after,path,path,prefs,stop);
@@ -411,12 +440,21 @@ Patch workingPatch(const QString &root,const QString &id,const Change &change,co
                      "--src-prefix=a/","--dst-prefix=b/","--output-indicator-new=+","--output-indicator-old=-",
                      "--output-indicator-context= "};
     QByteArray raw;
-    try { raw=git.run(args+prefs.diff.arguments()+QStringList{id,"--",path}); }
-    catch (const OutputLimit &) { return oversizedDiff(); }
-    auto patch=parsePatch(raw,false,false,stop);
+    const auto base=change.status=="A" ? QString{} : id+":"+path;
+    const auto versions=[&] {
+        return change.status=="D" ? pageObjects(root,base,{},stop) : pageLocal(root,change.after,base,stop);
+    };
+    const auto size=std::max(reliquary::git::metadata(root,change.after).size,largestObject(git,base));
+    if (size>diffInputBudget || (size>1024*1024 && (base.isEmpty() || change.status=="D"))) return versions();
+    Patch patch;
+    try { patch=readDiff(root,args+prefs.diff.arguments()+QStringList{id,"--",path},stop,raw,true); }
+    catch (const LargePatch &) { return versions(); }
+    if (!patch.media.isEmpty()) return patch;
     if (raw.isEmpty()) patch.notice="No differences. The working file or display filters may have changed.";
     ComparisonFiles sides;
-    if (prefs.colors && !patch.rows.isEmpty()) {
+    patch.snapshotLimited=size>1024*1024;
+    if (patch.snapshotLimited && patch.notice.startsWith("Binary")) return versions();
+    if (prefs.colors && !patch.rows.isEmpty() && !patch.snapshotLimited) {
         try {
             if (change.status!="A") sides.left=git.run({"cat-file","blob",id+":"+path},{},false,false,1024*1024);
             sides.right=readLocal(root,path);

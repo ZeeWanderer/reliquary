@@ -161,7 +161,7 @@ int main(int argc,char **argv)
     check(browser.summary().startsWith("Binary"));
     browser.compare(file("large"));
     ready();
-    check(browser.summary().contains("1 MiB"));
+    check(browser.media()["type"]=="paged" && browser.previewLimit().isEmpty());
     browser.compare(file("side"));
     ready();
     check(browser.summary()=="+0   −1");
