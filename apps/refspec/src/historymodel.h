@@ -36,6 +36,7 @@ public:
     // A fractional first row preserves partial scrolls without knowing the view's density.
     Q_INVOKABLE void visit(qreal first,int last);
     Q_INVOKABLE qreal rowOffset() const;
+    Q_INVOKABLE bool awaitingCount() const;
     Q_INVOKABLE void retry();
 signals:
     void extentChanged();

@@ -325,6 +325,7 @@ void HistoryModel::visit(qreal first,int last)
     d->plan();
 }
 qreal HistoryModel::rowOffset() const { return d->offset; }
+bool HistoryModel::awaitingCount() const { return d->counting; }
 void HistoryModel::retry()
 {
     d->error.clear();

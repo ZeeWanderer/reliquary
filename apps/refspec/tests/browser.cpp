@@ -172,10 +172,19 @@ int main(int argc,char **argv)
     const auto rowHeight=view->property("rowHeight").toReal();
     check(rowHeight>0);
     const auto scroll=[&](int index) {
+        // The model can publish its full count one layout before the rail
+        // can actually reach it. Exercise the same range a user can drag.
+        check(QTest::qWaitFor([&] {
+            return !view->property("restoring").toBool() &&
+                qAbs(view->property("contentHeight").toReal()-rowHeight*browser.history()->rowCount())<1;
+        }));
         const auto top=view->property("originY").toReal();
         const auto y=qBound(0.,rowHeight*index,view->property("contentHeight").toReal()-view->height());
         check(view->setProperty("contentY",top+y));
-        check(QTest::qWaitFor([&]{return !browser.history()->row(index).isEmpty();}));
+        if (!QTest::qWaitFor([&]{return !browser.history()->row(index).isEmpty();}))
+            qFatal("History row %d missing. Target %.0f, viewport %.0f, model %.0f, restoring %d, error %s",
+                   index,y,view->property("contentY").toReal()-view->property("originY").toReal(),
+                   browser.history()->rowOffset()*rowHeight,view->property("restoring").toBool(),qPrintable(browser.history()->problem()));
         check(browser.history()->row(index)["id"].toByteArray()==ids.at(index));
         check(browser.history()->cached().size()<=6*128);
         check(qAbs(view->property("contentY").toReal()-top-y)<1.);
@@ -201,6 +210,7 @@ int main(int argc,char **argv)
         QTest::qWait(80);
         check(window->grabWindow().save(qEnvironmentVariable("REFSPEC_SHOTS")+"/middle.png"));
     }
+    const auto beforeSearch=view->property("contentY").toReal()-view->property("originY").toReal();
     browser.search("message","On server only");
     ready();
     check(browser.history()->rowCount()==1 && browser.commit()["subject"]=="On server only");
@@ -208,6 +218,9 @@ int main(int argc,char **argv)
     browser.clearSearch();
     ready();
     check(QTest::qWaitFor([&]{return browser.history()->total()==ids.size();}));
+    check(QTest::qWaitFor([&] {
+        return qAbs(view->property("contentY").toReal()-view->property("originY").toReal()-beforeSearch)<1;
+    }));
     // Pin a real range while the refs move. Every page must still belong
     // to the original revision walk until the range is released.
     auto *panel=window->findChild<QQuickItem *>("historyPanel");

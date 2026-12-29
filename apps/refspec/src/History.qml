@@ -102,6 +102,7 @@ Panel {
     readonly property int last: Math.max(browser.selected,rangeEnd)
     function includes(index) { return first>=0 && index>=first && index<=last }
     function pick(index,compare,extend=false) {
+        cancelRestore()
         table.pending=-1
         table.forceActiveFocus()
         const id=timeline.row(index).id
@@ -119,6 +120,7 @@ Panel {
     }
     function seek(index,center=false) {
         if (!timeline || !table.count) return
+        cancelRestore()
         rail.stop()
         index=Math.max(0,Math.min(table.count-1,index))
         table.positionViewAtIndex(index,center ? ListView.Center : ListView.Contain)
@@ -134,6 +136,9 @@ Panel {
     Connections {
         target: history.timeline
         function onDataChanged() { Qt.callLater(history.finishSeek) }
+        function onExtentChanged() {
+            if (table.restoring) Qt.callLater(history.restore)
+        }
     }
     readonly property bool reading: table.activeFocus
     property alias draft: match.text
@@ -148,12 +153,21 @@ Panel {
         const y=Math.max(0,table.contentY-table.originY)
         timeline.visit(y/table.rowHeight,Math.floor((y+table.height)/table.rowHeight))
     }
+    function cancelRestore() {
+        if (!table.restoring) return
+        table.restoring=false
+        Qt.callLater(reportViewport)
+    }
     function restore() {
         if (!timeline || !visible) return
         if (!table.restoring) { reportViewport(); return }
         rail.stop()
         table.forceLayout()
-        rail.seek(timeline.rowOffset()*table.rowHeight)
+        // The first page can arrive well before the revision count. Seeking
+        // now would overwrite a deeper saved position with that page's end.
+        const y=timeline.rowOffset()*table.rowHeight
+        if (y>rail.travel && timeline.awaitingCount()) return
+        rail.seek(y)
         table.restoring=false
         reportViewport()
     }
@@ -161,6 +175,7 @@ Panel {
     Connections {
         target: history.browser
         function onRevealRow(row) {
+            history.cancelRestore()
             rail.stop()
             table.positionViewAtIndex(row,ListView.Center)
             table.forceActiveFocus()
@@ -388,7 +403,11 @@ Panel {
         Keys.onReturnPressed: if (history.browser.files.length) { history.browser.compare(0); history.review() }
         delegate: HistoryRow { history: table.panel; width: table.width; height: table.rowHeight }
     }
-    Rail { id: rail; objectName: "historyRail"; view: table }
+    Rail {
+        id: rail; objectName: "historyRail"; view: table
+        onVerticalInput: history.cancelRestore()
+        onScrollingChanged: if (scrolling) history.cancelRestore()
+    }
     Key {
         anchors.centerIn: parent; visible: !!history.timeline?.problem
         text: "Retry loading history"; hint: history.timeline?.problem || ""
