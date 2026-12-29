@@ -1,6 +1,7 @@
 add_subdirectory(src)
 
 if(BUILD_TESTING)
+    add_subdirectory(lab)
     add_test(NAME multitap_pads COMMAND test-multitap-pads)
     add_test(NAME multitap_pad_launch COMMAND Python3::Interpreter -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/pad_launch.py")
