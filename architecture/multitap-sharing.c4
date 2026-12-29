@@ -1,0 +1,208 @@
+// Deferred investigation. The supported route uses the launch adapter.
+// The current implementation and its limitations remain in multitap.c4.
+diff primaryController 'Multitap · Share the existing first controller' {
+  description 'Deferred option for a future launch-independent connection to one existing player. The current implementation uses the Proton launch adapter. A normal session stays in Separate.'
+  add {
+    playingGame = system 'Running game' {
+      #proposed
+      description 'The game decides which controller to poll and whether to consume native Steam Input actions, gamepad state or another input API.'
+    }
+    extend multitap {
+      sharing = component 'Sharing request and lifetime' {
+        #proposed
+        metadata { apollo 'multitap:runtime-integration' }
+        description 'Own one request per game instance. Separate the requested mode, route availability and confirmed delivery. Never start a second route to compensate for missing evidence. A restart with the same Steam app ID is a new instance.'
+      }
+      inputRoute = component 'Game input capability' {
+        #proposed
+        description 'Select by observed API and capabilities. Require a matching runtime contract, the current game instance and evidence of actual first-controller reads. A library being present or a controller being visible is insufficient.'
+      }
+      connectionTrial = component 'Runtime connection under evaluation' {
+        #proposed
+        description 'Unresolved feasibility gate. A candidate must support normal launches, a passive original-read check, cancellation at every step and shutdown without leaving the game stopped. Keep the debugger experiment and the optional launch adapter as independent comparisons. No automatic fallback.'
+      }
+      sources = component 'Eligible controller identities' {
+        #proposed
+        description 'Join physical or emulated controller identities to the current Remote Play roster. Preserve the distinction between native handles, gamepad indices, Remote Play sessions and people. Reject ambiguous ownership. Publish immutable, expiring snapshots with game, focus, order and permission generations.'
+      }
+      nativeInput = component 'Steam Input action reads' {
+        #proposed
+        description 'Use the action handle and kind supplied by the game. Only read that same action on eligible sources using the same interface and active context. No name lookup, manifest or binding edits. An inactive action, mismatched mode or unsupported input kind contributes nothing.'
+      }
+      padState = component 'Gamepad state reads' {
+        #proposed
+        metadata { contract 'apps/multitap/src/xinput.cppm' tests 'apps/multitap/tests/pads.cpp' }
+        description 'The offline XInput contract requires one active API, a current game and grant, matching slot and reverse mapping, and a verified primary. Live delivery is unproven. Preserve disconnected results, controller capabilities and vibration. Keep the packet number stable for identical merged state. Treat SDL and other paths as separate capabilities.'
+      }
+      combine = component 'Controller state for player one' {
+        #proposed
+        description 'Preserve the original read unless all guards hold. Combine held buttons, keep each stick with its owner until neutral and take the strongest trigger. Cancel opposed directions only on a known physical D-pad. Never invent relationships between opaque actions. Never feed a combined result back into the sources.'
+      }
+      delivery = component 'Controller test result' {
+        #proposed
+        description 'Separate pads identified, permitted sources active, shared state returned and visible game response. Count guests separately from devices. Keep only bounded counts, timing and reasons for a missed check. No raw input, player names, device identifiers or game identifiers in copied results.'
+      }
+    }
+    multitap.ui.guests.modeKeys -> multitap.sharing 'Confirm Shared or Separate for this session'
+    multitap.control -> multitap.sharing 'Use the same mode request and result as the console'
+    multitap.session -> multitap.sharing 'Supply current game identity and end events'
+    multitap.pads -> multitap.sources 'Publish confirmed guest permissions and their expiry'
+    multitap.sharing -> multitap.inputRoute 'Check one running game on an explicit request'
+    multitap.inputRoute -> multitap.compatibility 'Check each input family and its runtime contract independently'
+    multitap.inputRoute -> multitap.connectionTrial 'Require reversible access to the running game before mixing'
+    multitap.connectionTrial -> playingGame 'Verify original reads, graceful stop and unchanged order with sharing off'
+    multitap.inputRoute -> multitap.sources 'Select one destination and one route generation'
+    multitap.sources -> steamClient 'Correlate current controllers, slots and Remote Play sessions'
+    playingGame -> multitap.nativeInput 'Read an action on a Steam controller'
+    playingGame -> multitap.padState 'Read an emulated gamepad state'
+    multitap.nativeInput -> steamClient 'Read the original action for the requested controller and eligible peers'
+    multitap.padState -> steamClient 'Correlate emulated gamepad slots where Steam provides a mapping'
+    multitap.sources -> multitap.combine 'Supply current authorization and original destination identity'
+    multitap.nativeInput -> multitap.combine 'Present values for one requested action'
+    multitap.padState -> multitap.combine 'Present original controller states from one poll'
+    multitap.nativeInput -> multitap.delivery 'Count the final returned action after rechecking eligibility'
+    multitap.padState -> multitap.delivery 'Count the final returned gamepad state after rechecking eligibility'
+    multitap.delivery -> multitap.ui.settingsWindow.controllerOrder 'Report independent activity, overlap and receipt'
+    multitap.sharing -> multitap.ui.fascia.glass 'Distinguish waiting, sharing and paused input'
+  }
+  views {
+    dynamic view multitapHandoff {
+      variant sequence
+      title 'Multitap · Give one player control in Separate'
+      description 'Keep separate input and guest permissions. An emulated slot and a native controller handle are independent.'
+      multitap.ui.settingsWindow.steamOrder -> multitap.session 'Request controller order and available game inputs for this game'
+      alt 'How the game consumes controllers' {
+        when 'Steam slot assigned' {
+          multitap.ui.settingsWindow.steamOrder -> multitap.session 'Make first, move to an empty slot or swap'
+          multitap.session -> multitap.client 'Verify the current roster and order. Swap once and check both slots'
+          multitap.session -> multitap.ui.settingsWindow.steamOrder 'Show observed order. Offer undo while the same assignment and group remain'
+        }
+        when 'No slot, game reads native actions and adapter available' {
+          multitap.ui.settingsWindow.steamOrder -> multitap.pads 'Choose a single permitted controller by current identity'
+          multitap.pads -> multitap.nativeInput 'Use only the chosen source for primary reads. Never combine or change Steam order'
+          multitap.nativeInput -> playingGame 'Return that controller’s value until Take back, expiry, revocation, order change or session end'
+        }
+        else {
+          multitap.ui.settingsWindow.steamOrder -> steamClient 'Open the active game layout only on request. Keep existing native bindings'
+          multitap.session -> multitap.ui.settingsWindow.steamOrder 'Refresh the order until Steam assigns a slot. Never pretend an unassigned pad can be swapped'
+        }
+      }
+    }
+    dynamic view multitapConnectionTrial {
+      variant sequence
+      title 'Multitap · Qualify a runtime connection before enabling it'
+      description 'Proposed acceptance path. A cooperative fixture or a game launched with the optional adapter cannot qualify an ordinary launch.'
+      multitap.sharing -> multitap.inputRoute 'Check only the current, explicitly selected game instance. Separate stays in effect'
+      multitap.inputRoute -> multitap.compatibility 'Validate input API and data layout, preserving unrelated capabilities on failure'
+      alt 'Can this game be observed safely on an ordinary launch?' {
+        when 'No verified runtime path or uncertain contract' {
+          multitap.inputRoute -> multitap.sharing 'Report unavailable without starting an experiment or changing game state'
+        }
+        else {
+          multitap.inputRoute -> multitap.connectionTrial 'Start passive verification with a bounded lifetime and a cancellation path'
+          playingGame -> multitap.connectionTrial 'Observe a real first-controller read. Return the unmodified result'
+          alt 'Read and lifecycle evidence' {
+            when 'Correct instance, one consumption path, stable destination and verified cleanup' {
+              multitap.connectionTrial -> multitap.inputRoute 'Report a qualified capability for this instance only'
+              multitap.inputRoute -> multitap.sources 'Request a fresh policy before considering any guest input'
+            }
+            else {
+              multitap.connectionTrial -> multitap.inputRoute 'Cancel on error, timeout, restart, ambiguity or helper loss. Preserve original input'
+              multitap.inputRoute -> multitap.sharing 'Report the failed stage and stay in Separate'
+            }
+          }
+        }
+      }
+    }
+    dynamic view multitapSharingUX {
+      variant sequence
+      title 'Multitap · Start and stop sharing'
+      description 'Use the existing keys and the single Settings window. A normal launch does no extra input work. No game names or command lines are required to request sharing.'
+      multitap.session -> multitap.sharing 'Observe the current game or idle Steam'
+      multitap.ui.settingsWindow.setup -> multitap.sharing 'Read status without starting a reader, changing launch options or creating a group'
+      multitap.sharing -> multitap.ui.settingsWindow.setup 'Idle shows Shared controller. During play use the actual title and observed input support'
+      alt 'One explicit request' {
+        when 'Shared before launch' {
+          multitap.ui.guests.modeKeys -> multitap.sharing 'Confirm Share once. Arm the next game for five minutes'
+          multitap.session -> multitap.sharing 'Consume once on the first game launch. Expiry, Separate or Steam loss cancels'
+        }
+        when 'Shared during play' {
+          multitap.ui.guests.modeKeys -> multitap.sharing 'Confirm sharing for this running game'
+        }
+        else {
+          multitap.control -> multitap.sharing 'Submit the same request against the current instance'
+        }
+      }
+      multitap.sharing -> multitap.inputRoute 'Require a supported, reversible game-facing input path'
+      alt 'Capability and ownership' {
+        when 'No usable path, ambiguous destination or failed startup' {
+          multitap.inputRoute -> multitap.sharing 'Leave ordinary controls intact. Do not switch to a virtual pad or retry automatically'
+          multitap.sharing -> multitap.ui.settingsWindow.setup 'Keep Separate. Explain the specific missing capability and any verified alternative'
+        }
+        else {
+          multitap.inputRoute -> multitap.sources 'Bind the original primary and publish the first verified membership'
+          multitap.sharing -> multitap.ui.fascia.glass 'Latch Shared on acceptance. Keep the key down through Alt+Tab, pauses and transient list loss. The lamp is amber while waiting, mint during delivery and red on interruption'
+          multitap.delivery -> multitap.ui.fascia.glass 'Show sharing only after a combined read was returned for the current assignment'
+          opt 'Test controllers' {
+            multitap.ui.settingsWindow.controllerOrder -> multitap.delivery 'Start a fresh 15-second check. Stop test, Back and close cancel it'
+            multitap.delivery -> multitap.ui.settingsWindow.controllerOrder 'Show host alone, guest alone, simultaneous input and game reads separately'
+          }
+          multitap.ui.guests.modeKeys -> multitap.sharing 'Choose Separate without removing guests or changing their permissions'
+          multitap.sharing -> multitap.inputRoute 'Withdraw authorization first. End the route after outstanding reads finish'
+          multitap.sharing -> multitap.ui.fascia.glass 'Confirm Separate with the same controller order'
+        }
+      }
+    }
+    dynamic view multitapPrimaryRead {
+      variant sequence
+      title 'Multitap · One read of player one'
+      description 'The title is irrelevant to the control being read. The API determines its representation. A game with mixed input must have a single verified delivery path before sharing.'
+      multitap.pads -> multitap.sources 'Require a current grant, no pending denial and a matching connected guest'
+      multitap.sources -> multitap.combine 'Publish destination and eligible source identities for this game and focus generation'
+      alt 'Observed interface' {
+        when 'Native Steam Input' {
+          playingGame -> multitap.nativeInput 'Request one digital or analog action on a controller'
+          multitap.nativeInput -> steamClient 'Get the original result. Preserve failures, non-primary reads and unrelated controls'
+          multitap.nativeInput -> steamClient 'For a permitted primary read, query the same opaque action on authorized peers'
+          multitap.nativeInput -> multitap.combine 'Combine only compatible, active values for the same action and poll'
+          multitap.combine -> multitap.nativeInput 'Recheck generation, focus and freshness. On change discard guest values'
+          multitap.nativeInput -> playingGame 'Return one result with the original API semantics'
+          multitap.nativeInput -> multitap.delivery 'Count the result actually returned for this request'
+        }
+        when 'XInput state' {
+          playingGame -> multitap.padState 'Request a gamepad by user index'
+          multitap.padState -> multitap.combine 'For a connected first slot only, supply compatible states with verified session identities'
+          multitap.combine -> multitap.padState 'Recheck eligibility and return one state including guest-only presses and releases'
+          multitap.padState -> playingGame 'Preserve packet semantics and leave every other slot unchanged'
+          multitap.padState -> multitap.delivery 'Count the state actually returned for this request'
+        }
+        else {
+          playingGame -> steamClient 'Use ordinary input for unsupported paths or unknown ownership'
+        }
+      }
+    }
+    dynamic view multitapSharingRecovery {
+      variant sequence
+      title 'Multitap · Lost focus, permissions and replacements'
+      multitap.session -> multitap.sharing 'Report focus, roster, permission or game changes'
+      multitap.sharing -> multitap.sources 'Invalidate affected sources before accepting another combined read'
+      multitap.sources -> multitap.combine 'Discard stale samples, held contributions and affected stick ownership'
+      alt 'Recovery' {
+        when 'Guest loses gamepad access' {
+          multitap.pads -> multitap.sources 'Drop that guest immediately. Require fresh confirmation to include them again'
+          multitap.sources -> multitap.combine 'Keep any matching button still held by another permitted source'
+        }
+        when 'Focus change, controller reorder or missing list' {
+          multitap.sharing -> multitap.ui.fascia.glass 'Keep Shared latched and show Paused. Ordinary input passes through'
+          multitap.sources -> steamClient 'Recheck identities, permissions and actual destination. Never substitute the new occupant of a slot'
+          multitap.sources -> multitap.combine 'Resume only with fresh samples on the original verified destination. Require confirmation for a replacement'
+        }
+        else {
+          multitap.sharing -> multitap.inputRoute 'On game exit, last guest departure, Steam loss or helper failure invalidate the session'
+          multitap.inputRoute -> multitap.combine 'Pass through original reads even if the desktop process is gone'
+          multitap.sharing -> multitap.ui.settingsWindow.setup 'Return to Separate. A new game instance needs a new request'
+        }
+      }
+    }
+  }
+}
