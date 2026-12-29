@@ -21,7 +21,9 @@ To try the controller without Steam, run `bin/multitap --demo --guests 5`. For s
 3. Use the keys beside each guest to grant gamepad, keyboard or mouse access. A lit key means Steam confirmed that permission.
 4. Press the red power key and confirm **End session** to disconnect guests and cancel invitations created in Multitap.
 
-Choose **Steam panel** to open Steam’s Remote Play Together panel. In games without a toolbar icon, open Multitap before launching the game so Steam can recognize you as the host.
+Multitap waits until you send an invite, request a guest link or open **Steam panel** before creating a Remote Play group. If Steam’s panel lacks host controls, turn on **Settings → Auto-create group** and restart the game with Multitap open.
+
+Guests invited through Steam appear when they connect. They keep their Steam permissions and stay connected when you close Multitap. Select a guest’s socket to disconnect just that guest.
 
 ## Check a session
 
@@ -35,9 +37,14 @@ Choose **Steam panel** to open Steam’s Remote Play Together panel. In games wi
 
 [Diagnose missing video, inputs or guests](docs/diagnostics.md)
 
-## Share a controller
+## Controllers
 
-In *The Wolf Among Us Remastered*, you and your guests can control the same player. Open **Settings** with the gear or `Ctrl+,` and copy the [launch option](docs/control.md#shared-controller) into Steam. Launch the game, then choose **Shared → Share controller**. Keep your current Proton selection.
+In **Separate**, open **Settings → Controller order** and choose **Make first** to give someone slot 1. **Undo** restores the previous order. Turn on **Settings → General → Check controller slots** to see [No slot](docs/diagnostics.md#give-a-working-controller-a-steam-slot) on the console when a pad can’t be moved.
+
+For 64-bit Proton games that read native Steam Input actions, use **Settings → Copy launch option** and [set it in Steam](docs/control.md#launch-adapter). Keep the game’s usual Proton version. You can [check the launcher](docs/control.md#proton-compatibility) before starting the game.
+
+- **Separate → Controller order → Game control** lets you give player one to a guest and take control back, even without a Steam slot.
+- **Shared** combines the permitted controllers into player one. [Test with a guest](docs/guest-test.md) or [check the controller list](docs/control.md#find-a-missing-controller).
 
 ## Guest mouse on Wayland
 
@@ -64,6 +71,8 @@ To return to your usual setup, exit Steam and start it normally. Reopen Multitap
 
 ## Local files
 
-`~/.config/multitap/multitap.conf` stores the startup filter, favorites by Steam account and launch preferences. Guest names and invitation links stay in memory. If the shared controller launcher skips a build, it leaves a temporary diagnostic in `$XDG_RUNTIME_DIR/multitap-pad-<app-id>`.
+`~/.config/multitap/multitap.conf` stores the startup filter, favorites by Steam account and launch preferences. Guest names and invitation links stay in memory. An optional ScopeBuddy link uses `~/.config/scopebuddy/AppID/<app-id>.conf`. [Setup and removal](docs/control.md#existing-scopebuddy-launches)
+
+The controller launcher records a temporary compatibility result in `$XDG_RUNTIME_DIR/multitap-pad-<app-id>`.
 
 [XDG overrides and caches](../../README.md#local-files) · [Steam compatibility and credits](docs/diagnostics.md#steam-compatibility)
