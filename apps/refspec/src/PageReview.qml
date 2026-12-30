@@ -1,11 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import Refspec.Preview 1.0
 import "Materials.js" as Materials
 
-// The rail addresses the source in bytes. Only the current window has a
-// pixel extent, so a long wrapped record cannot distort a distant seek.
+// File offsets are private to the rail. The reader extends both edges to
+// logical lines, then keeps the top character fixed across asynchronous reads.
 ColumnLayout {
     id: review
     objectName: "pagedReview"
@@ -13,14 +14,19 @@ ColumnLayout {
     property int side: 0
     readonly property var inputs: reader.media.inputs || []
     readonly property real bytes: inputs[side]?.size || 0
-    readonly property bool holding: rail.scrolling || body.selectedText.length>0 || jump.activeFocus
+    readonly property bool holding: rail.scrolling || body.selectedText.length>0
     property bool loading: false
     property string problem: ""
     property var blocks: []
     property real center: 0
     property int radius: 2
     property real at: 0
-    property bool hex: false
+    property bool lookingUpLine: false
+    property bool incomplete: false
+    readonly property bool colors: pane.options.colors!==false
+    readonly property bool marks: !!pane.options.marks
+    onColorsChanged: if (initialized) load(at,true)
+    onMarksChanged: if (initialized) reader.attach(body.textDocument,marks)
     property bool initialized: false
     spacing: 0
     function selectSide(index) {
@@ -28,8 +34,10 @@ ColumnLayout {
         side=index
         blocks=[]
         radius=2
+        scroll.contentX=0
         body.text=""
         at=0
+        pane.block=pane.hunk=0
         seek(0)
     }
     function reset() {
@@ -42,18 +50,43 @@ ColumnLayout {
         rail.stop()
         load(Math.min(bytes,Math.max(0,Math.floor(offset))),false)
     }
-    function load(offset,preserve) {
+    function gotoLine(line,old) {
+        rail.stop()
+        load(0,false,line,old)
+    }
+    // Sample at the same inset used when positioning a requested line.
+    // Counting the top padding twice would pick the preceding row on refill.
+    function topCharacter() { return body.positionAt(0,Math.max(0,scroll.contentY+1)) }
+    function rewrap(value) {
+        rail.stop()
+        const pin=topCharacter()
+        pane.wrap=value
+        scroll.contentX=0
+        scroll.contentY=Math.min(rail.travel,body.positionToRectangle(pin).y)
+    }
+    function load(offset,preserve,line=0,old=false) {
         problem=""
         loading=true
-        reader.load(side,offset,radius,preserve)
+        lookingUpLine=line>0
+        // Keep the current side and its viewport until lookup succeeds.
+        const target=lookingUpLine && inputs.length===2 ? (old ? 0 : 1) : side
+        reader.load(target,offset,radius,preserve,line,old,pane.title,pane.options)
+    }
+    function preceding(list,offset) {
+        let lo=0, hi=list.length
+        while (lo<hi) {
+            const mid=(lo+hi)>>1
+            if (list[mid]<=offset) lo=mid+1
+            else hi=mid
+        }
+        return Math.max(0,lo-1)
     }
     function locate() {
         if (!blocks.length || loading) return
-        const pos=body.positionAt(0,Math.max(0,scroll.contentY-body.y+1))
+        const pos=topCharacter()
         const cell=blocks.find(b=>pos<b.limit) || blocks[blocks.length-1]
         const bottom=scroll.contentY>=rail.travel-0.5
         const last=blocks[blocks.length-1]
-        hex=cell.hex
         const column=Math.max(0,pos-cell.first)
         at=bottom && last.end===bytes ? bytes :
             cell.byteStart+(cell.hex ? Math.floor(column/3) : reader.byteOffset(cell.index,column))
@@ -74,11 +107,15 @@ ColumnLayout {
         id: reader
         media: review.pane.source.media
         onMediaChanged: if (review.initialized) review.reset()
-        onFailed: message=>{ review.problem=message; review.loading=false }
+        onFailed: message=>{
+            review.loading=false
+            if (review.lookingUpLine && review.blocks.length) review.pane.locate(message)
+            else review.problem=message
+        }
         onLoaded: (page,preserve)=>{
             // Keep the same character at the same screen height on refill.
             const pinEnd=preserve && review.at===review.bytes
-            const pos=preserve ? body.positionAt(0,Math.max(0,scroll.contentY-body.y+1)) : 0
+            const pos=preserve ? review.topCharacter() : 0
             const prior=review.blocks.find(b=>pos<b.limit)
             const inset=preserve ? scroll.contentY-body.positionToRectangle(pos).y : 0
             let text="", cursor=0
@@ -86,65 +123,56 @@ ColumnLayout {
             for (const chunk of page.chunks) {
                 if (text && (chunk.hex || blocks[blocks.length-1].hex)) text+="\n"
                 const first=text.length
-                if (preserve && prior && prior.start===chunk.start) cursor=first+pos-prior.first
+                if (preserve && prior) {
+                    if (prior.start===chunk.start) cursor=first+pos-prior.first
+                    // The leading block can gain a prefix on an upward
+                    // refill. Its end is stable, in decoded positions too.
+                    else if (prior.end===chunk.end) cursor=first+chunk.text.length-(prior.limit-pos)
+                }
                 if (!preserve && chunk.start===page.center) cursor=first+chunk.cursor
                 text+=chunk.text
                 blocks.push({index:blocks.length,start:chunk.start,end:chunk.end,byteStart:chunk.byteStart,
                              hex:chunk.hex,first:first,limit:text.length})
             }
+            review.side=page.side
             review.center=page.center
+            review.incomplete=page.incomplete
+            if (!preserve && review.pane.pagedDiff) {
+                review.pane.block=review.preceding(review.pane.blocks,page.offset)
+                review.pane.hunk=review.preceding(review.pane.hunks,page.offset)
+            }
             review.blocks=blocks
             body.text=text
+            reader.attach(body.textDocument,review.marks)
+            if (!preserve) scroll.contentX=0
             const y=body.positionToRectangle(Math.min(body.length,cursor)).y+inset
             scroll.contentY=pinEnd || (!preserve && page.offset===page.size) ? rail.travel : Math.max(0,Math.min(rail.travel,y))
             review.loading=false
             review.locate()
         }
     }
-    RowLayout {
+    Rectangle {
+        visible: review.inputs.length===2 || review.problem.length>0
         Layout.fillWidth: true
-        Layout.margins: 6
-        spacing: 4
-        Key {
-            objectName: "pageSide"
-            visible: review.inputs.length===2
-            Layout.preferredWidth: 84
-            legendLight: Readout.White
-            text: review.side ? "After" : "Before"
-            hint: review.side ? "Show previous version" : "Show new version"
-            onClicked: review.selectSide(1-review.side)
-        }
-        Readout {
-            id: range
-            Layout.preferredHeight: 29; Layout.fillWidth: true; Layout.minimumWidth: 55
-            backlight: review.problem ? Readout.Red : Readout.Mint
-            Label {
-                anchors.fill: parent; anchors.margins: 4
-                horizontalAlignment: Text.AlignHCenter
-                mono: true; font.pixelSize: 12; color: range.ink; elide: Text.ElideMiddle
-                text: review.problem || (review.loading ? "Reading…" :
-                    (review.hex ? "Hex   " : "Byte   ")+review.at+" / "+review.bytes)
+        implicitHeight: 33
+        color: "#20262b"
+        RowLayout {
+            anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
+            Key {
+                objectName: "pageSide"
+                visible: review.inputs.length===2
+                Layout.preferredWidth: 84
+                legendLight: Readout.White
+                text: review.side ? "After" : "Before"
+                hint: review.side ? "Show previous version" : "Show new version"
+                onClicked: review.selectSide(1-review.side)
             }
-            HoverHandler { id: hover }
-            Tip { shown: hover.hovered; text: review.problem || "Byte offset and size · "+review.bytes+" bytes" }
-        }
-        Key { symbol: "firstChange"; hint: "Beginning"; onClicked: review.seek(0) }
-        Field {
-            id: jump
-            objectName: "byteOffset"
-            search: false
-            Layout.preferredWidth: Math.min(144,review.width/5)
-            placeholderText: "Go to byte"
-            validator: RegularExpressionValidator { regularExpression: /[0-9]{1,16}/ }
-            onAccepted: { review.seek(Number(text)); text=""; body.forceActiveFocus() }
-        }
-        Key { objectName: "pageEnd"; symbol: "lastChange"; hint: "End"; onClicked: review.seek(review.bytes) }
-        Key {
-            objectName: "openOriginal"
-            visible: review.pane.editOriginal && review.width>=480
-            blocked: review.pane.loading || review.pane.work.writing
-            symbol: "external"; hint: "Open in editor"; hintDetail: review.pane.title
-            onClicked: review.pane.work.launch("editor",review.pane.entry.name)
+            Label {
+                Layout.fillWidth: true
+                text: review.problem || (review.side ? review.pane.rightName : review.pane.leftName)
+                color: review.problem ? "#ffb399" : review.side ? "#8fdfc0" : "#ffb294"
+                font.bold: true
+            }
         }
     }
     Item {
@@ -155,7 +183,18 @@ ColumnLayout {
             anchors.fill: parent
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            contentHeight: body.height+12
+            contentHeight: body.height+12+(across.visible ? across.height : 0)
+            contentWidth: Math.max(width,body.contentWidth+rail.trackWidth+20)
+            T.ScrollBar.horizontal: T.ScrollBar {
+                id: across
+                visible: scroll.contentWidth>scroll.width
+                implicitHeight: background.implicitHeight
+                padding: 2; rightPadding: 2+rail.trackWidth
+                hoverEnabled: true
+                minimumSize: Math.min(1,26/Math.max(1,availableWidth))
+                contentItem: ScrollGrip { horizontal: true; pressed: across.pressed; hovered: across.hovered }
+                background: ScrollWell {}
+            }
             onContentYChanged: review.locate()
             onHeightChanged: relayout.restart()
             onWidthChanged: relayout.restart()
@@ -167,7 +206,9 @@ ColumnLayout {
                 color: "#d2d8de"; selectionColor: "#986321"; selectedTextColor: "white"
                 font.family: review.pane.work.prefs.codeFont || Materials.codeFont
                 font.pixelSize: review.pane.work.prefs.fontSize || 13
-                wrapMode: TextEdit.WrapAnywhere
+                // One unterminated record may span many windows. Keep a
+                // vertical scrolling path to its continuation in that case.
+                wrapMode: review.pane.wrap || review.incomplete ? TextEdit.WrapAnywhere : TextEdit.NoWrap
                 onSelectedTextChanged: if (!selectedText.length) relayout.restart()
                 Keys.onPressed: event=>{
                     if (event.key===Qt.Key_Home) review.seek(0)
@@ -182,6 +223,7 @@ ColumnLayout {
         Rail {
             id: rail
             view: scroll; estimatedExtent: true
+            objectName: "pageRail"
             mapping: QtObject {
                 readonly property real position: review.at/Math.max(1,review.bytes)
                 readonly property real size: Math.min(1,body.length*scroll.height/

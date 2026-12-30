@@ -188,7 +188,25 @@ int main(int argc,char **argv)
         auto *reader=item("pagedReview")->findChild<PageReader *>();
         check(reader && reader->byteOffset(0,4096)==4098 && reader->byteOffset(1,4094)==4095);
         check(reader->byteOffset(2,2)==4 && reader->byteOffset(2,3)==6 && reader->byteOffset(2,4)==8);
-        press("pageEnd");
+        const auto endOfFile=[&] {
+            item("pagedText")->forceActiveFocus();
+            QTest::keyClick(window,Qt::Key_End);
+        };
+        const auto goLine=[&](int n) {
+            press("diff-line");
+            auto *field=item("diffLine");
+            field->forceActiveFocus();
+            field->setProperty("text",QString::number(n));
+            QTest::keyClick(window,Qt::Key_Return);
+        };
+        check(!visibleChild(window->contentItem(),"byteOffset"));
+        // A short prefix must not make it possible to strand a multi-page
+        // record in a viewport with no vertical travel.
+        check(!item("diff-wrap")->isEnabled() && item("diff-marks")->isEnabled() && item("diff-syntax")->isEnabled());
+        goLine(2);
+        check(paged().contains("🎵é"));
+        check(item("pagedReview")->property("center").toInt()==8192);
+        endOfFile();
         check(paged().endsWith("last byte"));
         auto atEnd=[&] {
             auto *viewport=item("pageViewport");
@@ -197,7 +215,7 @@ int main(int argc,char **argv)
             check(item("pagedReview")->property("at")==item("pagedReview")->property("bytes"));
         };
         atEnd();
-        check(item("openOriginal")->isEnabled() && !item("diff-external")->isEnabled());
+        check(item("diff-external")->isEnabled() && item("diff-external")->property("hint")=="Open in editor");
         check(item("changePosition")->property("fullText")=="File 1/5");
         check(item("hunkPosition")->property("fullText")=="Untracked");
         shot("large");
@@ -257,14 +275,18 @@ int main(int argc,char **argv)
         work.refresh(); wait();
         work.choose(index("a-large")); wait();
         check(paged().startsWith(QString::fromUtf8(first).replace("\r\n","\n")));
-        press("pageEnd");
+        endOfFile();
         check(paged().endsWith("last byte"));
         atEnd();
         save("score.txt",QByteArray(4*1024*1024+1,'t')+"spooled end\n");
         work.refresh(); wait();
         work.choose(index("score.txt")); wait();
-        check(paged().contains("diff --git"));
-        press("pageEnd");
+        check(paged().startsWith("@@ "));
+        check(item("diff-firstChange")->isEnabled() && !item("applyHunk")->isEnabled());
+        press("diff-firstChange");
+        check(paged().contains("+tttt"));
+        shot("streamed");
+        endOfFile();
         check(paged().endsWith("spooled end\n"));
         atEnd();
         // A very large modified file exposes its two sources, with no
@@ -285,6 +307,12 @@ int main(int argc,char **argv)
         check(item("pageSide")->width()==sideWidth);
         press("pageSide");
         check(paged().startsWith("vvv"));
+        // A missing line on the other side leaves the current view intact.
+        auto *review=item("pagedReview");
+        check(QMetaObject::invokeMethod(review,"gotoLine",Q_ARG(QVariant,2),Q_ARG(QVariant,true)));
+        check(QTest::qWaitFor([&]{return visibleChild(window->contentItem(),"diffLine")!=nullptr;}));
+        check(review->property("side").toInt()==1 && paged().startsWith("vvv"));
+        QTest::keyClick(window,Qt::Key_Escape);
 
         // An untracked sparse file must not be scanned, indexed or staged.
         constexpr qint64 end=qint64(1)<<40;
@@ -297,15 +325,86 @@ int main(int argc,char **argv)
         work.refresh(); wait();
         work.choose(index("sparse")); wait();
         check(paged().startsWith("zzz") && item("pagedReview")->property("bytes").toLongLong()==end);
-        auto *jump=item("byteOffset");
-        jump->forceActiveFocus();
-        jump->setProperty("text",QString::number(end/2));
-        QTest::keyClick(window,Qt::Key_Return);
+        auto *mapping=item("pageRail")->property("mapping").value<QObject *>();
+        check(mapping && QMetaObject::invokeMethod(mapping,"seek",Q_ARG(QVariant,0.5)));
         check(paged().contains(QString(4096,'m')));
-        press("pageEnd");
+        endOfFile();
         check(paged().endsWith(QString(4096,'t')));
         atEnd();
         check(item("pagedReview")->property("at").toLongLong()==end);
+        // The last record straddles the initial read. Its end must already be
+        // present when first shown, and independent of the next window.
+        const auto header=QByteArray("{\"title\":\"")+QByteArray(4301,'a')+"\"}\n";
+        const auto wide=QByteArray("{\"text\":\"")+QByteArray("The meter shows the highest level across all channels. ").repeated(1255)+"end of record\"}\n";
+        save("window.jsonl",header+wide+QByteArray("{\"body\":\"test\"}\n").repeated(80000));
+        work.refresh(); wait();
+        work.choose(index("window.jsonl")); wait();
+        check(paged()==QString::fromUtf8(header+wide));
+        goLine(2);
+        check(paged().contains(QString::fromUtf8(wide)));
+        goLine(70000);
+        check(paged().startsWith("{\"body\":") && paged().endsWith("}\n"));
+        // The first line starts partway through a block. Scrolling to it
+        // pulls in earlier lines without moving the one at the top.
+        review=item("pagedReview");
+        const auto center=review->property("center").toLongLong();
+        item("pageViewport")->setProperty("contentY",0);
+        const auto pinned=review->property("at").toLongLong();
+        check(pinned>0 && pinned%4096!=0);
+        check(QTest::qWaitFor([&]{return review->property("center").toLongLong()<center && !review->property("loading").toBool();}));
+        check(review->property("at").toLongLong()==pinned);
+        press("diff-marks"); check(!paged().isEmpty());
+        press("diff-syntax"); check(!paged().isEmpty());
+        press("diff-wrap"); check(!paged().isEmpty());
+        press("diff-wrap"); press("diff-syntax"); press("diff-marks");
+        // An edit near the end of a very long record remains an ordinary
+        // selectable delta, with syntax on the following record as well.
+        const auto path=QStringLiteral("records.jsonl");
+        const auto context=QByteArray("{\"title\":\"Mixer\"}\n");
+        const auto original=context+wide+context;
+        save(path,original); git({"add",path}); git({"commit","-qm","Records"});
+        auto changed=original;
+        changed.replace("end of record","end of change");
+        save(path,changed);
+        work.refresh(); wait();
+        work.choose(index(path)); wait();
+        check(work.media().isEmpty() && !work.patchTarget().isEmpty() && work.lines().size()==5);
+        const auto addition=work.lines().at(3).toMap();
+        check(addition["line"].toString().size()>65536 && addition["start"].toInt()>65000);
+        check(addition["rich"].toString().contains("change") && work.lines().last().toMap()["rich"].toString().contains("<font"));
+        check(item("diff-split")->isEnabled() && item("applyHunk")->isEnabled());
+        QTest::mouseMove(window,QPoint(600,64));
+        shot("long-change");
+        press("showLine-3");
+        check(item("diffText-3")->property("length").toInt()==addition["line"].toString().size());
+        press("showLine-3");
+        check(item("diffText-3")->property("length").toInt()<=512);
+        press("diff-split");
+        check(item("showLine-3"));
+        press("diffCell-2"); press("diffCell-3");
+        press("applyHunk");
+        check(git({"show",":records.jsonl"})==changed);
+        // Syntax for a small hunk in a large document does not depend
+        // on loading both entire versions into the lexer cache.
+        const auto many=context.repeated(64000);
+        save(path,many+context);
+        git({"add",path});
+        save(path,many+"{\"title\":\"Recorder\"}\n");
+        work.refresh(); wait();
+        work.choose(index(path)); wait();
+        check(work.media().isEmpty() && !work.patchTarget().isEmpty());
+        check(work.lines().last().toMap()["rich"].toString().contains("<font"));
+        // A row-dense patch can also be paged from memory. Ctrl+G takes
+        // a source line on the selected side, excluding Git's preamble.
+        save(path,context.repeated(11000));
+        git({"add",path});
+        save(path,QByteArray("{\"title\":\"Monitor\"}\n").repeated(10000)+
+                  "{\"title\":\"Last take\"}\n");
+        work.refresh(); wait();
+        work.choose(index(path)); wait();
+        check(paged().startsWith("@@ ") && !item("applyHunk")->isEnabled());
+        goLine(10001);
+        check(paged().endsWith("+{\"title\":\"Last take\"}\n"));
         return 0;
     }
     if (pressure) {

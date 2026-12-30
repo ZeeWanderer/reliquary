@@ -313,13 +313,17 @@ Details workingChanges(const QString &root,const QString &id,std::stop_token sto
 Patch workingPatch(const QString &root,const QString &id,const Change &change,const Preferences &prefs,std::stop_token stop);
 Details stashDetails(const QString &path, const QVariantMap &stash, std::stop_token stop);
 Patch coloredCompare(const QString &path, const Change &file, const Preferences &prefs, std::stop_token stop);
-// Resolve just the byte window requested by the preview surface on an I/O worker.
+// Styling is computed on the reader worker. Keep KDE definitions and
+// QTextDocument objects on their respective threads.
+struct PageInk { int start,length; unsigned color; };
 struct PageWindow {
     QVariantMap view;
     // TextEdit reports UTF-16 positions. Only non-identity blocks need a map.
     QList<QList<quint16>> byteOffsets;
+    QList<QList<PageInk>> ink;
 };
-PageWindow readPage(const QVariantMap &media,int side,qint64 offset,int radius,std::stop_token stop);
+PageWindow readPage(const QVariantMap &media,int side,qint64 offset,int radius,
+                    qint64 line,bool old,const QString &path,const Preferences &prefs,std::stop_token stop);
 QVariantMap syntaxOptions();
 struct ComparisonFiles { QByteArray left, right; };
 QVariantMap mediaPreview(const ComparisonFiles &sides,bool added,bool removed);
@@ -329,6 +333,7 @@ ComparisonFiles readSides(const Snapshot &state,int index,std::stop_token stop);
 }
 
 namespace refspec {
+void paintPage(PageWindow &page,const QString &text,bool diff,const QString &path,const Preferences &prefs,std::stop_token stop);
 Tallies readStatus(const QString &root,std::stop_token stop,QList<Entry> *entries,WorktreeEvents *watch);
 struct Runner;
 QVariantMap reviewReplay(const Runner &git,const QString &verb,const QString &id);

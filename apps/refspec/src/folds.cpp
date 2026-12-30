@@ -94,6 +94,7 @@ struct ContextLines {
     std::stop_token stop;
     Patch extra;
     int number=1,offset=0;
+    qsizetype retained=0;
     void append(const ContextGap &gap,int start,int count,int hunk)
     {
         if (!count) return;
@@ -105,7 +106,8 @@ struct ContextLines {
             if (end<0) end=bytes.size();
             if (number>=first) {
                 const auto line=QByteArrayView(bytes).sliced(offset,end-offset);
-                if (line.size()>65536 || extra.rows.size()>=16384)
+                retained+=line.size();
+                if (retained>4*1024*1024 || extra.rows.size()>=16384)
                     throw std::runtime_error("Use Show entire file to read this much context.");
                 if (!line.isValidUtf8()) throw std::runtime_error("This context requires UTF-8.");
                 auto text=QString::fromUtf8(line);

@@ -30,6 +30,8 @@ Panel {
     readonly property int contextLines: options.contextLines || 3
     readonly property bool mediaPreview: !!source.media?.type
     readonly property bool paged: source.media?.type==="paged"
+    readonly property bool pagedDiff: paged && !!source.media.diff
+    readonly property var pageView: paged ? media.item : null
     readonly property var entry: source.files[source.file] || ({})
     readonly property string fileKind: ({"?":"Untracked",A:"Added",D:"Deleted",M:"Modified",
                                          R:"Renamed",T:"Type change",C:"Copied"})[entry.status] || ""
@@ -40,11 +42,11 @@ Panel {
     // comparison was filtered, failed or hit a limit.
     readonly property bool wholeFile: localControls && !!entry.path && !entry.conflict &&
                                       (!stageable || (mediaPreview && !paged)) && !readError
-    readonly property bool filtered: !mediaPreview && (!!options.ignoreSpaces || !!options.ignoreCR)
+    readonly property bool filtered: (!mediaPreview || pagedDiff) && (!!options.ignoreSpaces || !!options.ignoreCR)
     readonly property bool loading: source.busy
     readonly property bool localPatch: source===work && work.section==="changes" &&
                                        work.files[work.file]?.status!=="?"
-    readonly property bool canApply: stageable && !filtered && !loading && !work.writing
+    readonly property bool canApply: stageable && !mediaPreview && !filtered && !loading && !work.writing
     readonly property var rows: paired ? reader.split : reader.lines
     readonly property var gaps: positions.folds || ({})
     readonly property var tail: gaps[source.lines.length]
@@ -99,6 +101,31 @@ Panel {
     property var chosen: []
     readonly property var selected: new Set(chosen)
     property var range: null
+    // A delegate may be recycled while its line is open. Keep disclosure
+    // with this comparison and address it by the original Git ordinal.
+    property var openLines: ({})
+    function segment(line) { return line?.parts?.[openLines[line.ordinal]] }
+    function showPart(line,part) {
+        rail.stop()
+        range=null
+        const next=Object.assign({},openLines)
+        if (part<0) delete next[line.ordinal]
+        else next[line.ordinal]=part
+        openLines=next
+        code.contentX=0
+    }
+    readonly property int expandedColumns: {
+        if (wrap) return 0
+        let width=0
+        for (const id in openLines) {
+            const line=reader.lines[reader.position(Number(id),0,false)]
+            const part=segment(line)
+            if (!part) continue
+            const end=line.parts[openLines[id]+1]?.start ?? line.line.length
+            width=Math.max(width,end-part.start+(line.line.slice(part.start,end).split("\t").length-1)*3)
+        }
+        return width
+    }
     property bool workingComparison: false
     readonly property bool historical: !workingComparison && source!==work && !!title && !loading && source.file>=0
     function savePatch(hunk=-1,lines=[]) {
@@ -135,8 +162,8 @@ Panel {
         return line ? reader.position(line.ordinal,line.pair,paired) : -1
     }
     readonly property var positions: paired ? reader.splitLayout : reader.unifiedLayout
-    readonly property var blocks: positions.blocks || []
-    readonly property var hunks: positions.hunks || []
+    readonly property var blocks: pagedDiff ? source.media.changes : positions.blocks || []
+    readonly property var hunks: pagedDiff ? source.media.hunks : positions.hunks || []
     readonly property real offset: code.contentY-code.originY
     function restore(y) { code.forceLayout(); rail.seek(y) }
     function focusComparison() {
@@ -159,10 +186,16 @@ Panel {
         }
     }
     function move(index) {
-        if (blocks.length) selectRow(blocks[Math.max(0,Math.min(blocks.length-1,index))],true)
+        if (!blocks.length) return
+        const next=Math.max(0,Math.min(blocks.length-1,index))
+        if (paged) pageView.seek(blocks[next])
+        else selectRow(blocks[next],true)
     }
     function jump(by) {
-        if (hunks.length) selectRow(hunks[(hunk+by+hunks.length)%hunks.length],true)
+        if (!hunks.length) return
+        const next=(hunk+by+hunks.length)%hunks.length
+        if (paged) pageView.seek(hunks[next])
+        else selectRow(hunks[next],true)
     }
     // A selection may be many screens away. Anchor a display change to
     // the first visible row and the displacement into its wrapped text.
@@ -187,7 +220,12 @@ Panel {
     function resume() {
         const a=pending
         pending=null
-        if (!a || a.path!==title || !rows.length) return
+        if (!a || a.path!==title) return
+        if (a.explicit && paged && pageView) {
+            pageView.gotoLine(a.line,a.old)
+            return
+        }
+        if (!rows.length) return
         if (a.explicit) {
             if (!gotoNumber(a.line,a.old)) {
                 restore(a.offset)
@@ -217,6 +255,7 @@ Panel {
         if (item && a.skip>0) rail.advanceTo(item.y+Math.min(a.skip,item.height-1))
     }
     function display(settings,where=null) {
+        if (paged) { work.setDiffOptions(settings); return }
         const onlyStyle=Object.keys(settings).every(k=>k==="colors" || k==="marks")
         // A style change may require a fresh comparison when syntax inputs
         // were never loaded. Do not carry projected row numbers across it.
@@ -224,6 +263,7 @@ Panel {
         work.setDiffOptions(settings)
     }
     function setWrap(value) {
+        if (paged) { pageView.rewrap(value); return }
         pending=anchor(true)
         wrap=value
         code.contentX=0
@@ -262,9 +302,10 @@ Panel {
             const line=part(rows[i],r.left)
             if (!line) continue
             const text=line.line || ""
+            const from=segment(line)?.start ?? line.start ?? 0
             const rawIndex=pos=>{
-                if (!line.rich || text.indexOf("\t")<0) return pos
-                let col=0, j=0
+                if (!line.rich || text.indexOf("\t")<0) return from+pos
+                let col=0, j=from
                 while (j<text.length && col<pos) col+=text[j++]==="\t" ? 4 : 1
                 return j
             }
@@ -279,7 +320,7 @@ Panel {
     function locate(error="") {
         prompt.discard=false
         prompt.problem=error
-        if (!error) { prompt.old=false; number.clear() }
+        if (!error) { prompt.old=paged && !pagedDiff && !pageView.side && source.media.mode!=="After"; number.clear() }
         prompt.open()
         number.forceActiveFocus()
         number.selectAll()
@@ -328,8 +369,9 @@ Panel {
                 return
             }
             const n=Number(number.text)
-            if (!Number.isInteger(n) || n<1) { problem="Enter a line number."; return }
-            if (view.gotoNumber(n,old)) close()
+            if (!Number.isSafeInteger(n) || n<1) { problem="Enter a line number."; return }
+            if (view.paged) { close(); view.pageView.gotoLine(n,old) }
+            else if (view.gotoNumber(n,old)) close()
             else if (view.options.fullText) problem="Line not found on this side."
             else {
                 close()
@@ -350,13 +392,13 @@ Panel {
             }
             RowLayout {
                 visible: !prompt.discard
-                Key { text: "Before"; lit: prompt.old; onClicked: {prompt.old=true; number.forceActiveFocus()} }
-                Key { text: "After"; lit: !prompt.old; onClicked: {prompt.old=false; number.forceActiveFocus()} }
+                Key { visible: !view.paged || view.pagedDiff || view.source.media.inputs.length===2; text: "Before"; lit: prompt.old; onClicked: {prompt.old=true; number.forceActiveFocus()} }
+                Key { visible: !view.paged || view.pagedDiff || view.source.media.inputs.length===2; text: "After"; lit: !prompt.old; onClicked: {prompt.old=false; number.forceActiveFocus()} }
                 Field {
                     id: number
                     objectName: "diffLine"; search: false; placeholderText: "Line"
                     Layout.fillWidth: true; Layout.minimumWidth: 45
-                    validator: IntValidator { bottom: 1 }
+                    validator: RegularExpressionValidator { regularExpression: /[0-9]{1,16}/ }
                     onAccepted: prompt.accept()
                 }
             }
@@ -434,9 +476,10 @@ Panel {
             return body.positionAt(pos.x,pos.y)
         }
         readonly property int gutter: (view.paired ? 77 : 122)+code.extraWidth
+        readonly property var section: view.segment(dataRow)
         // Empty sides can retain a previously wrapped TextEdit height
         // after changing layout. Only the side with text sets the row size.
-        implicitHeight: dataRow ? Math.max(code.minimumRowHeight,body.implicitHeight+6) : code.minimumRowHeight
+        implicitHeight: dataRow ? Math.max(code.minimumRowHeight,body.implicitHeight+6+disclosure.height) : code.minimumRowHeight
         color: chosen ? "#69502b" : mark==="+" ? (view.Window.window?.skin?.["Diff.AddedBG"] || "#18382e") :
                mark==="-" ? (view.Window.window?.skin?.["Diff.DeletedBG"] || "#402629") :
                mark==="@" ? "#203342" : dataRow ? "#111719" : "#151d1e"
@@ -448,7 +491,7 @@ Panel {
             color: cell.chosen ? "#ffcb69" : cell.mark==="+" ? "#82e4b7" : "#ff9f90"
         }
         Item {
-            x: cell.gutter; y: 3
+            x: cell.gutter; y: 3+disclosure.height
             width: Math.max(5,parent.width-x-9-(view.paired && cell.leftSide ? 0 : rail.trackWidth))
             height: body.implicitHeight
             clip: !view.wrap
@@ -465,7 +508,7 @@ Panel {
                 }
                 x: view.wrap ? 0 : -code.contentX
                 width: parent.width
-                text: cell.dataRow?.rich || cell.dataRow?.line || ""
+                text: cell.section?.rich || cell.dataRow?.rich || cell.dataRow?.line || ""
                 textFormat: cell.dataRow?.rich ? Text.RichText : Text.PlainText
                 tabStopDistance: metrics.advanceWidth*(view.work.prefs.tabWidth || 4)
                 font.pixelSize: view.work.prefs.fontSize || 13; font.family: metrics.font.family
@@ -506,6 +549,17 @@ Panel {
                     view.pick(cell.dataRow.ordinal,cell.leftSide,event.modifiers)
             }
         }
+        Loader {
+            id: disclosure
+            active: !!cell.dataRow?.parts
+            x: cell.gutter; width: Math.max(0,parent.width-x-rail.trackWidth)
+            height: active ? 23 : 0
+            sourceComponent: LineDisclosure {
+                line: cell.dataRow
+                part: view.openLines[line?.ordinal] ?? -1
+                onRequested: next=>view.showPart(line,next)
+            }
+        }
     }
     ListView {
         id: code
@@ -529,7 +583,7 @@ Panel {
         readonly property real firstWidth: view.paired ? Math.round(width*view.ratio) : width
         readonly property real narrowest: view.paired ? Math.min(firstWidth,width-firstWidth) : width
         contentWidth: width+(view.wrap ? 0 : Math.max(0, (view.paired ? 108 : 153)+code.extraWidth+
-                      columnMetric.advanceWidth*(view.positions.columns || 0)-narrowest))
+                      columnMetric.advanceWidth*Math.max(view.positions.columns || 0,view.expandedColumns)-narrowest))
         flickableDirection: Flickable.AutoFlickIfNeeded
         T.ScrollBar.horizontal: T.ScrollBar {
             id: sideScroll
@@ -554,11 +608,12 @@ Panel {
                 view.pending=null
                 return
             }
+            if (!view.pending?.layout) view.openLines=({})
             view.range=null
             if (!view.pending?.layout) { view.chosen=[]; view.startLine=null }
             view.hunk=0; view.block=0; view.markedRow=-1
             contentX=0
-            if (view.pending && view.rows.length) Qt.callLater(view.resume)
+            if (view.pending && (view.rows.length || view.pending.explicit)) Qt.callLater(view.resume)
             else { view.pending=null; positionViewAtBeginning() }
         }
         delegate: Item {
@@ -793,7 +848,7 @@ Panel {
                 objectName: view.filtered ? "clearDiffFilters" : view.wholeFile ? "applyFile" : "applyHunk"
                 Layout.preferredWidth: view.width>=630 ? 146 : view.width>=525 ? 108 : 84
                 visible: view.localControls || view.filtered
-                available: view.filtered || view.wholeFile || (view.stageable && view.hunks.length>0)
+                available: view.filtered || view.wholeFile || (view.stageable && !view.mediaPreview && view.hunks.length>0)
                 legendLight: view.filtered ? Readout.Amber : Readout.Mint
                 kind: Key.Primary
                 blocked: view.loading || view.work.writing

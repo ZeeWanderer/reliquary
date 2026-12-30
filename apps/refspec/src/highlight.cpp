@@ -132,14 +132,18 @@ struct Syntax {
             if (timer.hasExpired(1500)) break;
             auto end = bytes.indexOf('\n',offset);
             if (end<0) end = bytes.size();
-            if (end-offset>65536) break;
             const auto text = QByteArrayView(bytes).sliced(offset,end-offset);
             offset = end+1;
             const int i = doc.checkpoints.size();
             const bool visible = wanted.contains(i);
             // The same text can be inside a comment on one side and code on
             // the other. Reuse requires both text and incoming lexer state.
-            if (prior && i<prior->checkpoints.size() && (!i || prior->checkpoints.at(i-1).state==state) &&
+            if (text.size()>128*1024) {
+                // An exceptional record must not turn off syntax for the rest
+                // of the file. Resume with a fresh lexer on the next line.
+                state={};
+                if (visible) doc.shown.insert(i,Line{});
+            } else if (prior && i<prior->checkpoints.size() && (!i || prior->checkpoints.at(i-1).state==state) &&
                 prior->line(i)==text && (!visible || prior->shown.contains(i))) {
                 state = prior->checkpoints.at(i).state;
                 if (visible) doc.shown.insert(i,prior->shown.value(i));
@@ -174,22 +178,64 @@ Syntax &syntax()
     return syntax;
 }
 
-QString render(const QString &source, const Line &line, const K::Theme &theme, int first, int last, bool left, bool marks)
+K::Definition language(K::Repository &repo,const QString &path,const QString &name)
+{
+    if (!name.isEmpty()) return repo.definitionForName(name);
+    auto def=repo.definitionForFileName(path);
+    if (!def.isValid() && (path.endsWith(".jsonl",Qt::CaseInsensitive) || path.endsWith(".ndjson",Qt::CaseInsensitive)))
+        def=repo.definitionForFileName("record.json");
+    return def;
+}
+
+// A small change in a large file doesn't justify fetching both full
+// versions for syntax. Only carry state between adjacent source lines.
+Lines highlightHunks(const QVariantList &rows,bool previous,const K::Definition &def,
+                     const K::Theme &theme,std::stop_token stop)
+{
+    if (!def.isValid()) return {};
+    Lexer lexer;
+    lexer.setDefinition(def);
+    lexer.setTheme(theme);
+    QElapsedTimer timer;
+    timer.start();
+    Lines result;
+    K::State state;
+    int last=0;
+    qsizetype bytes=0;
+    for (const auto &value : rows) {
+        if (stop.stop_requested() || timer.hasExpired(250)) break;
+        const auto row=value.toMap();
+        const auto number=row.value(previous ? "left" : "right").toInt();
+        if (!number) continue;
+        const auto text=row.value("line").toString();
+        if (text.size()>128*1024) continue;
+        if (number!=last+1) state={};
+        auto &line=result[number-1];
+        state=lexer.parse(text,state,&line);
+        last=number;
+        bytes+=line.spans.capacity()*sizeof(Span);
+        if (bytes>8*1024*1024) break;
+    }
+    return result;
+}
+
+QString render(const QString &source, const Line &line, const K::Theme &theme, int first, int last, bool left, bool marks,
+               int position,int limit)
 {
     const bool colored = line.text==source ||
         (line.text.endsWith('\r') && source.endsWith(QChar(0x240d)) && QStringView(line.text).chopped(1)==QStringView(source).chopped(1));
     QString result;
-    int position=0, run=0;
+    int run=0;
     QString color;
-    while (position<source.size()) {
-        int end = source.size();
+    while (position<limit) {
+        int end = limit;
         if (colored) {
             while (run<line.spans.size() && line.spans.at(run).start<=position) {
                 const auto &format = line.spans.at(run++).format;
                 color = format.isValid() && format.hasTextColor(theme) ? format.textColor(theme).name() : QString{};
                 if (color=="#5c6370") color="#97a1b0";
             }
-            if (run<line.spans.size()) end = line.spans.at(run).start;
+            if (run<line.spans.size()) end = qMin(end,line.spans.at(run).start);
         }
         if (position<first) end=qMin(first,end);
         else if (position<last) end=qMin(last,end);
@@ -205,6 +251,48 @@ QString render(const QString &source, const Line &line, const K::Theme &theme, i
     }
     return result;
 }
+}
+
+void paintPage(PageWindow &page,const QString &text,bool diff,const QString &path,const Preferences &prefs,std::stop_token stop)
+{
+    if (!prefs.colors || text.isEmpty()) return;
+    auto &repo=syntax().repository;
+    const auto def=language(repo,path,prefs.syntax);
+    if (!def.isValid()) return;
+    auto theme=repo.theme(prefs.theme);
+    if (!theme.isValid()) theme=repo.defaultTheme(K::Repository::DarkTheme);
+    Lexer lexer;
+    lexer.setDefinition(def);
+    lexer.setTheme(theme);
+    K::State before,after;
+    QElapsedTimer timer;
+    timer.start();
+    for (qsizetype at=0;at<text.size();) {
+        if (stop.stop_requested() || timer.hasExpired(250)) return;
+        auto end=text.indexOf('\n',at);
+        if (end<0) end=text.size();
+        auto &ink=page.ink.emplaceBack();
+        // Never feed diff markers to the language grammar. Deletions
+        // and additions advance the two lexer states independently.
+        const auto sign=text.at(at);
+        const int skip=diff ? 1 : 0;
+        if (diff && sign!=' ' && sign!='+' && sign!='-') {
+            before=after={};
+        } else if (end-at<=128*1024) {
+            Line line;
+            const auto body=text.mid(at+skip,end-at-skip);
+            const bool deleted=diff && sign=='-';
+            if (diff && sign!='+') before=lexer.parse(body,before,deleted ? &line : nullptr);
+            if (!deleted) after=lexer.parse(body,after,&line);
+            for (int i=0;i<line.spans.size();++i) {
+                const auto &span=line.spans.at(i);
+                if (!span.format.isValid() || !span.format.hasTextColor(theme)) continue;
+                const auto until=i+1<line.spans.size() ? line.spans.at(i+1).start : int(line.text.size());
+                ink.append({skip+span.start,until-span.start,span.format.textColor(theme).rgb()});
+            }
+        } else before=after={};
+        at=end+1;
+    }
 }
 
 QVariantMap syntaxOptions()
@@ -271,14 +359,14 @@ void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
     int columns=0;
     Lines old, now;
     K::Theme theme;
-    if (prefs.colors && (!left.isEmpty() || !right.isEmpty())) {
+    if (prefs.colors) {
         auto &engine = syntax();
         auto &repo = engine.repository;
         theme = repo.theme(prefs.theme);
         if (!theme.isValid()) theme = repo.defaultTheme(K::Repository::DarkTheme);
         auto side = [&](const QByteArray &data,const QString &path,bool previous) {
-            if (data.isEmpty()) return Lines{};
-            const auto def = prefs.syntax.isEmpty() ? repo.definitionForFileName(path) : repo.definitionForName(prefs.syntax);
+            const auto def = language(repo,path,prefs.syntax);
+            if (data.isEmpty()) return highlightHunks(patch.rows,previous,def,theme,stop);
             return engine.highlight(data,path,previous,patch.rows,def,theme,stop);
         };
         old = side(left,before,true);
@@ -307,10 +395,34 @@ void decorate(Patch &patch, const QByteArray &left, const QByteArray &right,
             const auto &lines = leftSide ? old : now;
             const int number = row.value(leftSide ? "left" : "right").toInt();
             const auto text = row.value("line").toString();
-            if (a!=b || leftSide)
-                columns=qMax(columns,int(text.size()+text.count('\t')*(prefs.tabWidth-1)));
-            const auto rich = render(text,lines.value(number-1),theme,prefix,(prefix || suffix) ? text.size()-suffix : 0,leftSide,prefs.marks);
-            row.insert("rich",rich);
+            const auto line=lines.value(number-1);
+            const int length=int(text.size());
+            const auto paint=[&](int from,int to) {
+                return render(text,line,theme,prefix,(prefix || suffix) ? length-suffix : 0,leftSide,prefs.marks,from,to);
+            };
+            const auto boundary=[&](int n) {
+                return n>0 && n<length && text[n].isLowSurrogate() ? n-1 : n;
+            };
+            int from=0,to=length;
+            if (length>4096 && row.value("sign")!="@") {
+                // Keep the first edit in view even in records with a long
+                // shared prefix. These are display ranges, never Git rows.
+                from=boundary(std::clamp(prefix-128,0,length-512));
+                to=boundary(from+512);
+                QVariantList parts;
+                for (int start=0;start<length;) {
+                    if (stop.stop_requested()) throw std::runtime_error("Read cancelled.");
+                    const int end=boundary(std::min(length,start+96*1024));
+                    parts<<QVariantMap{{"start",start},{"rich",paint(start,end)}};
+                    start=end;
+                }
+                row.insert("parts",parts);
+                row.insert("focus",prefix);
+                row.insert("start",from);
+                row.insert("end",to);
+            }
+            columns=qMax(columns,int(to-from+QStringView(text).sliced(from,to-from).count('\t')*(prefs.tabWidth-1)));
+            row.insert("rich",paint(from,to));
             // Display-only context already carries its source identity.
             if (!row.contains("contextId")) {
                 row.insert("ordinal",index);

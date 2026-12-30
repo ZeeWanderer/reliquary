@@ -9,6 +9,8 @@ RowLayout {
     required property var pane
     readonly property var opts: pane.work.diffOptions
     readonly property bool textDiff: !pane.mediaPreview && pane.rows.length>0
+    readonly property bool patch: textDiff || pane.pagedDiff
+    readonly property bool readable: textDiff || pane.paged
     readonly property bool navigation: pane.blocks.length>0
     readonly property bool unlocked: !pane.loading && !pane.work.writing
     readonly property string reading: {
@@ -29,7 +31,7 @@ RowLayout {
     function toggle(key) { pane.display({[key]:!opts[key]}) }
     function control(id,label,run,minWidth,enabled=true,lit=null,key="",group=false,detail="") {
         // Stored text preferences don't describe a binary or image comparison.
-        const applicable=enabled && (!pane.mediaPreview || id==="external")
+        const applicable=enabled && (!pane.mediaPreview || pane.paged || id==="external")
         return {id,label,run,minWidth,enabled:applicable,lit:lit===null ? null : applicable && lit,key,group,detail}
     }
     readonly property var tools: [
@@ -37,23 +39,27 @@ RowLayout {
         control("prevChange","Previous change",()=>pane.move(pane.block-1),326,navigation,null,"Ctrl+Alt+Up"),
         control("nextChange","Next change",()=>pane.move(pane.block+1),326,navigation,null,"Ctrl+Alt+Down"),
         control("lastChange","Last change",()=>pane.move(pane.blocks.length-1),618,navigation,null,"Ctrl+Alt+End"),
-        control("line","Go to line…",()=>pane.locate(),424,textDiff,null,"Ctrl+G"),
+        control("line","Go to line…",()=>pane.locate(),424,readable,null,"Ctrl+G"),
         control("contextLess","Less context",()=>pane.display({contextLines:pane.contextLines-1}),695,
-                textDiff && !opts.fullText && pane.contextLines>1,null,"",true,pane.contextLines+" lines of context"),
+                patch && !opts.fullText && pane.contextLines>1,null,"",true,pane.contextLines+" lines of context"),
         control("contextMore","More context",()=>pane.display({contextLines:pane.contextLines+1}),695,
-                textDiff && !opts.fullText && pane.contextLines<100,null,"",false,pane.contextLines+" lines of context"),
-        control("full","Show entire file",()=>toggle("fullText"),552,textDiff || !!opts.fullText,!!opts.fullText),
+                patch && !opts.fullText && pane.contextLines<100,null,"",false,pane.contextLines+" lines of context"),
+        control("full","Show entire file",()=>toggle("fullText"),552,patch || !!opts.fullText,!!opts.fullText),
         control("syntax","Syntax highlighting",()=>pane.display({colors:opts.colors===false}),782,
-                textDiff,opts.colors!==false,"",true),
-        control("wrap","Wrap long lines",()=>pane.setWrap(!pane.wrap),824,textDiff,pane.wrap),
-        control("marks","Show spaces and tabs",()=>toggle("marks"),738,textDiff,!!opts.marks),
+                readable,opts.colors!==false,"",true),
+        control("wrap","Wrap long lines",()=>pane.setWrap(!pane.wrap),824,
+                readable && !pane.pageView?.incomplete,pane.wrap,"",false,
+                pane.pageView?.incomplete ? "Wrapping stays on for lines longer than a reading window" : ""),
+        control("marks","Show spaces and tabs",()=>toggle("marks"),738,readable,!!opts.marks),
         control("spaces","Ignore whitespace changes",()=>toggle("ignoreSpaces"),510,
-                textDiff || !!opts.ignoreSpaces,!!opts.ignoreSpaces,"",false,"Also hides blank-line changes"),
+                patch || !!opts.ignoreSpaces,!!opts.ignoreSpaces,"",false,"Also hides blank-line changes"),
         control("split","Side-by-side view",()=>pane.setSplit(!pane.sideBySide),490,
                 pane.width>=640 && textDiff,pane.paired,"",true,"Requires a pane at least 640 px wide"),
-        control("external","Open external diff",()=>pane.source.openDiff(),868,
-                !!pane.title && !pane.source.snapshotLimited && pane.source.media.type!=="gitlink",
-                null,"Ctrl+Shift+D",true,"Compare two read-only snapshots")
+        pane.paged && pane.editOriginal ?
+            control("external","Open in editor",()=>pane.work.launch("editor",pane.entry.name),868,true,null,"",true,pane.title) :
+            control("external","Open external diff",()=>pane.source.openDiff(),868,
+                    !!pane.title && !pane.source.snapshotLimited && pane.source.media.type!=="gitlink",
+                    null,"Ctrl+Shift+D",true,"Compare two read-only snapshots")
     ]
     // Follow the actual toolbar operation even when it moves into overflow.
     Instantiator {
@@ -77,7 +83,7 @@ RowLayout {
             if (exposed(t) || !t.enabled) continue
             entries.push(Actions.item(t.label,t.run,t.key || (t.lit ? "✓" : ""),t.group))
         }
-        if (!pane.mediaPreview) entries.push(Actions.item("Ignore CR at line ends",()=>toggle("ignoreCR"),opts.ignoreCR ? "✓" : "",true))
+        if (!pane.mediaPreview || pane.pagedDiff) entries.push(Actions.item("Ignore CR at line ends",()=>toggle("ignoreCR"),opts.ignoreCR ? "✓" : "",true))
         if (pane.historical || (pane.localPatch && !pane.filtered && pane.rows.length)) entries.push(Actions.item("Save file patch…",()=>pane.savePatch(),"",true))
         if (pane.rows.length) {
             entries.push(Actions.item("Copy displayed text",()=>pane.copyDiff(),"",true))
@@ -130,7 +136,7 @@ RowLayout {
         id: more
         objectName: "diffMore"; symbol: "more"; hint: "Comparison options"
         blocked: !bar.unlocked
-        available: !!bar.pane.title && (!bar.pane.mediaPreview || bar.pane.historical || bar.tools.some(t=>t.enabled && !bar.exposed(t)))
+        available: !!bar.pane.title && (!bar.pane.mediaPreview || bar.pane.pagedDiff || bar.pane.historical || bar.tools.some(t=>t.enabled && !bar.exposed(t)))
         onClicked: bar.menu()
     }
     Tool {

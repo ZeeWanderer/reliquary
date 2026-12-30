@@ -183,8 +183,11 @@ struct Browser::State {
                 if (t.repo.path==path || (!common.isEmpty() && t.repo.commonDir==common)) t.loaded=false;
             if (active>=0 && !tab().loaded) ui.refresh();
         });
-        QObject::connect(&workspace,&Workspace::diffOptionsChanged,&ui,[this] {
+        QObject::connect(&workspace,&Workspace::diffOptionsChanged,&ui,[this,options=refspec::Preferences(workspace.diffOptions()).diff]() mutable {
+            const auto next=refspec::Preferences(workspace.diffOptions()).diff;
+            const bool restyle=std::exchange(options,next)==next;
             if (attaching || active<0) return;
+            if (restyle && ui.pendingFile()<0 && patch.media.value("type")=="paged") return;
             const int target=ui.pendingFile()>=0 ? ui.pendingFile() : ui.file();
             refreshDiff=target>=0;
             if (refreshDiff && workspace.section()=="dashboard") ui.compare(target);

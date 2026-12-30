@@ -32,7 +32,7 @@ Press **F1** to search shortcuts for the current view. The **☰** menu (F10) op
 
 Use Ctrl+G for a line on either side, Ctrl+Alt+↑ or ↓ for a change and F7 for a hunk. Ctrl+Shift+D opens read-only copies in the two-file diff program from Settings.
 
-Large files and patches open in a scrollable reader. Use **Go to byte** to jump to an offset. When a diff would require loading too much data, switch between **Before** and **After**. Hunk actions require a complete editable diff.
+For long records, **Expand line** opens the text around the change. **Copy line** and staging always use the full record. Very large comparisons open as a read-only unified diff or separate **Before** and **After** views. Ctrl+G still takes you to a line.
 
 **Open externally** looks for editor commands on PATH. On macOS it also checks the user and system Applications folders for bundled launchers for Visual Studio Code, Code Insiders, VSCodium, Cursor and Sublime Text. Finder launches retain the system search order and include the standard Homebrew bin directories. **Settings → Tools** shows the active Git executable and lets you choose another for the next launch.
 

@@ -51,7 +51,7 @@ reliquary_light_spill(refspec_ui)
 reliquary_add_desktop(refspec main.cpp)
 qt_add_qml_module(refspec URI Refspec.App QML_FILES
     Main.qml RefspecWindow.qml Hotkey.qml ReferencePanel.qml ShortcutList.qml SshIdentities.qml Dashboard.qml Changes.qml History.qml HistoryRow.qml AuthorMark.qml RefBadge.qml PathRow.qml Navigation.qml Tip.qml Hint.qml PopupFrame.qml PreferencesWindow.qml GitSettings.qml CollectionSettings.qml ActionInputs.qml Panel.qml Field.qml Revision.qml
-    Commands.js Actions.js HistoryActions.js ActionMenu.qml MenuPanel.qml ActionSheet.qml SyncPanel.qml TransferDisplay.qml CommandBar.qml Editor.qml WorkPage.qml Resolve.qml DiffPane.qml FoldMark.qml PageReview.qml MediaReview.qml DiffBar.qml FileGroup.qml
+    Commands.js Actions.js HistoryActions.js ActionMenu.qml MenuPanel.qml ActionSheet.qml SyncPanel.qml TransferDisplay.qml CommandBar.qml Editor.qml WorkPage.qml Resolve.qml DiffPane.qml LineDisclosure.qml FoldMark.qml PageReview.qml MediaReview.qml DiffBar.qml FileGroup.qml
     Materials.js Indicator.qml IndicatorSettings.qml Rocker.qml Readout.qml Meter.qml RefMark.qml KeySymbol.qml Key.qml KeySeat.qml KeySeparator.qml Picker.qml ChoiceKey.qml Label.qml ScrollWell.qml ScrollGrip.qml MapGrip.qml Rail.qml Divider.qml Legend.qml ToolbarEditor.qml Repositories.qml WorkspaceSets.qml InspectorWindow.qml)
 target_link_libraries(refspec PRIVATE refspec_ui)
 if(RELIQUARY_PLASMA)

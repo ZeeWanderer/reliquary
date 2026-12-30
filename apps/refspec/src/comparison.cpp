@@ -173,9 +173,9 @@ Patch parsePatch(const QByteArray &data, bool added, bool removed, std::stop_tok
     int left = 1, right = 1;
     auto append = [&](char sign, const QByteArray &bytes) {
         if (stop.stop_requested()) throw std::runtime_error("Read cancelled.");
-        // Keep the rich model bounded. The byte reader retains the complete
-        // input instead of creating an enormous delegate or dropping rows.
-        if (patch.rows.size()>=rowBudget || bytes.size()>65536) {
+        // readDiff already bounds the complete patch. Long lines have a
+        // bounded presentation, but remain ordinary, editable Git rows.
+        if (patch.rows.size()>=rowBudget) {
             patch=pageBytes(data,added,removed);
             return false;
         }

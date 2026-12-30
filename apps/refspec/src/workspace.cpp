@@ -1093,6 +1093,8 @@ void Workspace::setDiffOptions(const QVariantMap &values)
     d->error.clear();
     d->notice.clear();
     emit diffOptionsChanged();
+    if (d->preview.patch.media.value("type")=="paged" && pendingFile()<0 &&
+        refspec::Preferences(previous).diff==refspec::Preferences(d->diff).diff) return;
     if (section()!="dashboard") {
         if (pendingFile()>=0) loadPreview(pendingFile(),false);
         else if (file()>=0) loadPreview(file(),true);
