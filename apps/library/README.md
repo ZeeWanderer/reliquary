@@ -47,7 +47,10 @@ Library also reads annotations from these locations.
 
 ## Local MCP server
 
-Run `bin/library-mcp [--read-only] /path/to/.library` over stdio. Keep `library-cover.so` and `library-http.so` beside it for image processing and online lookups.
+Run `bin/library-mcp [--read-only] /path/to/.library` over stdio. Keep `library-cover.so` and `library-http.so` beside it for image processing and online lookups. Writable sessions can reuse reviewed covers for up to an hour in `~/.cache/library/library/cover-previews/`. The cache can be deleted.
+
+- Find a book with `search_library`. Use `inspect_book` with `include_progress` to check where Reader would reopen it. Supply `file_id` to check a particular copy. For fixed pages, `page_fraction` is the current page number divided by the page count. Reflowable books use sections and headings where available. Verification needs the sibling `library-position` and `library-render` executables.
+- To enable `import_book`, set `LIBRARY_INTAKE` to an absolute source directory outside the library. Pass a relative `source` and review the suggested metadata and duplicates. For new works, supply `series` and `sequence` to set the series and volume label. Repeat with the returned `generation` and `preview_token` to copy the book. Read-only sessions can only preview.
 
 ## License
 

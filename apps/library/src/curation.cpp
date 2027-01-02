@@ -2,6 +2,10 @@ module;
 
 #include <QCryptographicHash>
 #include <QDate>
+#include <QCoreApplication>
+#include <QProcess>
+#include <QElapsedTimer>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -11,6 +15,8 @@ module;
 #include <QLockFile>
 #include <QRegularExpression>
 #include <QSqlRecord>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QUuid>
 #include <QVariant>
@@ -20,9 +26,11 @@ module;
 module library.catalog;
 import :schema_p;
 import reliquary.schema;
+import reliquary.retrieval;
 import library.booksources;
 import library.coverimage;
 import library.epub;
+namespace agent = reliquary::mcp;
 
 namespace {
 using curation::combined;
@@ -35,6 +43,61 @@ QByteArray digest(const Object &value)
 {
     return QCryptographicHash::hash(json(value), QCryptographicHash::Sha256);
 }
+// Preview bytes are disposable. The catalogue owns the final publication and
+// its receipt even if the cache disappears before the caller sees the reply.
+QDir previewDirectory(const QString &root,const QString &library)
+{
+    const auto base=QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (base.isEmpty() || !QDir::isAbsolutePath(base) || base==root || base.startsWith(root+"/")) return {};
+    const auto scope=digest({{"directory",root},{"library",library}}).toHex();
+    const auto previews=base+"/cover-previews";
+    const auto bound=previews+"/"+QString::fromLatin1(scope);
+    if (QFileInfo(previews).isSymLink() || QFileInfo(bound).isSymLink()) return {};
+    // Parent XDG paths can be user-managed symlinks. Refuse aliases into
+    // the managed library even when some cache directories do not exist yet.
+    auto ancestor=QDir(base);
+    while (!ancestor.exists()) {
+        const auto up=QFileInfo(ancestor.path()).absolutePath();
+        if (up==ancestor.path()) return {};
+        ancestor.setPath(up);
+    }
+    const auto resolved=ancestor.canonicalPath();
+    if (resolved.isEmpty() || resolved==root || resolved.startsWith(root+"/")) return {};
+    return QDir(bound);
+}
+
+constexpr int previewSeconds=3600;
+bool cachePreview(QDir dir,const CoverImage &image)
+{
+    if (dir.isRelative() || !dir.mkpath(".",QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)) return false;
+    const auto now=QDateTime::currentDateTimeUtc();
+    qint64 bytes=image.bytes().size();
+    int count=0;
+    for (const auto &file:dir.entryInfoList({"*.art"},QDir::Files|QDir::NoSymLinks,QDir::Time)) {
+        if (file.completeBaseName()==image.key()) continue;
+        if (file.lastModified().secsTo(now)>previewSeconds || ++count>=12 ||
+            (bytes+=file.size())>64*1024*1024) dir.remove(file.fileName());
+    }
+    QSaveFile out(dir.filePath(image.key()+".art"));
+    if (!out.open(QIODevice::WriteOnly) || !out.setPermissions(QFile::ReadOwner|QFile::WriteOwner)) return false;
+    const auto header=json({{"source",image.details()["source"]}})+"\n";
+    return out.write(header)==header.size() && out.write(image.bytes())==image.bytes().size() && out.commit();
+}
+
+CoverImage cachedPreview(const QDir &dir,const QString &key)
+{
+    static const QRegularExpression digestPattern("\\A[0-9a-f]{64}\\z");
+    if (dir.isRelative() || !digestPattern.match(key).hasMatch()) return {};
+    QFile file(dir.filePath(key+".art"));
+    const QFileInfo info(file);
+    if (info.isSymLink() || !info.isFile() || info.lastModified().secsTo(QDateTime::currentDateTimeUtc())>previewSeconds
+        || !file.open(QIODevice::ReadOnly)) return {};
+    const auto origin=QJsonDocument::fromJson(file.readLine(1024)).object()["source"].toString();
+    auto bytes=file.read(CoverImage::maxBytes+1);
+    if (origin.isEmpty() || QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex()!=key.toLatin1()) return {};
+    return CoverImage::decode(std::move(bytes),origin);
+}
+
 Object row(const sql::Query &q)
 {
     Object out;
@@ -87,10 +150,19 @@ Curation::Curation(const QString &directory, bool readOnly)
     if (directory.isEmpty() || root.isEmpty())
         fail("Choose an existing managed library.");
     libraryId = Catalog(root,Catalog::Access::ReadOnly).id();
+    const auto grant=qEnvironmentVariable("LIBRARY_INTAKE");
+    if (!grant.isEmpty() && !agent::compatibility()) {
+        const QFileInfo folder(grant);
+        inbox=folder.canonicalFilePath();
+        if (!folder.isAbsolute() || !folder.isDir() || inbox.isEmpty() || inbox=="/" || inbox==root ||
+            inbox.startsWith(root+"/") || root.startsWith(inbox+"/"))
+            fail("Use a separate absolute LIBRARY_INTAKE directory outside the library.");
+    }
 }
 
 QJsonArray Curation::tools() const
 {
+    if (!inbox.isEmpty()) return curation::toolSchemas(readOnly,true);
     if (readOnly) {
         static const Array readers = curation::toolSchemas(true);
         return readers;
@@ -146,15 +218,25 @@ QJsonObject Curation::call(const QString &tool, const Object &args)
     reliquary::mcp::validate(args, schema, reliquary::mcp::Text::Trimmed);
     if (args.contains("patch") && args["patch"].toObject().isEmpty())
         fail("Invalid arguments.patch");
-    if (tool == "search_book_sources")
-        return BookSources::search(args["provider"].toString(),args["query"].toString(),args["offset"].toInt());
+    if (tool=="import_book") return intake(args);
+    if (tool=="search_book_sources") {
+        const agent::Page page(root+"/sources",args,libraryId.toUtf8());
+        const int offset=agent::compatibility() ? args["offset"].toInt() : page.position();
+        auto result=BookSources::search(args["provider"].toString(),args["query"].toString(),offset,agent::cancellation());
+        if (!agent::compatibility()) {
+            const int next=result.take("next_offset").toInt();
+            if (next && next<=9990) result["cursor"]=page.after(QString::number(next));
+            result["coverage"]="Live results may change between pages.";
+        }
+        return result;
+    }
     if (tool == "preview_cover") {
         const int sources = args.contains("work_id") + args.contains("cover_id") + args.contains("candidate_sha256");
         if (sources != 1 || (args.contains("file_id") && !args.contains("work_id")))
             fail("Choose work_id with optional file_id, cover_id, or candidate_sha256.");
         CoverImage image;
         if (args.contains("cover_id")) {
-            image = BookSources::cover(args["cover_id"].toInt());
+            image = BookSources::cover(args["cover_id"].toInt(),agent::cancellation());
         } else if (args.contains("candidate_sha256")) {
             Catalog db(root,Catalog::Access::ReadOnly,libraryId);
             const auto key = args["candidate_sha256"].toString();
@@ -199,6 +281,9 @@ QJsonObject Curation::call(const QString &tool, const Object &args)
         stage(image);
         auto result = image.details();
         if (resize) result["original"] = original;
+        if (!readOnly && !agent::compatibility())
+            result["staging"]=cachePreview(previewDirectory(root,libraryId),image)
+                ? "Reusable for up to one hour" : "This session only";
         return result;
     }
     const bool edit = args.contains("patch") || tool == "reconcile_holdings";
@@ -210,21 +295,45 @@ QJsonObject Curation::call(const QString &tool, const Object &args)
     if (tool == "manage_collections") {
         const QStringList permitted = edit
             ? QStringList{"patch","library_id","expected_revision","preview_token","request_id","section_id"}
-            : QStringList{"query","offset","limit"};
+            : QStringList{"query","offset","limit","cursor"};
         for (const auto &key : args.keys())
             if (!permitted.contains(key))
                 fail("Separate collection listing from edits.");
     }
 
+    const auto cover=args["patch"]["cover"].toString();
+    if (!agent::compatibility() && !readOnly && !cover.isEmpty() && cover!=staged.key()) {
+        // Decode outside the publication lock. A replay may need no bytes.
+        try {
+            auto found=cachedPreview(previewDirectory(root,libraryId),cover);
+            if (found.key()==cover) stage(found);
+        } catch (const std::exception &) { /* change checks the receipt before requiring bytes */ }
+    }
     QLockFile lock(QDir(root).filePath(".publish.lock"));
     if (apply && !lock.tryLock(3000))
         fail("Library busy. Retry later.");
+    agent::checkCancelled();
     Catalog db(root,apply ? Catalog::Access::Curation : Catalog::Access::ReadOnly);
     if (db.id() != libraryId || db.root.absolutePath() != root)
         fail("The library changed. Restart the connection.");
     if (apply) {
         db.checkIdentity();
         db.recoverPublication();
+    }
+    if (tool=="search_library" && !agent::compatibility() && args.contains("query")) {
+        const auto scope=root+(readOnly ? "/ro/" : "/rw/")+libraryId;
+        return agent::cachedRead(scope,args,[&]() -> QByteArray {
+            const auto file=root+"/catalog.sqlite";
+            if (QFileInfo::exists(file+"-wal") || QFileInfo::exists(file+"-journal")) return {};
+            return agent::fileStamp(file);
+        },[&] {
+            auto tx=db.connection.begin(sql::Begin::Deferred);
+            auto result=read(db,tool,args);
+            result["library_id"]=libraryId;
+            result["generation"]=db.generation();
+            tx.commit();
+            return result;
+        });
     }
     Catalog::CoverEdit artwork;
     Object result;
@@ -243,6 +352,38 @@ QJsonObject Curation::call(const QString &tool, const Object &args)
     if (apply && !artwork.retire.isEmpty()) {
         db.recoverPublication();
         db.releaseCovers(artwork.retire);
+    }
+    if (tool=="inspect_book" && args["include_progress"].toBool() && !agent::compatibility()) {
+        auto verify=[&](Object work) {
+            auto reading=work["reading_file"].toObject();
+            Object status{{"state","file unavailable"}};
+            if (reading.value("available").toBool()) {
+                agent::checkCancelled();
+                QProcess helper;
+                helper.start(QCoreApplication::applicationDirPath()+"/"+LIBRARY_POSITION_WORKER,
+                             {root,libraryId,reading["file_id"].toString()});
+                QElapsedTimer timer;
+                timer.start();
+                while (!helper.waitForFinished(50) && helper.state()!=QProcess::NotRunning) {
+                    if (timer.elapsed()>30000 || agent::cancellation().stop_requested()) {
+                        helper.kill();
+                        helper.waitForFinished(1000);
+                        agent::checkCancelled();
+                        break;
+                    }
+                }
+                const auto data=QJsonDocument::fromJson(helper.readAllStandardOutput()).object();
+                status=data.isEmpty() ? Object{{"state","verification unavailable"},{"retry","Check the file and library-position helper."}} : data;
+            }
+            work["reading_progress"]=status;
+            return work;
+        };
+        if (args.contains("work_id")) result=verify(result);
+        else {
+            Array works;
+            for (const auto &work:result.value("items").toArray()) works.append(verify(work.toObject()));
+            result["items"]=works;
+        }
     }
     if (tool == "inspect_book" && args["include_quality"].toBool()) {
         if (args.contains("work_id")) {
@@ -263,7 +404,15 @@ QJsonObject Curation::call(const QString &tool, const Object &args)
 QJsonObject Curation::search(Catalog &db, const Object &args) const
 {
     const auto text = args["query"].toString().trimmed();
-    const int offset = args["offset"].toInt(), limit = args["limit"].toInt(25);
+    const bool legacy=agent::compatibility();
+    const int offset = args["offset"].toInt(), limit = args["limit"].toInt(legacy ? 25 : 10);
+    const agent::Page page(root+(readOnly ? "/ro/" : "/rw/")+"search",args,
+                           (libraryId+"/"+db.databaseIdentity+"/"+QString::number(db.generation())).toUtf8());
+    const auto previous=page.boundary();
+    const agent::Query query(text);
+    const bool exact=!legacy && !text.isEmpty() && db.query(
+        "SELECT 1 FROM work WHERE id=? UNION ALL SELECT 1 FROM edition WHERE id=? "
+        "UNION ALL SELECT 1 FROM book_file WHERE id=? LIMIT 1",{text,text,text}).next();
     QStringList predicates;
     QVariantList bindings;
     if (args.contains("section_id")) {
@@ -276,11 +425,19 @@ QJsonObject Curation::search(Catalog &db, const Object &args) const
         predicates << "EXISTS (SELECT 1 FROM json_each(w.tags) WHERE value=?)";
         bindings << args["tag"].toString();
     }
+    if (exact) {
+        predicates << "(w.id=? OR w.id IN (SELECT work_id FROM edition WHERE id=? OR id IN "
+                      "(SELECT edition_id FROM book_file WHERE id=?)))";
+        bindings << text << text << text;
+    }
     const QString where = predicates.isEmpty() ? QString() : " WHERE " + predicates.join(" AND ");
     QString sql = bookFields + ",(w.curation_note!='') needs_review ";
     if (!text.isEmpty())
         sql += ",(SELECT group_concat(coalesce(o.original_path,f.original_name),char(10)) FROM book_file f "
                "JOIN edition e ON f.edition_id=e.id LEFT JOIN file_origin o ON o.file_id=f.id WHERE e.work_id=w.id) paths ";
+    if (!legacy && !text.isEmpty() && !exact &&
+        db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bibliography'").next())
+        sql += ",(SELECT group_concat(b.fields) FROM edition e JOIN bibliography b ON b.edition_id=e.id WHERE e.work_id=w.id) identifiers ";
     sql += "FROM work w JOIN section s ON s.id=w.section_id" + where + " ORDER BY ";
     if (args["order"] == "recent")
         sql += "(SELECT max(r.rowid) FROM edition e JOIN book_file f ON f.edition_id=e.id "
@@ -290,7 +447,7 @@ QJsonObject Curation::search(Catalog &db, const Object &args) const
     // Keep count and page in the same snapshot. Only free text needs a
     // Unicode-aware pass in Qt. SQLite's built-in NOCASE handles ASCII.
     int total = 0;
-    if (text.isEmpty()) {
+    if (legacy && text.isEmpty()) {
         auto count = db.query("SELECT count(*) FROM work w" + where,bindings);
         count.next();
         total = count.value(0).toInt();
@@ -299,9 +456,28 @@ QJsonObject Curation::search(Catalog &db, const Object &args) const
     }
     const auto fields = args["fields"].toArray();
     Array items;
+    QList<std::pair<int,Object>> ranked;
+    bool seek=!previous.isEmpty();
     auto rows = db.query(sql,bindings);
+    const bool identifiers=sql.contains(" identifiers ");
+    const bool rank=!text.isEmpty() && !args.contains("order");
     while (rows.next()) {
-        if (!text.isEmpty()) {
+        int score=1;
+        if (!legacy) {
+            agent::checkCancelled();
+            if (!text.isEmpty() && !exact) {
+                QStringList values;
+                for (const auto &key:{"title","author","series","sequence","collection","tags","paths"})
+                    values << rows.value(key).toString();
+                if (identifiers) values << rows.value("identifiers").toString();
+                score=query.rank(values);
+                if (!score) continue;
+            }
+            if (!rank && seek) {
+                if (rows.value("work_id").toString()==previous) seek=false;
+                continue;
+            }
+        } else if (!text.isEmpty()) {
             const auto matches = [&](const QString &field) {
                 return rows.value(field).toString().contains(text,Qt::CaseInsensitive);
             };
@@ -318,6 +494,7 @@ QJsonObject Curation::search(Catalog &db, const Object &args) const
         }
         auto item = row(rows);
         item.remove("paths");
+        item.remove("identifiers");
         item["needs_review"] = item["needs_review"].toInt() != 0;
         if (args.contains("fields")) {
             for (const auto &key : item.keys())
@@ -333,9 +510,30 @@ QJsonObject Curation::search(Catalog &db, const Object &args) const
             for (const auto &key : {"author","series","sequence"})
                 if (item[key].toString().isEmpty()) item.remove(key);
         }
-        items.append(item);
+        if (!legacy && rank) ranked.emplaceBack(score,item);
+        else items.append(item);
+        if (!legacy && !rank && items.size()>limit) break;
     }
-    return pageResult(items,total,offset,limit);
+    if (legacy) return pageResult(items,total,offset,limit);
+    if (rank) {
+        std::stable_sort(ranked.begin(),ranked.end(),[](const auto &a,const auto &b){return a.first>b.first;});
+        for (const auto &entry:ranked) {
+            if (seek) {
+                if (entry.second["work_id"]==previous) seek=false;
+                continue;
+            }
+            items.append(entry.second);
+            if (items.size()>limit) break;
+        }
+    }
+    if (seek) fail("The page boundary changed. Repeat without cursor.");
+    Object result;
+    if (items.size()>limit) {
+        items.removeLast();
+        result["cursor"]=page.after(items.at(items.size()-1)["work_id"].toString());
+    }
+    result["items"]=items;
+    return result;
 }
 
 QJsonObject Curation::inspect(Catalog &db, const QString &id, const Object &args) const
@@ -360,7 +558,9 @@ QJsonObject Curation::inspect(Catalog &db, const QString &id, const Object &args
         filesSql += ",lower(hex(f.sha256)) import_sha256, "
                     "(SELECT r.rowid FROM import_receipt r WHERE r.file_id=f.id) import_order ";
     auto rows = db.query(filesSql + "FROM edition e JOIN book_file f ON f.edition_id=e.id "
-                         "LEFT JOIN file_origin o ON o.file_id=f.id WHERE e.work_id=? ORDER BY f.id", {id});
+                         "LEFT JOIN file_origin o ON o.file_id=f.id JOIN work w ON w.id=e.work_id WHERE e.work_id=? ORDER BY "
+                         + (agent::compatibility() ? QString("f.id") : Catalog::readerOrder()), {id});
+    Object selected;
     while (rows.next()) {
         auto file = row(rows);
         const auto fileId = file["file_id"].toString();
@@ -370,7 +570,16 @@ QJsonObject Curation::inspect(Catalog &db, const QString &id, const Object &args
         }
         if (!args["include_quality"].toBool())
             file["available"] = !db.filePath(fileId).isEmpty();
-        if (args["include_progress"].toBool()) {
+        if (!agent::compatibility()) {
+            const auto path=db.filePath(fileId);
+            if (!args["include_origin"].toBool()) file.remove("original_path");
+            if ((args.contains("file_id") && args["file_id"]==fileId) || (!args.contains("file_id") && selected.isEmpty())) {
+                selected={{"file_id",fileId},{"edition_id",file["edition_id"]},{"available",!path.isEmpty()},
+                          {"format",QFileInfo(path.isEmpty() ? file["original_name"].toString() : path).suffix().toLower()},
+                          {"selection",args.contains("file_id") ? "explicit" : work["preferred_file"]==fileId ? "preferred" : "shelf order"}};
+            }
+        }
+        if (args[agent::compatibility() ? "include_progress" : "raw_progress"].toBool()) {
             Array marks;
             auto m = db.query("SELECT source,locator,observed_at,fallback,spine_path,lower(hex(section_sha256)) AS section_sha256 "
                               "FROM progress WHERE file_id=? ORDER BY julianday(observed_at) DESC,source",{fileId});
@@ -385,6 +594,10 @@ QJsonObject Curation::inspect(Catalog &db, const QString &id, const Object &args
         file["acquisitions"] = acquisitions;
         files.append(file);
     }
+    if (!agent::compatibility()) {
+        if (selected.isEmpty() && args.contains("file_id")) fail("This file does not belong to the selected work.");
+        work["reading_file"]=selected;
+    }
     work["files"] = files;
     return work;
 }
@@ -394,6 +607,7 @@ QJsonObject Curation::read(Catalog &db, const QString &tool, const Object &args)
     if (tool == "search_library")
         return search(db,args);
     if (tool == "inspect_book") {
+        if (args.contains("file_id") && !args.contains("work_id")) fail("Choose one work_id for a file.");
         if (args.contains("work_id") == args.contains("work_ids"))
             fail("Supply either work_id or work_ids from search_library.");
         if (args.contains("work_id"))
@@ -423,8 +637,10 @@ QJsonObject Curation::read(Catalog &db, const QString &tool, const Object &args)
               "WHERE release_watch IS NOT NULL ORDER BY title,id";
     }
     const auto search = args["query"].toString().trimmed();
-    const int offset = args["offset"].toInt(), limit = args["limit"].toInt(25);
+    const bool legacy=agent::compatibility();
+    const int offset = args["offset"].toInt(), limit = args["limit"].toInt(legacy ? 25 : 10);
     Array results;
+    const agent::Query query(search);
     int total = 0;
     auto rows = tool == "manage_collections" ? db.queryShelves(sql) : db.query(sql);
     const auto today = QDate::currentDate();
@@ -439,10 +655,10 @@ QJsonObject Curation::read(Catalog &db, const QString &tool, const Object &args)
             const auto metadata = item.value("metadata").toObject();
             for (const auto &key : {"author","shelf","bookshelf","kind"})
                 values << metadata.value(key).toString();
-            if (!values.join('\n').contains(search,Qt::CaseInsensitive))
+            if (legacy ? !values.join('\n').contains(search,Qt::CaseInsensitive) : !query.rank(values))
                 continue;
         }
-        if (total++ < offset || results.size() >= limit)
+        if (legacy && (total++ < offset || results.size() >= limit))
             continue;
         if (item.contains("release_id")) {
             const auto date = item.value("metadata")["release_date"].toString();
@@ -452,7 +668,10 @@ QJsonObject Curation::read(Catalog &db, const QString &tool, const Object &args)
         }
         results.append(item);
     }
-    return pageResult(results,total,offset,limit);
+    if (legacy) return pageResult(results,total,offset,limit);
+    const auto key=tool=="manage_collections" ? "section_id" : scope=="pending" ? "release_id" : scope=="shelves" ? "shelf_id" : "work_id";
+    const agent::Page page(root+(readOnly ? "/ro/" : "/rw/")+tool,args,libraryId.toUtf8()+QJsonDocument(results).toJson(QJsonDocument::Compact));
+    return page.slice(results,key,limit,"items");
 }
 
 QJsonObject Curation::change(Catalog &db, const QString &tool, const Object &args, Catalog::CoverEdit &artwork) const
@@ -592,7 +811,7 @@ QJsonObject Curation::change(Catalog &db, const QString &tool, const Object &arg
     auto image = staged;
     if (!cover.isEmpty()) {
         if (cover != staged.key())
-            fail("Preview the cover again and supply its sha256 in this session.");
+            fail("Preview the cover again and supply its sha256.");
         const auto preferred = patch.value("preferred_file").toString(before["preferred_file"].toString());
         publication = db.planCover(id,preferred,image,artwork);
         const auto previous = db.coverDetails(id);

@@ -14,6 +14,7 @@ module;
 #include <stop_token>
 
 export module library.rendering;
+import library.epub;
 
 export inline bool pageDocument(const QString &path)
 {
@@ -98,10 +99,19 @@ public:
     Pages paint(const QList<int> &numbers, PageLayout layout, const std::atomic_bool &stop);
     QVariantList links(int page, const std::atomic_bool &stop);
     QImage detail(int page, QRectF region, QSize pixels, const std::atomic_bool &stop);
-private:
     ReaderRenderer() = default;
+private:
     ReaderProcess &connection();
     std::unique_ptr<ReaderProcess> stream;
     QFileInfo source;
     QFile openBook;
 };
+
+export struct ResumePoint {
+    int page = 0, choice = -1;
+    QString cursor;
+};
+
+export ResumePoint resolvePosition(ReaderRenderer &renderer, const QString &path, const Publication &book,
+    const QList<ReadingPosition> &positions, const ReadingIndex &index, PageLayout layout,
+    ReaderRenderer::Pages &pages, const std::atomic_bool &stop, bool verify);

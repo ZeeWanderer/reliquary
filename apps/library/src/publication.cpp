@@ -21,6 +21,7 @@ module;
 
 module library.catalog;
 import :storage_p;
+import reliquary.retrieval;
 import library.coverimage;
 import library.epub;
 
@@ -30,6 +31,27 @@ QString Catalog::importFile(const Import &request, QString *isbn)
 {
     if (mode != Access::Desktop)
         fail("Only the desktop application can import books.");
+    QFile input(request.source);
+    if (!QFileInfo(input).isFile() || QFileInfo(input).isSymLink() || !input.open(QIODevice::ReadOnly))
+        fail("Choose a readable book.");
+    return publish(request,isbn,input);
+}
+
+QByteArray Catalog::importIntent(const Import &request,const QString &title,const QString &author)
+{
+    QJsonArray intent{request.section.trimmed().normalized(QString::NormalizationForm_C),request.editionId,
+                      request.releaseId,request.releaseRevision};
+    // Preserve receipts produced by desktop imports before overrides existed.
+    if (!title.isEmpty() || !author.isEmpty()) intent.append(QJsonObject{{"title",title},{"author",author}});
+    if (!request.series.isEmpty()) intent.append(QJsonObject{{"series",request.series},{"sequence",request.sequence}});
+    return sha(QJsonDocument(intent).toJson(QJsonDocument::Compact));
+}
+
+QString Catalog::publish(const Import &request,QString *isbn,QFile &input,const QByteArray &expected,
+                         qint64 reviewed,const QString &title,const QString &author)
+{
+    if (mode!=Access::Desktop && (mode!=Access::Curation || expected.size()!=32 || reviewed<0))
+        fail("Import requires a reviewed source.");
     const QFileInfo src(request.source);
     const auto absolute = src.canonicalFilePath();
     const auto format = src.suffix().toLower();
@@ -39,14 +61,15 @@ QString Catalog::importFile(const Import &request, QString *isbn)
         fail("Choose a supported book outside this library and a collection.");
 
     checkIdentity();
-    QFile input(absolute);
     QTemporaryFile stage(root.absoluteFilePath(".import-XXXXXX"));
-    if (!input.open(QIODevice::ReadOnly) || !stage.open())
+    if (!input.seek(0) || !stage.open())
         fail("Cannot read the book or stage a copy.");
     QCryptographicHash hash(QCryptographicHash::Sha256);
     QByteArray block(256 * 1024, Qt::Uninitialized);
     while (true) {
+        if (!expected.isEmpty()) reliquary::mcp::checkCancelled();
         const auto n = input.read(block.data(), block.size());
+        if (n>0 && stage.size()+n>src.size()) fail("The source grew during import.");
         if (n < 0 || stage.write(block.constData(), n) != n)
             fail("Failed to copy the book. Check available space.");
         if (n == 0)
@@ -64,8 +87,8 @@ QString Catalog::importFile(const Import &request, QString *isbn)
     stage.close();
     const auto bytes = hash.result();
     const auto key = sha(absolute.toUtf8());
-    const auto intent = sha(QJsonDocument(QJsonArray{section, request.editionId, request.releaseId,
-                                                      request.releaseRevision}).toJson(QJsonDocument::Compact));
+    if (!expected.isEmpty() && expected!=bytes) fail("Source changed. Preview again.");
+    const auto intent=importIntent(request,title,author);
     Publication book;
     ReadingPosition viewer;
     if (format == "epub") {
@@ -77,6 +100,8 @@ QString Catalog::importFile(const Import &request, QString *isbn)
     if (book.title.isEmpty())
         book.title = src.completeBaseName();
 
+    if (!title.isEmpty()) book.title=title;
+    if (!author.isEmpty()) book.author=author;
     QLockFile lock(root.absoluteFilePath(".publish.lock"));
     if (!lock.tryLock(3000))
         fail("The library is busy.");
@@ -94,6 +119,8 @@ QString Catalog::importFile(const Import &request, QString *isbn)
         transaction.commit();
         return file;
     }
+    if (reviewed>=0 && generation()!=reviewed) fail("Library changed. Preview the import again.");
+    reliquary::mcp::checkCancelled();
     QString edition = request.editionId;
     if (edition.isEmpty()) {
         const auto nameKey = section.toCaseFolded();
@@ -105,9 +132,10 @@ QString Catalog::importFile(const Import &request, QString *isbn)
         const auto destination = result.value(0).toString();
         result.finish();
         const auto work = uuid();
-        query("INSERT INTO work(id,section_id,title,author,position) VALUES (?,?,?,?,?)",
+        query("INSERT INTO work(id,section_id,title,author,position,series,sequence) VALUES (?,?,?,?,?,?,?)",
               {work, destination, book.title, book.author.isEmpty() ? QStringLiteral("") : book.author,
-               reserveFront(destination, 1)});
+               reserveFront(destination, 1),request.series.isEmpty() ? QStringLiteral("") : request.series,
+               request.sequence.isEmpty() ? QStringLiteral("") : request.sequence});
         edition = uuid();
         query("INSERT INTO edition VALUES (?,?)", {edition, work});
     } else {

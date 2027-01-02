@@ -232,7 +232,7 @@ void Catalog::describe(Snapshot &result) const
                       "JOIN book_file f ON f.edition_id=e.id LEFT JOIN file_origin o ON o.file_id=f.id " + join +
                       "ORDER BY s.name_key='books' DESC,s.position NULLS LAST,s.name_key,"
                       "w.position NULLS LAST,w.title COLLATE NOCASE,"
-                      "w.id,(f.id=w.preferred_file) DESC,f.id");
+                      "w.id," + readerOrder());
     while (rows.next()) {
         const auto col = [&](int i) { return rows.value(i).toString(); };
         result.books.append({col(0),col(1),col(2),col(3),col(4),col(5),{},col(7),

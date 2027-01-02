@@ -24,6 +24,7 @@ export struct Import {
     QString editionId;
     QString releaseId;
     int releaseRevision = 0;
+    QString series, sequence;
 };
 
 export struct Book {
@@ -105,6 +106,11 @@ private:
     void writeReaderState(const QString &fileId, const std::function<void()> &write);
     void editShelf(qint64 expectedGeneration, const std::function<bool()> &edit);
     void recordAcquisition(const QString &release, qint64 revision, const QString &file);
+    QString publish(const Import &request, QString *isbn, QFile &input,
+                    const QByteArray &expected = {}, qint64 generation = -1,
+                    const QString &title = {}, const QString &author = {});
+    static QByteArray importIntent(const Import &request, const QString &title, const QString &author);
+    static QString readerOrder() { return "(f.id=w.preferred_file) DESC,f.id"; }
     Catalog(const QString &path, bool initialize, Access access = Access::Desktop, const QString &expectedId = {});
     struct Format { int version; QString id; };
     Format inspectFormat() const;
@@ -135,7 +141,8 @@ public:
     QByteArray thumbnail() const { return staged.thumbnail(); }
 
 private:
-    QString root, libraryId;
+    QString root, libraryId, inbox;
+    QJsonObject intake(const QJsonObject &args) const;
     bool readOnly;
     CoverImage staged;
     QJsonObject search(Catalog &catalog, const QJsonObject &args) const;

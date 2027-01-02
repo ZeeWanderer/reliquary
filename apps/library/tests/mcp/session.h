@@ -23,6 +23,9 @@ public:
             args << "--read-only";
         if (launcher == Launcher::Desktop)
             args.prepend("--mcp");
+        auto environment=QProcessEnvironment::systemEnvironment();
+        environment.insert("RELIQUARY_MCP_COMPAT","1"); // legacy JSON and offset fixtures
+        server.setProcessEnvironment(environment);
         server.setProcessChannelMode(QProcess::ForwardedErrorChannel);
         server.start(QCoreApplication::arguments().at(static_cast<int>(launcher)),args);
         if (!server.waitForStarted() ||

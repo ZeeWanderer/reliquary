@@ -3,6 +3,7 @@ module;
 #include <QJsonObject>
 
 module library.catalog:schema_p;
+import reliquary.retrieval;
 
 namespace curation {
 using Object = QJsonObject;
@@ -27,12 +28,26 @@ Object combined(Object left, const Object &right)
     return left;
 }
 
-Array toolSchemas(bool readOnly)
+Array toolSchemas(bool readOnly, bool intake=false)
 {
     Array list;
     const auto add = [&](QString name, QString description, Object fields,
                          Array required = {}, bool edits = false) {
-        if (edits)
+        if (!reliquary::mcp::compatibility()) {
+            if (fields.contains("offset")) {
+                fields.remove("offset");
+                fields["cursor"]=reliquary::mcp::cursorSchema();
+                description.replace("next_offset","cursor");
+            }
+            if (name=="search_library")
+                description="Rank words across title, author, series, collection, tags, origin and publication IDs. Use exact work, edition or file IDs as query. Order by shelf or recent to browse in that order.";
+            if (name=="inspect_book") {
+                fields["file_id"]=string(96);
+                fields["raw_progress"]=boolean();
+                description="Inspect one work_id or up to 10 work_ids. include_progress verifies where Reader reopens. Choose file_id for one specific copy. raw_progress returns saved locators. include_quality checks file digests and artwork.";
+            }
+        }
+        if (edits && name!="import_book")
             description += " Preview edits, then repeat with preview_token and a fresh request_id. Retry unchanged.";
         const bool online = name == "search_book_sources" || name == "preview_cover";
         list.append(Object{{"name",name},{"description",description},{"inputSchema",object(fields,required)},
@@ -64,13 +79,26 @@ Array toolSchemas(bool readOnly)
          {"query",string()},{"offset",number(9990)}},{"provider","query"});
     add("preview_cover","Show current art by work_id, an embedded EPUB cover by work_id and file_id, or download an Open Library "
         "cover_id. For a local JPEG/PNG place a copy at cache/cover-candidates/<sha256> and pass candidate_sha256. "
-        "Optional max_edge or jpeg_quality stages a JPEG (defaults 8192, 85). Only the last preview is staged. "
+        "Optional max_edge or jpeg_quality stages a JPEG (defaults 8192, 85). Check staging before reusing a digest across sessions. "
         "Use its sha256 in update_metadata.patch.cover.",
         {{"cover_id",number(2147483647,1)},{"work_id",id},{"file_id",id},{"candidate_sha256",string(64,64)},
          {"max_edge",number(8192,256)},{"jpeg_quality",number(100,30)}});
     add("list_release_watches","List pending releases (default), shelves or books with explicit watches. Filter by watch for shelves/books. Request a shelf_id for its notes. Today counts as upcoming.",
         combined(page,{{"scope",combined(string(),{{"enum",Array{"pending","shelves","books"}}})},
                        {"watch",watch},{"shelf_id",id}}));
+    if (intake && !reliquary::mcp::compatibility()) {
+        Object fields{{"source",string(2048)},{"collection",string()},{"edition_id",id},
+                      {"title",string(1024)},{"author",string(1024)},{"series",string(512)},{"sequence",string(64)},
+                      {"release_id",id},{"release_revision",number()},
+                      {"allow_duplicate",boolean()}};
+        if (!readOnly) {
+            fields["preview_token"]=string(64,64);
+            fields["generation"]=number();
+        }
+        add("import_book",readOnly ? "Preview a book relative to the configured intake folder." :
+            "Preview an intake-relative file. Repeat all options with the returned preview_token and generation to copy it. Source stays untouched. Use edition_id only for a confirmed association.",
+            fields,{"source"},!readOnly);
+    }
     if (readOnly) {
         add("manage_collections","List ordered top-level collections including empty ones.",page);
         return list;

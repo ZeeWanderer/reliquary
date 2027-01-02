@@ -53,7 +53,7 @@ project(Fixture NONE)
 file(WRITE "${CMAKE_BINARY_DIR}/compile_commands.json" "[]")
 file(APPEND "${CMAKE_SOURCE_DIR}/count" "configured\n")
 file(WRITE "${CMAKE_SOURCE_DIR}/selected" "${CMAKE_PREFIX_PATH}")
-foreach(name IN ITEMS library library-render library-mcp library-cover library-http)
+foreach(name IN ITEMS library library-render library-position library-mcp library-cover library-http)
     set(output "${CMAKE_BINARY_DIR}/bin/${name}$<$<CONFIG:Debug>:d>")
     if(name MATCHES "library-(cover|http)$")
         string(APPEND output ".so")
@@ -338,7 +338,7 @@ fi
 test ! -e bin/libraryd
 test ! -e "$HOME/.local/bin"
 test ! -e "$HOME/.local/lib"
-for name in library-render library-mcp library-cover.so library-http.so tracker tracker-mcp tracker-http.so multitap multitap-steam refspec crosspoint crosspoint-editor crosspoint-mcp crosspoint-lua crosspoint-gsi.so crosspoint-led.so crosspoint-voice.so; do
+for name in library-render library-position library-mcp library-cover.so library-http.so tracker tracker-mcp tracker-http.so multitap multitap-steam refspec crosspoint crosspoint-editor crosspoint-mcp crosspoint-lua crosspoint-gsi.so crosspoint-led.so crosspoint-voice.so; do
     cmp "bin/$name" "build/linux/bin/$name"
 done
 test bin/library-reader -ef bin/library
@@ -357,7 +357,7 @@ test ! -L bin/libraryd
 test ! -L bin/library
 test ! -L bin/library-reader
 cmp bin/libraryd build/linux/bin/libraryd
-for name in library-renderd library-mcpd library-coverd.so library-httpd.so trackerd tracker-mcpd tracker-httpd.so multitapd multitap-steamd refspecd crosspointd crosspoint-editord crosspoint-mcpd crosspoint-luad crosspoint-gsid.so crosspoint-ledd.so crosspoint-voiced.so; do
+for name in library-renderd library-positiond library-mcpd library-coverd.so library-httpd.so trackerd tracker-mcpd tracker-httpd.so multitapd multitap-steamd refspecd crosspointd crosspoint-editord crosspoint-mcpd crosspoint-luad crosspoint-gsid.so crosspoint-ledd.so crosspoint-voiced.so; do
     cmp "bin/$name" "build/linux/bin/$name"
 done
 before=$(stat -c '%i' bin/library)
@@ -379,6 +379,7 @@ check_launchers "$XDG_DATA_HOME"
 cmp sample bin/library
 cmp sample bin/library-reader
 cmp sample bin/library-render
+cmp sample bin/library-position
 grep -Fx original bin/libraryd
 check 1 debug debug-only
 cmp sample bin/libraryd

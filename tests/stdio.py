@@ -54,8 +54,8 @@ def rpc(p, method, **params):
 
 
 @contextmanager
-def session(command):
-    env = dict(os.environ, XDG_CONFIG_HOME=str(command[-1].parent), QT_QPA_PLATFORM="unavailable")
+def session(command, config=None):
+    env = dict(os.environ, LIBRARY_INTAKE="", RELIQUARY_MCP_COMPAT="0", XDG_CONFIG_HOME=str(config or command[-1].parent), QT_QPA_PLATFORM="unavailable")
     with subprocess.Popen(command, env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
         try:
             yield p
@@ -83,7 +83,7 @@ def discover(p, name, version="2025-11-25", *, read_only=False):
 
 def read(p, name, structured=True):
     tool = "search_library" if name == "library" else "query_cards"
-    result = rpc(p, "tools/call", name=tool, arguments={"limit": 2})["result"]
+    result = rpc(p, "tools/call", name=tool, arguments={"limit": 2,"output":"json"} if name=="library" else {"limit": 2})["result"]
     assert not result.get("isError"), result
     data = json.loads(result["content"][0]["text"])
     assert ("structuredContent" in result) == structured

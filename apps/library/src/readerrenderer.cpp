@@ -92,7 +92,7 @@ ReadingIndex ReaderRenderer::open(const QString &path, PageLayout layout,
         source.metadataChangeTime() != file.metadataChangeTime()) stream.reset();
     source = file;
     source.stat();
-    if (layout.pageOnly) return connection().index(layout,{},stop);
+    if (layout.pageOnly || !preview) return connection().index(layout,spine,stop);
 
     const auto parts = location.split(':');
     const int section = parts.size() == 7 && parts.first() == "text-v2" ? parts[1].toInt() : 0;
