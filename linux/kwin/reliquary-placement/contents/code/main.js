@@ -1,4 +1,4 @@
-const roles = ["library", "library-reader", "tracker", "multitap", "refspec"];
+const roles = ["library", "library-reader", "tracker", "multitap", "refspec", "crosspoint"];
 const path = "/org/reliquary/Placement";
 const iface = "org.reliquary.Placement";
 const normal = 0;

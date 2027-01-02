@@ -8,7 +8,22 @@
             { "name": "Release", "build_cmd": "make release" },
             { "name": "Debug", "build_cmd": "make debug" },
             { "name": "Test", "build_cmd": "make test" },
-            { "name": "Configure", "build_cmd": "make configure" }
+            { "name": "Configure", "build_cmd": "make configure" },
+            { "name": "Build Library", "build_cmd": "make build library" },
+            { "name": "Test Library", "build_cmd": "make test library" },
+            { "name": "Run Library", "build_cmd": "make run library" },
+            { "name": "Build Tracker", "build_cmd": "make build tracker" },
+            { "name": "Test Tracker", "build_cmd": "make test tracker" },
+            { "name": "Run Tracker", "build_cmd": "make run tracker" },
+            { "name": "Build Multitap", "build_cmd": "make build multitap" },
+            { "name": "Test Multitap", "build_cmd": "make test multitap" },
+            { "name": "Run Multitap", "build_cmd": "make run multitap" },
+            { "name": "Build Refspec", "build_cmd": "make build refspec" },
+            { "name": "Test Refspec", "build_cmd": "make test refspec" },
+            { "name": "Run Refspec", "build_cmd": "make run refspec" },
+            { "name": "Build Crosspoint", "build_cmd": "make build crosspoint" },
+            { "name": "Test Crosspoint", "build_cmd": "make test crosspoint" },
+            { "name": "Run Crosspoint", "build_cmd": "make run crosspoint" }
         ]
     }
 }

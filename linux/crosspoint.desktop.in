@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Crosspoint
+Comment=Manage game profiles for gaming peripherals
+Type=Application
+Exec="@desktop_exec@"
+Icon=@PROJECT_SOURCE_DIR@/apps/crosspoint/resources/crosspoint.svg
+Categories=Settings;HardwareSettings;
+Keywords=Keyboard;Mouse;Headset;Profiles;DPI;
+Terminal=false
+StartupNotify=true

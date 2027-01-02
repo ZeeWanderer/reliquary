@@ -68,7 +68,7 @@
             "id": "app",
             "type": "pickString",
             "description": "Application",
-            "options": ["library", "tracker", "multitap", "refspec"]
+            "options": ["library", "tracker", "multitap", "refspec", "crosspoint"]
         }
     ]
 }

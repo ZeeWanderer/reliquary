@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Invoked only by the shared isolated KWin harness.
+set -eu
+export QT_QPA_PLATFORM=wayland
+# Use the same headless backend as the editor suite. A Vulkan capture
+# run can invoke windowStates directly in a compositor with GPU access.
+QT_QUICK_BACKEND=software "$TEST_BINARY" windowStates
+exec "$TEST_BINARY" focus

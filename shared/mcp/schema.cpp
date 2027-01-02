@@ -15,6 +15,10 @@ using Object = QJsonObject;
 // Validate the vocabulary used by both published tool lists before dispatch.
 void check(const QJsonValue &v, const Object &s, QString path, Text text)
 {
+    // The empty JSON Schema accepts any value. A field-dependent payload
+    // (for example a color or DPI table) is checked by its domain validator.
+    if (s.isEmpty())
+        return;
     const auto type = s["type"].toString();
     const auto invalid = [&] { fail("Invalid " + path + " (expected " + type + "). Check the tool schema."); };
     if (type == "object") {

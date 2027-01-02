@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Invoked by shared/tests/wayland-session inside a virtual KWin.
+set -eu
+export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QML_DISABLE_DISK_CACHE=1
+exec "$TEST_BINARY"

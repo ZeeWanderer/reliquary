@@ -6,6 +6,12 @@
     "libmupdf",
     "zydis",
     "taskflow",
+    { "name": "lua", "platform": "linux" },
+    { "name": "ladspa-sdk", "platform": "linux" },
+    { "name": "protozero", "platform": "linux" },
     { "name": "libzip", "default-features": false }
+  ],
+  "overrides": [
+    { "name": "lua", "version": "5.4.8" }
   ]
 }

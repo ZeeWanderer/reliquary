@@ -20,12 +20,12 @@ cp "$source_dir/Makefile" .
 cp "$source_dir"/tools/{build-lock,configure} tools/
 cp "$source_dir"/tools/{configure,publish,qt,kwin,installed}-linux tools/
 cp -R "$source_dir/linux/kwin" linux/
-cp "$source_dir"/linux/{apps.list,build.mk,qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in,refspec.desktop.in} linux/
+cp "$source_dir"/linux/{apps.list,build.mk,qt.lock,install.cmake,library.desktop.in,library-reader.desktop.in,tracker.desktop.in,multitap.desktop.in,refspec.desktop.in,crosspoint.desktop.in} linux/
 printf '#!/bin/bash\nexec clang++ "$@"\n' >compiler
 chmod +x compiler
 echo '{}' >vcpkg.json
 echo 'original' >sample
-for app in library tracker multitap refspec; do
+for app in library tracker multitap refspec crosspoint; do
     mkdir -p "apps/$app"
     cat >"apps/$app/CMakeLists.txt" <<'CMAKE'
 add_custom_target(${app}-fixture ALL
@@ -86,16 +86,22 @@ foreach(name IN ITEMS multitap multitap-steam multitap-pad/launch multitap-pad/l
     list(APPEND multitap_products "${output}")
 endforeach()
 add_custom_target(multitap ALL DEPENDS ${multitap_products})
-set(output "${CMAKE_BINARY_DIR}/bin/refspec$<$<CONFIG:Debug>:d>")
+foreach(app IN ITEMS refspec crosspoint crosspoint-editor crosspoint-mcp crosspoint-lua crosspoint-gsi crosspoint-led crosspoint-voice)
+set(output "${CMAKE_BINARY_DIR}/bin/${app}$<$<CONFIG:Debug>:d>")
+if(app MATCHES "^crosspoint-(gsi|led|voice)$")
+    string(APPEND output ".so")
+endif()
 add_custom_command(OUTPUT "${output}" COMMAND "${CMAKE_COMMAND}" -E copy
     "${CMAKE_SOURCE_DIR}/sample" "${output}" DEPENDS sample)
-add_custom_target(refspec ALL DEPENDS "${output}")
+add_custom_target(${app} ALL DEPENDS "${output}")
+endforeach()
+add_dependencies(crosspoint crosspoint-editor crosspoint-mcp crosspoint-lua crosspoint-gsi crosspoint-led crosspoint-voice)
 enable_testing()
 add_test(NAME other COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_SOURCE_DIR}/ran-other")
-foreach(app IN ITEMS library tracker multitap refspec)
+foreach(app IN ITEMS library tracker multitap refspec crosspoint)
     add_subdirectory(apps/${app})
 endforeach()
-set(apps library tracker multitap refspec)
+set(apps library tracker multitap refspec crosspoint)
 include(linux/install.cmake)
 CMAKE
 
@@ -121,6 +127,8 @@ check_launchers() {
     grep -Fx "Icon=$PWD/apps/tracker/resources/tracker.svg" "$1/applications/tracker.desktop"
     grep -Fx "Exec=\"$PWD/bin/multitap\"" "$1/applications/multitap.desktop"
     grep -Fx "Icon=$PWD/apps/multitap/resources/multitap.svg" "$1/applications/multitap.desktop"
+    grep -Fx "Exec=\"$PWD/bin/crosspoint\"" "$1/applications/crosspoint.desktop"
+    grep -Fx "Icon=$PWD/apps/crosspoint/resources/crosspoint.svg" "$1/applications/crosspoint.desktop"
     test ! -e "$1/icons"
     test ! -e "$1/licenses"
 }
@@ -287,7 +295,7 @@ if PREFIX="$PWD/failed" make install tracker kwin >failure.log 2>&1; then exit 1
 test ! -e failed
 mv missing sample
 
-for app in multitap tracker library refspec; do
+for app in multitap tracker library refspec crosspoint; do
     check 1 test "individual $app" "$app"
     test -f "bin/$app"
     test "$(printf '%s ' ran-*)" = "ran-$app "
@@ -299,9 +307,9 @@ test "$(printf '%s ' ran-*)" = 'ran-multitap ran-tracker '
 test "$(printf '%s ' built-*)" = 'built-multitap-tests built-tracker-tests '
 rm ran-multitap ran-tracker built-multitap-tests built-tracker-tests
 check 1 test global
-test "$(printf '%s ' ran-*)" = 'ran-library ran-multitap ran-other ran-refspec ran-tracker '
-test "$(printf '%s ' built-*)" = 'built-library-tests built-multitap-tests built-refspec-tests built-tracker-tests '
-rm ran-library ran-multitap ran-other ran-refspec ran-tracker built-library-tests built-multitap-tests built-refspec-tests built-tracker-tests
+test "$(printf '%s ' ran-*)" = 'ran-crosspoint ran-library ran-multitap ran-other ran-refspec ran-tracker '
+test "$(printf '%s ' built-*)" = 'built-crosspoint-tests built-library-tests built-multitap-tests built-refspec-tests built-tracker-tests '
+rm ran-crosspoint built-crosspoint-tests ran-library ran-multitap ran-other ran-refspec ran-tracker built-library-tests built-multitap-tests built-refspec-tests built-tracker-tests
 check 1 install creation
 check_launchers "$HOME/.local/share"
 test ! -e "$HOME/.local/share/kwin"
@@ -330,7 +338,7 @@ fi
 test ! -e bin/libraryd
 test ! -e "$HOME/.local/bin"
 test ! -e "$HOME/.local/lib"
-for name in library-render library-mcp library-cover.so library-http.so tracker tracker-mcp tracker-http.so multitap multitap-steam refspec; do
+for name in library-render library-mcp library-cover.so library-http.so tracker tracker-mcp tracker-http.so multitap multitap-steam refspec crosspoint crosspoint-editor crosspoint-mcp crosspoint-lua crosspoint-gsi.so crosspoint-led.so crosspoint-voice.so; do
     cmp "bin/$name" "build/linux/bin/$name"
 done
 test bin/library-reader -ef bin/library
@@ -340,7 +348,7 @@ cmp bin/library build/linux/bin/library
 test ! -e research
 cmake --install build/linux --config Release --prefix "$PWD/direct"
 check_launchers "$PWD/direct/share"
-test "$(find direct ! -type d | wc -l)" = 5
+test "$(find direct ! -type d | wc -l)" = 6
 # Simulate an obsolete checkout symlink and verify that publishing is atomic.
 ln -sfnT ../unavailable bin/library
 check 1 build both
@@ -349,7 +357,7 @@ test ! -L bin/libraryd
 test ! -L bin/library
 test ! -L bin/library-reader
 cmp bin/libraryd build/linux/bin/libraryd
-for name in library-renderd library-mcpd library-coverd.so library-httpd.so trackerd tracker-mcpd tracker-httpd.so multitapd multitap-steamd refspecd; do
+for name in library-renderd library-mcpd library-coverd.so library-httpd.so trackerd tracker-mcpd tracker-httpd.so multitapd multitap-steamd refspecd crosspointd crosspoint-editord crosspoint-mcpd crosspoint-luad crosspoint-gsid.so crosspoint-ledd.so crosspoint-voiced.so; do
     cmp "bin/$name" "build/linux/bin/$name"
 done
 before=$(stat -c '%i' bin/library)
@@ -358,13 +366,13 @@ test "$(stat -c '%i' bin/library)" = "$before"
 export XDG_DATA_HOME="$PWD/custom data"
 PREFIX="$PWD/install" check 1 install staged
 check_launchers "$PWD/install/share"
-test "$(find install ! -type d | wc -l)" = 5
+test "$(find install ! -type d | wc -l)" = 6
 test ! -e "$XDG_DATA_HOME"
 check 1 desktop launcher
 check_launchers "$XDG_DATA_HOME"
 PREFIX=/usr DESTDIR="$PWD/stage" check 1 install destdir
 check_launchers "$PWD/stage/usr/share"
-test "$(find stage ! -type d | wc -l)" = 5
+test "$(find stage ! -type d | wc -l)" = 6
 echo 'changed' >sample
 check 1 install source-edit
 check_launchers "$XDG_DATA_HOME"
@@ -441,7 +449,7 @@ SH
 chmod +x mock/curl
 export PATH="$PWD/mock:$PATH"
 pin() {
-    touch sdk/lib/libQt6{Core,Quick,Svg,ShaderTools}.so."$1"
+    touch sdk/lib/libQt6{Core,Quick,Svg,ShaderTools,WebSockets}.so."$1"
     (cd sdk && cmake -E tar cf ../desktop.7z .)
     { echo "$1"; sha256sum desktop.7z icu-linux-test.7z; } >linux/qt.lock
 }
@@ -480,7 +488,7 @@ test "$(wc -l <downloads)" = 5
 test ! -e research
 cmake --install build/linux --config Release --prefix "$PWD/direct"
 check_launchers "$PWD/direct/share"
-test "$(find direct ! -type d | wc -l)" = 5
+test "$(find direct ! -type d | wc -l)" = 6
 # The published programs must survive disposal of the entire build tree.
 mv build old-build
 cmp sample bin/library

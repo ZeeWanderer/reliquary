@@ -52,6 +52,7 @@ endif
 library_products = library-cover$(1).so library-http$(1).so library-mcp$(1) library-render$(1) library$(1)
 multitap_products = multitap-pad/lsteamclient$(1).so multitap-pad/launch$(1) multitap$(1) multitap-steam$(1)
 refspec_products = refspec$(1)
+crosspoint_products = crosspoint-lua$(1) crosspoint-gsi$(1).so crosspoint-led$(1).so crosspoint-voice$(1).so crosspoint-editor$(1) crosspoint-mcp$(1) crosspoint$(1)
 tracker_products = tracker-http$(1).so tracker-mcp$(1) tracker$(1)
 products = $(foreach app,$(selected_apps),$(call $(app)_products,$(1)))
 

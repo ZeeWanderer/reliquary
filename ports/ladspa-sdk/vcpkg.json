@@ -1,0 +1,8 @@
+{
+  "name": "ladspa-sdk",
+  "version": "1.17",
+  "description": "LADSPA audio plugin interface header",
+  "homepage": "https://www.ladspa.org/",
+  "license": "LGPL-2.1-or-later",
+  "supports": "linux"
+}

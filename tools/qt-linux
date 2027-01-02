@@ -15,7 +15,7 @@ complete() (
     local file
     for file in {bin,libexec}/qt.conf \
         lib/cmake/{Qt6/Qt6Config,Qt6GuiPrivate/Qt6GuiPrivateConfig}.cmake \
-        lib/libQt6{Core,Quick,Svg,ShaderTools}.so."$version" lib/libicu{uc,i18n,data}.so.* \
+        lib/libQt6{Core,Quick,Svg,ShaderTools,WebSockets}.so."$version" lib/libicu{uc,i18n,data}.so.* \
         qml/QtQuick/Controls/Basic/qmldir plugins/{platforms/libqwayland,sqldrivers/libqsqlite,imageformats/libqsvg}.so; do
         [[ -f $file ]] || return 1
     done
