@@ -1,0 +1,726 @@
+model {
+  extend sourcegitRoutes {
+    g01 = component '01 · Workspace and page tabs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      tabLabel = component 'Project tab label' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'tabLabel'
+          surface 'Tab strip'
+          gesture 'Click a tab'
+          result 'Center the dirty marker and repository name between bookmark and close'
+          review 'Verified'
+          finding 'Check that the text bounds and tab widths survive selection with fixed and fitted widths.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/LauncherTabBar.axaml#L83-L129'
+        }
+      }
+      appMenu = component 'Application commands' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'appMenu'
+          surface 'Window title'
+          gesture 'Menu button'
+          result 'Offer application commands without a project'
+          review 'Verified'
+          finding 'Clicking the menu key exposes Keyboard shortcuts without a project. F10 also opens the same menu.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L94'
+          inspected 'apps/refspec/src/Main.qml'
+          check 'Isolated Linux windows'
+        }
+      }
+      preferenceMenu = component 'Open preferences' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'preferenceMenu'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Show application preferences'
+          review 'Verified'
+          finding 'Opening Settings again raises the original draft. The empty page exposes only application defaults.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L47'
+        }
+      }
+      preferenceKeys = component 'Open preferences' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'preferenceKeys'
+          surface 'Window'
+          gesture 'Ctrl+,'
+          result 'Show application preferences'
+          review 'Verified'
+          finding 'The Qt fixture raises a single modeless window.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L150'
+          check 'Isolated Linux windows'
+        }
+      }
+      keyMenu = component 'Keyboard reference' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'keyMenu'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Open shortcut help'
+          review 'Verified'
+          finding 'The menu item opens shortcut help on the empty project page. Closing help restores focus to the project filter.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L52'
+        }
+      }
+      keyHelp = component 'Keyboard reference' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'keyHelp'
+          surface 'Window'
+          gesture 'F1'
+          result 'Open shortcut help'
+          review 'Verified'
+          finding 'F1 preserves the repository search and filters out project actions when no project is open.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L157'
+          inspected 'apps/refspec/src/Main.qml'
+          check 'Isolated Linux windows'
+        }
+      }
+      keyManager = component 'SSH key helper' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'keyManager'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Manage SSH key pairs'
+          review 'Different'
+          finding 'Leave private-key operations to the system’s SSH tools. Keep public identities, fingerprints and a clear handoff.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L57'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      dataConfig = component 'Locate configuration' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'dataConfig'
+          surface 'Data directory submenu'
+          gesture 'Click'
+          result 'Reveal config directory'
+          review 'Verified'
+          finding 'The application menu hands the settings directory to the desktop file handler.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L72'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      dataCache = component 'Locate cache' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'dataCache'
+          surface 'Data directory submenu'
+          gesture 'Click'
+          result 'Reveal cache directory'
+          review 'Verified'
+          finding 'The file URL sent to the handler resolves to the application cache.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L73'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      selfUpdate = component 'Check for updates' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'selfUpdate'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Check for a release'
+          review 'Different'
+          finding 'The checkout and installation channel own upgrades.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L76'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      about = component 'About' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'about'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Identify build and license'
+          review 'Verified'
+          finding 'About displays the configured build version and links to the project.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L82'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      quit = component 'Quit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'quit'
+          surface 'Window'
+          gesture 'Ctrl+Q'
+          result 'Close workspace'
+          review 'Verified'
+          finding 'Ctrl+Q closes the project window after the final tab closes.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L164'
+        }
+      }
+      workspace = component 'Named workspace' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'workspace'
+          surface 'Workspace selector'
+          gesture 'Click'
+          result 'Restore an ordered set of projects'
+          review 'Verified'
+          finding 'Saved two ordered tabs, closed both, confirmed restore and observed the second tab active.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L98'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      moveTab = component 'Tab order' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'moveTab'
+          surface 'Tab strip'
+          gesture 'Drag'
+          result 'Move tab'
+          review 'Verified'
+          finding 'Drag across another tab and keep the same worktree active. Menu moves remain available.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/LauncherTabBar.axaml#L64'
+        }
+      }
+      overflow = component 'Overflowing tabs' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'overflow'
+          surface 'Tab bar'
+          gesture 'Click'
+          result 'Select a hidden tab'
+          review 'Verified'
+          finding 'Filter four project tabs in the narrow window, then use Enter to select the linked checkout.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L116'
+        }
+      }
+      drop = component 'Open a dropped project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'drop'
+          surface 'Welcome tree'
+          gesture 'Drop'
+          result 'Open a repository'
+          review 'Verified'
+          finding 'Resolve a batch of paths, coalesce aliases, keep linked worktrees distinct and report failures.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Welcome.axaml#L74'
+        }
+      }
+      closeTab = component 'Close project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'closeTab'
+          surface 'Window'
+          gesture 'Ctrl+W'
+          result 'Close current tab'
+          review 'Verified'
+          finding 'Ctrl+W closes the active linked checkout and returns to the previous worktree.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L204'
+        }
+      }
+      nextTab = component 'Next tab' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'nextTab'
+          surface 'Window'
+          gesture 'Ctrl+Tab'
+          result 'Activate next project'
+          review 'Verified'
+          finding 'Ctrl+Tab wraps from the last project to the first worktree.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L238'
+        }
+      }
+      previousTab = component 'Previous tab' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'previousTab'
+          surface 'Window'
+          gesture 'Ctrl+Shift+Tab'
+          result 'Activate previous project'
+          review 'Verified'
+          finding 'Ctrl+Shift+Tab moves back to the last open worktree.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L246'
+        }
+      }
+      quitMenu = component 'Quit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.shell', 'requireIncoming composition']
+          interaction 'quitMenu'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Close application'
+          review 'Verified'
+          finding 'Quit closes an idle workspace via the normal close handler.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml#L87'
+          inspected 'apps/refspec/src/Main.qml'
+          check 'Isolated Linux windows'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g01 = component '01 · Workspace and page tabs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      tabLabel = component 'Project tab label' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'tabLabel'
+          surface 'Tab strip'
+          gesture 'Select another visible tab'
+          result 'Keep the title centered between the lamp and close key'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L509-L515@434c7c3cfb9c1ab2', 'source surface apps/refspec/src/Main.qml#L543-L583@4a76a4ac85d82335', 'test result apps/refspec/tests/interactions.cpp#L1225-L1244@76afc5ba90a9cd26']
+        }
+      }
+      preferenceMenu = component 'Open preferences' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'preferenceMenu'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Show application preferences'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Commands.js#L58-L58@5cdcbbe5fd37ec51', 'source surface apps/refspec/src/Main.qml#L137-L143@3dd440d71c96210e', 'test result apps/refspec/tests/workspace.cpp#L2035-L2039@b839c6c3ef0ae49f']
+        }
+      }
+      preferenceKeys = component 'Open preferences' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'preferenceKeys'
+          surface 'Window'
+          gesture 'Ctrl+,'
+          result 'Show application preferences'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L1787-L1795@a24cbb54fcc2cab8', 'test result apps/refspec/tests/interactions.cpp#L1002-L1014@bcbd7eecea443c7e', 'source surface apps/refspec/src/Main.qml#L419-L420@ae9be859ecf74bea']
+        }
+      }
+      keyMenu = component 'Keyboard reference' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'keyMenu'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Open shortcut help'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Commands.js#L85-L85@966cc9290a6fb501', 'source surface apps/refspec/src/Main.qml#L137-L143@3dd440d71c96210e', 'test result apps/refspec/tests/workspace.cpp#L646-L649@090bdcc359fc597b']
+        }
+      }
+      quit = component 'Quit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.browser']
+          interaction 'quit'
+          surface 'Window'
+          gesture 'Ctrl+Q'
+          result 'Close workspace'
+          implementation 'apps/refspec/src/Main.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['source surface apps/refspec/src/Main.qml#L421-L421@d05e911906c38a7e', 'test result apps/refspec/tests/browser.cpp#L387-L388@5b96ae990529a2fd']
+        }
+      }
+      moveTab = component 'Tab order' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'moveTab'
+          surface 'Tab strip'
+          gesture 'Drag or use tab menu'
+          result 'Move tab'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L572-L577@5b939f2a670430c0', 'test result apps/refspec/tests/interactions.cpp#L1768-L1774@46fc41bddf0bc32a']
+        }
+      }
+      overflow = component 'Overflowing tabs' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.browser', 'require verification refspecChecks.interactions']
+          interaction 'overflow'
+          surface 'Tab bar'
+          gesture 'Click'
+          result 'Select a hidden tab'
+          implementation 'apps/refspec/src/Main.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['source surface apps/refspec/src/Main.qml#L603-L607@99c7062e7f2d81d2', 'test result apps/refspec/tests/browser.cpp#L324-L333@871a8d8233b3a553', 'source surface apps/refspec/src/Main.qml#L619-L627@ed431c9c870e7e8e', 'test result apps/refspec/tests/interactions.cpp#L1245-L1247@de14241b6bf34bce']
+        }
+      }
+      drop = component 'Open a dropped project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'drop'
+          surface 'Workspace'
+          gesture 'Drop local URLs'
+          result 'Open distinct worktrees from dropped paths and report failures'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L695-L700@174455b076c976cf', 'test result apps/refspec/tests/interactions.cpp#L1755-L1768@d1d6a3ac567e7649']
+        }
+      }
+      reopen = component 'Reopen tab' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition']
+          interaction 'reopen'
+          surface 'Window'
+          gesture 'Ctrl+Shift+T'
+          result 'Restore closed project'
+          implementation 'apps/refspec/src/Main.qml'
+          review 'Different'
+          finding 'Refspec reserves the gesture for tab recovery.'
+        }
+      }
+      closeTab = component 'Close project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'closeTab'
+          surface 'Window'
+          gesture 'Ctrl+W'
+          result 'Close current tab'
+          implementation 'apps/refspec/src/Main.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L2737-L2738@0be821227c23bac3', 'source surface apps/refspec/src/Main.qml#L442-L444@3fcf8fec83cf7d89']
+        }
+      }
+      nextTab = component 'Next tab' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'nextTab'
+          surface 'Window'
+          gesture 'Ctrl+Tab'
+          result 'Activate next project'
+          implementation 'apps/refspec/src/Main.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L2244-L2245@2f7a3323ce822f93', 'source surface apps/refspec/src/Main.qml#L442-L444@3fcf8fec83cf7d89']
+        }
+      }
+      previousTab = component 'Previous tab' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'previousTab'
+          surface 'Window'
+          gesture 'Ctrl+Shift+Tab'
+          result 'Activate previous project'
+          implementation 'apps/refspec/src/Main.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L2246-L2247@d91457f41e80f875', 'source surface apps/refspec/src/Main.qml#L442-L444@3fcf8fec83cf7d89']
+        }
+      }
+      appMenu = component 'Application commands' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'appMenu'
+          surface 'Window title'
+          gesture 'Click'
+          result 'Offer application commands without a project'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L423-L423@9977d185e7ee5d90', 'source surface apps/refspec/src/Main.qml#L461-L464@d1d99a4b30b6113c', 'test result apps/refspec/tests/workspace.cpp#L638-L643@54246d8cdf105d3e', 'test result apps/refspec/tests/workspace.cpp#L646-L647@9bf124422a29be96']
+        }
+      }
+      keyHelp = component 'Keyboard reference' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'keyHelp'
+          surface 'Window'
+          gesture 'F1'
+          result 'Open shortcut help'
+          implementation 'apps/refspec/src/RefspecWindow.qml'
+          evidence ['source surface apps/refspec/src/RefspecWindow.qml#L43-L43@598a4b95aaf3c0ef', 'test result apps/refspec/tests/workspace.cpp#L628-L637@3da8b8a2131e7804']
+        }
+      }
+      keyManager = component 'SSH key helper' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.reference', 'requireIncoming composition']
+          interaction 'keyManager'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Inspect public identities'
+          implementation 'apps/refspec/src/SshIdentities.qml'
+          evidence ['source surface apps/refspec/src/SshIdentities.qml#L38-L43@e430ff0686d74f96']
+        }
+      }
+      dataConfig = component 'Locate configuration' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.reference', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'dataConfig'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Reveal config directory'
+          implementation 'apps/refspec/src/application.cpp'
+          evidence ['source surface apps/refspec/src/Commands.js#L87-L87@c515009c1642312a', 'source surface apps/refspec/src/Main.qml#L137-L143@3dd440d71c96210e', 'test result apps/refspec/tests/workspace.cpp#L657-L658@ae89a9b27dff5ea4']
+        }
+      }
+      dataCache = component 'Locate cache' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.reference', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'dataCache'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Reveal cache directory'
+          implementation 'apps/refspec/src/application.cpp'
+          evidence ['source surface apps/refspec/src/Commands.js#L88-L88@4fe6694910f85eec', 'source surface apps/refspec/src/Main.qml#L137-L143@3dd440d71c96210e', 'test result apps/refspec/tests/workspace.cpp#L659-L660@c7b97d735edd6241']
+        }
+      }
+      about = component 'About' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.reference', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'about'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Identify the application and build'
+          implementation 'apps/refspec/src/ReferencePanel.qml'
+          evidence ['source surface apps/refspec/src/ReferencePanel.qml#L72-L77@625bfc54b5a84f6a', 'test result apps/refspec/tests/workspace.cpp#L650-L654@49b4b7af828b82ef']
+        }
+      }
+      quitMenu = component 'Quit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'quitMenu'
+          surface 'Application menu'
+          gesture 'Click'
+          result 'Close application'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Commands.js#L90-L90@7a374738ba45b2ec', 'source surface apps/refspec/src/Main.qml#L137-L143@3dd440d71c96210e', 'test result apps/refspec/tests/workspace.cpp#L3127-L3128@07b90e04ed4709d9']
+        }
+      }
+      workspace = component 'Named workspace' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'workspace'
+          surface 'Application menu · Workspaces'
+          gesture 'Click'
+          result 'Restore an ordered set of projects'
+          implementation 'apps/refspec/src/WorkspaceSets.qml'
+          evidence ['source surface apps/refspec/src/WorkspaceSets.qml#L64-L67@2ea995f08dd1bb11', 'source surface apps/refspec/src/WorkspaceSets.qml#L100-L103@4ed7572820bce4a0', 'source surface apps/refspec/src/Main.qml#L137-L143@3dd440d71c96210e', 'test result apps/refspec/tests/workspace.cpp#L2324-L2339@d726e5d781391383']
+        }
+      }
+    }
+  }
+
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.tabLabel 'Offer Project tab label'
+  sourcegitRoutes.g01.tabLabel -[implementedBy]-> sourcegit.shell 'Handle Project tab label'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.appMenu 'Offer Application commands'
+  sourcegitRoutes.g01.appMenu -[implementedBy]-> sourcegit.shell 'Handle Application commands'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.preferenceMenu 'Offer Open preferences'
+  sourcegitRoutes.g01.preferenceMenu -[implementedBy]-> sourcegit.shell 'Handle Open preferences'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.preferenceKeys 'Offer Open preferences'
+  sourcegitRoutes.g01.preferenceKeys -[implementedBy]-> sourcegit.shell 'Handle Open preferences'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.keyMenu 'Offer Keyboard reference'
+  sourcegitRoutes.g01.keyMenu -[implementedBy]-> sourcegit.shell 'Handle Keyboard reference'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.keyHelp 'Offer Keyboard reference'
+  sourcegitRoutes.g01.keyHelp -[implementedBy]-> sourcegit.shell 'Handle Keyboard reference'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.keyManager 'Offer SSH key helper'
+  sourcegitRoutes.g01.keyManager -[implementedBy]-> sourcegit.shell 'Handle SSH key helper'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.dataConfig 'Offer Locate configuration'
+  sourcegitRoutes.g01.dataConfig -[implementedBy]-> sourcegit.shell 'Handle Locate configuration'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.dataCache 'Offer Locate cache'
+  sourcegitRoutes.g01.dataCache -[implementedBy]-> sourcegit.shell 'Handle Locate cache'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.selfUpdate 'Offer Check for updates'
+  sourcegitRoutes.g01.selfUpdate -[implementedBy]-> sourcegit.shell 'Handle Check for updates'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.about 'Offer About'
+  sourcegitRoutes.g01.about -[implementedBy]-> sourcegit.shell 'Handle About'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.quit 'Offer Quit'
+  sourcegitRoutes.g01.quit -[implementedBy]-> sourcegit.shell 'Handle Quit'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.workspace 'Offer Named workspace'
+  sourcegitRoutes.g01.workspace -[implementedBy]-> sourcegit.shell 'Handle Named workspace'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.moveTab 'Offer Tab order'
+  sourcegitRoutes.g01.moveTab -[implementedBy]-> sourcegit.shell 'Handle Tab order'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.overflow 'Offer Overflowing tabs'
+  sourcegitRoutes.g01.overflow -[implementedBy]-> sourcegit.shell 'Handle Overflowing tabs'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.drop 'Offer Open a dropped project'
+  sourcegitRoutes.g01.drop -[implementedBy]-> sourcegit.shell 'Handle Open a dropped project'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.closeTab 'Offer Close project'
+  sourcegitRoutes.g01.closeTab -[implementedBy]-> sourcegit.shell 'Handle Close project'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.nextTab 'Offer Next tab'
+  sourcegitRoutes.g01.nextTab -[implementedBy]-> sourcegit.shell 'Handle Next tab'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.previousTab 'Offer Previous tab'
+  sourcegitRoutes.g01.previousTab -[implementedBy]-> sourcegit.shell 'Handle Previous tab'
+  sourcegit.shell -[contains]-> sourcegitRoutes.g01.quitMenu 'Offer Quit'
+  sourcegitRoutes.g01.quitMenu -[implementedBy]-> sourcegit.shell 'Handle Quit'
+  refspecRoutes.g01.tabLabel -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.tabLabel 'Offer Project tab label'
+  refspecRoutes.g01.tabLabel -[implementedBy]-> refspecApp.window 'Handle Project tab label'
+  sourcegitRoutes.g01.tabLabel -[correspondsTo]-> refspecRoutes.g01.tabLabel 'Project tab label'
+  refspecRoutes.g01.preferenceMenu -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.preferenceMenu 'Offer Open preferences'
+  refspecRoutes.g01.preferenceMenu -[implementedBy]-> refspecApp.window 'Handle Open preferences'
+  sourcegitRoutes.g01.preferenceMenu -[correspondsTo]-> refspecRoutes.g01.preferenceMenu 'Open preferences'
+  refspecRoutes.g01.preferenceKeys -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g01.preferenceKeys -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.preferenceKeys 'Offer Open preferences'
+  refspecRoutes.g01.preferenceKeys -[implementedBy]-> refspecApp.window 'Handle Open preferences'
+  sourcegitRoutes.g01.preferenceKeys -[correspondsTo]-> refspecRoutes.g01.preferenceKeys 'Open preferences'
+  refspecRoutes.g01.keyMenu -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.keyMenu 'Offer Keyboard reference'
+  refspecRoutes.g01.keyMenu -[implementedBy]-> refspecApp.window 'Handle Keyboard reference'
+  sourcegitRoutes.g01.keyMenu -[correspondsTo]-> refspecRoutes.g01.keyMenu 'Keyboard reference'
+  refspecRoutes.g01.quit -[checkedBy]-> refspecChecks.browser 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.quit 'Offer Quit'
+  refspecRoutes.g01.quit -[implementedBy]-> refspecApp.window 'Handle Quit'
+  sourcegitRoutes.g01.quit -[correspondsTo]-> refspecRoutes.g01.quit 'Quit'
+  refspecRoutes.g01.moveTab -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.moveTab 'Offer Tab order'
+  refspecRoutes.g01.moveTab -[implementedBy]-> refspecApp.window 'Handle Tab order'
+  sourcegitRoutes.g01.moveTab -[correspondsTo]-> refspecRoutes.g01.moveTab 'Tab order'
+  refspecRoutes.g01.overflow -[checkedBy]-> refspecChecks.browser 'Exercise the cited behavior'
+  refspecRoutes.g01.overflow -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.overflow 'Offer Overflowing tabs'
+  refspecRoutes.g01.overflow -[implementedBy]-> refspecApp.window 'Handle Overflowing tabs'
+  sourcegitRoutes.g01.overflow -[correspondsTo]-> refspecRoutes.g01.overflow 'Overflowing tabs'
+  refspecRoutes.g01.drop -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.drop 'Offer Open a dropped project'
+  refspecRoutes.g01.drop -[implementedBy]-> refspecApp.window 'Handle Open a dropped project'
+  sourcegitRoutes.g01.drop -[correspondsTo]-> refspecRoutes.g01.drop 'Open a dropped project'
+  refspecApp.window -[contains]-> refspecRoutes.g01.reopen 'Offer Reopen tab'
+  refspecRoutes.g01.reopen -[implementedBy]-> refspecApp.window 'Handle Reopen tab'
+  refspecRoutes.g01.closeTab -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.closeTab 'Offer Close project'
+  refspecRoutes.g01.closeTab -[implementedBy]-> refspecApp.window 'Handle Close project'
+  sourcegitRoutes.g01.closeTab -[correspondsTo]-> refspecRoutes.g01.closeTab 'Close project'
+  refspecRoutes.g01.nextTab -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.nextTab 'Offer Next tab'
+  refspecRoutes.g01.nextTab -[implementedBy]-> refspecApp.window 'Handle Next tab'
+  sourcegitRoutes.g01.nextTab -[correspondsTo]-> refspecRoutes.g01.nextTab 'Next tab'
+  refspecRoutes.g01.previousTab -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.previousTab 'Offer Previous tab'
+  refspecRoutes.g01.previousTab -[implementedBy]-> refspecApp.window 'Handle Previous tab'
+  sourcegitRoutes.g01.previousTab -[correspondsTo]-> refspecRoutes.g01.previousTab 'Previous tab'
+  refspecRoutes.g01.appMenu -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.appMenu 'Offer Application commands'
+  refspecRoutes.g01.appMenu -[implementedBy]-> refspecApp.window 'Handle Application commands'
+  sourcegitRoutes.g01.appMenu -[correspondsTo]-> refspecRoutes.g01.appMenu 'Application commands'
+  refspecRoutes.g01.keyHelp -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.keyHelp 'Offer Keyboard reference'
+  refspecRoutes.g01.keyHelp -[implementedBy]-> refspecApp.window 'Handle Keyboard reference'
+  sourcegitRoutes.g01.keyHelp -[correspondsTo]-> refspecRoutes.g01.keyHelp 'Keyboard reference'
+  refspecApp.reference -[contains]-> refspecRoutes.g01.keyManager 'Offer SSH key helper'
+  refspecRoutes.g01.keyManager -[implementedBy]-> refspecApp.reference 'Handle SSH key helper'
+  sourcegitRoutes.g01.keyManager -[correspondsTo]-> refspecRoutes.g01.keyManager 'SSH key helper'
+  refspecRoutes.g01.dataConfig -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.reference -[contains]-> refspecRoutes.g01.dataConfig 'Offer Locate configuration'
+  refspecRoutes.g01.dataConfig -[implementedBy]-> refspecApp.reference 'Handle Locate configuration'
+  sourcegitRoutes.g01.dataConfig -[correspondsTo]-> refspecRoutes.g01.dataConfig 'Locate configuration'
+  refspecRoutes.g01.dataCache -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.reference -[contains]-> refspecRoutes.g01.dataCache 'Offer Locate cache'
+  refspecRoutes.g01.dataCache -[implementedBy]-> refspecApp.reference 'Handle Locate cache'
+  sourcegitRoutes.g01.dataCache -[correspondsTo]-> refspecRoutes.g01.dataCache 'Locate cache'
+  refspecRoutes.g01.about -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.reference -[contains]-> refspecRoutes.g01.about 'Offer About'
+  refspecRoutes.g01.about -[implementedBy]-> refspecApp.reference 'Handle About'
+  sourcegitRoutes.g01.about -[correspondsTo]-> refspecRoutes.g01.about 'About'
+  refspecRoutes.g01.quitMenu -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.quitMenu 'Offer Quit'
+  refspecRoutes.g01.quitMenu -[implementedBy]-> refspecApp.window 'Handle Quit'
+  sourcegitRoutes.g01.quitMenu -[correspondsTo]-> refspecRoutes.g01.quitMenu 'Quit'
+  refspecRoutes.g01.workspace -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g01.workspace 'Offer Named workspace'
+  refspecRoutes.g01.workspace -[implementedBy]-> refspecApp.window 'Handle Named workspace'
+  sourcegitRoutes.g01.workspace -[correspondsTo]-> refspecRoutes.g01.workspace 'Named workspace'
+
+  sourcegitRoutes.g01 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g01 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g01 -[correspondsTo]-> refspecRoutes.g01 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes01WorkspaceAndTabOrder {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Workspace and tab order'
+    include sourcegit.shell, sourcegitRoutes.g01.tabLabel, sourcegitRoutes.g01.workspace,
+      sourcegitRoutes.g01.moveTab, sourcegitRoutes.g01.overflow, sourcegitRoutes.g01.drop,
+      sourcegitRoutes.g01.closeTab, sourcegitRoutes.g01.nextTab, sourcegitRoutes.g01.previousTab,
+      refspecApp.window, refspecRoutes.g01.tabLabel, refspecRoutes.g01.workspace,
+      refspecRoutes.g01.moveTab, refspecRoutes.g01.overflow, refspecRoutes.g01.drop,
+      refspecRoutes.g01.closeTab, refspecRoutes.g01.nextTab, refspecRoutes.g01.previousTab,
+      refspecRoutes.g01.reopen
+    autoLayout LeftRight
+  }
+  view refspecRoutes01ApplicationCommands {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Application commands'
+    include sourcegit.shell, sourcegitRoutes.g01.appMenu, sourcegitRoutes.g01.preferenceMenu,
+      sourcegitRoutes.g01.preferenceKeys, sourcegitRoutes.g01.keyMenu, sourcegitRoutes.g01.keyHelp,
+      sourcegitRoutes.g01.keyManager, sourcegitRoutes.g01.dataConfig, sourcegitRoutes.g01.dataCache,
+      sourcegitRoutes.g01.selfUpdate, sourcegitRoutes.g01.about, sourcegitRoutes.g01.quit,
+      sourcegitRoutes.g01.quitMenu, refspecApp.reference, refspecApp.window,
+      refspecRoutes.g01.appMenu, refspecRoutes.g01.preferenceMenu, refspecRoutes.g01.preferenceKeys,
+      refspecRoutes.g01.keyMenu, refspecRoutes.g01.keyHelp, refspecRoutes.g01.keyManager,
+      refspecRoutes.g01.dataConfig, refspecRoutes.g01.dataCache, refspecRoutes.g01.about,
+      refspecRoutes.g01.quit, refspecRoutes.g01.quitMenu
+    autoLayout LeftRight
+  }
+}

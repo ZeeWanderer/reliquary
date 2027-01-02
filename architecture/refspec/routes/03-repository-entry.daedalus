@@ -1,0 +1,211 @@
+model {
+  extend sourcegitRoutes {
+    g03 = component '03 · Repository entry' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      localKey = component 'Open existing repository' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.connect', 'requireIncoming composition']
+          interaction 'localKey'
+          surface 'Window'
+          gesture 'Ctrl+L'
+          result 'Pick repository'
+          review 'Different'
+          finding 'Local open follows Ctrl+O here.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L221'
+        }
+      }
+      cloneKey = component 'Clone' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.connect', 'requireIncoming composition']
+          interaction 'cloneKey'
+          surface 'Window'
+          gesture 'Ctrl+R'
+          result 'Open clone form'
+          review 'Different'
+          finding 'Ctrl+R opens the library. Clone is on the library and finder.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L211'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      clone = component 'Clone project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.connect', 'requireIncoming composition']
+          interaction 'clone'
+          surface 'Repository list'
+          gesture 'Click'
+          result 'Review clone options'
+          review 'Verified'
+          finding 'Clone a shallow branch into a named project group and inspect its tip, depth and group.'
+          choice 'Protocol, identity and destination'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WelcomeToolbar.axaml#L11'
+        }
+      }
+      init = component 'Initialize project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.connect', 'requireIncoming composition']
+          interaction 'init'
+          surface 'New project'
+          gesture 'Click'
+          result 'Create repository'
+          review 'Verified'
+          finding 'Create a new project with a chosen initial branch and confirm the symbolic HEAD through Git.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Init.axaml#L14'
+        }
+      }
+      trust = component 'Ownership review' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.connect', 'requireIncoming composition']
+          interaction 'trust'
+          surface 'Open repository'
+          gesture 'Ownership failure'
+          result 'Review trust for one path'
+          review 'Verified'
+          finding 'A cancelled ownership review leaves the global list untouched. Approval adds only the reviewed path and opens it.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/TrustRepository.axaml#L12'
+          inspected 'apps/refspec/src/ActionSheet.qml'
+        }
+      }
+      askpass = component 'Credential request' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.connect', 'requireIncoming composition']
+          interaction 'askpass'
+          surface 'Authentication'
+          gesture 'Prompt'
+          result 'Provide credentials'
+          review 'Different'
+          finding 'Use configured helpers. Keep secrets out of the log and automated fixtures.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Askpass.axaml#L42'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g03 = component '03 · Repository entry' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      localKey = component 'Open existing repository' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition']
+          interaction 'localKey'
+          surface 'Window'
+          gesture 'Ctrl+O'
+          result 'Pick repository'
+          implementation 'apps/refspec/src/Main.qml'
+          divergence 'gesture Native Open convention'
+        }
+      }
+      clone = component 'Clone project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'clone'
+          surface 'Repository list'
+          gesture 'Click'
+          result 'Review clone options'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L231-L236@5bc576a94a19eab8', 'test result apps/refspec/tests/interactions.cpp#L2224-L2239@85180e695788f7d9']
+        }
+      }
+      init = component 'Initialize project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'init'
+          surface 'New project'
+          gesture 'Click'
+          result 'Create repository'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L816-L821@56dce95d549e967a', 'source surface apps/refspec/src/Repositories.qml#L99-L99@af5f1be59feb0cd7', 'test result apps/refspec/tests/workspace.cpp#L2238-L2243@41a6914d06e699bc']
+        }
+      }
+      askpass = component 'Credential request' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workingGit', 'requireIncoming composition']
+          interaction 'askpass'
+          surface 'System helper'
+          gesture 'Prompt'
+          result 'Provide credentials'
+          implementation 'apps/refspec/src/work.cpp'
+        }
+      }
+      trust = component 'Ownership review' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'trust'
+          surface 'Ownership review'
+          gesture 'Ownership failure'
+          result 'Review trust for one path'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L816-L821@56dce95d549e967a', 'test result apps/refspec/tests/workspace.cpp#L3110-L3125@1ab0d396ece26eab']
+        }
+      }
+    }
+  }
+
+  sourcegit.connect -[contains]-> sourcegitRoutes.g03.localKey 'Offer Open existing repository'
+  sourcegitRoutes.g03.localKey -[implementedBy]-> sourcegit.connect 'Handle Open existing repository'
+  sourcegit.connect -[contains]-> sourcegitRoutes.g03.cloneKey 'Offer Clone'
+  sourcegitRoutes.g03.cloneKey -[implementedBy]-> sourcegit.connect 'Handle Clone'
+  sourcegit.connect -[contains]-> sourcegitRoutes.g03.clone 'Offer Clone project'
+  sourcegitRoutes.g03.clone -[implementedBy]-> sourcegit.connect 'Handle Clone project'
+  sourcegit.connect -[contains]-> sourcegitRoutes.g03.init 'Offer Initialize project'
+  sourcegitRoutes.g03.init -[implementedBy]-> sourcegit.connect 'Handle Initialize project'
+  sourcegit.connect -[contains]-> sourcegitRoutes.g03.trust 'Offer Ownership review'
+  sourcegitRoutes.g03.trust -[implementedBy]-> sourcegit.connect 'Handle Ownership review'
+  sourcegit.connect -[contains]-> sourcegitRoutes.g03.askpass 'Offer Credential request'
+  sourcegitRoutes.g03.askpass -[implementedBy]-> sourcegit.connect 'Handle Credential request'
+  refspecApp.window -[contains]-> refspecRoutes.g03.localKey 'Offer Open existing repository'
+  refspecRoutes.g03.localKey -[implementedBy]-> refspecApp.window 'Handle Open existing repository'
+  sourcegitRoutes.g03.localKey -[correspondsTo]-> refspecRoutes.g03.localKey 'Open existing repository'
+  refspecRoutes.g03.clone -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g03.clone 'Offer Clone project'
+  refspecRoutes.g03.clone -[implementedBy]-> refspecApp.commands 'Handle Clone project'
+  sourcegitRoutes.g03.clone -[correspondsTo]-> refspecRoutes.g03.clone 'Clone project'
+  refspecRoutes.g03.init -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g03.init 'Offer Initialize project'
+  refspecRoutes.g03.init -[implementedBy]-> refspecApp.commands 'Handle Initialize project'
+  sourcegitRoutes.g03.init -[correspondsTo]-> refspecRoutes.g03.init 'Initialize project'
+  refspecApp.workingGit -[contains]-> refspecRoutes.g03.askpass 'Offer Credential request'
+  refspecRoutes.g03.askpass -[implementedBy]-> refspecApp.workingGit 'Handle Credential request'
+  sourcegitRoutes.g03.askpass -[correspondsTo]-> refspecRoutes.g03.askpass 'Credential request'
+  refspecRoutes.g03.trust -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g03.trust 'Offer Ownership review'
+  refspecRoutes.g03.trust -[implementedBy]-> refspecApp.commands 'Handle Ownership review'
+  sourcegitRoutes.g03.trust -[correspondsTo]-> refspecRoutes.g03.trust 'Ownership review'
+
+  sourcegitRoutes.g03 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g03 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g03 -[correspondsTo]-> refspecRoutes.g03 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes03 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Repository entry'
+    include sourcegit.connect, sourcegitRoutes.g03.*, refspecApp.commands,
+      refspecApp.window, refspecApp.workingGit, refspecRoutes.g03.*
+    autoLayout LeftRight
+  }
+}

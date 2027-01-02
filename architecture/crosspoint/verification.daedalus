@@ -1,0 +1,58 @@
+// Correspondence is a navigation aid between the reference and this product.
+// Software checks do not establish parity with a specific physical device.
+model {
+  crosspointChecks = system 'Crosspoint acceptance checks' {
+    #perspective-implementation
+    owner = component 'Private session bus' {
+      #perspective-implementation
+      metadata { source 'apps/crosspoint/tests/session.py' }
+    }
+    editor = component 'Editor under contention' {
+      #perspective-implementation
+      metadata { source 'apps/crosspoint/tests/editor.cpp' }
+    }
+    inspection = component 'Headless inspection protocol' {
+      #perspective-implementation
+      metadata { source 'apps/crosspoint/tests/inspection.py' }
+    }
+    scriptBook = component 'Script library and profile persistence' {
+      #perspective-implementation
+      metadata { source 'apps/crosspoint/tests/scripts.cpp' }
+    }
+    simulation = component 'Lua worker protocol' {
+      #perspective-implementation
+      metadata { source 'apps/crosspoint/tests/simulation.py' }
+    }
+  }
+  crosspoint.code.host -[checkedBy]-> crosspointChecks.owner 'Run the resident on an isolated bus'
+  crosspoint.deferredEditor -[checkedBy]-> crosspointChecks.editor 'Request close during publication and inject a save failure'
+  crosspoint.code.storage -[checkedBy]-> crosspointChecks.editor 'Wait for a publication receipt'
+  crosspoint.code.cli -[checkedBy]-> crosspointChecks.inspection 'Inspect fixture data through stdio'
+  crosspoint.code.scriptBook -[checkedBy]-> crosspointChecks.scriptBook 'Read and update profile scripts'
+  crosspoint.workingFolder -[checkedBy]-> crosspointChecks.editor 'Recover an atomic save and reject an unreadable or redirected working copy'
+  crosspoint.externalEditor -[checkedBy]-> crosspointChecks.editor 'Open the LuaLS workspace and the error line without publishing on file changes'
+  crosspoint.code.lua -[checkedBy]-> crosspointChecks.simulation 'Execute a simulated event sequence'
+
+  ghub.profiles -[correspondsTo]-> crosspoint.session 'Compare profile selection and editing'
+  ghub.assignments -[correspondsTo]-> crosspoint.assignments 'Compare control mappings'
+  ghub.dpi -[correspondsTo]-> crosspoint.mouse 'Compare sensitivity stages'
+  ghub.scripts -[correspondsTo]-> crosspoint.scriptEditor 'Compare source editing and evaluation'
+  ghub.scriptApi -[correspondsTo]-> crosspoint.scriptWorker 'Compare supported events and commands'
+}
+views {
+  view crosspointChecksByProcess {
+    #perspective-implementation #perspective-runtime
+    title 'Crosspoint · executable checks and profile publication'
+    include crosspoint.code.host, crosspoint.code.gui, crosspoint.code.cli, crosspoint.code.lua,
+      crosspoint.code.storage, crosspoint.code.scriptBook, crosspoint.deferredEditor, crosspointChecks.*
+    autoLayout LeftRight
+  }
+  view crosspointReferenceRoutes {
+    #perspective-ui #perspective-ux
+    title 'Crosspoint · corresponding G HUB workflows'
+    include ghub.profiles, ghub.assignments, ghub.dpi, ghub.scripts, ghub.scriptApi,
+      crosspoint.session, crosspoint.assignments, crosspoint.mouse,
+      crosspoint.scriptEditor, crosspoint.scriptWorker, crosspoint.code.bindingEditor, crosspoint.code.lua
+    autoLayout LeftRight
+  }
+}

@@ -1,0 +1,196 @@
+model {
+  reliquary = system 'Reliquary shared code' {
+    #observed #perspective-implementation #perspective-runtime
+    metadata { architectureState 'observed' constraint ['acyclic dependency', 'forbid dependency crosspoint', 'forbid dependency refspecApp', 'forbid dependency tracker', 'forbid dependency linuxApp', 'forbid dependency multitap'] }
+
+    description 'Compiled into independent applications. Each owns its processes and data.'
+    build = component 'Make, CMake and Ninja' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'Makefile'
+        editorTasks '.vscode/tasks.json'
+        editorSettings '.vscode/settings.json'
+        kate '.kateproject'
+        guard 'tools/build-lock'
+        configure 'tools/configure'
+        concurrency 'tests/configure-linux'
+        targets 'CMakeLists.txt'
+        common 'shared/CMakeLists.txt'
+        library 'apps/library/src/CMakeLists.txt'
+        tracker 'apps/tracker/src/CMakeLists.txt'
+        trackerCore 'apps/tracker/CMakeLists.txt'
+        multitap 'apps/multitap/src/CMakeLists.txt'
+        refspec 'apps/refspec/src/CMakeLists.txt'
+        crosspoint 'apps/crosspoint/src/CMakeLists.txt'
+        presets 'CMakePresets.json'
+        selection 'cmake/platform.cmake'
+      }
+      description 'Terminal and editor tasks call root Make. Editors index the selected preset through build/compile_commands.json. CMake validates the target system and selected apps against the same platform list as Make. One shell holds the preset lock through configuration, compilation and publication. A waiting build prints the active command and PID. Ninja schedules the selected targets together. Release and Debug have separate module maps and share Ninja logs. Release the lock before running apps or tests. Scoped tests use each app’s CTest directory. The full suite adds shared checks.'
+    }
+    linuxProfile = component 'Linux build profile' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        actions 'linux/build.mk' products 'linux/apps.list' source 'linux/platform.cmake'
+        configure 'tools/configure-linux' linker 'linux/link.cmake' artwork 'linux/artwork.cmake'
+        qt 'tools/qt-linux' pin 'linux/qt.lock' ports 'vcpkg.json' publish 'tools/publish-linux'
+      }
+      description 'Build the desktop apps with the pinned Qt kit and vcpkg. Package SPIR-V for Vulkan. The Plasma backend uses private Wayland interfaces and D-Bus. Check linker compatibility before enabling ThinLTO. Publish binaries and sibling modules to bin/.'
+    }
+    macosProfile = component 'macOS build profile' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        actions 'macos/build.mk' products 'macos/apps.list' source 'macos/platform.cmake'
+        configure 'tools/configure-macos' tests 'tests/configure-macos' iconRenderer 'tools/icon-macos'
+      }
+      description 'Select upstream Clang and its dependency scanner, the active macOS SDK and public Qt targets. Keep Metal shader source in the Qt packages. Refspec is the first enabled product. Release and Debug use separate bundle directories and share a Finder icon generated from the app SVG. Tests stay command-line programs.'
+    }
+    bundles = component 'macOS application bundles' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'macos/install.cmake' selection 'macos/build.mk' publish 'tools/bundle-macos' paths 'macos/qt.conf' tests 'tests/configure-macos' }
+      description 'Install plugin and QML paths relative to both Contents and Contents/MacOS before Qt deploys frameworks and signs the Release bundle. Qt chooses the latter prefix when launching the executable through the Applications link. Replace the staged copy only after deployment. Install links the bundle into /Applications when writable or ~/Applications otherwise. Update checks both folders for links to this checkout and refreshes the bundle without creating links. An explicit destination limits both actions to that folder. A failed deployment keeps the previous app available. If another installer claims the destination before the link is created, leave it untouched and restore the prior bundle for every existing link. Remove a new stage if there was no previous bundle.'
+    }
+    install = component 'Linux desktop installation' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'linux/install.cmake' selection 'tools/installed-linux' script 'tools/kwin-linux' tests 'tests/configure-linux' }
+      description 'Install registers launchers with absolute checkout paths. With no selectors it includes the KWin script on Plasma Wayland. Update discovers launchers belonging to this checkout and refreshes the installed script without changing its enabled state. Explicit selections limit either action to the named apps and script. Library and Reader share a Release target. Script-only operations skip the build. Staging leaves the running desktop alone.'
+    }
+    kwin = component 'KWin placement script' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'linux/kwin/reliquary-placement/contents/code/main.js' package 'linux/kwin/reliquary-placement/metadata.json' }
+      description 'Capture output-relative logical coordinates before maximizing a Reliquary main window. On a maximized relaunch, supply the rectangle at the first restore before KWin configures the window. Leave interactive moves, tiling and incompatible outputs to the compositor.'
+    }
+    windowChrome = component 'Window controls' {
+      #perspective-implementation #perspective-ui #perspective-runtime
+      metadata {
+        architectureState 'observed' cocoaInterface 'shared/desktop/cocoachrome.h'
+        api 'shared/desktop/windowchrome.cppm' source 'shared/desktop/windowchrome.cpp'
+        qt 'shared/desktop/windowchrome.h' cocoa 'shared/desktop/cocoachrome.mm'
+        tests 'apps/refspec/tests/interactions.cpp' nativeTests 'apps/refspec/tests/windowcontrols_macos.mm'
+      }
+      description 'Select the frame before opening the surface. On Cocoa extend the client area through a transparent title bar. AppKit places the standard buttons in a unified toolbar. Preserve the system title and hide its text. Reserve the measured button extent in logical coordinates and remeasure after state or safe area changes. Other backends use the application frame.'
+    }
+    gitQueries = component 'Repository queries' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed'
+        api 'shared/git/queries.cppm' source 'shared/git/queries.cpp' }
+      description 'Resolve repository locations or require an exact checkout root. A status request selects branch and tracking data, stash totals, submodule treatment and which paths to visit. One NUL-delimited porcelain v2 read supplies those fields. Borrow raw path bytes only for the duration of a callback. Count a staged deletion and its untracked replacement once while preserving both records.'
+    }
+    gitMetadata = component 'Git filesystem metadata' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed'
+        api 'shared/git/metadata.cppm' source 'shared/git/metadata.cpp' }
+      description 'Inspect a named entry without following its final link. Return kind and identity from one stat call, including device, inode, mode, size and both nanosecond timestamps. Distinguish absence from access failure. Read operation markers in the private Git directory.'
+    }
+    gitCommand = component 'Local Git command reader' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed' constraint 'require dependency reliquary.gitEnv'
+        api 'shared/git/command.cppm' source 'shared/git/command.cpp' }
+      description 'Execute explicit argument lists with bounded output, timeouts and cancellation. Support raw bytes, streaming chunks, line callbacks and input. Default to an isolated absent index with the filesystem monitor disabled. Live status uses the worktree index. Preserve ownership refusal for the caller.'
+    }
+    gitQueries -[dependsOn]-> gitMetadata 'Check the root marker before exact-root inspection'
+    gitQueries -[dependsOn]-> gitCommand 'Batch compatible fields into local commands'
+    gitCommand -[dependsOn]-> gitEnv 'Disable prompts, remote protocols, lazy fetching and optional index writes'
+    gitEnv = component 'Git environment' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed'
+        source 'shared/git/environment.cpp' api 'shared/git/environment.cppm' }
+      description 'Clear inherited worktree overrides, disable implicit network access and terminal prompts, and suppress optional index writes. Explicit network operations can use a configured SSH prompt or the KDE helper.'
+    }
+    sqlite = component 'SQLite connections and transactions' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed'
+        api 'shared/sqlite/connection.cppm' source 'shared/sqlite/connection.cpp' tests 'shared/tests/sqlite.cpp' build 'shared/CMakeLists.txt' }
+      description 'One connection per worker. Open read-only, require an existing writable file, or explicitly allow creation. Bind parameters and check failures through the last row. Distinguish BUSY by native code. Roll back uncommitted transactions on scope exit. Callers own schema, locks and retry decisions.'
+    }
+    build -[dependsOn]-> linuxProfile 'Linux target and app list'
+    build -[dependsOn]-> macosProfile 'Darwin target and app list'
+    linuxProfile -[dependsOn]-> install 'Publish selected Release products'
+    macosProfile -[dependsOn]-> bundles 'Install selected Release bundles'
+    linuxProfile -[dependsOn]-> activation 'Enable D-Bus activation'
+    linuxProfile -[dependsOn]-> desktop 'Select portal defaults'
+    macosProfile -[dependsOn]-> desktop 'Use Qt Cocoa'
+    install -[dependsOn]-> kwin 'Select explicitly or include in the Plasma Wayland default install'
+    kwin -[communicatesWith]-> placement 'Exchange the normal frame with the primary session owner over D-Bus'
+  }
+  reliquary.linuxProfile -[communicatesWith]-> linuxApp.server 'Publish the matching cover and HTTP modules beside library-mcp'
+  reliquary.linuxProfile -[communicatesWith]-> linuxApp.art 'Embed artwork and compile shaders'
+  reliquary.linuxProfile -[communicatesWith]-> linuxApp.engine 'Link MuPDF into the worker'
+  reliquary.install -[communicatesWith]-> linuxApp.launcher 'Register Library and Library Reader'
+  linuxApp.app -[dependsOn]-> reliquary.desktop 'Use system pickers for the shelf and standalone reader'
+  tracker.ui -[dependsOn]-> reliquary.desktop 'Pick catalogue folders and comparison files'
+  refspecApp.main -[dependsOn]-> reliquary.desktop 'Pick repositories, tools, imports and export destinations'
+  multitap.ui -[dependsOn]-> reliquary.desktop 'Start the panel with session defaults'
+  linuxApp.instances -[dependsOn]-> reliquary.activation 'Claim per display and canonical book path'
+  linuxApp.window -[dependsOn]-> reliquary.popups 'Open online book search on demand'
+  linuxApp.window -[dependsOn]-> reliquary.placement 'Remember shelf size and mode'
+  linuxApp.bookWindow -[dependsOn]-> reliquary.placement 'Remember reader geometry without transparent curl margins'
+  linuxApp.caseView -[dependsOn]-> reliquary.motion 'Scroll the shelf and route horizontal wheel input to collections'
+  linuxApp.window -[dependsOn]-> reliquary.motion 'Scroll a held collection towards the drop row'
+  refspecApp.window -[dependsOn]-> reliquary.motion 'Keep the drop target under a held tab while scrolling through overflow'
+  linuxApp.server -[dependsOn]-> reliquary.stdio 'Serve one bound library with a 256 KiB limit'
+  linuxApp.curation -[dependsOn]-> reliquary.schema 'Validate the selected schema and reject empty patches'
+  linuxApp.server -[dependsOn]-> reliquary.loader 'Resolve optional media operations'
+  reliquary.loader -[communicatesWith]-> linuxApp.codec 'Load only on an image operation'
+  reliquary.loader -[communicatesWith]-> linuxApp.http 'Load only on provider access'
+}
+views {
+  view applications {
+    #perspective-implementation #perspective-runtime
+    title 'Desktop applications built from one checkout'
+    include linuxApp with { navigateTo currentDesktop }
+    include tracker with { navigateTo trackerDesktop }
+    include multitap with { navigateTo multitapDesktop }
+    include refspecApp with { navigateTo refspecDesktop }
+    include crosspoint with { navigateTo crosspoint }
+    include steamClient, reliquary.*
+    include reliquary.jobs with { navigateTo jobScheduling }
+  }
+  view repositoryQueries {
+    #perspective-implementation #perspective-runtime
+    title 'Shared Git reads and application policy'
+    include tracker.git, refspecApp.reads, refspecApp.git, refspecApp.workingGit, refspecApp.operations
+    include refspecApp.observation, refspecApp.readCache
+    include reliquary.gitQueries, reliquary.gitCommand, reliquary.gitMetadata, reliquary.gitEnv
+  }
+  view nativeBuild {
+    #perspective-implementation #perspective-runtime
+    title 'Native builds and installation'
+    include reliquary.build, reliquary.linuxProfile, reliquary.macosProfile, reliquary.install, reliquary.bundles
+    include reliquary.desktop, reliquary.instance, reliquary.activation, reliquary.kwin
+    include linuxApp.launcher, tracker.launcher, multitap.launcher, refspecApp.launcher, crosspoint.launcher
+  }
+  view desktopIntegration {
+    #perspective-implementation #perspective-runtime
+    title 'Launchers and shared desktop behavior'
+    include reliquary.install, reliquary.bundles, reliquary.kwin, reliquary.desktop, reliquary.activation, reliquary.windowChrome, reliquary.placement, reliquary.popups, reliquary.motion
+    include linuxApp.launcher, linuxApp.app, linuxApp.instances, linuxApp.window, linuxApp.bookWindow, linuxApp.caseView
+    include tracker.launcher, tracker.cli, tracker.ui, tracker.instances, tracker.tray
+    include refspecApp.launcher, refspecApp.main, refspecApp.window, refspecApp.dashboard
+    include multitap.launcher, multitap.ui, multitap.panel
+    include reliquary.instance, reliquary.resident, crosspoint.launcher, crosspoint.owner, crosspoint.editor, crosspoint.console
+  }
+  view stdioServers {
+    #perspective-implementation #perspective-runtime
+    title 'Separate MCP sessions and optional backends'
+    include reliquary.stdio, reliquary.schema, reliquary.loader, reliquary.sqlite
+    include reliquary.requests, reliquary.existingTools, reliquary.agentTools, reliquary.toolCatalog, reliquary.toolResults
+    include reliquary.retrieval, reliquary.continuations, reliquary.searchCache, linuxApp.resumeQuery, linuxApp.intakePlan
+    include linuxApp.server, linuxApp.curation, linuxApp.core, linuxApp.db, linuxApp.lookup, linuxApp.codec, linuxApp.http
+    include tracker.server, tracker.store, tracker.files, tracker.http
+    include crosspoint.server, crosspoint.inspection, crosspoint.local, crosspoint.roster, crosspoint.batch, crosspoint.publish, crosspoint.powerEdit, crosspoint.presetEdit
+  }
+}

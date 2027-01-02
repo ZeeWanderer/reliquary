@@ -1,0 +1,83 @@
+// Executable boundaries, independent of which subset is installed or running.
+// The three stdio servers are started by their client, never by opening a desktop.
+specification {
+  deploymentNode environment
+  deploymentNode process
+}
+deployment {
+  environment plasma 'Linux · Plasma on Wayland' {
+    process compositor 'KWin with optional placement script' {
+      instanceOf reliquary.kwin
+    }
+    process shelves 'library' {
+      instanceOf linuxApp.app
+      instanceOf linuxApp.shelf
+    }
+    process reader 'library-reader' {
+      instanceOf linuxApp.bookWindow
+      instanceOf linuxApp.renderer
+    }
+    process verification 'library-position' {
+      instanceOf linuxApp.resumeQuery
+    }
+    process render 'library-render' {
+      instanceOf linuxApp.engine
+    }
+    process cabinet 'tracker' {
+      instanceOf tracker.ui
+      instanceOf tracker.drawer
+    }
+    process console 'multitap' {
+      instanceOf multitap.ui
+      instanceOf multitap.panel
+    }
+    process steamWorker 'multitap-steam' {
+      instanceOf multitap.session
+      instanceOf multitap.client
+    }
+    process sourceControl 'refspec' {
+      instanceOf refspecApp.main
+      instanceOf refspecApp.browser
+      instanceOf refspecApp.workspace
+    }
+    process resident 'crosspoint' {
+      instanceOf crosspoint.code.host
+      instanceOf crosspoint.code.controller
+    }
+    process editor 'crosspoint-editor' {
+      instanceOf crosspoint.code.gui
+      instanceOf crosspoint.code.storage
+    }
+    process scripts 'crosspoint-lua' {
+      instanceOf crosspoint.code.lua
+    }
+    process catalogue 'library-mcp' {
+      instanceOf linuxApp.server
+    }
+    process cards 'tracker-mcp' {
+      instanceOf tracker.server
+    }
+    process peripherals 'crosspoint-mcp' {
+      instanceOf crosspoint.code.cli
+    }
+  }
+  environment cocoa 'macOS · Cocoa' {
+    process bundle 'Refspec.app' {
+      instanceOf refspecApp.main
+      instanceOf refspecApp.browser
+      instanceOf refspecApp.workspace
+    }
+  }
+}
+views {
+  deployment view linuxProcesses {
+    #perspective-runtime
+    title 'Linux · executable boundaries'
+    include plasma.**
+  }
+  deployment view macProcesses {
+    #perspective-runtime
+    title 'macOS · Refspec application bundle'
+    include cocoa.**
+  }
+}

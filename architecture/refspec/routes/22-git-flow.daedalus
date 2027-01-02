@@ -1,0 +1,71 @@
+model {
+  extend sourcegitRoutes {
+    g22 = component '22 · Git Flow' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      flowInit = component 'Configure Git Flow' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.flow', 'requireIncoming composition']
+          interaction 'flowInit'
+          surface 'Flow menu'
+          gesture 'Click'
+          result 'Choose branch families'
+          review 'Deferred'
+          finding 'Review optional workflow demand separately from ordinary branches.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L298'
+          inspected 'apps/refspec/src/Commands.js'
+        }
+      }
+      flowStart = component 'Start flow' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.flow', 'requireIncoming composition']
+          interaction 'flowStart'
+          surface 'Flow menu'
+          gesture 'Click'
+          result 'Create flow branch'
+          review 'Deferred'
+          finding 'Feature, release and hotfix have distinct base refs.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L248'
+          inspected 'apps/refspec/src/Commands.js'
+        }
+      }
+      flowFinish = component 'Finish flow' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.flow', 'requireIncoming composition']
+          interaction 'flowFinish'
+          surface 'Flow menu'
+          gesture 'Click'
+          result 'Integrate branches and tags'
+          review 'Deferred'
+          finding 'Plan partial failure across multiple refs.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L283'
+          inspected 'apps/refspec/src/Commands.js'
+        }
+      }
+    }
+  }
+
+  sourcegit.flow -[contains]-> sourcegitRoutes.g22.flowInit 'Offer Configure Git Flow'
+  sourcegitRoutes.g22.flowInit -[implementedBy]-> sourcegit.flow 'Handle Configure Git Flow'
+  sourcegit.flow -[contains]-> sourcegitRoutes.g22.flowStart 'Offer Start flow'
+  sourcegitRoutes.g22.flowStart -[implementedBy]-> sourcegit.flow 'Handle Start flow'
+  sourcegit.flow -[contains]-> sourcegitRoutes.g22.flowFinish 'Offer Finish flow'
+  sourcegitRoutes.g22.flowFinish -[implementedBy]-> sourcegit.flow 'Handle Finish flow'
+
+  sourcegitRoutes.g22 -[implementedBy]-> sourcegit 'Application responsible for this group'
+}
+
+views {
+  view refspecRoutes22 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Git Flow'
+    include sourcegit.flow, sourcegitRoutes.g22.*
+    autoLayout LeftRight
+  }
+}

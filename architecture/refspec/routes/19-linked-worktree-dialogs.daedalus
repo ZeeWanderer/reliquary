@@ -1,0 +1,233 @@
+model {
+  extend sourcegitRoutes {
+    g19 = component '19 · Linked worktree dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      worktree = component 'Add worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.worktrees', 'requireIncoming composition']
+          interaction 'worktree'
+          surface 'Worktree header'
+          gesture 'Click'
+          result 'Create worktree'
+          review 'Verified'
+          finding 'Create detached, existing-branch and new-branch checkouts. Inspect each registration and checked-out branch.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1856'
+        }
+      }
+      workOpen = component 'Open worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.worktrees', 'requireIncoming composition']
+          interaction 'workOpen'
+          surface 'Worktree list'
+          gesture 'Click'
+          result 'Activate linked project'
+          review 'Verified'
+          finding 'Verify the path stays independent. Refspec also labels the worktree with its primary repository and preserves the prefix on restore.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml.cs#L169'
+        }
+      }
+      workPrune = component 'Prune worktrees' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.worktrees', 'requireIncoming composition']
+          interaction 'workPrune'
+          surface 'Worktree menu'
+          gesture 'Click'
+          result 'Remove obsolete registrations'
+          review 'Verified'
+          finding 'Prune an expired missing path while preserving an offline locked checkout.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml.cs#L515'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      workRemove = component 'Remove worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.worktrees', 'requireIncoming composition']
+          interaction 'workRemove'
+          surface 'Worktree menu'
+          gesture 'Click'
+          result 'Remove worktree and registration'
+          review 'Verified'
+          finding 'An edit after review blocks removal. Removing the clean directory preserves the branch.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml.cs#L206'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      lockWorktree = component 'Lock worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.worktrees', 'requireIncoming composition']
+          interaction 'lockWorktree'
+          surface 'Worktree menu'
+          gesture 'Click'
+          result 'Protect registration'
+          review 'Verified'
+          finding 'Check the recorded reason, reject a replaced lock, then unlock the reviewed path.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml.cs#L194'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      unlockWorktree = component 'Unlock worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.worktrees', 'requireIncoming composition']
+          interaction 'unlockWorktree'
+          surface 'Worktree menu'
+          gesture 'Click'
+          result 'Clear registration lock'
+          review 'Verified'
+          finding 'Check the recorded reason, reject a replaced lock, then unlock the reviewed path.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml.cs#L182'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g19 = component '19 · Linked worktree dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      worktree = component 'Add worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'worktree'
+          surface 'Ref menu'
+          gesture 'Click'
+          result 'Create worktree'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L285-L291@cab8e784c851de22', 'test result apps/refspec/tests/interactions.cpp#L1910-L1925@b58131a7d501ccdb', 'source surface apps/refspec/src/navigation.cpp#L18-L39@a6b3199176493f21', 'test result apps/refspec/tests/interactions.cpp#L594-L662@6f660b5991db3ee4']
+        }
+      }
+      workOpen = component 'Open worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'workOpen'
+          surface 'Worktree list'
+          gesture 'Click'
+          result 'Activate linked project'
+          implementation 'apps/refspec/src/Navigation.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L183-L183@7b1edecab3f804da', 'test result apps/refspec/tests/workspace.cpp#L2735-L2736@67ed609ead6f8430', 'source surface apps/refspec/src/history.cpp#L88-L92@171a3d8f33c85bf4', 'source surface apps/refspec/src/Main.qml#L43-L47@fe9f7679d0e39466', 'source surface apps/refspec/src/browser.cpp#L202-L215@f5a6f1e29fd324d2', 'source surface apps/refspec/src/browser.cpp#L528-L547@de723a7839bf8604', 'test result apps/refspec/tests/interactions.cpp#L1198-L1215@7babde73e65dc8ba', 'test result apps/refspec/tests/interactions.cpp#L1249-L1253@3233d3cf6a37e392']
+        }
+      }
+      workPrune = component 'Prune worktrees' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'workPrune'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Remove obsolete registrations'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L183-L188@859874950da693e4', 'test result apps/refspec/tests/interactions.cpp#L1943-L1949@3e09fbb82c10110c']
+        }
+      }
+      workRemove = component 'Remove worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'workRemove'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Remove worktree and registration'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L186-L191@64258d98f512858b', 'test result apps/refspec/tests/interactions.cpp#L1937-L1942@4c86098fc9c41566']
+        }
+      }
+      lockWorktree = component 'Lock worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'lockWorktree'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Protect registration'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L184-L189@d94f6a612d4bc93c', 'test result apps/refspec/tests/interactions.cpp#L1926-L1936@1b196382d31bbf15']
+        }
+      }
+      unlockWorktree = component 'Unlock worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'unlockWorktree'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Clear registration lock'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L184-L189@d94f6a612d4bc93c', 'test result apps/refspec/tests/interactions.cpp#L1926-L1936@1b196382d31bbf15']
+        }
+      }
+    }
+  }
+
+  sourcegit.worktrees -[contains]-> sourcegitRoutes.g19.worktree 'Offer Add worktree'
+  sourcegitRoutes.g19.worktree -[implementedBy]-> sourcegit.worktrees 'Handle Add worktree'
+  sourcegit.worktrees -[contains]-> sourcegitRoutes.g19.workOpen 'Offer Open worktree'
+  sourcegitRoutes.g19.workOpen -[implementedBy]-> sourcegit.worktrees 'Handle Open worktree'
+  sourcegit.worktrees -[contains]-> sourcegitRoutes.g19.workPrune 'Offer Prune worktrees'
+  sourcegitRoutes.g19.workPrune -[implementedBy]-> sourcegit.worktrees 'Handle Prune worktrees'
+  sourcegit.worktrees -[contains]-> sourcegitRoutes.g19.workRemove 'Offer Remove worktree'
+  sourcegitRoutes.g19.workRemove -[implementedBy]-> sourcegit.worktrees 'Handle Remove worktree'
+  sourcegit.worktrees -[contains]-> sourcegitRoutes.g19.lockWorktree 'Offer Lock worktree'
+  sourcegitRoutes.g19.lockWorktree -[implementedBy]-> sourcegit.worktrees 'Handle Lock worktree'
+  sourcegit.worktrees -[contains]-> sourcegitRoutes.g19.unlockWorktree 'Offer Unlock worktree'
+  sourcegitRoutes.g19.unlockWorktree -[implementedBy]-> sourcegit.worktrees 'Handle Unlock worktree'
+  refspecRoutes.g19.worktree -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g19.worktree 'Offer Add worktree'
+  refspecRoutes.g19.worktree -[implementedBy]-> refspecApp.commands 'Handle Add worktree'
+  sourcegitRoutes.g19.worktree -[correspondsTo]-> refspecRoutes.g19.worktree 'Add worktree'
+  refspecRoutes.g19.workOpen -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g19.workOpen -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g19.workOpen 'Offer Open worktree'
+  refspecRoutes.g19.workOpen -[implementedBy]-> refspecApp.navigation 'Handle Open worktree'
+  sourcegitRoutes.g19.workOpen -[correspondsTo]-> refspecRoutes.g19.workOpen 'Open worktree'
+  refspecRoutes.g19.workPrune -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g19.workPrune 'Offer Prune worktrees'
+  refspecRoutes.g19.workPrune -[implementedBy]-> refspecApp.navigation 'Handle Prune worktrees'
+  sourcegitRoutes.g19.workPrune -[correspondsTo]-> refspecRoutes.g19.workPrune 'Prune worktrees'
+  refspecRoutes.g19.workRemove -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g19.workRemove 'Offer Remove worktree'
+  refspecRoutes.g19.workRemove -[implementedBy]-> refspecApp.navigation 'Handle Remove worktree'
+  sourcegitRoutes.g19.workRemove -[correspondsTo]-> refspecRoutes.g19.workRemove 'Remove worktree'
+  refspecRoutes.g19.lockWorktree -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g19.lockWorktree 'Offer Lock worktree'
+  refspecRoutes.g19.lockWorktree -[implementedBy]-> refspecApp.navigation 'Handle Lock worktree'
+  sourcegitRoutes.g19.lockWorktree -[correspondsTo]-> refspecRoutes.g19.lockWorktree 'Lock worktree'
+  refspecRoutes.g19.unlockWorktree -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g19.unlockWorktree 'Offer Unlock worktree'
+  refspecRoutes.g19.unlockWorktree -[implementedBy]-> refspecApp.navigation 'Handle Unlock worktree'
+  sourcegitRoutes.g19.unlockWorktree -[correspondsTo]-> refspecRoutes.g19.unlockWorktree 'Unlock worktree'
+
+  sourcegitRoutes.g19 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g19 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g19 -[correspondsTo]-> refspecRoutes.g19 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes19 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Linked worktree dialogs'
+    include sourcegit.worktrees, sourcegitRoutes.g19.*, refspecApp.commands,
+      refspecApp.navigation, refspecRoutes.g19.*
+    autoLayout LeftRight
+  }
+}

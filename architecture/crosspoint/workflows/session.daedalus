@@ -1,0 +1,440 @@
+model {
+  extend crosspoint {
+    launcher = component 'Crosspoint desktop entry' {
+      #perspective-runtime
+      metadata { source 'linux/crosspoint.desktop.in' artwork 'apps/crosspoint/resources/crosspoint.svg' }
+    }
+    owner = component 'Crosspoint session owner' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/main.cpp' controller 'apps/crosspoint/src/controller.cpp' tests 'apps/crosspoint/tests/session.py'
+        statusItem 'shared/desktop/resident.h' menu 'shared/desktop/resident.cpp'
+        grants 'At login load saved access. Accept new grants only for fields edited by the attached editor and verified against the committed index. After atomic index replacement also check existing lighting, typing, audio, assignment and Game Mode grants for removal or downgrade. Never expand access from a file notification alone.'
+        publication 'With the editor closed, accept selection and permitted panel changes for known profiles. Reproduce fallback transfers and verify group membership, application IDs, script approvals and command sources before changing the active profile. Watch for the first settings directory without polling.'
+        interaction 'close-to-tray' surface 'Window close, launcher and tray menu'
+        evidence ['source guard apps/crosspoint/src/main.cpp@v1.11.738baf29b05053ae.d8478175615e8567',
+                  'source recovery apps/crosspoint/src/main.cpp#fn Session::stop@7fbc7e31a3b5aa39',
+                  'test recovery apps/crosspoint/tests/session.py#fn editor_handoff@b0fe5e97ee0f26cd',
+                  'test gesture apps/crosspoint/tests/session.py@v1.8.192e45573d672d7a.c4b60b88869a9dcd',
+                  'test result apps/crosspoint/tests/session.py@v1.12.7e1870f85c5eca58.5067a015bb28c670']
+        launch 'Reject conflicting hidden and visible requests before creating an owner. Demo, capture and sample device selection run a separate temporary editor. A tray scroll leaves the editor closed and does not change device settings.'
+        gesture 'Launch, close or select Show, Profiles, Settings or Quit from the tray. Middle-click the tray icon to cancel macros on all devices even while the editor is closed.'
+        interruption 'A service stop allows the editor a short time to finish. If a draft or save is still pending, release device control and let the surviving editor handle loss of its owner. A later launch respects the editor lock.'
+        guard 'One D-Bus name owns the session. Background close requires an accepted item, a live tray host and Close to tray enabled.'
+        result 'Qt Core and D-Bus keep the tray, alerts and opted-in profile matching alive. At most one editor process handles graphics and the device picker. Profiles can replace a browsing selector. Preserve any rename, confirmation, profile draft or other open task.'
+        recovery 'Wait briefly for a missing tray. Fall back to an editor if unavailable. Reannounce after watcher restart. Reopening cancels a deferred close during a save. Replay an unacknowledged launch after the outgoing editor exits. Tray Quit and Ctrl+Q review drafts and saves together. Keep open leaves tray actions available.'
+      }
+    }
+    editor = component 'Disposable editor process' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/ui.cpp' factory 'apps/crosspoint/src/editor.cpp'
+        shell 'apps/crosspoint/src/Main.qml' activation 'shared/desktop/activation.cpp'
+        tests 'apps/crosspoint/tests/editor.cpp' sessionTests 'apps/crosspoint/tests/session.py'
+        evidence ['source guard apps/crosspoint/src/ui.cpp@v1.15.15f1395fad75ce54.42c7746839cb3e98',
+                  'test recovery apps/crosspoint/tests/session.py@v1.10.b0794c71c2158af3.3746414538676347',
+                  'test result apps/crosspoint/tests/session.py@v1.11.391dc78efb1462f3.882e3af1d55f32ee']
+        interaction 'present-editor' surface 'Launcher, tray and open editor windows'
+        gesture 'Show Crosspoint, open Profiles or open Settings from the tray or a second invocation.'
+        guard 'Before reading profiles or creating a window acquire the editor lease. If a previous session is still closing, wait on a worker for up to two seconds. An open modal window receives activation first. Keep a save failure visible. Quit follows draft review independently.'
+        result 'Resolve the destination before spending the one-use grant. Restore the active dialog, the existing Settings window or the main window and selected picker.'
+        recovery 'Preserve open forms and searches on repeated requests. After owner loss a retained editor on the same session bus may reveal a draft, save conflict or its blocking dialog. Verify its unique peer against the lease before passing the activation grant. It stays disconnected. A closing editor can finish its write. If the lease stays busy, expire the request. Never replay the requested navigation behind recovery.'
+      }
+      description 'The owner checks the child PID before addressing its unique bus name. The editor accepts updates only from its owner. Use the initial launch grant once and forward later requests to raise the window. On service or bus loss, discard live state and stop forwarding. Use the ordinary close path so an unsaved draft can remain open for recovery. Exit after closure to release graphics mappings and the editor lease.'
+    }
+    retained = component 'Return to an interrupted edit' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        source 'apps/crosspoint/src/ui.cpp' activation 'apps/crosspoint/src/editor.cpp'
+        selection 'apps/crosspoint/src/Main.qml' verification 'apps/crosspoint/src/controller.cpp'
+        tests 'apps/crosspoint/tests/session.py' dialogs 'apps/crosspoint/tests/editor.cpp'
+        constraint ['require realization crosspoint.code']
+        evidence ['source guard apps/crosspoint/src/controller.cpp@v1.15.40f70acd4a4a51c3.b6d36f88ae85fffb',
+                  'test recovery apps/crosspoint/tests/editor.cpp@v1.8.05c5ad817e3059bf.40076b1da5978f25']
+        interaction 'resume-interrupted-edit' surface 'An editor that retained a draft or a failed save after losing its resident'
+        gesture 'Launch Crosspoint or choose Show, Profiles or Settings while the previous editor still needs a decision.'
+        guard 'On explicit activation with a busy editor lease, resolve the recovery name on this session bus. Verify the unique owner PID against the lease. Accept a reveal request only after service loss and while a window still requires attention.'
+        result 'Raise the blocking dialog or restore the draft or failure window. Preserve the interrupted close decision. Never attach the previous editor to the new resident, start device output from it or navigate away from the draft.'
+        recovery 'Finish the pending task and close the retained editor. A fresh activation opens the requested destination. If the old window is closing or cannot be verified, use the normal bounded acquisition path.'
+      }
+    }
+    owner -[communicatesWith]-> retained 'Check an interrupted edit before starting a replacement'
+    retained -[communicatesWith]-> editor 'Reveal a pending decision only'
+    output = component 'Session device output' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      description '''
+        **Wake**
+        apps/crosspoint/src/standby.cpp tracks wireless sleep on the same HID instance until a fresh charge or explicit online signal. On system suspend invalidate pending unlock checks. On logind resume recheck the screen and redraw each still-authorized keyboard even when the device node never changed. Forget held keys, verify the endpoint and lighting ownership and send the current frame or effect. Require both a fresh unlock and completed redraw before listening.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/output.cpp' transport 'apps/crosspoint/src/hid.cppm' bridge 'apps/crosspoint/src/controller.cpp'
+        controls 'apps/crosspoint/src/OutputStrip.qml' key 'apps/crosspoint/src/OutputKey.qml' projection 'apps/crosspoint/src/desk.cpp' selection 'apps/crosspoint/src/profiles.cpp'
+        scope 'The editor derives saved owners and the current request from its local index. Apply targets the selected setting. Use hardware releases every saved owner on this unit, including dormant requests. Keep separate stop actions for the microphone, sharing and typing.'
+        transition 'Controller batches routing and access signals around one synchronous change. Output defers its hardware queue and main.cpp holds editor reports until that batch ends. Existing workers and independent settings reads can outlive the batch.'
+        interaction 'live-output' surface 'Lighting, typing, sensitivity, output status and Use hardware'
+        evidence ['source gesture apps/crosspoint/src/OutputStrip.qml#handler OutputStrip.retry.onTriggered@efae398ca0a35233',
+                  'source guard apps/crosspoint/src/OutputKey.qml#handler OutputKey.onClicked@e98adb2cbe54ffc0',
+                  'source guard apps/crosspoint/src/OutputKey.qml#handler OutputKey.onOfferChanged@e5d8c1148286cb02',
+                  'source guard apps/crosspoint/src/desk.cpp#fn Desk::outputAccess@fa54ed92de79dad0',
+                  'source guard apps/crosspoint/src/controller.cpp#fn Controller::Control@c9d524f7c475cc24',
+                  'source result apps/crosspoint/src/OutputStrip.qml#fn OutputStrip.message@83da5a98f1d84523',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::outputRecovery@171a72cb8e4716f8',
+                  'test recovery apps/crosspoint/tests/session.py#fn profile_restart@2b4f7e3125723b4a']
+        restart 'Recompute the active request from the saved pin and panel locks on each login. Keep a request from an inactive profile dormant. For an absent keyboard wait only when its owner applies. Start no listener while waiting.'
+        retry 'Show Retry for an interrupted active request once the matching profile report arrives. A press belongs to that profile, request, device and attachment. Invalidate it on any intervening switch or withdrawal. Preserve it across unrelated readings. Retry dispatches once without changing stored access. Release stays available during a switch.'
+        held 'Apply targets a particular edit and connection. Use hardware and Forget typing act on a whole unit even while detached. Stop sharing and Stop voice follow their reported owners across editor navigation. A held press cannot change the destination, become a start instead of a stop, or follow a replacement owner. Release it and press the current action again.'
+        gesture 'Edit DPI or a color, select a reaction or explicitly apply a saved profile setting. Leave untouched hardware alone.'
+        guard 'Only deliberate editor actions can request new output on an identified connected unit. Color changes grant no input. Filesystem notifications may revoke access. Restore and import never request new access. Revocation remains available offline. Resume a saved keyboard by unique identity and verify its physical endpoint and live capabilities. Skip sample devices and refuse to take over software lighting. Never write onboard profiles.'
+        result 'Serialize output outside the UI thread. Resolve the active variant and its lighting or sensitivity owner at login, on edits and on profile switches. A dormant request waits until that owner applies. Defaults can apply across profiles. Read back mouse speed, acknowledge sent keyboard frames and identify preview-only settings. Keep active devices through close to tray.'
+        wake 'apps/crosspoint/src/standby.cpp'
+        recovery 'Use hardware forgets automatic output for that device across profiles. Quit releases hardware and retains saved choices. A saved DPI request waits for its identified mouse even on a cold start. Retry rechecks a settled wait. Wake and Retry target one keyboard with a single delayed attempt if enumeration is incomplete. Revoke or success cancels that attempt. Software buttons and report rate require separate session access.'
+      }
+    }
+    appliedSettings = data 'Approved session inputs' {
+      #perspective-runtime #perspective-data
+      metadata {
+        source 'apps/crosspoint/src/panels.cpp' controller 'apps/crosspoint/src/controller.cpp'
+        lifetime 'Keep accepted routing independent of draft and current file contents. One immutable profile selection and layer set per update. Macro and command references use approved identities.'
+        refresh 'Compare active and inherited fields by unit and panel, including lock owners. A shared script or unclassified dependency can invalidate all services. Profile switches retire all former confirmations.'
+        tests 'apps/crosspoint/tests/notifications.cpp'
+      }
+    }
+    local = data 'Profile index and per-profile overrides' {
+      #perspective-runtime #perspective-data
+      metadata {
+        source 'apps/crosspoint/src/profiles.cpp' publication 'apps/crosspoint/src/storage.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        delivery 'Publish committed preferences immediately. Coalesce profile updates and deliver successful ones even if the next save fails. Preserve failed changes for retry without republishing earlier successes.'
+      }
+      description 'The editor writes profiles.json for matching rules, pin, follow and close preferences and the last selection. Read the current profile, Defaults and any required lock sources from separate override files. Save each atomically. Never store key events, transient effects, window titles or test audio. Demo uses memory only.'
+    }
+    guide = component 'Device guide window' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/GuideWindow.qml' launch 'apps/crosspoint/src/Fascia.qml' navigation 'apps/crosspoint/src/Main.qml'
+        shell 'apps/crosspoint/src/ToolWindow.qml' settings 'apps/crosspoint/src/SettingsWindow.qml' progress 'apps/crosspoint/src/desk.cpp'
+        keyboard 'apps/crosspoint/src/Keyboard.qml' mouse 'apps/crosspoint/src/Pointer.qml' headset 'apps/crosspoint/src/Headphones.qml'
+        product 'apps/crosspoint/src/devices.cpp' session 'apps/crosspoint/src/Session.qml' storage 'apps/crosspoint/src/storage.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'explore-device-guide' surface 'Question key on the main fascia, F1 in the editor or settings and Device guide in General or Notifications'
+        evidence ['test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::deviceGuide@75ed00ba00d57830']
+        gesture 'Open a single resizable tool. Pick a topic, step with Back, Next, arrows, Page Up or Page Down, jump to the first or last topic with Home or End, or use Open to try it in the editor. F1 starts on the current controls. Focused Settings handles its own keys so Close or F1 cannot also trigger the editor.'
+        guard 'Build only on demand. Follow the selected product. Offer connection help without a live device. Do not navigate through an open decision, pending instrument or microphone take. Keep Diagnostics open while recording. Reading a topic never activates a profile, hardware command or permission.'
+        result 'Show a task, numbered instructions and the edited and active profiles. Navigate through the real controls only on request. Keep a topic bookmark per product, shared by USB and LIGHTSPEED independently of display names, settings, grants and profile history.'
+        recovery 'Close or Escape leaves progress in place. Skip or Finish removes the new-guide accent. Reopen and Replay to restart. Missing topics fall back to the first page. On device loss switch to connection help. Keep the guide usable when the editor cannot save.'
+      }
+    }
+    settings = component 'Crosspoint settings window' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/SettingsWindow.qml' options 'apps/crosspoint/src/desk.cpp'
+        interaction 'configure-session' surface 'Settings gear, Ctrl+comma and tray Settings'
+        evidence ['source result apps/crosspoint/src/main.cpp#fn Session::finish@091a468e9c67b9cb',
+                  'source guard apps/crosspoint/src/Session.qml#fn Session.closeAction@fda48cd743952063',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::sessionPreferences@8fe52de8aecd950f']
+        closePolicy 'General shows the requested value and labels any pending or failed change. Until this editor commits a change, the resident reports the close preference in force. Wait for its first report before declaring the tray unavailable. After editor exit the resident can keep running only with a live tray host.'
+        switching 'General and Active both call Desk.follow and use Session.followHint. Distinguish pending writes, retry, resident acknowledgement, pin priority and listening for foreground changes. Retain the requested switch on failure.'
+        gesture 'Use General for Start at login, Close to tray or Follow games. Use Notifications for desktop alerts, Games for game lighting and Diagnostics to compare permissions and live output. Receivers compares stored pairings and Linux devices.'
+        guard 'Sample windows cannot alter the desktop. Disable profile-backed switches until the profile index is readable. Check login independently. Show when tray or KWin support is unavailable.'
+        result 'Save each switch immediately. Notify the owner after a successful routing change. On normal editor exit carry only a committed change to Close to tray, even if the asynchronous receipt is still being checked. A newer activation and explicit Quit retain priority.'
+        recovery 'On a failed profile save, disable edits and offer retry in the editor. Display login state from the last independent check. Escape cancels a setup check first, otherwise it dismisses settings. Use the close key or Ctrl+W to return to the editor. Ctrl+, reopens the same window. Ctrl+Q stops the session.'
+      }
+    }
+    diagnostics = component 'Local status report' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Diagnostics.qml' projection 'apps/crosspoint/src/diagnostics.cpp' lighting 'apps/crosspoint/src/profiles.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'record-device-transitions' surface 'Settings → Diagnostics'
+        gesture 'Read the scrolling status list. Record changes, reproduce a problem and press Stop. Review and copy the report or clear it to resume live status.'
+        guard 'Show only typed state labels and numeric versions. Separate saved access from current owner, typing listener and output state. Exclude names, IDs, paths, bindings, input and raw messages. Require an explicit action for recording and another for the clipboard.'
+        result 'Capture a baseline and changed rows with elapsed time in the editor. Stop after 60 seconds, at 120 rows or on tab exit. Freeze the result for review. Copy the displayed lines only.'
+        recovery 'Leave unavailable output unknown. Retain a stopped report while switching tabs. Clear to start again. Closing Settings discards the in-memory report. Clipboard history is independent.'
+      }
+    }
+    login = component 'XDG login entry' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/login.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        evidence ['source guard apps/crosspoint/src/storage.cpp@v1.7.09841ec84f670dd9.e9cc49f32756fe4c',
+                  'test guard apps/crosspoint/tests/editor.cpp@v1.8.20cb4e18a005eb4c.c9a1847f463c0cd7',
+                  'test recovery apps/crosspoint/tests/editor.cpp@v1.15.2bf5ea395f1bdc1d.e50124a407303433']
+        interaction 'start-on-login' surface 'Start at login switch and Plasma Autostart'
+        gesture 'Explicitly enable or disable login startup'
+        guard 'Check the actual autostart entry before enabling the switch. Disable it through a pending read or write. Reopening Settings cannot supersede a pending write. Reject links or entries owned elsewhere. Keep launcher installation independent.'
+        result 'Write an owned entry using the system shell. Keep its companion beside the entry so it can wait up to 90 seconds for the checkout before replacing itself with the tray process.'
+        recovery 'On failure retain the confirmed value and report the error. Allow retry. Remove only managed files on disable. Report an unavailable launcher after the timeout. If the panel never appears, show the editor. A second login launch leaves an existing window alone.'
+      }
+    }
+    trayCharge = component 'Tray device charge' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      description '''
+        **Cable**
+        Only a verified USB keyboard or mouse missing a usable Linux reading gets a background 1004 v3 query. Recheck the exact interface and percentage capability. Close immediately. On a missed reading show the connection and retry once after 1.8 seconds. Resume the normal one-minute interval, or three minutes at full charge. A fresh Linux reading supersedes any outstanding query. See apps/crosspoint/src/devices.cpp, tray.cpp and link.cpp.
+
+        **Connection**
+        apps/crosspoint/src/centurion_wire.cppm checks the 0003 bridge status. An empty mask means offline. A connected mask with no radio capacity is an invalid reading. In either case stop before requesting charge.
+
+        **Radio**
+        Watch from the first bridge lookup through delivery to the tray. A queued disconnect invalidates the reading even if the headset is already back. Retain the wake subscription. Invalidate drafts across a quick reconnect even at the same charge. USB mixer and receiver firmware survive radio loss. See trayChargeReconnect in apps/crosspoint/tests/centurion.cpp.
+
+        **Battery only**
+        For an unlisted Logitech USB HID node require the Linux HID++ driver and an online device battery with model and percentage. Display after supported devices. Drop on suspend, loss or incomplete replies. Exclude from actions, settings, alerts and saved connections. See unlistedBattery in apps/crosspoint/tests/notifications.cpp.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/tray.cpp' model 'apps/crosspoint/src/devices.cpp' observer 'apps/crosspoint/src/standby.cpp'
+        receiver 'apps/crosspoint/src/headset.cpp' service 'shared/desktop/resident.cpp' tests 'apps/crosspoint/tests/notifications.cpp'
+        tooltip 'shared/desktop/resident.h'
+        interaction 'inspect-charge' surface 'Plasma system tray and hidden items'
+        freshness 'Retire the cable sampler on handoff, replug, sleep or tray loss. Clear a failed reading. A cable sample updates labels only, never wake decisions, lighting or automatic warnings. A cached offline supply is not evidence of charge.'
+        connection 'apps/crosspoint/src/centurion_wire.cppm'
+        radio 'apps/crosspoint/tests/centurion.cpp'
+        gesture 'Hover over Crosspoint in the panel or hidden items. Read a compact line per device. Open the editor for the remaining devices or move away to dismiss.'
+        layout 'Plasma limits the subtitle to eight lines. Use the last for the remaining count when necessary. Keep the number prominent and shorten long names first. Show the transport for matching names across links. Keep markup out of the editor snapshot.'
+        charge 'Show charging or full only on explicit evidence. During confirmed discharge the PRO X 2 tooltip includes an estimate from the same sample. Uncertain direction omits both the estimate and discharge warnings. Carry the radio charge state to Power even for a change at the same percentage.'
+        guard 'Use the shell tooltip while a tray host is present. Read cached text on D-Bus. Share one monitor while the tray host or editor is present. Live controls and notification preferences are independent.'
+        result 'Show the model, a distinct label for duplicates, and observed charge or connection state. Follow hotplug and UPower events. Schedule HID scans and receiver requests in the shared I/O queue. Query the awake headset through its PRO X 2 receiver. Share the confirmed charge and discharge state with the editor and battery warnings.'
+        recovery 'Clear missing readings. Preserve a known offline state until a fresh observation confirms wake. Back off on failure. Refresh brings the next bridge reading forward and coalesces requests during a poll into one follow-up. Drop observers when both the tray host and editor leave. Rebuild on registration or editor attach.'
+        wake 'Headphones.qml and DeviceStatus.qml can finish a recent Refresh on the same visible page within five seconds of the request. Require the original receiver and a confirmed wake. Only read the requesting panel. Never replay an edit.'
+        suspend 'On system sleep clear the displayed charges and retire the receiver observer, outstanding reads and radio generation. Keep any low power dimming through sleep. On wake rescan the supplies and poll the receiver even if its USB identity is unchanged and no UPower event arrives.'
+      }
+    }
+    alerts = component 'Desktop notifications' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/notifications.cpp' options 'apps/crosspoint/src/alerts.cppm' power 'apps/crosspoint/src/standby.cpp' tests 'apps/crosspoint/tests/notifications.cpp'
+        interaction 'choose-notifications' surface 'Settings, Notifications and transient Plasma alerts'
+        labels 'Resolve the affected device by ID across the full tray inventory. Prefer the local name, then the detected model. Fall back to the device role or battery action without probing hardware.'
+        gesture 'Enable desktop notifications or pause them together. Choose mouse changes, battery warnings, EQ and surround independently.'
+        guard 'Preserve disabled choices. Check the unlocked desktop at delivery. For automatic alerts require an observed output transition or a discharging peripheral. Keep explicit checks separate. Battery observation never authorizes lighting or input.'
+        result 'Show confirmed DPI and report rate changes after one second. Report verified changes to surround, bypass and EQ. Warn at 16–30 and 1–15 percent. Remember the last acknowledged band for 24 hours within the session. Keep profile names in the editor.'
+        recovery 'Cancel pending updates on failure, disconnect, suspend or disable. Retain acknowledged battery bands through sleep. Skip alerts when the lock state or desktop service is unavailable. Resume on fresh readings without waking services or replaying history.'
+      }
+    }
+    batteryButton = component 'Battery level on a button press' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/ActionList.qml' binding 'apps/crosspoint/src/assignments.cpp' trigger 'apps/crosspoint/src/routes_p.cppm' delivery 'apps/crosspoint/src/notifications.cpp'
+        tests 'apps/crosspoint/tests/notifications.cpp' edges 'apps/crosspoint/tests/dispatch.cpp' picker 'apps/crosspoint/tests/editor.cpp'
+        interaction 'check-battery' surface 'Assignments, System, Battery level on a keyboard or mouse'
+        gesture 'Assign Battery level on either layer. Press the key or button to see its latest reading.'
+        guard 'Offer this on a radio with battery and assignment support, or with a reported charge. A wired charge reader alone does not establish a reading. Keep it out of macro steps. Check the source, active profile, device permission, screen lock and desktop notification switch at delivery. Suppress repeats until release.'
+        result 'Show a silent Plasma notification from the matching tray observation. Include charging state when known. Neither starting a new monitor nor reading a device on demand is required.'
+        recovery 'Show Charge unavailable for an offline or unknown reading. Resume notifications in Settings if paused. The low-battery warning switch and thresholds remain independent. Drop stale requests.'
+      }
+    }
+
+    launcher -[communicatesWith]-> owner 'Start bin/crosspoint'
+    launcher -[communicatesWith]-> server 'Forward --cli or --mcp before initializing the session'
+    owner -[communicatesWith]-> gameSources 'Select only the adapter for the active primary game'
+    owner -[communicatesWith]-> output 'Select device and active profile'
+    owner -[communicatesWith]-> appliedSettings 'Select routing, effective privileges and owners'
+    owner -[communicatesWith]-> profileCycle 'Cycle under the editor lock or forward to the current editor'
+    owner -[communicatesWith]-> power 'Observe requested battery alerts and authorized lighting plans'
+    owner -[communicatesWith]-> microphone 'Publish Plasma availability'
+    owner -[communicatesWith]-> foreground 'Subscribe on request'
+    owner -[communicatesWith]-> local 'Read the compact matching index'
+    owner -[communicatesWith]-> editor 'Start or raise a single editor'
+    owner -[communicatesWith]-> trayCharge 'Observe connections while the tray or editor needs them'
+    owner -[communicatesWith]-> alerts 'Apply desktop and category switches'
+    editor -[communicatesWith]-> gameAccess 'Show the active receiver and current status'
+    editor -[communicatesWith]-> console 'Create the Qt Quick workspace'
+    editor -[communicatesWith]-> local 'Acquire the exclusive editor lease before opening the workspace'
+    editor -[communicatesWith]-> deferredEditor 'On loss of the resident, invalidate reports and request a normal close'
+    editor -[communicatesWith]-> roster 'Watch device changes while open'
+    editor -[communicatesWith]-> diagnostics 'Provide allowlisted rows from the existing device, routing and output snapshots'
+    editor -[communicatesWith]-> owner 'Attach and notify on rule changes'
+    output -[communicatesWith]-> indicators 'Describe current routes only while an editor is attached'
+    output -[communicatesWith]-> feed 'Select active game registration'
+    output -[communicatesWith]-> deviceBrightness 'Report the measured result or invalidate it'
+    output -[communicatesWith]-> storedLighting 'Return matching names and sleep fade where available'
+    output -[communicatesWith]-> slotDetails 'Return checked details or a retryable error'
+    output -[communicatesWith]-> deviceStatus 'Return a timestamped sample or an error'
+    output -[communicatesWith]-> effects 'Compose active colors and transient overlays'
+    output -[communicatesWith]-> software 'Confirm report rate and subscribe to physical DPI buttons'
+    output -[communicatesWith]-> connections 'Acquire a new endpoint for continuous control'
+    output -[communicatesWith]-> scriptAccess 'Identify accepted script access separately from worker replies'
+    output -[communicatesWith]-> locks 'Resolve only the active device'
+    output -[communicatesWith]-> roster 'Check endpoint and connection'
+    output -[communicatesWith]-> appliedSettings 'Consume the approved profile and panel sources'
+    output -[communicatesWith]-> owner 'Report device acknowledgement or failure'
+    output -[communicatesWith]-> functionRow 'Return verified state or request a refresh'
+    output -[communicatesWith]-> actions 'Use the selected profile and authorized units'
+    output -[communicatesWith]-> switchMap 'Resolve the live control list before replacing blocks'
+    output -[communicatesWith]-> monitor 'Observe the default sink only while needed'
+    output -[communicatesWith]-> sharing 'Request or release one monitor'
+    output -[communicatesWith]-> playback 'Apply active settings or compare bypass'
+    output -[communicatesWith]-> voiceInput 'Start, update or stop one source'
+    output -[communicatesWith]-> alerts 'Report confirmed mouse and headset state'
+    appliedSettings -[communicatesWith]-> local 'Load sparse fields for accepted sources on demand'
+    local -[communicatesWith]-> owner 'Notify the existing owner after publication'
+    guide -[communicatesWith]-> local 'Save a topic or completion marker by model'
+    guide -[communicatesWith]-> console 'Open the selected controls in the editor'
+    settings -[communicatesWith]-> gameAccess 'Choose Games'
+    settings -[transitionsTo]-> guide 'Show help for this page'
+    settings -[transitionsTo]-> receivers 'Inspect keyboard and mouse receivers on demand'
+    settings -[transitionsTo]-> diagnostics 'Inspect session and device state on demand'
+    settings -[communicatesWith]-> login 'Read or change the login registration'
+    settings -[communicatesWith]-> local 'Save close, focus and notification preferences'
+    login -[communicatesWith]-> owner 'Start in the tray at sign-in'
+    trayCharge -[communicatesWith]-> owner 'Publish changed observations for each current attachment'
+    trayCharge -[communicatesWith]-> roster 'Resolve currently attached units'
+    batteryButton -[communicatesWith]-> owner 'Match the active source to the tray observation'
+  }
+}
+
+views {
+  dynamic view crosspointResident {
+    #perspective-ux #perspective-runtime
+    title 'Login, second launch and close to tray'
+    crosspoint.login -> crosspoint.owner 'Wait up to 90 seconds for the launcher at sign-in, then start hidden'
+    crosspoint.owner -> reliquary.instance 'Claim the single bus name'
+    crosspoint.owner -> crosspoint.local 'Read only the index'
+    crosspoint.owner -> reliquary.resident 'Wait for the desktop tray'
+    crosspoint.launcher -> crosspoint.owner 'Request the editor or its profile picker'
+    reliquary.resident -> crosspoint.owner 'Show the editor, Profiles or Settings with the activation token'
+    crosspoint.owner -> crosspoint.editor 'Launch or activate one child'
+    crosspoint.editor -> crosspoint.local 'A new editor must acquire the lease before reading state. Allow a closing editor to finish its writes'
+    crosspoint.editor -> crosspoint.owner 'Confirm readiness and verify the sender'
+    crosspoint.editor -> crosspoint.console 'Show the device editor'
+    crosspoint.console -> crosspoint.editor 'Defer Close while saving. A new activation cancels that close and preserves pending changes'
+    crosspoint.editor -> crosspoint.owner 'On close release the GUI process and replay any unacknowledged launch'
+    reliquary.resident -> crosspoint.owner 'Request Quit'
+    crosspoint.owner -> crosspoint.editor 'If open, hand off Quit for the same draft and save review as Ctrl+Q'
+    crosspoint.editor -> crosspoint.owner 'Keep open leaves the session usable. Confirmed Quit ends the session on editor exit'
+  }
+  dynamic view crosspointActivation {
+    #perspective-ux #perspective-runtime
+    title 'Return to the right editor window from the tray'
+    reliquary.resident -> crosspoint.owner 'Send the activation grant and destination together'
+    crosspoint.owner -> crosspoint.editor 'Forward the request to the attached editor'
+    crosspoint.editor -> crosspoint.console 'Cancel a deferred close. Keep any modal or unresolved write in charge'
+    crosspoint.console -> crosspoint.games 'For Profiles, replace an idle selector or preserve an open task and its draft'
+    crosspoint.console -> crosspoint.settings 'For Settings, prepare the single window without resetting its page'
+    crosspoint.console -> crosspoint.editor 'Return the destination. A blocking dialog takes precedence over either shortcut'
+    crosspoint.editor -> crosspoint.owner 'Restore and activate one target. Acknowledge the request without queuing a second navigation'
+  }
+  dynamic view crosspointRecovery {
+    #perspective-ux #perspective-runtime
+    title 'Resume a draft after the previous resident stopped'
+    crosspoint.editor -> crosspoint.console 'Request normal close on owner loss. Keep unsaved work or a failed write visible'
+    crosspoint.launcher -> crosspoint.owner 'Request an editor on the same desktop'
+    crosspoint.owner -> crosspoint.retained 'Only on contention, verify the unique recovery peer against the lock holder'
+    crosspoint.retained -> crosspoint.editor 'Ask to reveal a surviving decision without a destination or settings'
+    crosspoint.editor -> crosspoint.console 'Find a blocking dialog, draft, failed catalog edit or pending save decision'
+    crosspoint.console -> crosspoint.editor 'Restore the window without cancelling the interruption'
+    crosspoint.editor -> crosspoint.owner 'Confirm presentation or decline if closing. Never attach or replay a blocked shortcut'
+  }
+  dynamic view crosspointTrayCharge {
+    #perspective-ux #perspective-runtime
+    title 'Hover for peripheral charge with the editor closed'
+    reliquary.resident -> crosspoint.owner 'Announce a tray host'
+    crosspoint.owner -> crosspoint.trayCharge 'Watch connected devices'
+    crosspoint.owner -> crosspoint.trayCharge 'On suspend forget charge, stop radio events and invalidate the previous connection'
+    crosspoint.power -> reliquary.jobs.scope 'Coalesce hotplug and provider changes with a fresh inventory after system wake'
+    crosspoint.power -> crosspoint.trayCharge 'On wireless disconnect discard stale charge even if another supply still reports it'
+    crosspoint.power -> crosspoint.trayCharge 'Append unlisted devices with a confirmed battery reading to the tooltip only'
+    crosspoint.trayCharge -> reliquary.jobs.scope 'Ask the provider for missing charge only on a verified cable that supports the read'
+    reliquary.jobs.inbox -> crosspoint.trayCharge 'Show the percentage alongside charging or full. Drop replies for retired cables'
+    crosspoint.trayCharge -> reliquary.jobs.scope 'Read headset charge only when the receiver confirms a usable link'
+    reliquary.jobs.inbox -> crosspoint.trayCharge 'Check queued disconnects before publishing. Discard readings from a previous attachment, radio connection or wake cycle'
+    crosspoint.trayCharge -> crosspoint.owner 'Send the confirmed headset charge and discharge state for this radio connection'
+    crosspoint.trayCharge -> reliquary.resident 'Update the exact percentage on charge changes, including during charging. Show estimated hours only on a supported discharging headset'
+    crosspoint.trayCharge -> reliquary.resident 'Fit names and readings into eight lines with an overflow count. Leave the editor inventory complete'
+    reliquary.resident -> crosspoint.owner 'Release the tray subscription on host loss'
+  }
+  dynamic view crosspointPreferences {
+    #perspective-ux
+    title 'Settings and recovery'
+    reliquary.resident -> crosspoint.owner 'Choose Settings'
+    crosspoint.owner -> crosspoint.editor 'Forward activation'
+    crosspoint.console -> crosspoint.settings 'Show or raise the settings window'
+    crosspoint.settings -> crosspoint.login 'Check the actual login entry before changing it'
+    crosspoint.login -> crosspoint.settings 'Show the verified XDG state or a retry. Keep write errors visible across activation'
+    crosspoint.settings -> crosspoint.local 'Commit background and switching choices after profile load'
+    crosspoint.editor -> crosspoint.owner 'Identify the committed revision and changed fields. Recheck before applying access'
+    crosspoint.editor -> crosspoint.owner 'A normal exit carries a committed tray choice independently of permission processing'
+    crosspoint.owner -> crosspoint.foreground 'Subscribe only while following games'
+  }
+  dynamic view crosspointDeviceGuide {
+    #perspective-ux
+    title 'Discover a device, resume its guide or open the controls'
+    crosspoint.console -> crosspoint.guide 'Open the guide or use F1 for the current instrument'
+    crosspoint.guide -> crosspoint.guide 'Show the selected model, or connection help when unavailable'
+    crosspoint.guide -> crosspoint.local 'Remember topic changes by product using the editor write queue'
+    crosspoint.guide -> crosspoint.console 'On Open, check for pending choices and a microphone take before navigating'
+    crosspoint.console -> crosspoint.keyboard 'Open the matching tab without applying an effect'
+    crosspoint.console -> crosspoint.guide 'Raise the same window on a second request'
+    crosspoint.guide -> crosspoint.local 'Skip or finish without changing permissions'
+    crosspoint.settings -> crosspoint.guide 'Revisit startup, notifications, game lighting, diagnostics or receivers and optionally replay'
+  }
+  dynamic view crosspointDiagnostics {
+    #perspective-ux
+    title 'Compare saved permissions and live device state'
+    crosspoint.console -> crosspoint.settings 'Open or raise Settings and select Diagnostics'
+    crosspoint.settings -> crosspoint.diagnostics 'Show current status without a trace or new device requests'
+    crosspoint.editor -> crosspoint.diagnostics 'Read numeric versions and separate saved permissions from observed output'
+    crosspoint.settings -> crosspoint.diagnostics 'Record the baseline on explicit request'
+    crosspoint.editor -> crosspoint.diagnostics 'Append only changed rows with elapsed time'
+    crosspoint.diagnostics -> crosspoint.diagnostics 'Freeze on Stop, tab change, 60 seconds or 120 rows'
+    crosspoint.settings -> crosspoint.diagnostics 'Copy reviewed lines on request or clear for another test'
+    crosspoint.settings -> crosspoint.diagnostics 'Discard the trace on window close'
+  }
+  dynamic view crosspointBatteryButton {
+    #perspective-ux
+    title 'Show the active device charge on request'
+    crosspoint.assignments -> crosspoint.session 'Choose Battery level on a supported control and layer'
+    crosspoint.session -> crosspoint.local 'Save the direct binding with the rest of the profile'
+    crosspoint.trayCharge -> crosspoint.owner 'Keep the latest charge for each attachment'
+    crosspoint.output -> crosspoint.actions 'Check physical presses against current permissions'
+    crosspoint.actions -> crosspoint.batteryButton 'Request one check even when held'
+    crosspoint.batteryButton -> crosspoint.owner 'Read the triggering unit only'
+    crosspoint.owner -> crosspoint.alerts 'Respect the desktop switch regardless of warning thresholds'
+    crosspoint.alerts -> crosspoint.alerts 'Recheck lock and source before sending the current label or Charge unavailable'
+  }
+  dynamic view crosspointNotifications {
+    #perspective-ux #perspective-runtime
+    title 'Device alerts with the editor open or closed'
+    crosspoint.console -> crosspoint.settings 'Select Notifications'
+    crosspoint.settings -> crosspoint.local 'Save the master and individual choices'
+    crosspoint.editor -> crosspoint.owner 'Identify the committed revision and changed fields. Recheck before applying access'
+    crosspoint.owner -> crosspoint.alerts 'Pause disabled categories and cancel pending alerts'
+    crosspoint.owner -> crosspoint.alerts 'On suspend discard pending alerts and preserve acknowledged battery bands'
+    crosspoint.power -> crosspoint.roster 'Read charge on relevant UPower events'
+    crosspoint.trayCharge -> crosspoint.owner 'Accept headset samples only from the current attachment and radio generation'
+    crosspoint.owner -> crosspoint.alerts 'Combine receiver and supply readings without dropping another device’s pending warning'
+    crosspoint.power -> crosspoint.alerts 'Check low and critical bands for each discharging device'
+    crosspoint.output -> crosspoint.alerts 'Settle confirmed mouse and headset changes'
+    crosspoint.alerts -> crosspoint.alerts 'Check the desktop lock and submit a silent transient alert'
+  }
+  dynamic view crosspointOutput {
+    #perspective-ux
+    title 'Live output and per-setting inheritance'
+    crosspoint.console -> crosspoint.inspector 'Review inherited and custom settings'
+    crosspoint.inspector -> crosspoint.session 'Keep a value or resume inheritance'
+    crosspoint.session -> crosspoint.local 'Save sparse edits'
+    crosspoint.console -> crosspoint.session 'After a failed write, keep editing or choose Retry save'
+    crosspoint.session -> crosspoint.local 'Retry the latest draft only against the unchanged baseline'
+    crosspoint.console -> crosspoint.editor 'Store a deliberate request for this unit and settings owner'
+    crosspoint.editor -> crosspoint.owner 'After save, notify the resident from the attached editor'
+    crosspoint.owner -> crosspoint.local 'Compare the receipt with the committed revision before accepting new grants'
+    crosspoint.owner -> crosspoint.appliedSettings 'Capture the approved selection, grants and lock sources'
+    crosspoint.owner -> crosspoint.output 'Defer dispatch while changing active profile and updating grants. Remove obsolete requests before releasing the queue'
+    crosspoint.output -> crosspoint.roster 'Resolve the device'
+    crosspoint.output -> crosspoint.appliedSettings 'Request only the panels affected by the edit'
+    crosspoint.appliedSettings -> crosspoint.local 'Resolve Defaults and accepted panel owners once for the batch'
+    crosspoint.output -> crosspoint.owner 'Report observed speed or sent colors'
+    crosspoint.owner -> crosspoint.editor 'Show the active profile and latest hardware report separately from saved owners'
+    crosspoint.console -> crosspoint.editor 'On interruption offer Retry only for the current report. Cancel a held press on route change'
+    crosspoint.editor -> crosspoint.owner 'Retry the existing mouse or keyboard request without writing a profile'
+    crosspoint.console -> crosspoint.editor 'For a dormant request offer Apply here and Use hardware across all profiles'
+    crosspoint.owner -> crosspoint.output 'Restore on Stop or Quit'
+  }
+}

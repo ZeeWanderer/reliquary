@@ -1,0 +1,336 @@
+model {
+  extend sourcegitRoutes {
+    g20 = component '20 · Submodule dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      moduleOpen = component 'Open submodule' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.modules', 'requireIncoming composition']
+          interaction 'moduleOpen'
+          surface 'Submodule row'
+          gesture 'Double-click an initialized module'
+          result 'Use the immediate owner as the prefix for a new unnamed module'
+          review 'Verified'
+          finding 'Verify an absorbed submodule, its nested checkout and an old-form module. An independent nested repository keeps its own name.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SubmodulesView.axaml.cs#L156-L170'
+        }
+      }
+      moduleAdd = component 'Add submodule' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.modules', 'requireIncoming composition']
+          interaction 'moduleAdd'
+          surface 'Submodule header'
+          gesture 'Click'
+          result 'Add a linked project'
+          review 'Verified'
+          finding 'Add a nested path with an explicit branch and verify the staged gitlink.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml#L485'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      moduleUpdate = component 'Update submodule' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.modules', 'requireIncoming composition']
+          interaction 'moduleUpdate'
+          surface 'Submodule menu'
+          gesture 'Click'
+          result 'Update linked checkout'
+          review 'Verified'
+          finding 'Initialize an actual nested child with the recursion control.'
+          target 'Selected module'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SubmodulesView.axaml.cs#L200'
+        }
+      }
+      moduleURL = component 'Change module URL' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.modules', 'requireIncoming composition']
+          interaction 'moduleURL'
+          surface 'Submodule menu'
+          gesture 'Click'
+          result 'Update module source'
+          review 'Verified'
+          finding 'Edit only the shared URL. Review relative resolution, reject a new override, then sync the checkout explicitly.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SubmodulesView.axaml.cs#L220'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      moduleBranch = component 'Track a branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.modules', 'requireIncoming composition']
+          interaction 'moduleBranch'
+          surface 'Submodule menu'
+          gesture 'Click'
+          result 'Set tracked branch'
+          review 'Verified'
+          finding 'Inspect the shared branch, set an alternative and return to the default.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SubmodulesView.axaml.cs#L230'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      moduleMove = component 'Move module' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.modules', 'requireIncoming composition']
+          interaction 'moduleMove'
+          surface 'Submodule menu'
+          gesture 'Click'
+          result 'Relocate linked tree'
+          review 'Verified'
+          finding 'Reject a dirty child. Move a clean one and compare the new path and staged gitlink to its original tip.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SubmodulesView.axaml.cs#L210'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      moduleDeinit = component 'Deinitialize module' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.modules', 'requireIncoming composition']
+          interaction 'moduleDeinit'
+          surface 'Submodule menu'
+          gesture 'Click'
+          result 'Unregister local checkout'
+          review 'Verified'
+          finding 'Remove the local registration without changing the shared file or the indexed commit.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SubmodulesView.axaml.cs#L240'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      moduleDelete = component 'Remove module' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.modules', 'requireIncoming composition']
+          interaction 'moduleDelete'
+          surface 'Submodule menu'
+          gesture 'Click'
+          result 'Remove tracked link'
+          review 'Verified'
+          finding 'Refuse a dirty child. Preserve unrelated staged edits while staging removal.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SubmodulesView.axaml.cs#L251'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      moduleHistory = component 'Submodule history' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.modules', 'requireIncoming composition']
+          interaction 'moduleHistory'
+          surface 'Submodule menu'
+          gesture 'Click'
+          result 'Review project pointer history'
+          review 'Verified'
+          finding 'Check the number of parent commits against Git history for the literal module path.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SubmodulesView.axaml.cs#L261'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g20 = component '20 · Submodule dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      moduleOpen = component 'Open submodule' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'moduleOpen'
+          surface 'Submodule row'
+          gesture 'Click or open the selected module'
+          result 'Identify the superproject on a separate tab'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L250-L260@277359241d41629a', 'source surface apps/refspec/src/history.cpp#L85-L103@e1afb015a49f7ae7', 'source surface apps/refspec/src/browser.cpp#L1036-L1043@5751f5e36252202c', 'source surface apps/refspec/src/Main.qml#L43-L47@fe9f7679d0e39466', 'test result apps/refspec/tests/interactions.cpp#L1216-L1224@3f68859b8d3fcd78', 'test result apps/refspec/tests/interactions.cpp#L1254-L1264@596b0bd8e9cd2ec3']
+        }
+      }
+      moduleUpdate = component 'Update submodule' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'moduleUpdate'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Update linked checkout'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L175-L180@df3e28852ea6eae0', 'test result apps/refspec/tests/interactions.cpp#L1991-L1993@3ff491183990e85a']
+        }
+      }
+      moduleAdd = component 'Add submodule' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'moduleAdd'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Add a linked project'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L173-L178@8a5e8b624c283420', 'test result apps/refspec/tests/interactions.cpp#L1959-L1976@a068858303def16a', 'source surface apps/refspec/src/navigation.cpp#L105-L133@66fe6d05da7a455a', 'test result apps/refspec/tests/interactions.cpp#L594-L662@6f660b5991db3ee4']
+        }
+      }
+      moduleURL = component 'Change module URL' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'moduleURL'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Update module source'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L176-L181@39b7d0832dfd2c20', 'test result apps/refspec/tests/interactions.cpp#L1975-L1987@58a33710ec302f2c']
+        }
+      }
+      moduleBranch = component 'Track a branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'moduleBranch'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Set tracked branch'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L178-L183@ffe114178fbf5c11', 'test result apps/refspec/tests/interactions.cpp#L1988-L1990@24639e813fa78fb6', 'test result apps/refspec/tests/workspace.cpp#L2942-L2945@10ae61ac7ea31dde']
+        }
+      }
+      moduleMove = component 'Move module' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'moduleMove'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Relocate linked tree'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L179-L184@5b6f241bdd99ba37', 'test result apps/refspec/tests/interactions.cpp#L2008-L2016@01fedf5aab7cd742']
+        }
+      }
+      moduleDeinit = component 'Deinitialize module' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'moduleDeinit'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Unregister local checkout'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L180-L185@8b72855a0794b805', 'test result apps/refspec/tests/interactions.cpp#L2017-L2020@9d8f325aa5e93d00']
+        }
+      }
+      moduleDelete = component 'Remove module' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'moduleDelete'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Remove tracked link'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L181-L186@6387b9f6c0ecd3ad', 'test result apps/refspec/tests/interactions.cpp#L2021-L2024@2160225a31a7bc80', 'test result apps/refspec/tests/workspace.cpp#L2947-L2953@7aecf00225be498c']
+        }
+      }
+      moduleHistory = component 'Submodule history' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'moduleHistory'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Review project pointer history'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L174-L179@7b16ac8c87ceb5be', 'test result apps/refspec/tests/interactions.cpp#L2005-L2010@602748556087b809']
+        }
+      }
+    }
+  }
+
+  sourcegit.modules -[contains]-> sourcegitRoutes.g20.moduleOpen 'Offer Open submodule'
+  sourcegitRoutes.g20.moduleOpen -[implementedBy]-> sourcegit.modules 'Handle Open submodule'
+  sourcegit.modules -[contains]-> sourcegitRoutes.g20.moduleAdd 'Offer Add submodule'
+  sourcegitRoutes.g20.moduleAdd -[implementedBy]-> sourcegit.modules 'Handle Add submodule'
+  sourcegit.modules -[contains]-> sourcegitRoutes.g20.moduleUpdate 'Offer Update submodule'
+  sourcegitRoutes.g20.moduleUpdate -[implementedBy]-> sourcegit.modules 'Handle Update submodule'
+  sourcegit.modules -[contains]-> sourcegitRoutes.g20.moduleURL 'Offer Change module URL'
+  sourcegitRoutes.g20.moduleURL -[implementedBy]-> sourcegit.modules 'Handle Change module URL'
+  sourcegit.modules -[contains]-> sourcegitRoutes.g20.moduleBranch 'Offer Track a branch'
+  sourcegitRoutes.g20.moduleBranch -[implementedBy]-> sourcegit.modules 'Handle Track a branch'
+  sourcegit.modules -[contains]-> sourcegitRoutes.g20.moduleMove 'Offer Move module'
+  sourcegitRoutes.g20.moduleMove -[implementedBy]-> sourcegit.modules 'Handle Move module'
+  sourcegit.modules -[contains]-> sourcegitRoutes.g20.moduleDeinit 'Offer Deinitialize module'
+  sourcegitRoutes.g20.moduleDeinit -[implementedBy]-> sourcegit.modules 'Handle Deinitialize module'
+  sourcegit.modules -[contains]-> sourcegitRoutes.g20.moduleDelete 'Offer Remove module'
+  sourcegitRoutes.g20.moduleDelete -[implementedBy]-> sourcegit.modules 'Handle Remove module'
+  sourcegit.modules -[contains]-> sourcegitRoutes.g20.moduleHistory 'Offer Submodule history'
+  sourcegitRoutes.g20.moduleHistory -[implementedBy]-> sourcegit.modules 'Handle Submodule history'
+  refspecRoutes.g20.moduleOpen -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g20.moduleOpen 'Offer Open submodule'
+  refspecRoutes.g20.moduleOpen -[implementedBy]-> refspecApp.navigation 'Handle Open submodule'
+  sourcegitRoutes.g20.moduleOpen -[correspondsTo]-> refspecRoutes.g20.moduleOpen 'Open submodule'
+  refspecRoutes.g20.moduleUpdate -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g20.moduleUpdate 'Offer Update submodule'
+  refspecRoutes.g20.moduleUpdate -[implementedBy]-> refspecApp.navigation 'Handle Update submodule'
+  sourcegitRoutes.g20.moduleUpdate -[correspondsTo]-> refspecRoutes.g20.moduleUpdate 'Update submodule'
+  refspecRoutes.g20.moduleAdd -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g20.moduleAdd 'Offer Add submodule'
+  refspecRoutes.g20.moduleAdd -[implementedBy]-> refspecApp.navigation 'Handle Add submodule'
+  sourcegitRoutes.g20.moduleAdd -[correspondsTo]-> refspecRoutes.g20.moduleAdd 'Add submodule'
+  refspecRoutes.g20.moduleURL -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g20.moduleURL 'Offer Change module URL'
+  refspecRoutes.g20.moduleURL -[implementedBy]-> refspecApp.navigation 'Handle Change module URL'
+  sourcegitRoutes.g20.moduleURL -[correspondsTo]-> refspecRoutes.g20.moduleURL 'Change module URL'
+  refspecRoutes.g20.moduleBranch -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g20.moduleBranch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g20.moduleBranch 'Offer Track a branch'
+  refspecRoutes.g20.moduleBranch -[implementedBy]-> refspecApp.navigation 'Handle Track a branch'
+  sourcegitRoutes.g20.moduleBranch -[correspondsTo]-> refspecRoutes.g20.moduleBranch 'Track a branch'
+  refspecRoutes.g20.moduleMove -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g20.moduleMove 'Offer Move module'
+  refspecRoutes.g20.moduleMove -[implementedBy]-> refspecApp.navigation 'Handle Move module'
+  sourcegitRoutes.g20.moduleMove -[correspondsTo]-> refspecRoutes.g20.moduleMove 'Move module'
+  refspecRoutes.g20.moduleDeinit -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g20.moduleDeinit 'Offer Deinitialize module'
+  refspecRoutes.g20.moduleDeinit -[implementedBy]-> refspecApp.navigation 'Handle Deinitialize module'
+  sourcegitRoutes.g20.moduleDeinit -[correspondsTo]-> refspecRoutes.g20.moduleDeinit 'Deinitialize module'
+  refspecRoutes.g20.moduleDelete -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g20.moduleDelete -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g20.moduleDelete 'Offer Remove module'
+  refspecRoutes.g20.moduleDelete -[implementedBy]-> refspecApp.navigation 'Handle Remove module'
+  sourcegitRoutes.g20.moduleDelete -[correspondsTo]-> refspecRoutes.g20.moduleDelete 'Remove module'
+  refspecRoutes.g20.moduleHistory -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g20.moduleHistory 'Offer Submodule history'
+  refspecRoutes.g20.moduleHistory -[implementedBy]-> refspecApp.navigation 'Handle Submodule history'
+  sourcegitRoutes.g20.moduleHistory -[correspondsTo]-> refspecRoutes.g20.moduleHistory 'Submodule history'
+
+  sourcegitRoutes.g20 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g20 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g20 -[correspondsTo]-> refspecRoutes.g20 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes20 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Submodule dialogs'
+    include sourcegit.modules, sourcegitRoutes.g20.*, refspecApp.navigation,
+      refspecRoutes.g20.*
+    autoLayout LeftRight
+  }
+}

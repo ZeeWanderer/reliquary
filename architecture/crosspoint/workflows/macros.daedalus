@@ -1,0 +1,199 @@
+model {
+  extend crosspoint {
+    macroLibrary = component 'Shared macros by application' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/MacroLibrary.qml' edits 'apps/crosspoint/src/macroedits.cpp' library 'apps/crosspoint/src/macrolibrary.cpp' tests 'apps/crosspoint/tests/macrolibrary.cpp'
+        picker 'apps/crosspoint/src/ActionList.qml' linking 'apps/crosspoint/src/Assignments.qml' gestures 'apps/crosspoint/src/AssignmentSlots.qml' checks 'apps/crosspoint/tests/editor.cpp'
+        interaction 'share-macros' surface 'Assignments, Shared macros, Linked controls and Copy to'
+        availability 'Keep a hidden source or destination visible in the status line. Name the missing copy title if it alone prevents saving. Never suggest editing a hidden macro.'
+        evidence ['source guard apps/crosspoint/src/MacroLibrary.qml#fn MacroLibrary.saveCopy@4a01a817d5504167',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::macroLibrarySearch@27df64f4a8a12504']
+        selection 'Shared macros remembers a macro by ID. The copy destination starts on its owning application. Filtering either list never chooses a replacement. Explain a hidden choice and disable actions until it is visible. Only show the linked control count for a visible macro. Up and Down preview a candidate. Click or Enter chooses a visible result. Creating a copy is a separate action.'
+        gesture 'Search an application library from the action list or filter to Macros. Click, press Enter on one match or drag to another control. From Shared macros assign by identity, edit for all uses, keep a private copy on one slot or duplicate into a selected application. Inspect linked profiles, devices and slots before confirming a deletion.'
+        guard 'Use the actual lock owner. Exclude nested macro steps. Snapshot definitions without enumerating uses in the picker. Check the definition and referenced targets again on drop and after output confirmation. In Shared macros include hidden slots and disabled profiles. Reject stale use lists and changed library content. Scope stable IDs to the game group, Desktop or Defaults. Only read active libraries for output.'
+        result 'Keep a pending copy tied to the selected application by name across list reordering. Same-game variants share links. Cross-game profile copies clone each referenced macro once. Rename or changing the default variant preserves the group. A label color affects only the M badge.'
+        recovery 'Reject stale picker results and reload. Keep copy detaches one control. Confirmed deletion restores ordinary actions before removing the definition. Restore previous settings on write failure. A broken link can be reset without loading the damaged library.'
+      }
+    }
+    macros = component 'Macro editor and focused recording' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/MacroEditor.qml' picker 'apps/crosspoint/src/ActionList.qml' recorder 'apps/crosspoint/src/MacroRecorder.qml' pad 'apps/crosspoint/src/RecordingPad.qml' tests 'apps/crosspoint/tests/editor.cpp'
+        window 'apps/crosspoint/src/ToolWindow.qml' owner 'apps/crosspoint/src/Main.qml'
+        interaction 'compose-macro' surface 'Resizable Macro window from Assignments or Shared macros'
+        availability 'Distinguish an empty undo history from temporarily unavailable editing while recording or entering text.'
+        selectors 'Mode converts the draft. Repeat enters Sequence in While held. Leaving Sequence joins press, hold and release in order. Move to acts on the selected steps. While its list is open, Delete and Undo cannot change the steps. Escape dismisses just the list. Changing Down or Up rechecks the entire sequence before enabling assignment.'
+        evidence ['source gesture apps/crosspoint/src/MacroTrack.qml#fn MacroTrack.reveal@a928d1bcadf93796',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::macroOverlap@8a8e8c8eccd272cc',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::macroScroll@45ba97fe610af9d5']
+        playback 'A second press on the same running Once, Repeat or Sequence control reserves one more activation. Finish the current pass including release. Remember whether the new press lifted. Merge further presses until that activation starts. Toggle still changes state on each press. Ignore overlapping text and validate shortcuts anew. Cancelling a control discards its pending press.'
+        gesture 'Insert taps, shortcuts, scroll ticks, media and waits or record overlapping keys and mouse buttons on the pad. Split a tap or chord into individual Down and Up steps. Move steps within or between sections. Group keyboard rows for display with standard timing. Custom delays reveal individual events.'
+        guard 'Keep the assignment window modal to its caller. Use the opening device, editing profile, panel lock, layer and control for captions and save checks. Changing transport on the same unit or switching the active game does not retarget an edit. A closed assignment cannot acquire a new destination. Open templates, shortcuts and color choices inside the macro window. Capture only with explicit focus. Escape, interruption or unsupported input drops the unfinished group. Require a name and up to 128 steps counting every wheel tick and both taps of Double-click. During capture reserve a release for each held input. Count all ticks in the incoming wheel report before accepting it. On overflow stop capture and discard just the unfinished group. Show the cost when a choice does not fit. Keep search available and skip unavailable results. Pair Down and Up exactly. While held must both acquire and release its own keys on each pass. Allow holds from On press to On release.'
+        result 'Save and link or choose a private slot copy. Confirm edits affecting linked controls. Assignments follow the same lock and inheritance rules as keys. Templates remain independent.'
+        recovery 'On destination loss stop capture and cancel any linked update confirmation. Keep the draft available to save as an independent template. Explain unmatched steps and disable saving until corrected. Undo a recording group or edit, reset or discard the draft. On close, review any shortcut before the outer macro. Cancel returns to the unchanged parent selection. Stop, lock, source loss and profile changes skip remaining steps and release owned buttons and keys. Keep inputs held by another slot.'
+      }
+    }
+    macroTiming = component 'Macro timing and scroll counts' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/MacroEditor.qml' track 'apps/crosspoint/src/MacroTrack.qml' adapter 'apps/crosspoint/src/macroedits.cpp' schedule 'apps/crosspoint/src/assignments.cppm' playback 'apps/crosspoint/src/dispatch.cpp' tests ['apps/crosspoint/tests/editor.cpp', 'apps/crosspoint/tests/dispatch.cpp']
+        interaction 'edit-timing' surface 'Macro window, Standard delay, Custom delays, step columns and selected step fields'
+        gesture 'Switch between standard and custom timing. Double-click a custom duration or gap, type a number and press Enter or move focus. Edit the number of scroll ticks separately.'
+        guard 'Bind edits to the original draft and row. Allow up to nine digits in milliseconds. Round positive standard delays under 25 ms up to 25. Bound scroll counts by remaining capacity. Wait steps use a duration only. A double-click has no independent Down or Up action.'
+        result 'Use the same gap rule for the list and playback. Show a 25 ms gap for a zero between actions. Keep the last standard value when switching modes in the draft. Save one undo entry per changed field.'
+        recovery 'Escape restores the field without closing the macro. Empty or invalid entries revert on blur. Undo restores the full previous number. Cancel playback to release held inputs even during long waits.'
+      }
+    }
+    macroTrack = component 'Macro step selection and transfers' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/MacroTrack.qml' menu 'apps/crosspoint/src/CommandMenu.qml' selection 'apps/crosspoint/src/MacroSteps.js' owner 'apps/crosspoint/src/Session.qml' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'arrange-steps' surface 'Step list, sequence sections and Edit menu'
+        gesture 'Select a row, extend with Shift, toggle with Ctrl or select the whole macro. Ctrl-click a section to retain an existing selection. Drag between rows or to a section key. Use Cut, Copy, Paste, Earlier, Later and Move to from the keyboard or controls. Browse action matches with Up and Down and insert with Enter.'
+        guard 'Text inputs and focused recording own their shortcuts. Skip disabled commands and disable Edit on an empty draft without clipboard contents or redo. Explain disabled actions on hover outside the menu bounds and in the accessible description. Distinguish an empty macro clipboard, insufficient capacity and a missing destination. A collapsed chord selects all its events. Count every tick against the 128-step limit before insertion. Keep copies in editor memory across macro drafts. Exclude the system clipboard, saved settings and tray.'
+        result 'Use section order then event order. Recalculate drops after removal. Paste appends to the visible section or inserts after a chosen row. Pasting an explicit wait enables individual timing. Preserve the original press and release order and show unmatched events before saving.'
+        recovery 'Escape dismisses the result cursor or Edit menu before cancelling the draft. Escape or a drop outside cancels a drag. Overflow leaves the draft untouched. Undo and redo restore the affected sections and selection together.'
+      }
+    }
+    macroText = component 'Plain text and emoji steps' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/MacroText.qml' edit 'apps/crosspoint/src/MacroEditor.qml' validation 'apps/crosspoint/src/assignments.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'edit-macro-text' surface 'Macro, Text + emoji, Edit text and Done'
+        evidence ['source gesture apps/crosspoint/src/MacroText.qml#fn MacroText.appendEmoji@48ff179ee8c5432d',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::macroTextPanel@d1be347b2dbbf139']
+        gesture 'Add a step or edit an existing one. Replace a selection with Tab or insert line breaks with Enter. Switching emoji groups returns focus to the unchanged text. Choosing a symbol appends it even with a selection. Use Done to keep a block as one step.'
+        guard 'Retain whitespace and plain Unicode. Limit each block to 4096 UTF-16 units. Do not split a surrogate pair, embed a null, hold other keys through text or record while composing. Warn that saved text is readable.'
+        result 'Show a short single-line preview. Keep the complete value through copy, undo, templates, shared definitions and backups. Apply the step gap after the last character.'
+        recovery 'Cancel a change without altering the step. Remove an existing block explicitly. Saving a draft never asks for desktop access or sends text.'
+      }
+    }
+    macroLaunch = component 'Launch steps in macros' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/MacroEditor.qml' picker 'apps/crosspoint/src/LaunchShortcuts.qml' references 'apps/crosspoint/src/shortcutedits.cpp' playback 'apps/crosspoint/src/dispatch.cpp' tests 'apps/crosspoint/tests/shortcuts.cpp'
+        interaction 'edit-macro-launch' surface 'Macro, System, Launch shortcuts, Edit launch and Each pass'
+        availability 'Name the missing title or target before Save. Prompt to select a shortcut before editing it and keep an open review in charge of the decision.'
+        gesture 'Add a named shortcut to a section. Double-click or use F2 to change it. Review uses before changing a shared target. In a repeating section, optionally choose Each pass.'
+        guard 'Store only the shortcut ID, timing and repeat choice. Require released keys at the step. Check all shortcut targets before sending any input. Recheck target, arguments and cancellation on dispatch. Keep each program argument separate.'
+        result 'Launch once per step per activation by default. Start the following gap only after the matching launch succeeds. Each pass waits at least one second between launches of that step. Continue without waiting for a window or changing focus.'
+        recovery 'Cancel pending work on lock, source loss or profile change. Stop only the affected run if a target is lost, fails or changes command or arguments before dispatch. The next press uses the edited target. Repair or remove a broken step before saving. A same-name replacement never inherits the deleted ID.'
+      }
+    }
+    textOutput = component 'Keyboard grant for macro text' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/textoutput.cpp' consent 'apps/crosspoint/src/portal.cpp' routing 'apps/crosspoint/src/routes_p.cppm' tests 'apps/crosspoint/tests/text.cpp'
+        interaction 'send-macro-text' surface 'Assignments, Allow text, Cancel request and Stop text'
+        gesture 'Activate assignments for a device with a text macro. Choose Allow text and grant keyboard access in Plasma. Press the assigned button with the destination focused.'
+        guard 'Only the editor can start a grant. Require an unlocked session, a reachable text assignment on the selected device and the desktop keyboard grant. Bind only the text capability. Reject extra devices, screen streams or clipboard access. Block the entire macro until ready. Ignore another text macro while the first is running.'
+        result 'Send Unicode scalars or Enter to the focused app on the macro timer. Never read or replace clipboard data. Load libei only after the request. Keep ordinary assignments independent.'
+        recovery 'Stop text or revoke the grant to cancel text-bearing runs and release their held keys. Close on lock, assignment teardown or transport loss. Display errors and require a new gesture to reconnect.'
+      }
+    }
+
+    macroLibrary -[communicatesWith]-> scriptAccess 'List names, modes and required outputs'
+    macroLibrary -[communicatesWith]-> scriptCommands 'Recheck affected scripts on a changed definition'
+    macroLibrary -[communicatesWith]-> macros 'Create or edit a definition'
+    macroLibrary -[communicatesWith]-> local 'Update one library and its linked slots'
+    macroLibrary -[communicatesWith]-> assignments 'Return the selected link or detached copy'
+    macros -[communicatesWith]-> macroLibrary 'Confirm shared changes'
+    macros -[communicatesWith]-> designs 'Save or load a copy'
+    macros -[communicatesWith]-> macroTrack 'Show steps and their selection in this draft'
+    macros -[communicatesWith]-> macroText 'Compose one text block'
+    macros -[communicatesWith]-> macroLaunch 'Add a launch or change the selected row'
+    macros -[communicatesWith]-> assignments 'Return the validated draft'
+    macroTrack -[communicatesWith]-> session 'Retain copied steps while the editor is open'
+    macroTrack -[communicatesWith]-> macros 'Return the reordered sections in one edit'
+    macroText -[communicatesWith]-> macros 'Keep whitespace and normal gap timing'
+    macroLaunch -[communicatesWith]-> shortcuts 'Choose a named local target'
+    macroLaunch -[communicatesWith]-> macros 'Keep the ID, gap and repeat choice'
+    macroLaunch -[communicatesWith]-> actions 'Advance or retire just this run'
+    textOutput -[communicatesWith]-> assignments 'Show grant state, cancellation or recovery'
+    textOutput -[communicatesWith]-> actions 'Retire text macros when access ends'
+  }
+}
+
+views {
+  dynamic view crosspointSharedMacros {
+    #perspective-ux #perspective-data
+    title 'Shared macro edits, copies and recovery'
+    crosspoint.assignments -> crosspoint.macroLibrary 'Search the selected library without walking linked profiles'
+    crosspoint.assignments -> crosspoint.assignmentGestures 'Choose a shared macro by name and control'
+    crosspoint.assignmentGestures -> crosspoint.assignments 'Return its ID and confirm a destination'
+    crosspoint.assignments -> crosspoint.macroLibrary 'Verify owner, definition and targets again after any warnings'
+    crosspoint.macroLibrary -> crosspoint.macros 'Edit the steps, name and label'
+    crosspoint.macros -> crosspoint.macroLibrary 'Review linked controls before updating'
+    crosspoint.macroLibrary -> crosspoint.local 'Reject stale changes and retain the same ID'
+    crosspoint.macroLibrary -> crosspoint.assignments 'Link a control or detach a private copy'
+    crosspoint.variants -> crosspoint.macroLibrary 'Share inside one game and duplicate across games'
+    crosspoint.backups -> crosspoint.macroLibrary 'Save the current steps independently'
+    crosspoint.actions -> crosspoint.macroLibrary 'Read only the effective assignments'
+  }
+  dynamic view crosspointMacros {
+    #perspective-ux
+    title 'Compose, reuse and play a macro'
+    crosspoint.assignments -> crosspoint.macros 'Open the macro window for one control and layer'
+    crosspoint.macros -> crosspoint.designs 'Optionally load a copy into the draft'
+    crosspoint.macros -> crosspoint.macroTrack 'Check input and remaining steps before insertion. Drag or copy groups across sections'
+    crosspoint.macroTrack -> crosspoint.session 'Keep an independent copy between drafts'
+    crosspoint.macroTrack -> crosspoint.macros 'Check capacity and apply the edit with undo and redo'
+    crosspoint.macros -> crosspoint.assignments 'Recheck the original slot and press and release pairs, expand wheel ticks or cancel'
+    crosspoint.assignments -> crosspoint.session 'Respect Defaults and the assignment lock'
+    crosspoint.session -> crosspoint.local 'Save the steps with this profile'
+    crosspoint.owner -> crosspoint.output 'Apply the foreground profile'
+    crosspoint.output -> crosspoint.actions 'Keep held inputs through taps, scrolls and waits until their own release or cancellation'
+    crosspoint.actions -> crosspoint.actions 'Finish a running pass before consuming one pending press and its lift. Revalidate any shortcuts.'
+    crosspoint.actions -> crosspoint.assignments 'Show Stop macros until playback ends. A Sequence with an empty Hold waits for lift without a timer, even with no Release steps.'
+    crosspoint.owner -> crosspoint.output 'Middle-click the tray icon to stop every macro'
+    crosspoint.output -> crosspoint.actions 'Cancel the selected runs together. Release their keys and buttons in reverse press order and keep other holds and scrolling'
+    crosspoint.owner -> crosspoint.output 'Lock the session or switch the active profile'
+    crosspoint.output -> crosspoint.actions 'Release all holds in reverse press order. Drop pending shortcuts, macro repeats and G-Shift. Wait for fresh presses on each device'
+  }
+  dynamic view crosspointMacroTiming {
+    #perspective-ux
+    title 'Record and edit macro timing'
+    crosspoint.macros -> crosspoint.macros 'Record in focus. Count each wheel notch and reserve all outstanding releases. Discard only the unfinished group on interruption or overflow'
+    crosspoint.macros -> crosspoint.macroTrack 'Add each balanced group as one undoable edit in the selected section'
+    crosspoint.macroTrack -> crosspoint.macroTiming 'Open a custom timing cell or select a step to edit'
+    crosspoint.macroTiming -> crosspoint.macros 'Commit one change to the same draft or restore on Escape'
+    crosspoint.macros -> crosspoint.assignments 'Validate the number of ticks, time bounds and held inputs'
+    crosspoint.assignments -> crosspoint.actions 'Use the displayed gaps for scheduled playback'
+    crosspoint.actions -> crosspoint.assignments 'Cancel pending timers and release owned keys on stop'
+  }
+  dynamic view crosspointMacroText {
+    #perspective-ux
+    title 'Edit and type text from a macro'
+    crosspoint.assignments -> crosspoint.macros 'Start from the selected control'
+    crosspoint.macros -> crosspoint.macroText 'Enter plain text and append emoji'
+    crosspoint.macroText -> crosspoint.macros 'Save one step or leave the original untouched'
+    crosspoint.macros -> crosspoint.assignments 'Validate the complete assignment'
+    crosspoint.assignments -> crosspoint.textOutput 'Separately request keyboard access'
+    crosspoint.textOutput -> crosspoint.assignments 'Report availability or explain why access failed'
+    crosspoint.actions -> crosspoint.textOutput 'Send only on a physical assignment press while authorized'
+    crosspoint.textOutput -> crosspoint.actions 'Cancel affected runs on stop, lock or loss'
+  }
+  dynamic view crosspointMacroLaunch {
+    #perspective-ux
+    title 'Choose a shortcut and run it in a macro'
+    crosspoint.macros -> crosspoint.macroLaunch 'Insert or replace a launch step'
+    crosspoint.macroLaunch -> crosspoint.shortcuts 'Pick a shortcut or edit its target'
+    crosspoint.shortcuts -> crosspoint.local 'Review every affected control and macro before saving global changes'
+    crosspoint.shortcuts -> crosspoint.macroLaunch 'Return the stable ID and current label'
+    crosspoint.macroLaunch -> crosspoint.macros 'Retain timing and optional Each pass setting'
+    crosspoint.macros -> crosspoint.assignments 'Save a validated assignment'
+    crosspoint.actions -> reliquary.jobs.scope 'Check shortcuts in every section before the first key'
+    reliquary.jobs.inbox -> crosspoint.macroLaunch 'Recheck the source and generation for this activation'
+    crosspoint.actions -> crosspoint.shortcuts 'Recheck the target and arguments against the initial selection'
+    crosspoint.macroLaunch -> crosspoint.actions 'Start the gap after launch succeeds or cancel just that run'
+    crosspoint.shortcuts -> crosspoint.owner 'Report a missing or failed target for repair'
+  }
+}

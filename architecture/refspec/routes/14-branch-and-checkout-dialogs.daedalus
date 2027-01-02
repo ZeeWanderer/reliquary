@@ -1,0 +1,336 @@
+model {
+  extend sourcegitRoutes {
+    g14 = component '14 · Branch and checkout dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      newBranch = component 'Create branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.branches', 'requireIncoming composition']
+          interaction 'newBranch'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Create a local branch'
+          review 'Verified'
+          finding 'Creation can leave HEAD and local files untouched. The toolbar and pointed branch retain their distinct starting commits.'
+          target 'Current branch'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L92'
+        }
+      }
+      checkout = component 'Check out' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.branches', 'requireIncoming composition']
+          interaction 'checkout'
+          surface 'Branch list'
+          gesture 'Select'
+          result 'Switch local branch'
+          review 'Verified'
+          finding 'Reapply saved edits on the destination or leave them stashed. Verify HEAD, saved edits and untracked contents.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L819'
+        }
+      }
+      rename = component 'Rename branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.branches', 'requireIncoming composition']
+          interaction 'rename'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Rename local ref'
+          review 'Verified'
+          finding 'The new name resolves to the original tip after renaming the local branch.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1012'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      branchDelete = component 'Delete branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.branches', 'requireIncoming composition']
+          interaction 'branchDelete'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Delete reviewed branches'
+          review 'Verified'
+          finding 'Check cancellation before approving deletion of a merged local branch.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L563'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      tracking = component 'Set upstream' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.branches', 'requireIncoming composition']
+          interaction 'tracking'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Change tracking branch'
+          review 'Verified'
+          finding 'Set and remove the upstream of a non-current branch and read its configuration independently.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1096'
+        }
+      }
+      branchDescription = component 'Edit branch description' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.branches', 'requireIncoming composition']
+          interaction 'branchDescription'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Save description'
+          review 'Verified'
+          finding 'Edit, cancel and clear the pointed branch description.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1342'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      fastForward = component 'Fast-forward local branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.branches', 'requireIncoming composition']
+          interaction 'fastForward'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Move branch to upstream'
+          review 'Verified'
+          finding 'Move the non-current branch to its upstream. A changed or occupied branch fails preflight.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L851'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      createPR = component 'Create pull request' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.branches', 'requireIncoming composition']
+          interaction 'createPR'
+          surface 'Remote branch menu'
+          gesture 'Click'
+          result 'Open provider comparison'
+          review 'Verified'
+          finding 'Review the source and target before sending a provider comparison to the browser. The GitHub fixture checks a branch name with a slash.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1392'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      upstreamPR = component 'Create pull request for upstream' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.branches', 'requireIncoming composition']
+          interaction 'upstreamPR'
+          surface 'Local branch menu'
+          gesture 'Click'
+          result 'Open comparison for the tracked branch'
+          review 'Verified'
+          finding 'Changing tracking during review cancels the handoff. With the original upstream restored, the provider receives the remote source and reviewed base.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1068'
+          target 'Upstream of pointed local branch'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g14 = component '14 · Branch and checkout dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      newBranch = component 'Create branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'newBranch'
+          surface 'Checkout selector'
+          gesture 'Click'
+          result 'Create a local branch'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L275-L281@89f830a39cd63293', 'test result apps/refspec/tests/interactions.cpp#L1852-L1854@d4ecb7a778cc27c0', 'test result apps/refspec/tests/workspace.cpp#L1523-L1543@84a44d6d80299666']
+        }
+      }
+      checkout = component 'Check out' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'checkout'
+          surface 'Branch list'
+          gesture 'Select'
+          result 'Switch local branch'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L242-L247@4404cc544a1226f3', 'test result apps/refspec/tests/interactions.cpp#L1891-L1899@a871d8aab711b172']
+        }
+      }
+      tracking = component 'Set upstream' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'tracking'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Change tracking branch'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L211-L216@fa43a62bbf821238', 'test result apps/refspec/tests/interactions.cpp#L2040-L2042@0da0e3bfa60bc56f', 'test result apps/refspec/tests/interactions.cpp#L2063-L2068@ff37b935eaa950e5']
+        }
+      }
+      rename = component 'Rename branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'rename'
+          surface 'Local branch menu'
+          gesture 'Click'
+          result 'Rename local ref'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L222-L226@c3cf31310a4a552e', 'test result apps/refspec/tests/workspace.cpp#L2757-L2762@7a1746b269dc1a6a']
+        }
+      }
+      branchDelete = component 'Delete branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'branchDelete'
+          surface 'Local branch menu'
+          gesture 'Click'
+          result 'Delete reviewed branches'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L228-L231@f3bcf5ae6ef9487c', 'test result apps/refspec/tests/workspace.cpp#L2766-L2771@f31db7250d850f91']
+        }
+      }
+      branchDescription = component 'Edit branch description' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'branchDescription'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Save description'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L222-L233@03ffe4256de9d6fe', 'test result apps/refspec/tests/interactions.cpp#L1861-L1867@0b2c22b723494747']
+        }
+      }
+      fastForward = component 'Fast-forward local branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'fastForward'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Move branch to upstream'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L221-L231@e7e2431aa5d1a5db', 'test result apps/refspec/tests/interactions.cpp#L2061-L2066@bb96590c8a119dcd', 'test result apps/refspec/tests/workspace.cpp#L2678-L2690@65c040467a7acca3']
+        }
+      }
+      createPR = component 'Create pull request' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'createPR'
+          surface 'Remote branch menu'
+          gesture 'Click'
+          result 'Open provider comparison'
+          implementation 'apps/refspec/src/CommandBar.qml'
+          evidence ['source surface apps/refspec/src/CommandBar.qml#L118-L127@dff2e64b8562549c', 'test result apps/refspec/tests/workspace.cpp#L3085-L3089@6d6fef05131c5e94']
+        }
+      }
+      upstreamPR = component 'Create pull request for upstream' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'upstreamPR'
+          surface 'Local branch menu'
+          gesture 'Click'
+          result 'Open comparison for the tracked branch'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/CommandBar.qml#L118-L127@dff2e64b8562549c', 'source surface apps/refspec/src/Navigation.qml#L239-L248@30cc18912749c044', 'test result apps/refspec/tests/workspace.cpp#L3093-L3107@aaf80e5db494e717']
+        }
+      }
+    }
+  }
+
+  sourcegit.branches -[contains]-> sourcegitRoutes.g14.newBranch 'Offer Create branch'
+  sourcegitRoutes.g14.newBranch -[implementedBy]-> sourcegit.branches 'Handle Create branch'
+  sourcegit.branches -[contains]-> sourcegitRoutes.g14.checkout 'Offer Check out'
+  sourcegitRoutes.g14.checkout -[implementedBy]-> sourcegit.branches 'Handle Check out'
+  sourcegit.branches -[contains]-> sourcegitRoutes.g14.rename 'Offer Rename branch'
+  sourcegitRoutes.g14.rename -[implementedBy]-> sourcegit.branches 'Handle Rename branch'
+  sourcegit.branches -[contains]-> sourcegitRoutes.g14.branchDelete 'Offer Delete branch'
+  sourcegitRoutes.g14.branchDelete -[implementedBy]-> sourcegit.branches 'Handle Delete branch'
+  sourcegit.branches -[contains]-> sourcegitRoutes.g14.tracking 'Offer Set upstream'
+  sourcegitRoutes.g14.tracking -[implementedBy]-> sourcegit.branches 'Handle Set upstream'
+  sourcegit.branches -[contains]-> sourcegitRoutes.g14.branchDescription 'Offer Edit branch description'
+  sourcegitRoutes.g14.branchDescription -[implementedBy]-> sourcegit.branches 'Handle Edit branch description'
+  sourcegit.branches -[contains]-> sourcegitRoutes.g14.fastForward 'Offer Fast-forward local branch'
+  sourcegitRoutes.g14.fastForward -[implementedBy]-> sourcegit.branches 'Handle Fast-forward local branch'
+  sourcegit.branches -[contains]-> sourcegitRoutes.g14.createPR 'Offer Create pull request'
+  sourcegitRoutes.g14.createPR -[implementedBy]-> sourcegit.branches 'Handle Create pull request'
+  sourcegit.branches -[contains]-> sourcegitRoutes.g14.upstreamPR 'Offer Create pull request for upstream'
+  sourcegitRoutes.g14.upstreamPR -[implementedBy]-> sourcegit.branches 'Handle Create pull request for upstream'
+  refspecRoutes.g14.newBranch -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g14.newBranch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g14.newBranch 'Offer Create branch'
+  refspecRoutes.g14.newBranch -[implementedBy]-> refspecApp.commands 'Handle Create branch'
+  sourcegitRoutes.g14.newBranch -[correspondsTo]-> refspecRoutes.g14.newBranch 'Create branch'
+  refspecRoutes.g14.checkout -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g14.checkout 'Offer Check out'
+  refspecRoutes.g14.checkout -[implementedBy]-> refspecApp.commands 'Handle Check out'
+  sourcegitRoutes.g14.checkout -[correspondsTo]-> refspecRoutes.g14.checkout 'Check out'
+  refspecRoutes.g14.tracking -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g14.tracking 'Offer Set upstream'
+  refspecRoutes.g14.tracking -[implementedBy]-> refspecApp.navigation 'Handle Set upstream'
+  sourcegitRoutes.g14.tracking -[correspondsTo]-> refspecRoutes.g14.tracking 'Set upstream'
+  refspecRoutes.g14.rename -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g14.rename 'Offer Rename branch'
+  refspecRoutes.g14.rename -[implementedBy]-> refspecApp.navigation 'Handle Rename branch'
+  sourcegitRoutes.g14.rename -[correspondsTo]-> refspecRoutes.g14.rename 'Rename branch'
+  refspecRoutes.g14.branchDelete -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g14.branchDelete 'Offer Delete branch'
+  refspecRoutes.g14.branchDelete -[implementedBy]-> refspecApp.navigation 'Handle Delete branch'
+  sourcegitRoutes.g14.branchDelete -[correspondsTo]-> refspecRoutes.g14.branchDelete 'Delete branch'
+  refspecRoutes.g14.branchDescription -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g14.branchDescription 'Offer Edit branch description'
+  refspecRoutes.g14.branchDescription -[implementedBy]-> refspecApp.navigation 'Handle Edit branch description'
+  sourcegitRoutes.g14.branchDescription -[correspondsTo]-> refspecRoutes.g14.branchDescription 'Edit branch description'
+  refspecRoutes.g14.fastForward -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g14.fastForward -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g14.fastForward 'Offer Fast-forward local branch'
+  refspecRoutes.g14.fastForward -[implementedBy]-> refspecApp.navigation 'Handle Fast-forward local branch'
+  sourcegitRoutes.g14.fastForward -[correspondsTo]-> refspecRoutes.g14.fastForward 'Fast-forward local branch'
+  refspecRoutes.g14.createPR -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g14.createPR 'Offer Create pull request'
+  refspecRoutes.g14.createPR -[implementedBy]-> refspecApp.commands 'Handle Create pull request'
+  sourcegitRoutes.g14.createPR -[correspondsTo]-> refspecRoutes.g14.createPR 'Create pull request'
+  refspecRoutes.g14.upstreamPR -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g14.upstreamPR 'Offer Create pull request for upstream'
+  refspecRoutes.g14.upstreamPR -[implementedBy]-> refspecApp.navigation 'Handle Create pull request for upstream'
+  sourcegitRoutes.g14.upstreamPR -[correspondsTo]-> refspecRoutes.g14.upstreamPR 'Create pull request for upstream'
+
+  sourcegitRoutes.g14 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g14 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g14 -[correspondsTo]-> refspecRoutes.g14 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes14 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Branch and checkout dialogs'
+    include sourcegit.branches, sourcegitRoutes.g14.*, refspecApp.commands,
+      refspecApp.navigation, refspecRoutes.g14.*
+    autoLayout LeftRight
+  }
+}

@@ -1,0 +1,95 @@
+model {
+  extend sourcegitRoutes {
+    g21 = component '21 · Cleanup and statistics' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      stats = component 'Statistics' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.maintenance', 'requireIncoming composition']
+          interaction 'stats'
+          surface 'Repository toolbar'
+          gesture 'Click'
+          result 'Inspect activity'
+          review 'Verified'
+          finding 'Open without totals and request two date ranges. The fixture contributes once inside its range and zero times outside it.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L21'
+        }
+      }
+      cleanup = component 'Cleanup' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.maintenance', 'requireIncoming composition']
+          interaction 'cleanup'
+          surface 'Repository tools'
+          gesture 'Click'
+          result 'Review maintenance'
+          review 'Different'
+          finding 'Decline prune-now cleanup as a routine UI action. Retain reviewed maintenance using Git’s configured expiry.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L119'
+          inspected 'apps/refspec/src/Commands.js'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g21 = component '21 · Cleanup and statistics' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      stats = component 'Statistics' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'stats'
+          surface 'Repository menu'
+          gesture 'Click'
+          result 'Show contributor totals'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L226-L231@b1d569eceb8036ca', 'test result apps/refspec/tests/interactions.cpp#L1950-L1955@9b40bc90d47e156c']
+        }
+      }
+      cleanup = component 'Cleanup' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition']
+          interaction 'cleanup'
+          surface 'Repository menu'
+          gesture 'Click'
+          result 'Review maintenance'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L309-L314@b7f1083907935c83']
+        }
+      }
+    }
+  }
+
+  sourcegit.maintenance -[contains]-> sourcegitRoutes.g21.stats 'Offer Statistics'
+  sourcegitRoutes.g21.stats -[implementedBy]-> sourcegit.maintenance 'Handle Statistics'
+  sourcegit.maintenance -[contains]-> sourcegitRoutes.g21.cleanup 'Offer Cleanup'
+  sourcegitRoutes.g21.cleanup -[implementedBy]-> sourcegit.maintenance 'Handle Cleanup'
+  refspecRoutes.g21.stats -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g21.stats 'Offer Statistics'
+  refspecRoutes.g21.stats -[implementedBy]-> refspecApp.commands 'Handle Statistics'
+  sourcegitRoutes.g21.stats -[correspondsTo]-> refspecRoutes.g21.stats 'Statistics'
+  refspecApp.commands -[contains]-> refspecRoutes.g21.cleanup 'Offer Cleanup'
+  refspecRoutes.g21.cleanup -[implementedBy]-> refspecApp.commands 'Handle Cleanup'
+  sourcegitRoutes.g21.cleanup -[correspondsTo]-> refspecRoutes.g21.cleanup 'Cleanup'
+
+  sourcegitRoutes.g21 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g21 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g21 -[correspondsTo]-> refspecRoutes.g21 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes21 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Cleanup and statistics'
+    include sourcegit.maintenance, sourcegitRoutes.g21.*, refspecApp.commands,
+      refspecRoutes.g21.*
+    autoLayout LeftRight
+  }
+}

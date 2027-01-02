@@ -1,0 +1,236 @@
+model {
+  extend crosspoint {
+    scriptEditor = component 'Script window' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/ScriptWindow.qml' workspace 'apps/crosspoint/src/scriptworkspace.cpp'
+        owner 'apps/crosspoint/src/ProfilePanel.qml' controller 'apps/crosspoint/src/scriptstudio.cpp'
+        tests 'apps/crosspoint/tests/editor.cpp'
+        evidence ['source guard apps/crosspoint/src/ScriptWindow.qml@v1.12.8cb664e7830203da.fc0bd8c2d946e2b5',
+                  'source gesture apps/crosspoint/src/ScriptWindow.qml@v1.16.532dd7ecd7f133ae.40da01c408b17f84',
+                  'source result apps/crosspoint/src/ScriptWindow.qml@v1.15.1e6448486305e2c5.b5d9ad42f6fffcdd',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::scriptActivity@3d5395d9153b48f1',
+                  'source gesture apps/crosspoint/src/ScriptWindow.qml#fn ScriptWindow.start@80789ac7950c591f',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::scriptRecovery@29cceeb473b0927c',
+                  'test guard apps/crosspoint/tests/editor.cpp@v1.6.059d4b426cf71bae.2ddf0f8ef2f5cda7',
+                  'test recovery apps/crosspoint/tests/editor.cpp@v1.5.5d4c2f81c4f7ec51.572b5d437e9ab66b']
+        interaction 'edit-script' surface 'Profile settings, Script window, library, read-only source review and test console'
+        availability 'Separate a blank name, no changes, loading, simulation and pending review. Use the current save guard for both Save and Save + test. An unchanged saved script can still be tested directly.'
+        preview 'Start each newly selected draft at the first line even if its text is identical to the previous script. Stop any old movement. Keep source and output scrolling independent.'
+        split 'Drag between the source preview and test console. Keep the event row and both panes usable. Preview locally, cancel on a lost grab and save the proportion on release through SessionSettings. Resizing clamps the displayed split without overwriting the preference. Keep this layout outside the script and profile. Demo sessions use a temporary split.'
+        load 'Open the library for the captured profile. Clear the previous script name, source and diagnostics when leaving. Distinguish a pending or failed read from a confirmed absence of a link. Keep editing disabled during a failed read. Retry reads the same profile. Only a successful load selects its linked script, the first entry or a new example.'
+        gesture 'Select an ID or name a new script. Open the working folder and script.lua with LuaLS declarations. Inspect the draft and test with F5. Open an error at its line. Save with Ctrl+S, link or unlink, import, duplicate, rename, export or delete.'
+        guard 'Seed an unlinked entry before first edit. Keep the ID across renames. An external save only refreshes the draft. Recheck the displayed source before publication or testing. Review affected links before an update. Keep live access bound to saved contents.'
+        result 'Use the reviewed snapshot for tests, export and explicit publication. A copy or import starts without links. Discarding the preview leaves external files intact.'
+        recovery 'Fix an unreadable file and reload or export the last readable draft. Open a folder if no editor starts. Reattach on Edit. Cancel a chooser, pending update or close without losing the selected draft.'
+      }
+    }
+    scriptWorkspace = data 'Script editor draft' {
+      #perspective-data #perspective-runtime
+      description 'The editor holds text independently of the saved library revision and active profile link. Import and export use the file chooser.'
+      metadata {
+        architectureState 'observed'
+        source 'apps/crosspoint/src/ScriptWindow.qml'
+        symbol ['apps/crosspoint/src/ScriptWindow.qml#fn ScriptWindow.draft', 'apps/crosspoint/src/scriptstudio.cpp#fn ScriptStudio::file']
+      }
+    }
+    workingFolder = data 'Working copy per saved script ID' {
+      #perspective-data #perspective-runtime
+      metadata {
+        source 'apps/crosspoint/src/scriptworkspace.cpp'
+        settings 'apps/crosspoint/resources/lua/.luarc.json'
+        declarations 'apps/crosspoint/resources/lua/library/crosspoint.lua'
+      }
+      description 'Prepare a Lua 5.4 project and LuaLS declarations. Avoid overwriting an existing working copy. Watch only the selected file and folder. Read bounded UTF-8 off the GUI thread.'
+    }
+    externalEditor = component 'External editor and read-only review' {
+      #perspective-ui #perspective-ux
+      metadata { source 'apps/crosspoint/src/ScriptWindow.qml' }
+      description 'Seed an unlinked library entry before the first handoff. Reattach when reopening. Retain the last readable draft on error and offer folder access or export. Discarding a preview leaves the external copy intact.'
+    }
+    scriptStore = data 'Shared source and per-profile links' {
+      #perspective-data
+      description 'Read sources only on demand. Keep script IDs stable across shared edits. Write an immutable revision before publishing it and its profile links in the index. Rename and remove links with profiles. Reject stale state and preserve the last published library on failure.'
+      metadata {
+        source 'apps/crosspoint/src/scripts.cpp' owner 'apps/crosspoint/src/storage.cpp' profiles 'apps/crosspoint/src/variants.cpp' tests 'apps/crosspoint/tests/scripts.cpp'
+      }
+    }
+    scriptWorker = component 'On-demand script worker' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/luatest.cpp' simulation 'apps/crosspoint/src/simulation.lua' tests 'apps/crosspoint/tests/simulation.py'
+        interaction 'test-script' surface 'Test controls, event selection, console and Stop'
+        evidence ['source gesture apps/crosspoint/src/ScriptWindow.qml#fn ScriptWindow.simulate@685b380d6bd60b8c',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::scriptScrolling@b5d30844df36abc1',
+                  'source guard apps/crosspoint/src/scriptstudio.cpp#fn ScriptStudio::test@196ae8a1ef66ae78',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::scriptPanel@319314c7c832ab21']
+        events 'Profile only omits device events. Changing event type resets the number. G and M events use the keyboard family. Mouse events use the mouse family. Skip the primary button pair unless the script enables it. Simulated events never grant access to physical controls.'
+        gesture 'Test unsaved text in a separate worker. Deliver activation first, then the chosen event pairs and deactivation. Allow explicit cancellation.'
+        guard 'Limit execution time, memory, output and permitted libraries. Pass only script text and explicit events. No hardware, desktop, filesystem or network access for scripts. Keep the interpreter out of idle processes.'
+        result 'Report unsupported calls, line numbers and simulated actions without sending real input. Accept replies only from the current worker and keep the source read-only until it finishes.'
+        scrolling 'Park the library during tests, file selection and draft review. Keep the selected script and list position on cancellation. Reveal the last line of a completed simulation and open the API reference and linked profile list at the beginning. Let the reader scroll freely after each change.'
+        recovery 'Cancel a stale run, discard late output and terminate on timeout. Clear removes the console output and error location while preserving the draft and selected event. Allow another test.'
+      }
+    }
+    scriptAccess = component 'Optional live script access' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/ScriptAccess.qml' owner 'apps/crosspoint/src/ScriptWindow.qml' controller 'apps/crosspoint/src/scriptstudio.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'enable-script' surface 'Separate profile and device review with Forget and Pause actions'
+        gesture 'From a linked script review the saved source, profile, unit, chosen programmable controls and allowed outputs. Choose outputs and confirm on the linked revision. Review stays in place and becomes inert while Cancel and Allow outputs occupy separate openings. Pause scripts on this device until resume or tray exit. Forget removes the grant for this device and profile.'
+        guard 'Resolve actual foreground profile and original unit. Never inherit a grant by importing or duplicating. Compare source digest, saved link, unit, control list, event numbers for mouse controls, device family and permitted outputs. Clear approval across all uses when shared source changes. No general keyboard recording.'
+        result 'Show which saved link is under review even while a different draft is selected. Distinguish a saved grant from resident acceptance. Attribute running state, errors, macro name and log only to matching worker and grant revisions on the active unit and profile.'
+        recovery 'On lock, profile change, revocation, disconnect, crash or Pause, invalidate the run, cancel timers and release only its held outputs. Suppress stale messages during checks. Show a device pause across profiles and keep revocation available offline.'
+      }
+    }
+    scriptEvents = component 'Authorized control edges' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/routes_p.cppm' picker 'apps/crosspoint/src/ActionList.qml' mappings 'apps/crosspoint/src/assignments.cppm'
+        interaction 'select-script-events' surface 'Live access review, source unit and programmable slot list'
+        gesture 'Select Profile script in Assignments on Primary or G-Shift. Inspect the resolved controls before granting access.'
+        guard 'Filter at source before passing events to the worker. Use only the dedicated control reports already authorized for this unit. Suppress down bits seen at activation until their next press. Refuse pass-through, selector and conflicting assignments.'
+        result 'Display each control and its one-based report position together. On the G502 X, positions 3–11 are G3, G4, G6, G5, left tilt, right tilt, G9, G8, G7. F1–F12 map to G1–G12. Deliver changed positions in ascending order, including mixed presses and releases. Ignore unchanged masks.'
+        recovery 'Require fresh review for missing or changed mouse event numbers. Reject stale generations, never infer a press during reconnect and show the missing prerequisite if the source is lost.'
+      }
+    }
+    scriptCommands = component 'Checked script output' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/livescript.cpp' wire 'apps/crosspoint/src/scriptwire.cppm' keys 'apps/crosspoint/src/scriptkeys.cppm' tests 'apps/crosspoint/tests/dispatch.cpp' dispatcher 'apps/crosspoint/src/dispatch.cppm' scheduling 'apps/crosspoint/src/routes_p.cppm'
+        interaction 'run-script-actions' surface 'Output selection, run state and last error'
+        gesture 'Review keyboard, mouse buttons, scrolling and relative pointer motion separately. Confirm the selected outputs for this script.'
+        guard 'Recheck profile, unit, source, binding and run generation at delivery. Validate the whole response before sending any action. Freeze output while rechecking an edit. Keep Lua state on unchanged routes. Keep console text separate from action requests. Bound the event queue, delays, output rate and execution per event. Require explicit motion permission in addition to any prior output grants. Validate each signed delta between −32767 and 32767. Absolute movement remains simulation only.'
+        result 'Use a dedicated owner in the existing dispatcher. Release an output when its last owner lets go. Count each scheduled delay once. Send relative X and Y together. Only draft tests have a simulated cursor. Reject live cursor queries before dispatch. Assigned events cannot set or clear the five desktop buttons held by a script.'
+        recovery 'Invalidate the run before cancelling pending work and releasing held outputs. Refuse stale commands after Pause or a switch. Preserve unrelated assignments.'
+      }
+    }
+    scriptMacros = component 'Named script macros' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/scriptplayback_p.cppm' review 'apps/crosspoint/src/ScriptAccess.qml' grants 'apps/crosspoint/src/scripts.cpp' edits 'apps/crosspoint/src/macroedits.cpp' tests 'apps/crosspoint/tests/dispatch.cpp'
+        interaction 'allow-script-macros' surface 'Live access, Shared macros, Review and Stop macros'
+        gesture 'Select individual shared macros and allow their output classes. Confirm the names and outputs with the saved script. Call PlayMacro by exact name or pair PressMacro with ReleaseMacro.'
+        guard 'Resolve the library of this application and its variants. Compare the approved ID, name and definition before enabling. Check every lane, including release. Reject text and shortcuts. Require the matching output permissions independently. One script macro slot is shared across devices.'
+        result 'Send paired or separate edges to the assignment scheduler. Display the playing name. Queue bounded repetitions of the same once macro. Ignore competing names while busy. Charge actual transitions to the script budget.'
+        recovery 'AbortMacro cancels only this run’s macro and pending repetitions. Stop macros also cancels ordinary macros for the device. Release script-owned input on access loss. Review renamed or edited definitions again. Badge colors do not affect approval.'
+      }
+    }
+
+    scriptEditor -[transitionsTo]-> externalEditor 'Open at a source location'
+    externalEditor -[dependsOn]-> workingFolder 'Edit the selected working copy'
+    workingFolder -[communicatesWith]-> scriptWorkspace 'Stage external changes on save, return or reload'
+    scriptEditor -[communicatesWith]-> scriptWorkspace 'Select or replace a draft'
+    scriptWorkspace -[communicatesWith]-> scriptEditor 'Return edited text for review without granting access'
+    scriptEditor -[communicatesWith]-> scriptStore 'Check links and save a reviewed revision'
+    scriptEditor -[communicatesWith]-> scriptWorker 'Test one immutable draft with explicit events'
+    scriptEditor -[transitionsTo]-> scriptAccess 'Review the saved source independently of Test'
+    scriptEditor -[communicatesWith]-> deferredEditor 'Keep the draft or resume the original close'
+    scriptStore -[communicatesWith]-> scriptEditor 'Return a saved ID and link or keep the uncommitted draft on error'
+    scriptStore -[communicatesWith]-> publish 'Replace the profile index under the editor lease'
+    scriptStore -[communicatesWith]-> scriptAccess 'Check the reviewed source and binding'
+    scriptWorker -[communicatesWith]-> scriptEditor 'Return a trace or line error'
+    scriptWorker -[communicatesWith]-> scriptAccess 'Attribute status and logs to the matching worker and permissions'
+    scriptWorker -[communicatesWith]-> scriptCommands 'Request typed actions separately from logs'
+    scriptAccess -[communicatesWith]-> scriptStore 'Publish or remove the grant for this profile and unit'
+    scriptAccess -[communicatesWith]-> scriptEvents 'Select the recorded unit and controls'
+    scriptAccess -[communicatesWith]-> scriptCommands 'Authorize a bounded run and retire it on loss'
+    scriptAccess -[communicatesWith]-> macroLibrary 'Resolve the application library for the edited profile'
+    scriptAccess -[communicatesWith]-> scriptMacros 'Choose definitions and confirm their output classes'
+    scriptEvents -[communicatesWith]-> scriptWorker 'Deliver permitted events only'
+    scriptCommands -[communicatesWith]-> actions 'Submit checked commands with an explicit owner'
+    scriptCommands -[communicatesWith]-> scriptMacros 'Match names and outputs before any input'
+    scriptMacros -[communicatesWith]-> scriptStore 'Bind reviewed identities and contents to the unit grant'
+    scriptMacros -[communicatesWith]-> actions 'Use the same scheduler with independent ownership'
+  }
+}
+
+views {
+  dynamic view crosspointExternalScript {
+    #perspective-ux #perspective-data
+    title 'Review and publish a working copy'
+    crosspoint.scriptEditor -> crosspoint.externalEditor 'Open the selected script at the diagnostic line'
+    crosspoint.externalEditor -> crosspoint.workingFolder 'Save the external file'
+    crosspoint.workingFolder -> crosspoint.scriptEditor 'Stage a preview without changing the library or granting live access'
+    crosspoint.scriptEditor -> crosspoint.workingFolder 'Check the reviewed revision again before Save or Test'
+    crosspoint.workingFolder -> crosspoint.scriptEditor 'Return to review on change or keep the last readable draft on failure'
+    crosspoint.scriptEditor -> crosspoint.scriptStore 'Publish just the confirmed revision after checking all affected links'
+  }
+  dynamic view crosspointScriptDraft {
+    #perspective-ux #perspective-data
+    title 'Edit and test a profile script'
+    crosspoint.inspector -> crosspoint.scriptEditor 'Open a stable profile and inspect its script link'
+    crosspoint.scriptEditor -> crosspoint.scriptStore 'Read a source revision and its uses'
+    crosspoint.scriptStore -> crosspoint.scriptEditor 'Keep the saved profile link separate from the selected source'
+    crosspoint.scriptEditor -> crosspoint.scriptEditor 'Duplicate edits or read a local file before offering to replace the draft. A new draft has no link'
+    crosspoint.scriptEditor -> crosspoint.scriptEditor 'Ask before discarding. Keep editing or Escape returns to the missing title or source'
+    crosspoint.scriptEditor -> crosspoint.scriptWorkspace 'Review the working copy or import a local file'
+    crosspoint.scriptWorkspace -> crosspoint.scriptEditor 'Keep the current text independent of saved links and live grants'
+    crosspoint.scriptEditor -> crosspoint.scriptWorker 'Test synthetic events with a simulated cursor and a clock advanced by Sleep'
+    crosspoint.scriptWorker -> crosspoint.scriptEditor 'Report output or stop and show a line error'
+    crosspoint.scriptEditor -> crosspoint.scriptEditor 'Export writes the current draft separately without publishing it'
+    crosspoint.scriptEditor -> crosspoint.scriptStore 'Ctrl+S or Save reviews shared changes or saves a new copy'
+    crosspoint.scriptStore -> crosspoint.publish 'Publish a validated revision only if the previous revision still matches'
+    crosspoint.scriptStore -> crosspoint.scriptEditor 'Accept the new baseline on success or keep the draft for repair or export'
+  }
+  dynamic view crosspointScriptMacros {
+    #perspective-ux
+    title 'Review and play named macros from a profile script'
+    crosspoint.scriptEditor -> crosspoint.scriptAccess 'Open Live access on this linked script'
+    crosspoint.scriptAccess -> crosspoint.macroLibrary 'Load shared definitions for the application'
+    crosspoint.macroLibrary -> crosspoint.scriptAccess 'Show which macros can send the chosen outputs'
+    crosspoint.scriptAccess -> crosspoint.scriptMacros 'Choose individual macros and confirm permissions'
+    crosspoint.scriptMacros -> crosspoint.scriptStore 'Remember their exact definitions'
+    crosspoint.scriptWorker -> crosspoint.scriptCommands 'Request Play, Press, Release or Abort'
+    crosspoint.scriptCommands -> crosspoint.scriptMacros 'Check the whole callback and current owner'
+    crosspoint.scriptMacros -> crosspoint.actions 'Use one slot with independent cancellation'
+    crosspoint.macroLibrary -> crosspoint.scriptCommands 'Recheck on rename, deletion or edit'
+    crosspoint.scriptCommands -> crosspoint.actions 'Cancel and release on mismatch'
+  }
+  dynamic view crosspointScriptLive {
+    #perspective-ux #perspective-runtime #perspective-data
+    title 'Review and run a saved profile script'
+    crosspoint.scriptEditor -> crosspoint.scriptAccess 'Review saved source, unit, control labels, event numbers and outputs'
+    crosspoint.scriptAccess -> crosspoint.scriptAccess 'Review a fixed selection. A repeated click cannot cancel or grant. Allow outputs is separate'
+    crosspoint.scriptAccess -> crosspoint.scriptStore 'Save the reviewed mouse numbering with the grant'
+    crosspoint.routing -> crosspoint.scriptAccess 'Check foreground identity, exact source and grants'
+    crosspoint.scriptStore -> crosspoint.scriptAccess 'Identify the approved contents by profile, unit, source, controls, outputs and macro definitions'
+    crosspoint.output -> crosspoint.scriptAccess 'Report accepted permissions for the active profile independently of worker execution'
+    crosspoint.scriptAccess -> crosspoint.scriptCommands 'Set up the authorized run and its output set'
+    crosspoint.scriptAccess -> crosspoint.scriptEvents 'Arm only the chosen slots on the original unit'
+    crosspoint.actions -> crosspoint.scriptEvents 'Inspect fresh report transitions'
+    crosspoint.scriptEvents -> crosspoint.scriptWorker 'Deliver assigned presses and releases in report order with elapsed time since activation'
+    crosspoint.scriptWorker -> crosspoint.scriptCommands 'Request actions and queued waits for the entire callback. Reject live cursor queries before delivery'
+    crosspoint.scriptCommands -> crosspoint.actions 'Check the active owner and output permission'
+    crosspoint.scriptWorker -> crosspoint.scriptAccess 'Show activity or failure for the matching revision. Suppress log and activity while rechecking'
+    crosspoint.routing -> crosspoint.scriptAccess 'Retire the run when the context changes'
+    crosspoint.scriptAccess -> crosspoint.scriptCommands 'Reject late replies and cancel waits'
+    crosspoint.scriptCommands -> crosspoint.actions 'Drop this run’s holds. Keep a key or button down until its last assignment, script or macro releases it'
+  }
+  dynamic view crosspointScriptRecovery {
+    #perspective-ux #perspective-runtime
+    title 'Keep draft source when the resident disappears'
+    crosspoint.editor -> crosspoint.deferredEditor 'Reject further reports from the retired peer, clear the active outputs and request Close'
+    crosspoint.deferredEditor -> crosspoint.scriptEditor 'Keep the chooser and file operation open without stacking a discard prompt. Review any remaining changes on the next close'
+    crosspoint.scriptEditor -> crosspoint.scriptAccess 'Hide worker messages and disable live commands while keeping saved access removable'
+    crosspoint.scriptEditor -> crosspoint.deferredEditor 'Keep editing retains the working copy and lease for saving or export. Discard resumes close'
+  }
+  dynamic view crosspointScriptMotion {
+    #perspective-ux #perspective-runtime
+    title 'Allow a saved script to move the pointer'
+    crosspoint.scriptEditor -> crosspoint.scriptAccess 'Check the profile, controls and the separate Pointer motion key'
+    crosspoint.scriptAccess -> crosspoint.scriptStore 'Review immediate motion at activation and allow or go back'
+    crosspoint.scriptStore -> crosspoint.scriptAccess 'Verify the saved source and exact controls'
+    crosspoint.scriptAccess -> crosspoint.scriptCommands 'Grant relative motion independently of mouse buttons and scrolling'
+    crosspoint.scriptWorker -> crosspoint.scriptCommands 'Request two signed deltas'
+    crosspoint.scriptCommands -> crosspoint.actions 'Check every command before sending a single X and Y report'
+    crosspoint.routing -> crosspoint.scriptAccess 'Pause, change profile or lock before a delayed step'
+    crosspoint.scriptAccess -> crosspoint.scriptCommands 'Discard delayed motion and release held outputs'
+  }
+}

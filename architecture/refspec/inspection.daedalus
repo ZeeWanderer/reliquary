@@ -1,0 +1,27 @@
+model {
+  extend refspecApp {
+    diffSurface = component 'Comparison controls and content' {
+      #perspective-ui #perspective-implementation
+      metadata {
+        architectureState 'observed'
+        source 'apps/refspec/src/DiffPane.qml' toolbar 'apps/refspec/src/DiffBar.qml'
+        paged 'apps/refspec/src/PageReview.qml' media 'apps/refspec/src/MediaReview.qml' binary 'apps/refspec/src/ByteReview.qml'
+        symbol ['apps/refspec/src/DiffBar.qml#fn DiffBar.control']
+        constraint ['require dependency refspecApp.workspace', 'require verification refspecChecks.interactions']
+      }
+    }
+    workPage -[contains]-> diffSurface 'Display the current change or stash'
+    dashboard -[contains]-> diffSurface 'Inspect a revision without switching pages'
+    diffSurface -[dependsOn]-> workspace 'Read the current patch and submit guarded actions'
+    diffSurface -[dependsOn]-> browser 'Resolve the selected object comparison'
+    diffSurface -[checkedBy]-> refspecChecks.interactions 'Exercise diff controls and paging'
+  }
+}
+views {
+  view refspecComparisonOwners {
+    #perspective-ui #perspective-implementation
+    title 'Comparison controls on both pages'
+    include refspecApp.dashboard, refspecApp.workPage, refspecApp.diffSurface
+    include refspecApp.browser, refspecApp.workspace, refspecApp.patch, refspecApp.pages, refspecApp.folds
+  }
+}

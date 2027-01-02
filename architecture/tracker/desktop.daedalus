@@ -1,0 +1,193 @@
+model {
+  tracker = system 'Tracker' {
+    #observed #perspective-implementation #perspective-runtime #perspective-ui #perspective-ux #perspective-data
+    metadata { architectureState 'observed' constraint 'acyclic dependency' }
+
+    launcher = component 'Tracker desktop entry' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'linux/tracker.desktop.in' artwork 'apps/tracker/resources/tracker.svg' }
+    }
+    cli = component 'Tracker desktop and validation' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/main.cpp' options 'apps/tracker/src/commandline.cpp' api 'apps/tracker/src/commandline.cppm' }
+      description 'Run the cabinet directly in bin/tracker. Process --check and help before initializing the GUI. Forward old --mcp registrations to the sibling server.'
+    }
+    ui = component 'Qt Quick cabinet' {
+      #perspective-implementation #perspective-ui #perspective-runtime
+      metadata {
+        architectureState 'observed' folderNavigation 'apps/tracker/src/FolderNavigation.qml' folderState 'apps/tracker/src/FolderState.qml'
+        source 'apps/tracker/src/Main.qml' controls 'apps/tracker/src/WindowKeys.qml' cross 'apps/tracker/src/CrossMark.qml' materials 'apps/tracker/src/materials.cpp' textures 'apps/tracker/src/materials.qrc' tests 'apps/tracker/tests/window.cpp' }
+    }
+    instances = component 'Cabinet activation' {
+      #perspective-implementation #perspective-runtime #perspective-ux
+      metadata {
+        architectureState 'observed' header 'apps/tracker/src/desktopinstance.h' constraint 'require realization reliquary.activation'
+        source 'apps/tracker/src/desktopinstance.cpp' tests 'apps/tracker/tests/instance.py'
+        interaction 'reactivate' surface 'Existing cabinet and tray notice' gesture 'Launch Tracker again on the same display'
+        guard 'A running cabinet owns the display name'
+        result 'Raise the cabinet with its draft intact. A plain launch checks whether the executable has been replaced'
+        recovery 'If the running copy is out of date, show a notice to close and reopen Tracker'
+      }
+      description 'One cabinet per display. The demo uses its own name. Use a runtime lock if the session bus is unavailable.'
+    }
+    tray = component 'Card tray and filters' {
+      #perspective-implementation #perspective-ui #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/Tray.qml' scroll 'apps/tracker/src/ScrollPane.qml' menu 'apps/tracker/src/PaperMenu.qml' item 'apps/tracker/src/PaperItem.qml' symbols 'apps/tracker/src/InkMark.qml' tests 'apps/tracker/tests/scroll.cpp' }
+      description 'Filter by media type, status and text. Right-click on a plus reverses one step. Elsewhere on a row it selects the card and groups progress and editing, copy and link actions, then archive or restore. Archive has its own counts and filters.'
+    }
+    clipboard = component 'Selected card and draft actions' {
+      #perspective-implementation #perspective-ui #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/IndexCard.qml' parts 'apps/tracker/src/PartsEditor.qml' tests 'apps/tracker/tests/clipboard.cpp' }
+      description 'Show the media type in the paper header, with a dropdown for new cards. Keep Save and Cancel outside the scrolling paper. Untouched fields yield to selection. Reuse one sheet across independent drafts. Capture the original ID and revision alongside raw fields and scroll position. A pencil marks unfinished rows.'
+    }
+    editor = component 'Type, progress and links' {
+      #perspective-implementation #perspective-ui #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/CardEditor.qml' links 'apps/tracker/src/SiteLinks.qml' stamp 'apps/tracker/src/ProviderStamp.qml' step 'apps/tracker/src/StepKey.qml' tests 'apps/tracker/tests/clipboard.cpp' }
+      description 'Use the same fields and baselines when reading and writing a saved card. Reveal link fields only on request or validation failure. New cards show type-specific progress and links up front. Preserve common values across type changes.'
+    }
+    drafts = component 'Local working copies' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed' symbol ['apps/tracker/src/drafts.cpp#fn Drafts::put', 'apps/tracker/src/drafts.cpp#fn Drafts::flush', 'apps/tracker/src/drafts.cpp#fn Drafts::completed']
+        source 'apps/tracker/src/drafts.cpp' api 'apps/tracker/src/drafts.h' tests 'apps/tracker/tests/drawer.cpp' }
+      description 'Keep incomplete card and Parts inputs in an owner-only file per canonical catalogue in XDG state. Queue an atomic replacement against the last confirmed revision. If more edits arrive during a write, follow it with the latest snapshot. Demos and captures work in memory.'
+    }
+    settings = component 'Local desktop preferences and provider key' {
+      #perspective-implementation #perspective-ui #perspective-runtime
+      description 'An explicit catalogue can publish before preferences arrive. Load the optional provider key separately and ignore its result after a newer settings request. Only the newest request can initialize the form. Check the original values before saving.'
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/Preferences.qml' tests 'apps/tracker/tests/refresh.cpp' }
+    }
+    drawer = component 'Card model, filtering and refresh' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      description 'Start watching before the first scan. Read, index and sort snapshots off the UI thread. Apply current filters only to a matching generation. Serialize catalogue writes and publish confirmed results to their original records. Recent uses personal saves. Keep matching rows in place until the next query, explicit sort or reload.'
+      metadata {
+        architectureState 'observed' header 'apps/tracker/src/drawer.h' symbol ['apps/tracker/src/drawer.cpp#fn Drawer::State::commit', 'apps/tracker/src/drawer.cpp#fn Drawer::State::write']
+        source 'apps/tracker/src/drawer.cpp' index 'apps/tracker/src/catalogue.cpp' api 'apps/tracker/src/catalogue.cppm' tests 'apps/tracker/tests/drawer.cpp' responsiveness 'apps/tracker/tests/responsiveness.cpp' }
+    }
+    account = component 'Account comparison' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed' header 'apps/tracker/src/account.h' comparison 'apps/tracker/src/comparison.cppm'
+        source 'apps/tracker/src/account.cpp' panel 'apps/tracker/src/Compare.qml' }
+      description 'Present AniList differences for individual review. Apply one local change, keep the review scroll offset and guard the next suggestion against a second click in the same spot.'
+    }
+    git = component 'Catalogue and Git' {
+      #perspective-implementation #perspective-runtime
+      description 'Request an exact checkout and live branch and path data. Tracker owns catalogue inclusion, staged-file checks, review hashes, remote eligibility and validation under its catalogue lock. Reinspect before committing or pushing.'
+      metadata {
+        architectureState 'observed' interface 'apps/tracker/src/git.cppm' panelHeader 'apps/tracker/src/gitpanel.h' symbol ['apps/tracker/src/gitpanel.cpp#fn GitPanel::commit', 'apps/tracker/src/gitpanel.cpp#fn GitPanel::start']
+        source 'apps/tracker/src/git.cpp' panel 'apps/tracker/src/gitpanel.cpp' tests 'apps/tracker/tests/git.cpp' }
+    }
+    server = component 'Tracker MCP tools' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed' constraint ['require dependency reliquary.stdio', 'forbid dependency reliquary.desktop', 'forbid dependency reliquary.jobs', 'forbid dependency reliquary.placement']
+        entry 'apps/tracker/src/mcp/main.cpp' source 'apps/tracker/src/mcp/server.cpp' api 'apps/tracker/src/mcp/api.cppm'
+        service 'apps/tracker/src/mcp/service_p.cppm' schemas 'apps/tracker/src/mcp/schema.cpp'
+        query 'apps/tracker/src/mcp/query.cpp' edits 'apps/tracker/src/mcp/changes.cpp'
+        providers 'apps/tracker/src/mcp/providers.cpp' tests 'apps/tracker/tests/mcp.py'
+      }
+      description 'Run bin/tracker-mcp with Qt Core. Check the existing catalogue on startup. Load rows only on calls. Bind one access mode to the session and preview changes before applying.'
+    }
+    http = component 'Optional MCP HTTP' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/mcp/http.cpp' factory 'apps/tracker/src/mcp/http.h' }
+    }
+    providers = component 'Release requests and comparisons' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/providers.cpp' api 'apps/tracker/src/providers.cppm' comparisons 'apps/tracker/src/comparison.cpp' tests 'apps/tracker/tests/refresh.cpp' }
+      description 'Match AniList replies to each linked ID. Distinguish announced length, aired episodes and missing schedules. Resolve an IMDb title only on a requested refresh. Keep the TMDB lookup and details together as one revision-checked card change.'
+    }
+    domain = component 'Card validation, progress and release groups' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed' interface 'apps/tracker/src/domain.cppm'
+        source 'apps/tracker/src/domain.cpp' releases 'apps/tracker/src/releases.cpp' tests 'apps/tracker/tests/core.cpp' }
+      description 'Use one ordered season and cour layout for release availability and progress. Project Latest independently of the choice to track watched counts. Resolve addresses locally and number confirmed seasons on their stamps.'
+    }
+    store = component 'Revision checked card store' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed' interface 'apps/tracker/src/store.cppm' symbol ['apps/tracker/src/store.cpp#fn tracker::Store::load', 'apps/tracker/src/store.cpp#fn tracker::Store::save', 'apps/tracker/src/store.cpp#fn tracker::Store::saveFolders']
+        source 'apps/tracker/src/store.cpp' format 'apps/tracker/docs/format.md' }
+    }
+    files = data 'tracker.json and cards/*.json' {
+      #perspective-implementation #perspective-data
+      metadata { architectureState 'observed' source 'apps/tracker/src/store.cpp' }
+    }
+    launcher -[dependsOn]-> cli 'Start bin/tracker'
+    cli -[communicatesWith]-> ui 'Open the cabinet in the same process'
+    cli -[communicatesWith]-> server 'Forward existing --mcp invocations with exec'
+    cli -[dependsOn]-> store 'Read and validate with --check'
+    ui -[dependsOn]-> instances 'Claim or forward before opening a catalogue'
+    ui -[dependsOn]-> drawer 'Start the watcher and read the catalogue while constructing the interactive window'
+    ui -[dependsOn]-> tray 'Display rows and select a media type'
+    tray -[dependsOn]-> drawer 'Read filtered rows, open or copy an address and update the selected card'
+    drawer -[communicatesWith]-> clipboard 'Show the selected card and retain any unsaved draft separately'
+    ui -[dependsOn]-> clipboard 'New card or Ctrl+N uses the active tab'
+    clipboard -[dependsOn]-> editor 'Edit a new or saved card or resume a draft'
+    clipboard -[dependsOn]-> drafts 'Retain unfinished cards and recover their fields on selection'
+    tray -[dependsOn]-> drafts 'Filter unfinished cards including creations and hidden records'
+    drawer -[dependsOn]-> drafts 'Open the matching collection and retire successful saves'
+    editor -[dependsOn]-> drawer 'Preview links locally, submit a draft or refresh one saved card'
+    drawer -[communicatesWith]-> ui 'Request settings for an explicit refresh without a key'
+    ui -[dependsOn]-> settings 'Open or raise the separate settings window'
+    settings -[dependsOn]-> drawer 'Apply row spacing, creation and startup defaults or resume a requested check'
+    ui -[dependsOn]-> git 'Open, clone or publish a catalogue on request'
+    git -[dependsOn]-> files 'Review and commit local changes'
+    ui -[dependsOn]-> account 'Compare an account or export'
+    account -[dependsOn]-> providers 'Match AniList releases to rows'
+    drawer -[dependsOn]-> providers 'Schedule refresh batches'
+    drawer -[dependsOn]-> domain 'Project progress, resolve links for the sheet and menus, and search cards'
+    drawer -[dependsOn]-> store 'Watch, reload and save by revision'
+    server -[dependsOn]-> store 'Read current rows and commit explicit effects'
+    server -[dependsOn]-> providers 'Prepare remote requests and interpret replies'
+    server -[dependsOn]-> domain 'Validate and apply card progress'
+    server -[dependsOn]-> http 'Request AniList comparison or release updates'
+    providers -[dependsOn]-> domain 'Update release metadata'
+    providers -[dependsOn]-> store 'Commit completed desktop refreshes at the original revision'
+    store -[dependsOn]-> domain 'Validate records on load and save'
+    store -[dependsOn]-> files 'Check marker and revisions and atomically save under the writer lock'
+  }
+  reliquary.install -[communicatesWith]-> tracker.launcher 'Register Tracker'
+  reliquary.build -[communicatesWith]-> tracker.ui 'Bake oak, paper, ink and steel textures into the desktop resources'
+  reliquary.build -[communicatesWith]-> tracker.cli 'Publish bin/tracker for desktop launches and validation'
+  reliquary.build -[communicatesWith]-> tracker.server 'Publish tracker-mcp with its matching HTTP module'
+  tracker.git -[dependsOn]-> reliquary.gitQueries 'Require the catalogue root and visit every status path with branch and tracking data'
+  tracker.git -[dependsOn]-> reliquary.gitEnv 'Permit network access only for explicit remote actions'
+  tracker.instances -[dependsOn]-> reliquary.activation 'Forward a second launch to the cabinet'
+  tracker.ui -[dependsOn]-> reliquary.popups 'Open Git and comparison on demand'
+  tracker.ui -[dependsOn]-> reliquary.placement 'Restore the cabinet and keep its rim stable through minimization'
+  tracker.tray -[dependsOn]-> reliquary.motion 'Scroll the tray and paper with wheel, touchpad or grip'
+  tracker.clipboard -[dependsOn]-> reliquary.motion 'Reveal the focused field on the scrolling sheet'
+  tracker.server -[dependsOn]-> reliquary.stdio 'Serve one catalogue with a 1 MiB limit'
+  tracker.server -[dependsOn]-> reliquary.schema 'Validate tool arguments and batch effects'
+  tracker.server -[dependsOn]-> reliquary.loader 'Resolve the HTTP factory on demand'
+  reliquary.loader -[communicatesWith]-> tracker.http 'Load Qt Network only for provider calls'
+
+  tracker.instances -[implementedBy]-> reliquary.activation 'Handle Cabinet activation'
+}
+views {
+  view trackerDesktop of tracker {
+    #perspective-implementation #perspective-ui #perspective-runtime
+    title 'Tracker cabinet, CLI and card store'
+    include tracker.*
+    include reliquary.gitQueries, reliquary.gitEnv, reliquary.desktop, reliquary.activation, reliquary.placement, reliquary.popups, reliquary.motion, reliquary.stdio, reliquary.schema, reliquary.loader
+  }
+}

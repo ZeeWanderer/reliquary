@@ -1,0 +1,145 @@
+// Compare the roots by interaction key. Each subject in routes/ owns both sides.
+// SourceGit locators refer to the upstream revision in reference/sourcegit.daedalus.
+model {
+  sourcegitRoutes = system 'SourceGit entry points' {
+    #perspective-ui #perspective-ux
+    metadata { architectureState 'reference' }
+  }
+  refspecRoutes = system 'Refspec entry points' {
+    #observed #perspective-ui #perspective-ux
+    metadata { architectureState 'observed' }
+  }
+  refspecChecks = system 'Refspec acceptance checks' {
+    #perspective-implementation
+    graph = component 'Revision graph and path tracing' {
+      #perspective-implementation
+      metadata { source 'apps/refspec/tests/graph.cpp' }
+    }
+    browser = component 'Repository browser scenarios' {
+      #perspective-implementation
+      metadata { source 'apps/refspec/tests/browser.cpp' }
+    }
+    workspace = component 'Repository scenarios' {
+      #perspective-implementation
+      metadata { source 'apps/refspec/tests/workspace.cpp' }
+    }
+    interactions = component 'Qt control scenarios' {
+      #perspective-implementation
+      metadata { source 'apps/refspec/tests/interactions.cpp' }
+    }
+  }
+  refspecRoutes.g06.reviewCommit -[transitionsTo]-> refspecRoutes.g07.fileReview 'Keep the selected revision in Dashboard'
+  refspecRoutes.g07.fileReview -[transitionsTo]-> refspecRoutes.g11.fold 'Reveal context in the selected comparison'
+  sourcegitRoutes -[implementedBy]-> sourcegit 'Reference application'
+  refspecRoutes -[implementedBy]-> refspecApp 'Desktop application'
+}
+
+views {
+  view refspecReview {
+    #perspective-ui #perspective-ux
+    title 'Refspec · comparison boundaries'
+    include sourcegitRoutes, sourcegit, refspecRoutes, refspecApp
+    autoLayout LeftRight
+  }
+
+  view refspecReviewTests {
+    #perspective-implementation #perspective-ux
+    title 'Refspec · evidence for commit inspection'
+    include refspecApp.history, refspecRoutes.g06.reviewCommit, refspecRoutes.g06.tracePath, refspecRoutes.g07.fileReview,
+      refspecRoutes.g11.fold, refspecRoutes.g11.pageLine, refspecChecks.*,
+      refspecApp.dashboard, refspecApp.diffSurface
+    autoLayout LeftRight
+  }
+  dynamic view refspecCommitInspection {
+    #perspective-runtime #perspective-ux
+    title 'Refspec · inspect a fetched revision without leaving History'
+    refspecApp.dashboard -> refspecRoutes.g06.reviewCommit 'Select a revision independently of HEAD'
+    refspecRoutes.g06.reviewCommit -> refspecApp.browser 'Capture the worktree and object identity'
+    refspecApp.browser -> refspecApp.history 'Obtain commit details and changed paths'
+    refspecApp.history -> refspecApp.dashboard 'Present the matching selection'
+    refspecApp.dashboard -> refspecRoutes.g07.fileReview 'Choose a changed path in the same inspector'
+    refspecRoutes.g07.fileReview -> refspecApp.visibleReview 'Replace the previous preview demand'
+    refspecApp.visibleReview -> refspecApp.browser 'Read the comparison for this path at this revision'
+    refspecApp.browser -> refspecApp.diffSurface 'Show the current result or a local error. Keep unrelated worktree edits out'
+  }
+
+  view refspecIndexWorkspace {
+    #perspective-ui #perspective-ux
+    title 'Refspec · Opening, navigating and inspecting a repository'
+    include sourcegit, refspecApp
+    include sourcegitRoutes.g01 with { navigateTo refspecRoutes01WorkspaceAndTabOrder }
+    include refspecRoutes.g01 with { navigateTo refspecRoutes01WorkspaceAndTabOrder }
+    include sourcegitRoutes.g02 with { navigateTo refspecRoutes02 }
+    include refspecRoutes.g02 with { navigateTo refspecRoutes02 }
+    include sourcegitRoutes.g03 with { navigateTo refspecRoutes03 }
+    include refspecRoutes.g03 with { navigateTo refspecRoutes03 }
+    include sourcegitRoutes.g04 with { navigateTo refspecRoutes04 }
+    include refspecRoutes.g04 with { navigateTo refspecRoutes04 }
+    include sourcegitRoutes.g05 with { navigateTo refspecRoutes05 }
+    include refspecRoutes.g05 with { navigateTo refspecRoutes05 }
+    include sourcegitRoutes.g06 with { navigateTo refspecRoutes06HistorySelectionAndDisplay }
+    include refspecRoutes.g06 with { navigateTo refspecRoutes06HistorySelectionAndDisplay }
+    include sourcegitRoutes.g07 with { navigateTo refspecRoutes07 }
+    include refspecRoutes.g07 with { navigateTo refspecRoutes07 }
+    include sourcegitRoutes.g08 with { navigateTo refspecRoutes08 }
+    include refspecRoutes.g08 with { navigateTo refspecRoutes08 }
+    autoLayout LeftRight
+  }
+
+  view refspecIndexEditing {
+    #perspective-ui #perspective-ux
+    title 'Refspec · Editing, committing and integrating'
+    include sourcegit, refspecApp
+    include sourcegitRoutes.g09 with { navigateTo refspecRoutes09 }
+    include refspecRoutes.g09 with { navigateTo refspecRoutes09 }
+    include sourcegitRoutes.g10 with { navigateTo refspecRoutes10 }
+    include refspecRoutes.g10 with { navigateTo refspecRoutes10 }
+    include sourcegitRoutes.g11 with { navigateTo refspecRoutes11NavigateAndExpandAPatch }
+    include refspecRoutes.g11 with { navigateTo refspecRoutes11NavigateAndExpandAPatch }
+    include sourcegitRoutes.g12 with { navigateTo refspecRoutes12 }
+    include refspecRoutes.g12 with { navigateTo refspecRoutes12 }
+    include sourcegitRoutes.g13 with { navigateTo refspecRoutes13 }
+    include refspecRoutes.g13 with { navigateTo refspecRoutes13 }
+    include sourcegitRoutes.g14 with { navigateTo refspecRoutes14 }
+    include refspecRoutes.g14 with { navigateTo refspecRoutes14 }
+    include sourcegitRoutes.g15 with { navigateTo refspecRoutes15 }
+    include refspecRoutes.g15 with { navigateTo refspecRoutes15 }
+    autoLayout LeftRight
+  }
+
+  view refspecIndexRepository {
+    #perspective-ui #perspective-ux
+    title 'Refspec · Remote and repository operations'
+    include sourcegit, refspecApp
+    include sourcegitRoutes.g16 with { navigateTo refspecRoutes16 }
+    include refspecRoutes.g16 with { navigateTo refspecRoutes16 }
+    include sourcegitRoutes.g17 with { navigateTo refspecRoutes17 }
+    include refspecRoutes.g17 with { navigateTo refspecRoutes17 }
+    include sourcegitRoutes.g18 with { navigateTo refspecRoutes18 }
+    include refspecRoutes.g18 with { navigateTo refspecRoutes18 }
+    include sourcegitRoutes.g19 with { navigateTo refspecRoutes19 }
+    include refspecRoutes.g19 with { navigateTo refspecRoutes19 }
+    include sourcegitRoutes.g20 with { navigateTo refspecRoutes20 }
+    include refspecRoutes.g20 with { navigateTo refspecRoutes20 }
+    include sourcegitRoutes.g21 with { navigateTo refspecRoutes21 }
+    include refspecRoutes.g21 with { navigateTo refspecRoutes21 }
+    include sourcegitRoutes.g22 with { navigateTo refspecRoutes22 }
+    include sourcegitRoutes.g23 with { navigateTo refspecRoutes23 }
+    include refspecRoutes.g23 with { navigateTo refspecRoutes23 }
+    autoLayout LeftRight
+  }
+
+  view refspecIndexPreferences {
+    #perspective-ui #perspective-ux
+    title 'Refspec · Configuration, tools and prompts'
+    include sourcegit, refspecApp
+    include sourcegitRoutes.g24 with { navigateTo refspecRoutes24ApplicationGeneral }
+    include refspecRoutes.g24 with { navigateTo refspecRoutes24ApplicationGeneral }
+    include sourcegitRoutes.g25 with { navigateTo refspecRoutes25 }
+    include refspecRoutes.g25 with { navigateTo refspecRoutes25 }
+    include sourcegitRoutes.g26 with { navigateTo refspecRoutes26 }
+    include sourcegitRoutes.g27 with { navigateTo refspecRoutes27 }
+    include refspecRoutes.g27 with { navigateTo refspecRoutes27 }
+    autoLayout LeftRight
+  }
+}

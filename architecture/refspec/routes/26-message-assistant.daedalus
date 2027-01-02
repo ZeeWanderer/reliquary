@@ -1,0 +1,88 @@
+model {
+  extend sourcegitRoutes {
+    g26 = component '26 · Message assistant' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      aiGenerate = component 'Generate message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.assistant', 'requireIncoming composition']
+          interaction 'aiGenerate'
+          surface 'Commit editor'
+          gesture 'Click'
+          result 'Generate from a change set'
+          review 'Deferred'
+          finding 'No network access by default. Review payload and service first.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitMessageToolBox.axaml#L106'
+          inspected 'apps/refspec/src/Changes.qml'
+        }
+      }
+      aiRetry = component 'Regenerate' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.assistant', 'requireIncoming composition']
+          interaction 'aiRetry'
+          surface 'Message assistant'
+          gesture 'Click'
+          result 'Retry request'
+          review 'Deferred'
+          finding 'Preserve current draft and prior output.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/AIAssistant.axaml#L80'
+          inspected 'apps/refspec/src/Changes.qml'
+        }
+      }
+      aiInsert = component 'Use result' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.assistant', 'requireIncoming composition']
+          interaction 'aiInsert'
+          surface 'Message assistant'
+          gesture 'Click'
+          result 'Insert reviewed output'
+          review 'Deferred'
+          finding 'Require an explicit choice before replacing text.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/AIAssistant.axaml#L72'
+          inspected 'apps/refspec/src/Changes.qml'
+        }
+      }
+      aiCopy = component 'Copy generated message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.assistant', 'requireIncoming composition']
+          interaction 'aiCopy'
+          surface 'Message assistant'
+          gesture 'Click'
+          result 'Copy text to clipboard'
+          review 'Deferred'
+          finding 'Copy must leave the current draft untouched.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/AIAssistant.axaml.cs#L118'
+          inspected 'apps/refspec/src/Changes.qml'
+        }
+      }
+    }
+  }
+
+  sourcegit.assistant -[contains]-> sourcegitRoutes.g26.aiGenerate 'Offer Generate message'
+  sourcegitRoutes.g26.aiGenerate -[implementedBy]-> sourcegit.assistant 'Handle Generate message'
+  sourcegit.assistant -[contains]-> sourcegitRoutes.g26.aiRetry 'Offer Regenerate'
+  sourcegitRoutes.g26.aiRetry -[implementedBy]-> sourcegit.assistant 'Handle Regenerate'
+  sourcegit.assistant -[contains]-> sourcegitRoutes.g26.aiInsert 'Offer Use result'
+  sourcegitRoutes.g26.aiInsert -[implementedBy]-> sourcegit.assistant 'Handle Use result'
+  sourcegit.assistant -[contains]-> sourcegitRoutes.g26.aiCopy 'Offer Copy generated message'
+  sourcegitRoutes.g26.aiCopy -[implementedBy]-> sourcegit.assistant 'Handle Copy generated message'
+
+  sourcegitRoutes.g26 -[implementedBy]-> sourcegit 'Application responsible for this group'
+}
+
+views {
+  view refspecRoutes26 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Message assistant'
+    include sourcegit.assistant, sourcegitRoutes.g26.*
+    autoLayout LeftRight
+  }
+}

@@ -1,0 +1,59 @@
+diff peripheralDesk 'Crosspoint hardware support' {
+  description 'Proposed device support beyond live DPI and key colors. Compare ghubReference for external workflows.'
+  add {
+    crosspointHardware = system 'Hardware output' {
+      #proposed #perspective-runtime
+      controls = component 'Assignments and effects' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          interaction 'map-command' surface 'Programmable controls, layers, macro and integration permissions'
+          gesture 'Choose a layer and target, then a command, chord, macro or effect. Offer a list alternative to dragging.'
+          guard 'Preserve primary input. Distinguish DPI Shift from G-Shift. Require a reachable modifier. Enable external events per application.'
+          result 'Describe hold, toggle or press and release behavior and whether host support is required'
+          recovery 'Release held outputs on lost focus, disconnect and quit. Restore a default mapping or revoke an integration.'
+        }
+      }
+      memory = component 'Device memory' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          interaction 'manage-slot' surface 'Device settings and onboard slots'
+          gesture 'Inspect one slot, compare the saved configuration and explicitly choose a destination'
+          guard 'Gate writes on verified format, power, backup, supported actions and explicit confirmation. Protect single-slot devices.'
+          result 'Read back writes before reporting success. Routine profile switching only changes runtime settings.'
+          recovery 'Leave unsupported formats read-only. On failure stop, identify the unit and retain the backup for recovery.'
+        }
+      }
+      runtime = component 'Active device settings' {
+        #perspective-runtime
+        metadata { architectureState 'planned' }
+        description 'Resolve a new generation on focus, rule, hotplug or profile change. Apply only changed, supported runtime values. Serialize by device, discard superseded completions and keep desired, sent and verified values separate.'
+      }
+      adapters = component 'Device and integration adapters' {
+        #perspective-runtime
+        metadata { architectureState 'planned' }
+        description 'Bind transports per capability. Load expensive lighting sources, macros or DSP only for active features. No timer for static colors. Release resources on disconnect and keep other devices working.'
+      }
+      memory -[communicatesWith]-> adapters 'Separate verified write path'
+      runtime -[communicatesWith]-> adapters 'Apply supported runtime values'
+      adapters -[communicatesWith]-> runtime 'Report observed state'
+    }
+    crosspoint.console -[transitionsTo]-> crosspointHardware.controls 'Select programmable controls'
+    crosspointHardware.controls -[communicatesWith]-> crosspoint.session 'Store capability-scoped commands'
+    crosspoint.console -[transitionsTo]-> crosspointHardware.memory 'Inspect onboard slots'
+    crosspoint.routing -[communicatesWith]-> crosspointHardware.runtime 'Advance the active generation'
+    crosspoint.roster -[communicatesWith]-> crosspointHardware.runtime 'Re-evaluate a returning unit'
+    crosspointHardware.runtime -[communicatesWith]-> crosspoint.local 'Merge Defaults with the active profile'
+  }
+  views {
+    dynamic view crosspointWrites {
+      #perspective-ux
+      title 'Proposed runtime settings and verification'
+      crosspoint.routing -> crosspointHardware.runtime 'Change active profile'
+      crosspointHardware.runtime -> crosspoint.local 'Resolve effective settings'
+      crosspointHardware.runtime -> crosspointHardware.adapters 'Apply the supported changes'
+      crosspointHardware.adapters -> crosspointHardware.runtime 'Confirm the observed result'
+    }
+  }
+}

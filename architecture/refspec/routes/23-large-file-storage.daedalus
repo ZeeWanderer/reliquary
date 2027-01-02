@@ -1,0 +1,293 @@
+model {
+  extend sourcegitRoutes {
+    g23 = component '23 · Large File Storage' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      lfsTrack = component 'Track LFS pattern' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.lfs', 'requireIncoming composition']
+          interaction 'lfsTrack'
+          surface 'LFS menu'
+          gesture 'Click'
+          result 'Edit attributes'
+          review 'Verified'
+          finding 'Refuse changed attributes and verify the filter on a matching file after a fresh review.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L328'
+        }
+      }
+      lfsFetch = component 'Fetch LFS objects' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.lfs', 'requireIncoming composition']
+          interaction 'lfsFetch'
+          surface 'LFS menu'
+          gesture 'Click'
+          result 'Download objects'
+          review 'Verified'
+          finding 'Show a redacted override locally, check zero server requests and reject changed configuration. Fetch content while preserving a pointer in the working tree.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L342'
+        }
+      }
+      lfsPull = component 'Pull LFS content' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.lfs', 'requireIncoming composition']
+          interaction 'lfsPull'
+          surface 'LFS menu'
+          gesture 'Click'
+          result 'Update working files'
+          review 'Verified'
+          finding 'Read the checked-out bytes after a pull using the previously fetched object.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L360'
+        }
+      }
+      lfsPush = component 'Push LFS content' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.lfs', 'requireIncoming composition']
+          interaction 'lfsPush'
+          surface 'LFS menu'
+          gesture 'Click'
+          result 'Upload objects'
+          review 'Verified'
+          finding 'Verify offline review, reject a changed remote and inspect the uploaded bytes and untouched refs.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L378'
+        }
+      }
+      lfsPrune = component 'Prune LFS' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.lfs', 'requireIncoming composition']
+          interaction 'lfsPrune'
+          surface 'LFS menu'
+          gesture 'Click'
+          result 'Review object removal'
+          review 'Verified'
+          finding 'Run a prune preview and check that the active asset survives pruning.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L395'
+        }
+      }
+      lfsLocks = component 'LFS locks' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.lfs', 'requireIncoming composition']
+          interaction 'lfsLocks'
+          surface 'LFS menu'
+          gesture 'Click'
+          result 'Manage file locks'
+          review 'Verified'
+          finding 'Check the path and owner against a loopback server. Release the verified set without force.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L411'
+        }
+      }
+      fileLock = component 'Lock a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.lfs', 'requireIncoming composition']
+          interaction 'fileLock'
+          surface 'Working file menu'
+          gesture 'Click'
+          result 'Claim remote lock'
+          review 'Verified'
+          finding 'Check the prefilled tracked path and the request received by a loopback server.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml.cs#L607'
+        }
+      }
+      fileUnlock = component 'Unlock a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.lfs', 'requireIncoming composition']
+          interaction 'fileUnlock'
+          surface 'Working file menu'
+          gesture 'Click'
+          result 'Release remote lock'
+          review 'Verified'
+          finding 'Check ordinary release and verify that force reaches the server only after its own explicit review.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml.cs#L636'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g23 = component '23 · Large File Storage' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      lfsTrack = component 'Track LFS pattern' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'lfsTrack'
+          surface 'More → Git LFS'
+          gesture 'Track pattern or file'
+          result 'Review a pattern and update .gitattributes'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L126-L130@207be3584bbaea88', 'source surface apps/refspec/src/lfs.cpp#L192-L209@2e0f75557a688475', 'test result apps/refspec/tests/interactions.cpp#L1502-L1513@0ae0c40a4b3e96bc']
+        }
+      }
+      lfsFetch = component 'Fetch LFS objects' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'lfsFetch'
+          surface 'More → Git LFS'
+          gesture 'Fetch objects'
+          result 'Fill the local object cache'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L131-L145@b91805f86bf75b4e', 'source surface apps/refspec/src/lfs.cpp#L47-L85@d3815c4d15839d64', 'source surface apps/refspec/src/lfs.cpp#L136-L170@849a55f3e9aee7fe', 'source surface apps/refspec/src/lfs.cpp#L266-L270@6f6b1096cd064e84', 'test result apps/refspec/tests/interactions.cpp#L1527-L1542@3a010a14fd144162']
+        }
+      }
+      lfsPull = component 'Pull LFS content' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'lfsPull'
+          surface 'More → Git LFS'
+          gesture 'Pull content'
+          result 'Materialize working tree pointers'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L131-L145@b91805f86bf75b4e', 'source surface apps/refspec/src/lfs.cpp#L149-L163@b088761305647cbe', 'source surface apps/refspec/src/lfs.cpp#L288-L293@0d865caf1069f337', 'test result apps/refspec/tests/interactions.cpp#L1541-L1544@b4e449180b5512de']
+        }
+      }
+      lfsPush = component 'Push LFS content' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'lfsPush'
+          surface 'More → Git LFS'
+          gesture 'Push objects'
+          result 'Upload LFS content for HEAD'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L131-L145@b91805f86bf75b4e', 'source surface apps/refspec/src/lfs.cpp#L109-L135@bf6e1531b886869a', 'test result apps/refspec/tests/interactions.cpp#L1514-L1526@9359acc01eca7403', 'test result apps/refspec/tests/interactions.cpp#L1547-L1551@165a1f9940525860']
+        }
+      }
+      lfsPrune = component 'Prune LFS' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'lfsPrune'
+          surface 'More → Git LFS'
+          gesture 'Prune local objects'
+          result 'Review local pruning and verify remote copies'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L109-L124@7eca5217da5a510a', 'source surface apps/refspec/src/lfs.cpp#L210-L224@dec8785653236cd2', 'test result apps/refspec/tests/interactions.cpp#L1545-L1546@200efec70525d9cd']
+        }
+      }
+      lfsLocks = component 'LFS locks' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'lfsLocks'
+          surface 'More → Git LFS'
+          gesture 'File locks'
+          result 'Inspect the server roster or my verified locks'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L148-L160@fdad51d401be50b4', 'source surface apps/refspec/src/lfs.cpp#L86-L107@c5578e772c7b4ac6', 'source surface apps/refspec/src/lfs.cpp#L272-L287@bdae40cfa7cf9adc', 'test result apps/refspec/tests/interactions.cpp#L1556-L1558@b8b15645da516f6f', 'test result apps/refspec/tests/interactions.cpp#L1569-L1573@833d4b46f6c6c583']
+        }
+      }
+      fileLock = component 'Lock a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'fileLock'
+          surface 'Working file → Git LFS'
+          gesture 'Lock a file'
+          result 'Request a lock for the pointed path'
+          implementation 'apps/refspec/src/PathRow.qml'
+          evidence ['source surface apps/refspec/src/PathRow.qml#L54-L58@ccb32177922ceb8b', 'source surface apps/refspec/src/lfs.cpp#L235-L242@ad630701e5c446fc', 'test result apps/refspec/tests/interactions.cpp#L1552-L1555@a09c5e25ee471717']
+        }
+      }
+      fileUnlock = component 'Unlock a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'fileUnlock'
+          surface 'Git LFS → File locks'
+          gesture 'Choose a lock and review release'
+          result 'Unlock by ID with a separate force choice'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L161-L170@f6fe9389afb1227b', 'source surface apps/refspec/src/lfs.cpp#L243-L258@40d30963169ceb76', 'test result apps/refspec/tests/interactions.cpp#L1559-L1568@889e92f64d55a394']
+        }
+      }
+    }
+  }
+
+  sourcegit.lfs -[contains]-> sourcegitRoutes.g23.lfsTrack 'Offer Track LFS pattern'
+  sourcegitRoutes.g23.lfsTrack -[implementedBy]-> sourcegit.lfs 'Handle Track LFS pattern'
+  sourcegit.lfs -[contains]-> sourcegitRoutes.g23.lfsFetch 'Offer Fetch LFS objects'
+  sourcegitRoutes.g23.lfsFetch -[implementedBy]-> sourcegit.lfs 'Handle Fetch LFS objects'
+  sourcegit.lfs -[contains]-> sourcegitRoutes.g23.lfsPull 'Offer Pull LFS content'
+  sourcegitRoutes.g23.lfsPull -[implementedBy]-> sourcegit.lfs 'Handle Pull LFS content'
+  sourcegit.lfs -[contains]-> sourcegitRoutes.g23.lfsPush 'Offer Push LFS content'
+  sourcegitRoutes.g23.lfsPush -[implementedBy]-> sourcegit.lfs 'Handle Push LFS content'
+  sourcegit.lfs -[contains]-> sourcegitRoutes.g23.lfsPrune 'Offer Prune LFS'
+  sourcegitRoutes.g23.lfsPrune -[implementedBy]-> sourcegit.lfs 'Handle Prune LFS'
+  sourcegit.lfs -[contains]-> sourcegitRoutes.g23.lfsLocks 'Offer LFS locks'
+  sourcegitRoutes.g23.lfsLocks -[implementedBy]-> sourcegit.lfs 'Handle LFS locks'
+  sourcegit.lfs -[contains]-> sourcegitRoutes.g23.fileLock 'Offer Lock a file'
+  sourcegitRoutes.g23.fileLock -[implementedBy]-> sourcegit.lfs 'Handle Lock a file'
+  sourcegit.lfs -[contains]-> sourcegitRoutes.g23.fileUnlock 'Offer Unlock a file'
+  sourcegitRoutes.g23.fileUnlock -[implementedBy]-> sourcegit.lfs 'Handle Unlock a file'
+  refspecRoutes.g23.lfsTrack -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g23.lfsTrack 'Offer Track LFS pattern'
+  refspecRoutes.g23.lfsTrack -[implementedBy]-> refspecApp.commands 'Handle Track LFS pattern'
+  sourcegitRoutes.g23.lfsTrack -[correspondsTo]-> refspecRoutes.g23.lfsTrack 'Track LFS pattern'
+  refspecRoutes.g23.lfsFetch -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g23.lfsFetch 'Offer Fetch LFS objects'
+  refspecRoutes.g23.lfsFetch -[implementedBy]-> refspecApp.commands 'Handle Fetch LFS objects'
+  sourcegitRoutes.g23.lfsFetch -[correspondsTo]-> refspecRoutes.g23.lfsFetch 'Fetch LFS objects'
+  refspecRoutes.g23.lfsPull -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g23.lfsPull 'Offer Pull LFS content'
+  refspecRoutes.g23.lfsPull -[implementedBy]-> refspecApp.commands 'Handle Pull LFS content'
+  sourcegitRoutes.g23.lfsPull -[correspondsTo]-> refspecRoutes.g23.lfsPull 'Pull LFS content'
+  refspecRoutes.g23.lfsPush -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g23.lfsPush 'Offer Push LFS content'
+  refspecRoutes.g23.lfsPush -[implementedBy]-> refspecApp.commands 'Handle Push LFS content'
+  sourcegitRoutes.g23.lfsPush -[correspondsTo]-> refspecRoutes.g23.lfsPush 'Push LFS content'
+  refspecRoutes.g23.lfsPrune -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g23.lfsPrune 'Offer Prune LFS'
+  refspecRoutes.g23.lfsPrune -[implementedBy]-> refspecApp.commands 'Handle Prune LFS'
+  sourcegitRoutes.g23.lfsPrune -[correspondsTo]-> refspecRoutes.g23.lfsPrune 'Prune LFS'
+  refspecRoutes.g23.lfsLocks -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g23.lfsLocks 'Offer LFS locks'
+  refspecRoutes.g23.lfsLocks -[implementedBy]-> refspecApp.commands 'Handle LFS locks'
+  sourcegitRoutes.g23.lfsLocks -[correspondsTo]-> refspecRoutes.g23.lfsLocks 'LFS locks'
+  refspecRoutes.g23.fileLock -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g23.fileLock 'Offer Lock a file'
+  refspecRoutes.g23.fileLock -[implementedBy]-> refspecApp.workPage 'Handle Lock a file'
+  sourcegitRoutes.g23.fileLock -[correspondsTo]-> refspecRoutes.g23.fileLock 'Lock a file'
+  refspecRoutes.g23.fileUnlock -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g23.fileUnlock 'Offer Unlock a file'
+  refspecRoutes.g23.fileUnlock -[implementedBy]-> refspecApp.commands 'Handle Unlock a file'
+  sourcegitRoutes.g23.fileUnlock -[correspondsTo]-> refspecRoutes.g23.fileUnlock 'Unlock a file'
+
+  sourcegitRoutes.g23 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g23 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g23 -[correspondsTo]-> refspecRoutes.g23 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes23 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Large File Storage'
+    include sourcegit.lfs, sourcegitRoutes.g23.*, refspecApp.commands,
+      refspecApp.workPage, refspecRoutes.g23.*
+    autoLayout LeftRight
+  }
+}

@@ -1,0 +1,265 @@
+model {
+  extend sourcegitRoutes {
+    g10 = component '10 · Commit composer' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      draft = component 'Compose message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.compose', 'requireIncoming composition']
+          interaction 'draft'
+          surface 'Changes'
+          gesture 'Type'
+          result 'Edit draft'
+          review 'Verified'
+          finding 'A worktree draft survives another tab and a restart. The first click after HEAD moves acknowledges the draft.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitMessageToolBox.axaml#L17'
+        }
+      }
+      template = component 'Insert message template' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.compose', 'requireIncoming composition']
+          interaction 'template'
+          surface 'Message toolbar'
+          gesture 'Click'
+          result 'Expand a named template'
+          review 'Verified'
+          finding 'Insert the saved template before the existing draft without committing.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitMessageToolBox.axaml.cs#L523'
+          inspected 'apps/refspec/src/Changes.qml'
+        }
+      }
+      conventional = component 'Conventional message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.compose', 'requireIncoming composition']
+          interaction 'conventional'
+          surface 'Message toolbar'
+          gesture 'Click'
+          result 'Compose structured subject'
+          review 'Verified'
+          finding 'Insert a conventional type while preserving the template and message.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitMessageToolBox.axaml#L116'
+          inspected 'apps/refspec/src/Changes.qml'
+        }
+      }
+      amend = component 'Amend' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.compose', 'requireIncoming composition']
+          interaction 'amend'
+          surface 'Composer'
+          gesture 'Click'
+          result 'Review last commit'
+          review 'Verified'
+          finding 'Review the author, staged file and replacement message, then inspect the new commit and its blob.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml#L311'
+        }
+      }
+      commit = component 'Commit staged' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.compose', 'requireIncoming composition']
+          interaction 'commit'
+          surface 'Composer'
+          gesture 'Click'
+          result 'Commit index'
+          review 'Verified'
+          finding 'Create an explicitly unsigned empty commit. Preserve the draft on a failing hook and retry once.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml#L405'
+        }
+      }
+      commitPush = component 'Commit and push' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.compose', 'requireIncoming composition']
+          interaction 'commitPush'
+          surface 'Composer'
+          gesture 'Click'
+          result 'Commit then publish'
+          review 'Verified'
+          finding 'Create a local commit before opening Push. Cancelling publication leaves the commit intact and the remote unchanged.'
+          recovery 'Keep completed commit'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml#L463'
+          inspected 'apps/refspec/src/Changes.qml'
+        }
+      }
+      historyClear = component 'Clear recent messages' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.compose', 'requireIncoming composition']
+          interaction 'historyClear'
+          surface 'Commit message menu'
+          gesture 'Click'
+          result 'Forget saved messages'
+          review 'Verified'
+          finding 'Forget the worktree message history without clearing the current draft.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitMessageToolBox.axaml.cs#L608'
+          inspected 'apps/refspec/src/Changes.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g10 = component '10 · Commit composer' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      draft = component 'Compose message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'draft'
+          surface 'Changes'
+          gesture 'Type'
+          result 'Restore a worktree draft and flag a different base commit'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L167-L179@838726bfad47233a', 'test result apps/refspec/tests/workspace.cpp#L243-L281@b8d7d5cdd35b42d1']
+        }
+      }
+      amend = component 'Amend' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'amend'
+          surface 'Composer'
+          gesture 'Click'
+          result 'Review last commit'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L423-L428@99ad78a8548d6669', 'test result apps/refspec/tests/interactions.cpp#L2351-L2354@75b7ea264c523ed6']
+        }
+      }
+      commit = component 'Commit staged' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commit'
+          surface 'Composer'
+          gesture 'Click'
+          result 'Commit index'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L417-L422@7c6dc1c01aba1528', 'test result apps/refspec/tests/interactions.cpp#L1778-L1785@62ceacbb1b038d18', 'test result apps/refspec/tests/interactions.cpp#L1830-L1838@0fadb125be89cc8e']
+        }
+      }
+      template = component 'Insert message template' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'template'
+          surface 'Commit message menu'
+          gesture 'Click'
+          result 'Expand a named template'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L191-L195@28bc2eb5003ab49e', 'test result apps/refspec/tests/workspace.cpp#L2092-L2093@8ee3b683b74a27ce']
+        }
+      }
+      conventional = component 'Conventional message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'conventional'
+          surface 'Commit message menu'
+          gesture 'Click'
+          result 'Compose structured subject'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L200-L209@8a6636f530525db4', 'test result apps/refspec/tests/workspace.cpp#L2094-L2095@a318264eadc2f917']
+        }
+      }
+      historyClear = component 'Clear recent messages' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'historyClear'
+          surface 'Message tools'
+          gesture 'Click'
+          result 'Forget saved messages'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L196-L198@040a737cbd9421fb', 'test result apps/refspec/tests/workspace.cpp#L2933-L2935@d9bd8c89ba9cb03b']
+        }
+      }
+      commitPush = component 'Commit and push' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'commitPush'
+          surface 'Commit composer'
+          gesture 'Click'
+          result 'Commit then review Push'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L236-L239@ea9fefab17e1d9dd', 'test result apps/refspec/tests/workspace.cpp#L2927-L2932@98710b22f13a859e']
+        }
+      }
+    }
+  }
+
+  sourcegit.compose -[contains]-> sourcegitRoutes.g10.draft 'Offer Compose message'
+  sourcegitRoutes.g10.draft -[implementedBy]-> sourcegit.compose 'Handle Compose message'
+  sourcegit.compose -[contains]-> sourcegitRoutes.g10.template 'Offer Insert message template'
+  sourcegitRoutes.g10.template -[implementedBy]-> sourcegit.compose 'Handle Insert message template'
+  sourcegit.compose -[contains]-> sourcegitRoutes.g10.conventional 'Offer Conventional message'
+  sourcegitRoutes.g10.conventional -[implementedBy]-> sourcegit.compose 'Handle Conventional message'
+  sourcegit.compose -[contains]-> sourcegitRoutes.g10.amend 'Offer Amend'
+  sourcegitRoutes.g10.amend -[implementedBy]-> sourcegit.compose 'Handle Amend'
+  sourcegit.compose -[contains]-> sourcegitRoutes.g10.commit 'Offer Commit staged'
+  sourcegitRoutes.g10.commit -[implementedBy]-> sourcegit.compose 'Handle Commit staged'
+  sourcegit.compose -[contains]-> sourcegitRoutes.g10.commitPush 'Offer Commit and push'
+  sourcegitRoutes.g10.commitPush -[implementedBy]-> sourcegit.compose 'Handle Commit and push'
+  sourcegit.compose -[contains]-> sourcegitRoutes.g10.historyClear 'Offer Clear recent messages'
+  sourcegitRoutes.g10.historyClear -[implementedBy]-> sourcegit.compose 'Handle Clear recent messages'
+  refspecRoutes.g10.draft -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g10.draft 'Offer Compose message'
+  refspecRoutes.g10.draft -[implementedBy]-> refspecApp.workPage 'Handle Compose message'
+  sourcegitRoutes.g10.draft -[correspondsTo]-> refspecRoutes.g10.draft 'Compose message'
+  refspecRoutes.g10.amend -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g10.amend 'Offer Amend'
+  refspecRoutes.g10.amend -[implementedBy]-> refspecApp.commands 'Handle Amend'
+  sourcegitRoutes.g10.amend -[correspondsTo]-> refspecRoutes.g10.amend 'Amend'
+  refspecRoutes.g10.commit -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g10.commit 'Offer Commit staged'
+  refspecRoutes.g10.commit -[implementedBy]-> refspecApp.commands 'Handle Commit staged'
+  sourcegitRoutes.g10.commit -[correspondsTo]-> refspecRoutes.g10.commit 'Commit staged'
+  refspecRoutes.g10.template -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g10.template 'Offer Insert message template'
+  refspecRoutes.g10.template -[implementedBy]-> refspecApp.workPage 'Handle Insert message template'
+  sourcegitRoutes.g10.template -[correspondsTo]-> refspecRoutes.g10.template 'Insert message template'
+  refspecRoutes.g10.conventional -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g10.conventional 'Offer Conventional message'
+  refspecRoutes.g10.conventional -[implementedBy]-> refspecApp.workPage 'Handle Conventional message'
+  sourcegitRoutes.g10.conventional -[correspondsTo]-> refspecRoutes.g10.conventional 'Conventional message'
+  refspecRoutes.g10.historyClear -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g10.historyClear 'Offer Clear recent messages'
+  refspecRoutes.g10.historyClear -[implementedBy]-> refspecApp.workPage 'Handle Clear recent messages'
+  sourcegitRoutes.g10.historyClear -[correspondsTo]-> refspecRoutes.g10.historyClear 'Clear recent messages'
+  refspecRoutes.g10.commitPush -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g10.commitPush 'Offer Commit and push'
+  refspecRoutes.g10.commitPush -[implementedBy]-> refspecApp.workPage 'Handle Commit and push'
+  sourcegitRoutes.g10.commitPush -[correspondsTo]-> refspecRoutes.g10.commitPush 'Commit and push'
+
+  sourcegitRoutes.g10 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g10 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g10 -[correspondsTo]-> refspecRoutes.g10 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes10 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Commit composer'
+    include sourcegit.compose, sourcegitRoutes.g10.*, refspecApp.commands,
+      refspecApp.workPage, refspecRoutes.g10.*
+    autoLayout LeftRight
+  }
+}

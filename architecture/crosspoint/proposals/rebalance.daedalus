@@ -1,0 +1,362 @@
+diff crosspointRebalance 'Crosspoint UX rebalance' {
+  description 'Review all controls after the G502 X LIGHTSPEED, PRO X TKL and PRO X 2 milestone. Organize the hub around peripherals, their capabilities and their shared profiles. Use G HUB as evidence for Logitech devices. Keep external companion software outside the hub.'
+  add {
+    crosspointReview = system 'Proposed control behavior' {
+      #proposed #perspective-ux
+      capabilities = component 'Device capabilities' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          reference 'apps/crosspoint/src/devices.cpp' milestone 'goal:crosspoint-three-devices' audit 'goal:crosspoint-ux-rebalance'
+          identity 'A provider identifies the physical unit across transports. Keep the stable owner, attachment generation and route separate. Preserve existing profile IDs and saved access. Match evidence to the opened endpoint again before control.'
+          operations 'Resolve every read, subscription, temporary change and persistent write separately. Distinguish an absent capability from a sleeping unit, pending reply, conflict or denied access. Never require a full product match for an independently verified battery reading.'
+          consumers 'Share the operation results between resident, editor, tray, CLI and MCP. Derive labels, controls and pages from them. Changing a label, locale or page order must leave identity, wake behavior and protocol selection unchanged.'
+          interaction 'select-capability' surface 'Device, receiver and profile navigation in every window size'
+          gesture 'Choose a peripheral and edit a supported function. Select games through profiles, assignments or lighting sources.'
+          guard 'Resolve manufacturer, model, connection and reported capabilities before offering a hardware action. Distinguish disconnected and permission states. Omit unsupported functions.'
+          result 'Reflow the workspace at stable logical control sizes. Preserve selection, drafts and state paths across variable device, slot, channel and layer counts.'
+          recovery 'On loss or replacement stop pending output. Never transfer access or a pending edit to another unit, even one with the same product ID.'
+          verification 'Walk through shared receivers, two brands of mouse with distinct DPI ranges, analog keys, pedals and lighting zones. Verify a game switch preserves device-specific overrides and skips unavailable functions.'
+        }
+      }
+      workspace = component 'Adaptive peripheral editor' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          shell 'apps/crosspoint/src/Main.qml' selector 'apps/crosspoint/src/Fascia.qml' inspector 'apps/crosspoint/src/ProfilePanel.qml'
+          current 'The main and tool windows now work in logical pixels and move one inspector between compact, side and lower layouts. The session reads the panel catalog and available services separately. Main resolves each editor from its class and required panels. The remaining review includes the internal layout of each task, transient surface and repeated control.'
+          interaction 'arrange-device-tools' surface 'Main editor, the current instrument, persistent tool windows and their transient menus'
+          guidance 'Use the guard that prevents an action to explain the next step. A disabled control can still receive hover. Keep an inline reason visible where keyboard navigation skips the control. Do not cover that reason with a tooltip. Treat a hint suppressed by an active menu or a fully legible label separately from missing help.'
+          drafts 'Distinguish an unchanged edit, a validation error, an owner change and temporary activity. Show which condition currently prevents saving. When the condition clears, restore the ordinary action hint on the same control without moving the pointer or submitting the draft.'
+          gesture 'Select a unit and a task. Resize, maximize, enter fullscreen and restore. Open the same task from a collapsed branch or a docked inspector.'
+          search 'Keep keyboard focus in search while moving through results. Resolve the cursor against the current filtered model, including rows created on demand. Separate preview, choice and publication. A category opens its exact membership with a visible way back to all commands.'
+          copy 'For a shared macro, default to the current application. Searching changes the visible candidates only. Retain an explicit choice through filtering and show when it is hidden. Make it visible again or choose a visible target before saving. Treat the first application as a valid destination. Use the same safeguards on the source macro before linking, editing or deleting.'
+          targets 'Keep the source and destination of an assignment reachable together. For game shortcuts, pair the current keyboard with the command list. Preserve filter, category and candidate keys through resize. Only the explicit add or remap action changes a binding. Suspend color picking and clearing on this board until the operator returns to lighting.'
+          guard 'Resolve by stable unit, profile, operation and field. Match a specialized editor only when its input contract is supported. A charge observation has no control surface. Never substitute another instrument for an unknown class.'
+          narrow 'Reserve space for the active task and its response. Collapse the inspector behind its existing action. Keep the target and active profile readable. Scroll the task where its minimum size exceeds available space.'
+          wide 'Dock the same inspector when the task and inspector both fit. Expose additional rows, related controls or comparison panes where useful. Keep labels, hit targets and key travel at the desktop scale. Size diagrams separately.'
+          tall 'Grow the visible list, table or graph before adding gaps. Keep related actions near their values. Keep confirmation, cancellation and errors reachable with the keyboard.'
+          result 'Retain selection, local drafts, focus and the item at the scroll anchor when the layout changes. Keep the same owner and pending request across reflow. Reanchor transient choices. Give sustained tools their own window.'
+          recovery 'If a control disappears, restore focus to its nearest available parent. Revalidate attachment and permission before applying a pending edit. Never resend a command in response to a resize or replug.'
+          verification 'Compare the same task at minimum, ordinary, wide, tall, maximized, fullscreen and restored sizes in both directions at normal and fractional scale. Verify stable hit regions and keyboard order.'
+        }
+      }
+      extensions = component 'Additional devices and applications' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          devices 'apps/crosspoint/src/devices.cppm' services 'apps/crosspoint/src/hardware.cppm' applications 'apps/crosspoint/src/gamestate.cppm'
+          interaction 'discover-supported-actions' surface 'Device selector, task list, profile settings, game integrations and permissions'
+          gesture 'Select a second unit or choose an integration. Follow its current activity and local changes into the relevant task.'
+          guard 'A shared product number, receiver slot or label never merges owners. Check each service and range separately. Preserve a saved value outside the current range without sending it or silently rewriting it.'
+          result 'A compatible product reuses supported tasks. A new protocol supplies a provider and its own controls for confirmed services. A new editor can join the same task list without changing how profiles, navigation or the inspector work.'
+          receiver 'Two units behind a receiver share receiver settings only. Changing a slot invalidates the old attachment. A reading without a verified unit remains informational.'
+          range 'Two mice with different sensitivity ranges use their own stage limits and increments. A device with no stage control has no stage editor. A read-only report never supplies a writable range.'
+          parts 'A wheel and pedals can expose separate axes in the same editor. A keyboard can expose per-key travel or zone lighting alongside its regular keys. Scope selection and calibration drafts by unit and part. Keep unrelated actions available during a failed read.'
+          events 'A native game supplies scenes, options, commands and a decoder. Give each game a permission row and a stable identity. Route confirmed events only to eligible outputs. Other event transports need their own acquisition and revocation contract.'
+          access 'Test game access with an active sibling profile, a second application, two keyboards and an old activity report. Distinguish the application grant, incoming data, and delivery to the selected device. Preserve all three distinctions for new integration types.'
+          recovery 'Reconnect the same unit to resume eligible state. A different unit starts with its own grants. On source expiry clear only its temporary effect and return to the active profile. Keep disconnected settings discoverable.'
+        }
+      }
+      navigation = component 'Active and customized descendants' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          reference 'apps/refspec/src/Key.qml' light 'apps/refspec/src/Indicator.qml'
+          profile 'apps/crosspoint/src/Session.qml' classification 'apps/crosspoint/src/panels.cpp' resident 'apps/crosspoint/src/output.cpp'
+          identity 'Address a setting by its actual owner, operation and stable part or field. Include the layer, application or effect when it changes the meaning. Multiple controls can lead to one setting. Resolve each path without relying on a control being instantiated.'
+          ownership 'Use explicit membership in the edited profile for its local changes. Keep a hidden override visible in Changes. Name the effective owner separately if a lock or shared setting directs the next edit elsewhere.'
+          activity 'Use current evidence for the relevant output owner and attachment. A preview, access grant, requested value, highlighted choice or in-flight request cannot confirm activity. Explain a paused or unconfirmed result at the affected operation.'
+          routing 'Give General and Active the same explanation of Follow games. Preserve the requested switch while saving. Separate an unsaved edit, an outstanding service update, missing KWin and a confirmed listener. A pin takes precedence without changing the switch. Retain the reported active name until a new report arrives.'
+          routingChecks 'Change the preference from each entry point with and without a pin. Include a failed write, retry, a late report after a second edit, loss of the service or compositor, and unpinning after the foreground application changed. Check the distinction between built-in events and LED SDK focus requirements.'
+          choices 'Bind each open menu to what accepting a row would edit. Device power follows the unit. A profile field follows the unit, edited profile, lock owner and setting. A draft can have a second target such as a frame or macro step. Navigation and palette choices have their own scope.'
+          choiceChecks 'With identical labels and a matching current index, replace the target before accepting the highlighted row. Discard the old choice without writing. A battery update for the same unit must preserve the menu and cursor.'
+          aggregation 'For each fact, a parent is lit if any descendant has that fact. Count each setting once per branch even when reachable through several paths. Include dormant custom settings. A device or game integration registers its own leaves independently of the current layout.'
+          verification 'Exercise neither, either and both indicators. Clear one sibling, reveal a folded branch, switch the active profile, reconnect through another transport and discard a late acknowledgement. Repeat in compact and docked views.'
+          interaction 'trace-control-state' surface 'All navigation levels, including folded sections, page selectors and nested choices'
+          gesture 'Follow the two upper-edge indicators down to the active feature or the exact override. Inspect their meaning by focus or hover.'
+          guard 'Keep navigation selection separate. Identify the edited profile and owner. An explicit keep counts even at the inherited value. Saved access alone cannot light the active indicator.'
+          result 'Aggregate active and customized descendants independently, even when controls are hidden or unloaded. Prototype two square lamps with distinct colors, positions and accessible descriptions.'
+          recovery 'Clearing the final local override extinguishes only the affected path. Preserve sibling indicators, active inherited settings and dormant custom values. Recompute on switching, lock changes and reconnect.'
+        }
+      }
+      edits = component 'Direct profile adjustments' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          reference 'apps/crosspoint/src/Main.qml' pointer 'apps/crosspoint/src/Pointer.qml' profile 'apps/crosspoint/src/Session.qml' output 'apps/crosspoint/src/output.cpp'
+          interaction 'adjust-active-setting' surface 'Sensitivity, key colors and other reversible profile controls'
+          gesture 'Change a DPI stage, color or effect in the profile that controls the device. No separate start switch or confirmation for ordinary adjustments.'
+          guard 'Check the actual owner, active profile, connection and reported capabilities. Save an inactive edit without changing current output. Distinguish preview, inherited values, device defaults and explicitly disabled effects.'
+          result 'Apply the effective change directly. Indicate a pending or failed change inline. Preserve deliberate choices across switching, reconnect and restart.'
+          recovery 'Undo or return to inherited settings. Preserve an explicit way to return control to the device. Explain an unavailable OS permission once at the blocked action.'
+          retry 'Check both the saved request and the current resident report. Release and Retry have different lifetimes. Keep release available if the original device leaves. Drop a held Retry when the active profile, request or attachment changes, including a switch away and back. An unrelated battery refresh may keep the offer.'
+          verification 'Trace G HUB first launch, hardware defaults, application control and onboard mode separately for each link. Compare opening without edits, changing one color or speed, switching games, restoring the device and restarting. Check that ordinary edits generate no redundant prompts.'
+          headset 'Switch profiles while a speaker sweep is running and while reviewing voice input. Keep edits and the private mic test available. Withdraw stale tests, Bypass and route starts together with their activity indicators. Keep Stop available. Recovery requires another explicit request.'
+          microphone 'If one PipeWire endpoint fails, show that reason at the affected microphone control and keep working headphones available. Distinguish missing input from input mute. Refresh must never unmute an input. Use only the selected receiver reading.'
+        }
+      }
+      sensitivity = component 'Sensitivity editing and control' {
+        #perspective-ui #perspective-ux #perspective-runtime
+        metadata {
+          architectureState 'planned'
+          source 'apps/crosspoint/src/Pointer.qml' rail 'apps/crosspoint/src/DpiRail.qml' confirmation 'apps/crosspoint/src/Main.qml'
+          current 'See crosspointSensitivity for the rail and table and crosspointMouseControl for the confirmation and session lifetime. Check recovery separately from the initial grant.'
+          comparison 'G HUB classic selection updates the current and default speed. The keyboard slider handler adjusts the selected marker or removes it. A device in onboard mode has a separate, dismissible switch to host control. See ghub:mouse.'
+          interaction 'review-mouse-control' surface 'Sensitivity rail, presets, table, software control and applied report rate'
+          gesture 'Move the selected marker with the keyboard or pointer. Give keyboard focus a visible target and show the speed. Keep Default and Shift attached to the intended speed. Use an explicit action to authorize buttons and rate for the session.'
+          guard 'Respect the sensor increment, boundaries and existing stages. Protect Shift and the final stage. Keep a repeat from deleting a second speed. Verify the source, device, attachment and active profile before enabling control. Withdraw a stale review even when the same target later returns.'
+          approval 'Offer a revision for a confirmed DPI session. Opening the review observes the screen lock without capturing buttons. Require the same revision at the tray before starting control. Invalidate it on loss of the reading, a changed attachment or active profile. Release the review watch on close. A granted session has a separate lifetime.'
+          result 'A speed edit and a held speed trial have different lifetimes. Neither authorizes button capture. Name the affected mouse and profile. Show the reported rate independently of the saved one. An unavailable rate must leave usable buttons available.'
+          recovery 'Cancel a gesture with Escape or a context change. Confirm separately from the requester and return focus after cancellation. Report conflict or missing restoration evidence without asserting a successful restore.'
+        }
+      }
+      assignmentAccess = component 'Assignment activation and recovery' {
+        #perspective-ux #perspective-runtime #perspective-data
+        metadata {
+          architectureState 'planned'
+          control 'apps/crosspoint/src/Assignments.qml' permission 'apps/crosspoint/src/desk.cpp'
+          observation 'apps/crosspoint/src/routes_p.cppm' navigation 'apps/crosspoint/src/Session.qml'
+          current 'See crosspointAssignments for the implemented request, confirmation and recovery sequence. Check grant persistence, invocation and actual key delivery separately.'
+          comparison 'See ghubDeviceSettings and ghub.functionKeys for the Fn-dependent assignment route. G HUB protects a move of G-Shift separately from an ordinary binding edit. The Linux takeover and release of the complete row require their own recovery model.'
+          interaction 'review-assignment-access' surface 'Assignment status, access, confirmation, stop, retry and offline device permissions'
+          gesture 'Save an action without acquiring the row. If access is needed, review the affected keyboard and scope. Confirm at a distinct target. Keep existing permission easy to stop and never ask again for a profile change.'
+          guard 'Separate access saved on disk, the current assignment owner, host inversion, diversion and delivery. Do not substitute a mouse grant or text access. A repeated click or held key at the first target cannot confirm. Dismiss on a change to the reviewed device, attachment, profile, source or effective mapping.'
+          result 'Follow the active profile or lock owner without losing the editing context. Keep the selected slot, layer and held-state indicators. Explain missing Fn eligibility at the point of use. An idle assignment grant alone cannot light an activity indicator.'
+          recovery 'Escape cancels the review before closing the workspace. Support explicit retry for delivery failure. Stop remains possible on loss of connection. Distinguish failed storage and failed release from a successful stop. Recheck G-Shift, mouse slots, Profile Cycle, undo and macros independently.'
+        }
+      }
+      functionObservation = component 'Current host Fn observation' {
+        #perspective-runtime #perspective-implementation #perspective-data
+        metadata {
+          architectureState 'planned'
+          entry 'apps/crosspoint/src/output.cpp' operations 'apps/crosspoint/src/keycontrols_p.cppm'
+          reports 'apps/crosspoint/src/fnrow.cpp' assignments 'apps/crosspoint/src/routes_p.cppm'
+          current 'See crosspointFunctionRow for the implemented observation and revision check. The assignment owner independently monitors a granted programmable row. Its invalidation can retire an earlier preview.'
+          boundary 'Scope an editor observation to the identified keyboard, attachment, host and opening. Share the verified listener lifecycle with the switch task where possible. Keep decoding and invalidation specific to each feature. A 40A3 observation never grants 8010 diversion, changes the block map or issues a corrective write.'
+          ordering 'Distinguish acquisition, invalidation, a change with an expected prior reading and final readback. Supply an explicit outcome even on a stale request. Compare the hardware state at the worker before dispatch. Never repeat SET. An event during a pending write cannot prove success.'
+          verification 'Test a changed host, an unrelated assignment report, invalidation between preview and Apply, lock, screen resume, opening a different task, a lost acknowledgement and a readback from a replacement attachment. Use synthetic reports first.'
+        }
+      }
+      functionChoice = component 'Function row and assignment access' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          entry 'apps/crosspoint/src/FunctionRow.qml' assignment 'apps/crosspoint/src/Assignments.qml' preview 'apps/crosspoint/src/DeviceStatus.qml'
+          current 'See crosspointFunctionRow for the two editor entries and the separate inspection snapshot. Exact visibility of both original selectors on the target model remains unconfirmed.'
+          interaction 'review-function-row' surface 'Keys, Fn row, assignment selector and device status'
+          gesture 'Inspect Press alone and With Fn before changing the host setting. Return to the invoking control and preserve the selected layer and slot.'
+          guard 'Check the original assignment selector and device settings independently. Distinguish supported controls from actual host state, stored assignments and a running assignment owner.'
+          result 'Show the last confirmed host setting separately from a preview. Report exactly which actions use Fn. Keep device choices outside profile overrides.'
+          recovery 'Expire stale previews and offer Refresh without waiting for an unrelated busy transition. A missing reply leaves the last change unconfirmed and never starts an automatic retry.'
+        }
+      }
+      switchObservation = component 'Physical Game Mode observation' {
+        #perspective-runtime #perspective-implementation #perspective-data
+        metadata {
+          architectureState 'planned'
+          entry 'apps/crosspoint/src/output.cpp' protocol 'apps/crosspoint/src/gamemode.cpp' commands 'apps/crosspoint/src/keycontrols_p.cppm'
+          precedent 'apps/crosspoint/src/routes_p.cppm'
+          current 'See crosspointGameMode and crosspoint.code.scheduler for the scoped observer. Unsolicited event delivery remains to be checked separately on each transport.'
+          boundary 'Observe on demand for a visible keyboard task. Resolve the current unit, endpoint, target and feature version before opening a passive listener. Keep observations separate from assignment ownership and permission to replace the block list. A read or event must never schedule a write.'
+          ordering 'Retain events during the initial worker read on a separate descriptor. Reconcile in arrival order for this attachment only. Use a nonblocking notifier, never a recurring query. Ignore responses to commands, unrelated controls and foreign child packets.'
+          recovery 'Discard late events and expire the reading on handoff, suspend, stale target or loss. Reopen only on fresh demand or attachment. If delivery is unproven keep the manual timestamp and refresh action. No polling while the editor is closed.'
+          verification 'Match the original parser on synthetic flags. Exercise missing flags, unrelated events, events during a read, disconnect, reconnect and idle cost. Confirm actual unsolicited delivery separately over cable and radio before claiming continuous state.'
+        }
+      }
+      blockSelection = component 'Game Mode selection and status' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          entry 'apps/crosspoint/src/GameMode.qml' board 'apps/crosspoint/src/Board.qml' presets 'apps/crosspoint/src/Presets.qml'
+          current 'See crosspointGameMode for the implemented task and review boundaries. Keep comparison with the original preset picker separate from Crosspoint profile ownership.'
+          interaction 'review-game-mode-controls' surface 'Keyboard task, switch readout, named presets and profile controls'
+          gesture 'Choose Game Mode from Keys. Keep the board visible while editing additional blocks, applying a preset or reviewing overrides. Let arrows move between controls and Space toggle an editable key. Return focus to the prior control after the picker closes.'
+          guard 'Separate the physical switch and its lock, the profile that owns the map and the last acknowledged replacement. Make fixed, unavailable, allowed and optionally blocked keys distinct, including round buttons. Eligibility comes from the layout and control table. Preserve the explicit replacement boundary where the previous list cannot be read back.'
+          result 'Keep the editor in the existing workspace and adapt to available height and width. Retain independent per-key inheritance and intentional allows. Explain preset copies when applying one, keep the original available and make restoring the opening map possible.'
+          recovery 'On loss show when the last sample was read or clear it. Retain local edits and the current keyboard identity. Keep Refresh and Stop sync accessible. A stale physical observation cannot resolve an outstanding write.'
+        }
+      }
+      referenceCapture = component 'Temporary monitor reference' {
+        #perspective-implementation #perspective-runtime #perspective-data
+        metadata {
+          architectureState 'planned'
+          entry 'apps/crosspoint/src/SamplerEditor.qml' draft 'apps/crosspoint/src/LightingWindow.qml'
+          host 'apps/crosspoint/src/desk.cpp' jobs 'apps/crosspoint/src/reference.cpp'
+          current 'The editor and resident now have independent portal sessions. See crosspointSampler for the implemented workflow. Verify physical display and keyboard color separately.'
+          portal 'apps/crosspoint/src/portal.cpp' capture 'apps/crosspoint/src/screencast.cpp'
+          boundary 'Editor-owned and independent of the resident lighting owner. Reuse the restricted single-monitor transport in crosspoint_portals. Never request live lighting for an editor picture or deliver pictures through the tray bus.'
+          lifecycle 'Use the same latest-request rule as the local file picker. A new source, replaced or closed draft, screen lock, disconnect or expired request cancels pending work. Check ownership again on delivery. On a complete frame release the grant before preparing the image off the UI thread. Ignore partial, late and superseded results.'
+          data 'Bound the still to the editor display budget. Use the normalized region coordinates for both display and reduced sampling. Keep the previous picture on failure. Clear captured pixels on draft release or lock. Only region definitions and stable lamp identities may enter profile edits.'
+          verification 'Private portal and disposable PipeWire source. Check cancellation before selection, first-frame completion, delayed delivery, late source loss, wrong monitor rejection, lock and exit. Verify no image reaches storage or the resident. Retain live output when the draft picture changes.'
+        }
+      }
+      effects = component 'Profile effect choice' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'planned'
+          reference 'apps/crosspoint/src/Typing.qml' inheritance 'apps/crosspoint/src/Session.qml'
+          samplerEditor 'apps/crosspoint/src/SamplerEditor.qml' samplerArea 'apps/crosspoint/src/SampleArea.qml'
+          samplerReview 'Distinguish an editor reference picture from live monitor sharing. Let the editor explicitly request a single still from a chosen monitor as an alternative to a sample or local picture. Keep it in memory only. Cancel or failure leaves the current picture, draft and live lighting in place. Release the temporary grant after one usable frame, interruption or exit. Invalidate late results and do not expose desktop images to profile storage, the tray or other clients.'
+          samplerRegions 'Keep the image and list linked on hover and keyboard focus without changing selection. Preserve region IDs, keys and normalized geometry across resize, reorder, rename and draft recovery. Check indicator paths for regions, boost, smoothing, paint and live sharing separately.'
+          visualizer 'apps/crosspoint/src/Visualizer.qml' palette 'apps/crosspoint/src/Keyboard.qml' spectrum 'apps/crosspoint/src/visualizer.cpp'
+          visualizerModes 'Separate Fixed bar color from Reactive low and high. Remember each palette through mode switches. Keep background and peak settings shared across modes. Use the device gradient without offering nonexistent stops. Preserve previously stored colors, explicit keeps and sparse inheritance through loading, backup, inspection and undo.'
+          visualizerNavigation 'Follow active and custom indicators through Effects to Bars, Gain, EQ, Peak and each color. Include dormant edits. Distinguish Auto gain from a retained manual value and hidden peaks from a retained threshold. Identify the owner before applying or clearing a color.'
+          visualizerAccess 'Label the drawing as synthetic. Separate device playback permission from profile settings and confirmed monitor use. Keep revocation reachable when switching to another effect. Check silence, sink changes, lock, power, paint, active game colors, lost access and return from suspension without sampling for the editor.'
+          optionReview 'Anchor the options entirely above or below the opening key. Use the larger side for a long list and keep navigation independent of the accepted value. On a change of target, available options or accepted selection, cancel without delivering an old index. Check the same control inside an existing panel.'
+          groupReview 'Use the selected effect and the current connection capabilities for a new member. Stage changes by unit. Keep an unavailable saved member removable and require reconnection for a new one. Do not inherit permissions or transfer profile locks when sharing an effect. Distinguish a pending change from current membership. Check the same unit and owner again before writing.'
+          animationReview 'Trace composition, frame movements and timing from the selected frame through the timeline, key drawing and effect renderer. Distinguish a saved collection entry, a private draft and an applied profile. Preserve the frame and draft when dismissing a menu or resolving a failed save. Keep keyboard gestures local to the focused control. Check the entire timeline at the minimum width and with long sequences.'
+          frameEditing 'Append a default frame independently of brush color. Use Fill frame for a uniform brush color. Keep Duplicate and Paste at the insertion point. Moving an identical frame still moves the selection, without adding a false undo entry.'
+          animationPreview 'Start the viewer at the selected frame. Use the resident lighting owner for temporary keyboard output, limited to the original connected keyboard with existing access. Indicate the actual destination. Keep unsupported or unavailable hardware on the drawing. Preview must leave the profile, group, access and onboard configuration intact.'
+          animationRecovery 'Check stop, window close, editor loss, competing output, device handoff, revoked access and game or profile change. Terminate any device preview before another owner takes over. Resume the current eligible output without replaying an old draft or stale captured colors. Reject late messages and retain an unsaved draft for review when the editor is still open.'
+          resolution 'apps/crosspoint/src/profiles.cpp' output 'apps/crosspoint/src/effects.cpp' inspection 'apps/crosspoint/src/inspectfields_p.cppm'
+          timing 'Keep ordinary cycles, Starlight fades, host typing durations and firmware Ripple steps independent. Expose the full reference cycle range through 20000 ms without changing existing short periods on open. A slider must keep the same range while a value crosses one second.'
+          roundTrip 'Check cycle limits in the editor, backup validator, profile inspector, shared clock, host renderer, device encoder and onboard reader. Compare Breathing, Cycle and Wave at 1000, 10000, 10100 and 20000 ms against ghub.colors. Test Starlight, Echo and firmware Ripple separately. Keep physical timing claims separate from protocol fixtures.'
+          interaction 'select-reaction' surface 'Typing effect selector in the profile. Device access remains separate.'
+          gesture 'Choose Off, Echo or Ripple directly. Revisit each effect to edit its own colors and timing.'
+          guard 'Use one explicit effect choice without an extra application prompt or per-profile live switch. Check device identity and system access. Do not grant input on import, preview or a palette edit.'
+          result 'Keep separate per-effect values and inheritance. Apply the chosen reaction and its lighting together for the active profile. Editing another profile leaves current output intact.'
+          ownership 'Select one reaction per keyboard and profile. Keep press color, resting color and duration for each reaction, including dormant overrides. Keep the firmware background effect and its timing independent of the host typing wave.'
+          verification 'Set distinct Echo and Ripple colors and timing. Switch through Off and restart. Compare the editor, profile inspection and resident output. Clear one setting, then repeat under a lighting lock and after unlocking.'
+          recovery 'Off stops the reaction without erasing its settings. Report a missing device or unavailable permission inline. Allow independent device-wide revocation.'
+        }
+      }
+    }
+    crosspoint.console -[communicatesWith]-> crosspointReview.capabilities 'Select a target and resolve its supported workflows'
+    crosspointReview.capabilities -[communicatesWith]-> crosspointReview.extensions 'Offer only confirmed operations and limits'
+    crosspoint.gameSources -[communicatesWith]-> crosspointReview.extensions 'Supply supported application actions and their permissions'
+    crosspointReview.extensions -[communicatesWith]-> crosspointReview.navigation 'Register tasks and leaves by owner and function'
+    crosspointReview.navigation -[transitionsTo]-> crosspointReview.workspace 'Open the selected task without creating a second owner'
+    crosspointReview.workspace -[communicatesWith]-> crosspoint.inspector 'Share the selected field and its inheritance state'
+    crosspoint.roster -[communicatesWith]-> crosspointReview.capabilities 'Match a physical unit and transport to supported operations and ranges'
+    crosspointReview.capabilities -[communicatesWith]-> crosspointReview.navigation 'Provide the available branches and their owners'
+    crosspoint.console -[communicatesWith]-> crosspointReview.navigation 'Resolve the active and editing contexts'
+    crosspoint.session -[communicatesWith]-> crosspointReview.navigation 'Publish explicit ownership and inheritance'
+    crosspoint.output -[communicatesWith]-> crosspointReview.navigation 'Report actual running state separately'
+    crosspointReview.capabilities -[communicatesWith]-> crosspointReview.edits 'Resolve the target and supported adjustment'
+    crosspointReview.edits -[communicatesWith]-> crosspoint.session 'Save the chosen setting under the correct owner'
+    crosspoint.output -[communicatesWith]-> crosspointReview.edits 'Report confirmation, interruption or recovery in place'
+    crosspointReview.navigation -[communicatesWith]-> crosspointReview.effects 'Follow a marked branch to the setting'
+    crosspointReview.effects -[communicatesWith]-> crosspoint.session 'Remember the choice and each effect independently'
+    crosspoint.session -[communicatesWith]-> crosspointReview.effects 'Resolve each effect against its own defaults and lighting owner'
+    crosspointReview.effects -[communicatesWith]-> crosspoint.editor 'Resolve the device and apply direct intent'
+    crosspoint.mouse -[transitionsTo]-> crosspointReview.sensitivity 'Adjust one speed or review mouse control'
+    crosspointReview.sensitivity -[communicatesWith]-> crosspoint.session 'Save the speed and roles for the edited owner'
+    crosspointReview.sensitivity -[communicatesWith]-> crosspoint.editor 'Approve software control for the reviewed target'
+    crosspoint.output -[communicatesWith]-> crosspointReview.sensitivity 'Report actual speed, capabilities, interval and recovery'
+    crosspoint.assignments -[transitionsTo]-> crosspointReview.assignmentAccess 'Review the keyboard and scope of the persistent grant'
+    crosspointReview.assignmentAccess -[communicatesWith]-> crosspointReview.functionObservation 'Read host eligibility independently of diversion'
+    crosspointReview.assignmentAccess -[communicatesWith]-> crosspoint.editor 'Confirm or revoke assignment access'
+    crosspoint.actions -[communicatesWith]-> crosspointReview.assignmentAccess 'Report actual control or a specific recovery step'
+    crosspoint.keyboard -[transitionsTo]-> crosspointReview.functionChoice 'Inspect the current host from Keys'
+    crosspoint.assignments -[transitionsTo]-> crosspointReview.functionChoice 'Preserve the selected slot and layer'
+    crosspointReview.functionChoice -[communicatesWith]-> crosspointReview.functionObservation 'Request a reading or an explicit change with a current preview'
+    crosspointReview.functionObservation -[communicatesWith]-> crosspointReview.functionChoice 'Confirm the host and reading or explain why it expired'
+    crosspointReview.functionChoice -[transitionsTo]-> crosspoint.assignments 'Return focus to the selector'
+    crosspoint.keyboard -[transitionsTo]-> crosspointReview.blockSelection 'Open a responsive key map'
+    crosspointReview.blockSelection -[communicatesWith]-> crosspointReview.switchObservation 'Observe the selected keyboard while needed'
+    crosspointReview.switchObservation -[communicatesWith]-> crosspointReview.blockSelection 'Publish switch and lock, freshness and loss'
+    crosspointReview.blockSelection -[communicatesWith]-> crosspoint.session 'Edit per-key overrides in the owning profile'
+    crosspointReview.blockSelection -[communicatesWith]-> crosspoint.switchMap 'Keep synchronization a separate explicit operation'
+    crosspoint.sampler -[communicatesWith]-> crosspointReview.referenceCapture 'Request or cancel a single reference for this draft'
+    crosspointReview.referenceCapture -[communicatesWith]-> crosspoint.sampler 'Deliver only a still for the current request or a recoverable error'
+  }
+  views {
+    dynamic view crosspointSensitivityReview {
+      #perspective-ux #perspective-runtime
+      title 'Proposed sensitivity editing and software control review'
+      crosspoint.mouse -> crosspointReview.sensitivity 'Choose a speed or adjust its value'
+      crosspointReview.sensitivity -> crosspoint.session 'Preserve the roles in a single profile edit'
+      crosspoint.session -> crosspoint.local 'Commit the selected source only'
+      crosspointReview.sensitivity -> crosspoint.editor 'Review buttons and rate separately from DPI'
+      crosspoint.owner -> crosspoint.editor 'Identify the confirmed mouse reading and observe the screen during review'
+      crosspoint.editor -> crosspoint.owner 'Return the reviewed revision once. Reject stale, locked or suspended requests'
+      crosspoint.owner -> crosspoint.output 'Apply only the current profile and locks'
+      crosspoint.output -> crosspoint.software 'Check identity, map and supported intervals'
+      crosspoint.software -> crosspoint.output 'Confirm delivery or report recovery'
+      crosspoint.output -> crosspointReview.sensitivity 'Keep applied and saved values distinct'
+    }
+    dynamic view crosspointAssignmentAccessReview {
+      #perspective-ux #perspective-runtime
+      title 'Proposed keyboard assignment access and recovery'
+      crosspoint.assignments -> crosspointReview.assignmentAccess 'Inspect the target while retaining the selected action'
+      crosspointReview.assignmentAccess -> crosspointReview.functionObservation 'Resolve this host without changing it'
+      crosspointReview.assignmentAccess -> crosspoint.editor 'Request only the reviewed keyboard permission'
+      crosspoint.editor -> crosspoint.owner 'Deliver a saved change'
+      crosspoint.owner -> crosspoint.output 'Resolve the active owner and device access'
+      crosspoint.output -> crosspoint.actions 'Check the row before taking control or releasing it'
+      crosspoint.actions -> crosspointReview.assignmentAccess 'Distinguish ready, inactive, waiting, failed or released'
+    }
+    dynamic view crosspointFunctionRowReview {
+      #perspective-ux #perspective-runtime
+      title 'Proposed Fn review from Keys or Assignments'
+      crosspoint.keyboard -> crosspointReview.functionChoice 'Inspect the Fn row from the keyboard'
+      crosspoint.assignments -> crosspointReview.functionChoice 'Alternatively inspect from a selected assignment'
+      crosspointReview.functionChoice -> crosspointReview.functionObservation 'Observe the current host without taking over F keys'
+      crosspointReview.functionObservation -> crosspointReview.functionChoice 'Display a confirmed reading, the device default or Refresh'
+      crosspointReview.functionChoice -> crosspointReview.functionObservation 'Only after Apply, recheck the reviewed state before one SET'
+      crosspointReview.functionObservation -> crosspointReview.functionChoice 'Confirm by readback or show the failed change'
+      crosspointReview.functionChoice -> crosspoint.assignments 'Restore the invoking slot and show its separate assignment status'
+    }
+    dynamic view crosspointGameModeReview {
+      #perspective-ux #perspective-runtime
+      title 'Proposed independent Game Mode observation and editing'
+      crosspoint.keyboard -> crosspointReview.blockSelection 'Open the task for this unit and profile'
+      crosspointReview.blockSelection -> crosspointReview.switchObservation 'Request a fresh observation independently of map sync'
+      crosspointReview.switchObservation -> crosspointReview.blockSelection 'Show only a current observation or a labeled last check'
+      crosspointReview.blockSelection -> crosspoint.session 'Choose keys or apply an independent copy of a named preset'
+      crosspointReview.blockSelection -> crosspoint.switchMap 'Only an explicit grant can replace the physical map'
+      crosspointReview.switchObservation -> crosspointReview.blockSelection 'Expire on attachment change. Offer a new check'
+    }
+    dynamic view crosspointWorkspace {
+      #perspective-ux
+      title 'Proposed task selection and resize across peripheral families'
+      crosspoint.console -> crosspointReview.capabilities 'Select the current physical unit and the edited profile'
+      crosspointReview.capabilities -> crosspointReview.extensions 'Resolve services, supported parts, permission and limits'
+      crosspoint.gameSources -> crosspointReview.extensions 'Resolve application-specific tasks separately'
+      crosspointReview.extensions -> crosspointReview.navigation 'Offer the supported tasks and retain unavailable saved settings'
+      crosspointReview.navigation -> crosspointReview.workspace 'Open a task by unit, profile, operation and part'
+      crosspointReview.workspace -> crosspoint.inspector 'Dock or collapse using available space and task minima'
+      crosspoint.inspector -> crosspoint.session 'Keep selection and draft state when returning to the task'
+      crosspoint.connections -> crosspointReview.capabilities 'Invalidate the old attachment before reconnect'
+      crosspointReview.capabilities -> crosspointReview.workspace 'Restore eligible state or explain why the task is unavailable'
+    }
+    dynamic view crosspointDirectEdits {
+      #perspective-ux
+      title 'Proposed direct adjustments without a separate live switch'
+      crosspoint.console -> crosspointReview.capabilities 'Choose a device and profile'
+      crosspointReview.capabilities -> crosspointReview.edits 'Choose a supported speed, color or effect'
+      crosspointReview.edits -> crosspoint.session 'Resolve the owner and save the adjustment'
+      crosspoint.session -> crosspoint.local 'Persist the profile change and explicit request'
+      crosspoint.editor -> crosspoint.owner 'Tell the existing owner after saving'
+      crosspoint.owner -> crosspoint.output 'Resolve effective settings for the active device'
+      crosspoint.output -> crosspointReview.edits 'Reflect the actual state and offer recovery if needed'
+    }
+    dynamic view crosspointUxState {
+      #perspective-ux
+      title 'Proposed navigation and effect settings'
+      crosspoint.console -> crosspointReview.capabilities 'Select the peripheral in the current profile'
+      crosspoint.connections -> crosspointReview.capabilities 'Resolve the unit and current attachment independently of its display label'
+      crosspoint.roster -> crosspointReview.capabilities 'Resolve each operation from the provider and current evidence'
+      crosspointReview.capabilities -> crosspoint.inspection 'Expose the same capabilities and reasons to CLI and MCP'
+      crosspointReview.capabilities -> crosspoint.output 'Recheck ownership and the live attachment before issuing a command'
+      crosspointReview.capabilities -> crosspointReview.navigation 'Populate available branches without fixed slot counts'
+      crosspoint.gameSources -> crosspointReview.navigation 'Expose registered game controls independently from device capabilities and current grants'
+      crosspoint.console -> crosspointReview.navigation 'Identify the edited profile and the active profile'
+      crosspoint.session -> crosspointReview.navigation 'Propagate local overrides up every branch'
+      crosspoint.output -> crosspointReview.navigation 'Propagate live activity independently'
+      crosspointReview.navigation -> crosspointReview.effects 'Follow an indicator to an effect'
+      crosspointReview.effects -> crosspoint.session 'Switch effects without losing individual settings'
+      crosspointReview.effects -> crosspoint.visualizer 'Follow Bars, Gain, EQ and Peak to their settings and palette'
+      crosspoint.visualizer -> crosspoint.session 'Resolve only the selected color mode for playback and retain other palettes independently'
+      crosspoint.output -> crosspointReview.navigation 'Show monitor activity separately from the preview and device permission'
+      crosspointReview.effects -> crosspoint.sampler 'Choose a reference without starting live lighting'
+      crosspoint.sampler -> crosspointReview.referenceCapture 'Choose a monitor for one temporary reference'
+      crosspointReview.referenceCapture -> crosspoint.sampler 'Release the grant and replace the picture only for a current, successful request'
+      crosspoint.sampler -> crosspoint.session 'Apply the map to the original owner without saving the picture'
+      crosspoint.session -> crosspointReview.effects 'Resolve the selected reaction and keep inactive overrides visible in Changes'
+      crosspointReview.effects -> crosspoint.editor 'Apply or stop on the active device without a second switch'
+      crosspoint.output -> crosspointReview.navigation 'Refresh the entire path on activation or interruption'
+    }
+  }
+}

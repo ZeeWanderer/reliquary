@@ -1,0 +1,520 @@
+model {
+  extend crosspoint {
+    hardware = component 'Linux HID attachments' {
+      #perspective-runtime
+      description '''
+        **Traits**
+        apps/crosspoint/src/peripheral.cpp separates the editor class, transport, provider identity and supported operations. Labels and page numbers cannot authorize a command.
+
+        **Firmware**
+        A provider can identify a receiver firmware interface. Suppress paired children on that vendor and USB port before counting unique identities, returning power readings or offering control paths. Re-evaluate on every survey. See receiverFirmwareRoster in apps/crosspoint/tests/editor.cpp.
+      '''
+      metadata {
+        source 'apps/crosspoint/src/hardware.cpp' contract 'apps/crosspoint/src/hardware.cppm'
+        traits 'apps/crosspoint/src/peripheral.cpp'
+        scope 'Scan the USB HID directory once. Ask a provider for a route before reading its interfaces. Group by vendor, product and physical port. Check conflicts and expose only the requested command, typing, audio or power paths.'
+        firmware 'apps/crosspoint/tests/editor.cpp'
+        boundary 'A route describes potential interfaces. The scanner never opens an input device or sends a hardware command. Without a route an optional driver match can return a device-scoped battery sample only. Stop before reading serials, input and command paths.'
+      }
+    }
+    logitech = component 'Logitech product and transport rules' {
+      #perspective-runtime
+      description '''
+        **Adapter**
+        apps/crosspoint/src/logitech.cpp resolves registered families, services and transport identities. apps/crosspoint/src/logitechdevices.cpp reads unit identity, regional layout and wired charge. Leave the onboard programming contract unchanged.
+
+        **Family**
+        An explicit product route selects one family. The family declares services, the 0003 identity prefix and whether the pairing serial identifies the unit. Reject missing or conflicting identity rules before issuing a command. See compatibleFamily and providerHandoff in apps/crosspoint/tests/mouse.cpp. Output, listeners and key operations require the exact expected family. Editor page numbers do not select a protocol.
+      '''
+      metadata {
+        source 'apps/crosspoint/src/logitech.cppm'
+        adapter ['apps/crosspoint/src/logitech.cpp', 'apps/crosspoint/src/logitechdevices.cpp']
+        scope 'Describe USB, LIGHTSPEED and receiver interfaces once. Use the same products for discovery, reopening control channels, naming paired devices, matching audio and validating the typing source.'
+        maintenance 'The AB06 USB interface supersedes C547 on its port. Only direct USB interfaces qualify. Do not infer the firmware version or a running update.'
+        family 'apps/crosspoint/tests/mouse.cpp'
+        guard 'A matching USB route is only a candidate. Verify the descriptor, actual family and unit before device operations. Resolve individual features and limits on the selected device. A new product never inherits flash geometry or input permissions from its name.'
+      }
+    }
+    connections = component 'Physical devices and active interfaces' {
+      #perspective-runtime
+      description '''
+        **Registry**
+        Scope new route keys by vendor and product and unit keys by vendor and family. Preserve historical Logitech hashes and the LIGHTSPEED storage slot across label changes. See providerHandoff and legacyProviderLayout in apps/crosspoint/tests/mouse.cpp.
+
+        **Reports**
+        Clear queued packets on the nonblocking command descriptor before writing. Rotate discovery and control IDs separately for each feature and function across opens. Button and key listeners keep their own queues. Stop using the channel on a matching radio transition. See pendingReports, lateReplyAfterTimeout, repeatedCommandIds and interruptedChannel in apps/crosspoint/tests/mouse.cpp.
+      '''
+      metadata {
+        cable 'Linux can report the same four USB serial bytes as eight hex digits on input and hyphenated pairs on control. Compare those equivalent forms before detecting conflicts. Keep opaque IDs, radio routes, duplicate units and actual conflicts distinct.'
+        region 'Read HID++ 4540 alongside the verified unit on attachment. A layout timeout leaves the identity intact and requests a bounded retry. Defer per-key lighting and Game Mode edits until the region arrives. Resume on the first complete attachment even when the node has stayed present. Battery and Fn checks can proceed.'
+        source 'apps/crosspoint/src/connections.cpp' detection 'apps/crosspoint/src/devices.cpp'
+        identity 'apps/crosspoint/src/logitechdevices.cpp' descriptor 'apps/crosspoint/src/hid.cppm'
+        registry 'apps/crosspoint/tests/mouse.cpp'
+        tests 'apps/crosspoint/tests/editor.cpp' reference 'ghub:devices'
+        guard 'Require fresh provider proof on a new attachment. For Logitech require the exact family and a nonzero, nonreserved HID++ 0003 unit ID. A pairing serial, receiver slot, model or USB port alone cannot establish continuity.'
+        contention 'An established owner with fresh proof can resume while another process saves the new interface. Require a complete published record before activating a previously unknown unit.'
+        result 'Retain the first confirmed profile owner. Store hashed associations in connections.json. Prefer verified USB over an overlapping radio and take the complete attachment from one path. A reassigned receiver updates its last confirmed association for passive CLI reads. The original profile and grants stay with the original physical unit.'
+        inspection 'For an anonymous cable publish only a digest of the current configuration, HID instance set and confirmed profile owner. Drop it on suspend or inventory replacement. Never persist a port association or use a session observation for control.'
+        recovery 'A sleeping interface may label a saved device. Duplicate identities, unreadable associations and missing proof cannot start live control. Retry a late identity reply at most three times per attachment. Show Checking, then Unidentified with Refresh on exhaustion. Discard temporary rows when the device is identified or removed. Retain genuine detached units.'
+      }
+    }
+    roster = component 'HID inventory' {
+      #perspective-ui #perspective-ux #perspective-runtime #perspective-data
+      description '''
+        **Providers**
+        apps/crosspoint/src/devices.cppm separates discovery from control. Select one matching provider, reject conflicts and retain confirmed identity and layout only for the same attachment. Battery evidence can stand alone. See providerStandby in apps/crosspoint/tests/notifications.cpp.
+
+        **Operations**
+        Use apps/crosspoint/src/support.cppm for portable profile panels. Offer a specialized editor only with its required panels. A live operation also needs a matching protocol adapter, verified current unit and applicable service.
+
+        **Ordering**
+        apps/crosspoint/src/roster.cppm keeps the position of an unresolved attachment when it is identified. Fold in any earlier saved row for the same unit. Keep genuine disconnected devices available without their previous control endpoints.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/devices.cpp' editor 'apps/crosspoint/src/desk.cpp' picker 'apps/crosspoint/src/Picker.qml'
+        providers ['apps/crosspoint/src/devices.cppm', 'apps/crosspoint/tests/notifications.cpp']
+        operations 'apps/crosspoint/src/support.cppm'
+        support 'Show only evidenced panels. Keep the inspector available for sparse devices. Remember previously observed or explicitly saved operations offline. Temporary unidentified rows grant no access. Live output still checks the attachment, grants, individual protocol and feature replies. Recheck software mouse support even on an existing sensitivity session.'
+        ordering 'apps/crosspoint/src/roster.cppm'
+        selection 'Resolve the active editor and the highlighted picker row independently by device ID. Preserve the page and pending edits when unrelated rows move. If the highlighted result disappears, clear it before accepting Enter or F2. A new search selects its best match. See deviceSelection and connectionChanges.'
+        navigation 'Session.qml retains the current section and mouse button group while the offline panel replaces the instrument. Restore only for the same selected unit. Recreate the instrument and read required headset values anew. Keep pending hardware changes, auditions and recordings out of navigation state. Selecting another unit resets the section. See deviceReplug.'
+        evidence ['source guard apps/crosspoint/src/desk.cpp@v1.5.e23e487777a71d02.d2f56766a2aad280',
+                  'source gesture apps/crosspoint/src/Main.qml@v1.15.5fa7722ca1620d09.d05df113fe86b229',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::connectionChanges@b6c40d08a2a08f55',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::offlinePermissions@648650bbe52699de',
+                  'test recovery apps/crosspoint/tests/editor.cpp@v1.7.c990004ab2191433.f22d7a1588868772']
+        interaction 'choose-gear' surface 'Device list and disconnected panel'
+        labels 'Identify detected devices by their local names or reported models. For a saved unit without a known model use its role and short ID. Ask for the connection or capability needed and keep supported product lists out of prompts and errors.'
+        session 'apps/crosspoint/src/Session.qml' tests 'apps/crosspoint/tests/editor.cpp'
+        gesture 'Open Devices from the header or the disconnected panel, or press Ctrl+D. Search by name, type or connection. Choose Offline to include absent units while other devices are attached. Press Enter to select a result. Restore the opener and its focus outline on dismissal. If the device changed or the opener disappeared during reconnect, focus the header selector.'
+        permissions 'Show saved permissions even before a tray report arrives. Remove typing, desktop audio, function assignments or Game Mode separately. Use hardware releases lighting with typing and audio, or automatic DPI. Keep profile edits. Require a verified attachment for new permissions. On a failed save keep the last confirmed permissions visible and offer save recovery.'
+        guard 'Match vendor and product. Group interfaces by physical port. Resolve the physical device across USB and LIGHTSPEED. Reject duplicate typing or control interfaces and conflicting serials.'
+        attachment 'Use every HID interface instance on the port to match charge observations. Bind controller operations to the precise control node. Recheck that node on hotplug and keyboard retry. Keep both identifiers out of the saved profile. See controlAttachment, wirelessMouse and keyboardWake.'
+        result 'Match charge and link events by ID and current HID attachment. Distinguish a USB receiver with unknown status, a confirmed offline headset and a live headset. Preserve selection during charge updates. Exclude absent units from the detected count and Ctrl+Page navigation.'
+        recovery 'Clear stale charge and hardware paths on detachment. Keep the draft and show any saved keyboard permissions with the last known connection for offline revocation. Require a verified unit match before resuming any previously authorized control. Keep receiver inspection and Stop available while the headset is asleep. Wake it to enable new audio starts. Show the empty state with no recognized units.'
+      }
+    }
+    names = component 'Device names' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Picker.qml' editor 'apps/crosspoint/src/desk.cpp' policy 'apps/crosspoint/src/device_names.cppm'
+        publication 'apps/crosspoint/src/storage.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'name-device' surface 'Device picker and local name field'
+        gesture 'Choose Rename on one row or press F2 on a search result. Edit the name and Save or press Enter.'
+        guard 'Bind the draft to the selected row ID without changing the edited device or profile. Explain port identity when no unique serial is available. Normalize Unicode for search and naming. Reject invisible or duplicate names. Disable Save on unchanged text.'
+        result 'Retain the model for search and the ID for assignments. Show the name across profiles. Notify the resident after a successful index save. Report the name in list_devices even if the device is offline.'
+        recovery 'Cancel discards the draft. Use model name removes the alias, including when a temporary suffix distinguishes peers. A name follows the verified unit across USB and LIGHTSPEED. A failed write follows normal retry and close handling. Never write an onboard name.'
+      }
+    }
+    power = component 'Keyboard power saving' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/KeyboardPower.qml' plan 'apps/crosspoint/src/power.cpp' owner 'apps/crosspoint/src/standby.cpp' seat 'apps/crosspoint/src/idle.cpp'
+        evidence ['source guard apps/crosspoint/src/desk.cpp@v1.18.01b12b7fbeab880e.20ac018f17dcabd8',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::powerRecovery@3735c1751a81df7a',
+                  'test guard apps/crosspoint/tests/inspection.py@v1.8.ec0302fa5daf4ad5.4ef7781692df4a64']
+        interaction 'conserve-keyboard-power' surface 'Keyboard Power tab, on-screen preview and live output status'
+        gesture 'Pick an inactivity delay, dim the active effect or choose one color, set a later blackout, adjust brightness or select a low battery effect. Preview each state independently.'
+        guard 'Identify the keyboard and validate the saved plan before editing. One plan covers all profiles. Preview is independent of live lighting access. Without idle tracking allow a stored timer to be cleared. Start a Wayland idle subscription only for configured timers with authorized lighting. Share one UPower subscription for battery alerts and lighting. Confirm charge at the matching HID parent.'
+        storage 'Treat missing fields as defaults. An equivalent plan leaves Reset inactive. Report unreadable plans in the editor and in device inspection. Only explicit Reset can discard an unreadable entry, preserving every other unit. An unreadable container requires file repair. Do not grant lighting access on save.'
+        result 'Lights off takes priority over confirmed discharge below 15 percent, then idle lighting. Cap brightness at the active profile level, suspend typing and game overlays and wake only for active animation or state changes.'
+        recovery 'Resume the current profile on activity or charge recovery. On suspend discard pending readings. Refresh the watched supplies once on wake even without a UPower event. Stop warning lasts across missing readings and reconnects until charging is confirmed or capacity reaches 15 percent. Reset power removes these preferences. Unavailable readings or timers leave the corresponding effect inactive.'
+      }
+    }
+    deviceStatus = component 'Device settings check' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        attachment 'Record the canonical HID instance at open. Recheck the character device on the worker before sending a slot or brightness change and before publishing a reading. A reused node number, serial and port can all match after replug. Drop the expired snapshot even before the inventory refresh arrives.'
+        source 'apps/crosspoint/src/DeviceStatus.qml' requests 'apps/crosspoint/src/output.cpp' protocol 'apps/crosspoint/src/hidpp.cpp'
+        transport 'apps/crosspoint/src/hid.cppm' row 'apps/crosspoint/src/fnrow.cpp' switch 'apps/crosspoint/src/gamemode.cpp'
+        tests 'apps/crosspoint/tests/mouse.cpp' editorTests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'inspect-device' surface 'Device beside the profile controls on every device page'
+        battery 'Show charge beneath the transport. Prefer current readings. When Linux lacks a percentage, a keyboard or mouse check may read Unified Battery v3 with percentage support. Hover to distinguish a manual sample. Invalidate the sample on Refresh, receiver loss or a fresh live value. Keep the headset on its own radio monitor.'
+        gesture 'Open Device or choose Refresh. Compare mouse values to the edited profile, inspect onboard slots or check the keyboard row, switch and built-in lighting effects. Hover over Built-in effects to see the ordered IDs for individual zones and the whole keyboard. On a headset compare the two firmware versions.'
+        effects 'Read each table independently from the same 8071 header. Group repeated names in the summary and preserve every ID in the hint. Explain 0013 as host streaming. Distinguish zero whole-keyboard effects from an unavailable table. An advertised effect alone grants neither live control nor access to saved names.'
+        guard 'Verify the selected HID node, pairing, exact reply address and model. Serialize one reading with output. Leave control, typing, key lists and profile contents alone.'
+        result 'Show the sample time, polling rate, active firmware, profile mode and matched directory slot. Report the Fn row, Game Mode switch, built-in effects and optional hardware brightness on TKL. Accept only complete, correctly addressed lighting tables from this connection. Keep unknown IDs visible. Reading a zone never enables device output. Compare current and saved DPI and rate on G502 X. Keep five indicators in directory order. Show enabled flags independently of control mode. Mark Active only for a unique enabled sector matching the current onboard selection.'
+        recovery 'Clear previous values immediately on refresh. Mark unavailable readings with a dash and keep independent results. Disable slot details without a verified directory. Reject the entire snapshot if identity, observed mode or active sector changes. Discard readings, slot details and pending brightness adjustments on suspend or attachment change. Cancel outstanding reads on editor exit.'
+      }
+    }
+    receivers = component 'LIGHTSPEED receiver inventory' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      description '''
+        **Events**
+        Use the same nonblocking parent channel for all requests. Check slot removal, link changes and pairing lock transitions before each request, during replies and behind the final reply. See receiverSurveyEvents in apps/crosspoint/tests/mouse.cpp.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Receivers.qml' settings 'apps/crosspoint/src/SettingsWindow.qml' job 'apps/crosspoint/src/desk.cpp'
+        protocol 'apps/crosspoint/src/receivers.cpp' slot 'apps/crosspoint/src/receivers.cppm' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'inspect-receivers' surface 'Receivers tab in the settings window'
+        refresh 'On entry and manual Refresh rescan the Linux roster and ask the resident for current attachments and power supplies. No forced headset or wired battery poll. Debounced topology changes can replace a pending scan without sending another request back to the resident. Retry a late identity independently. Confirmation of an attachment already in the roster needs no second directory scan. Recheck a real wake or replacement.'
+        version 'apps/crosspoint/src/firmware.cppm' child 'apps/crosspoint/src/hidpp.cpp'
+        gesture 'Open Receivers to compare stored pairings with Linux devices. Hover over the receiver type, version, connection count, capacity or status to check its meaning. Choose Refresh to repeat a check. F1 opens receiver help.'
+        derivative 'For C547 a verified extended model of zero identifies a mouse receiver. Models 2 and 3 identify keyboard and 4 and 5 identify combo. Require agreement between any B5 and 0003 readings on this parent. Keep the generic numbered label for missing, unknown or conflicting models.'
+        sharing 'Hover over the receiver title to identify a multi-slot keyboard receiver for the G HUB compatibility check. Keep a combo receiver distinct. The slot hint confirms occupancy only when every stored record is known and consistent. Sleep and connection counts do not release slots. Firmware and model eligibility remain separate.'
+        firmwareInterface 'The AB06 alternate firmware interface supersedes C547 on its USB port. Group its interfaces together, skip all commands and hide the previous type, firmware and pairing details. Recheck after the normal interface returns. Never treat this observation as update progress. See receiverFirmwareInterface and receiverPanel.'
+        guard 'Verify the physical C547 input2 interface, HID instance and device node. Read register 02 connection count independently of capacity, slots and firmware. Only explicit absence of HID++ 0003 allows primary MCU F1 reads. Skip checks in sample mode.'
+        directory 'Resolve 1894 independently of firmware unless the parent explicitly rejects HID++ 2. Prefer a public 1894 v0 index distinct from 0003. Otherwise use register B5. A collision invalidates both feature indexes. Use a single directory. If capacity is unavailable, query only slots with Linux children. Check slot echoes and keep unreadable records unknown.'
+        result 'Show receiver version, connection count and capacity separately. List only known pairings or observed Linux children. A B5 resource error without a child supplies no device and cannot establish a free slot. Flag read failures, conflicting models or more connections than identified rows. Match local names and charge by exact Linux attachment. No pairing writes.'
+        events 'apps/crosspoint/tests/mouse.cpp'
+        recovery 'Discard the affected survey on an event or an unreadable queue. Recheck receiver and Linux child instances even for a same-model replacement. Keep unaffected receivers. Refresh after reconnect. Leaving the tab cancels the scan. Pairing changes still require the G HUB device pairing tool.'
+      }
+    }
+    deviceBrightness = component 'Keyboard hardware brightness' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/DeviceStatus.qml' editor 'apps/crosspoint/src/desk.cpp' owner 'apps/crosspoint/src/output.cpp'
+        protocol 'apps/crosspoint/src/brightness.cpp' tests 'apps/crosspoint/tests/mouse.cpp' editorTests 'apps/crosspoint/tests/editor.cpp'
+        lock 'apps/crosspoint/src/controller.cpp' lifecycle 'apps/crosspoint/src/main.cpp'
+        interaction 'set-device-brightness' surface 'PRO X TKL Device sheet, separate from lighting in the profile'
+        gesture 'Move the fader or press arrow keys. Compare the proposed percentage with the reading. Apply once to change the keyboard across profiles.'
+        guard 'Watch the Plasma lock only while a supported dimmer is present or another feature needs it. Require the attached editor, unlocked session, matching keyboard, verified 8040 range and a changed level. Recheck the control node from the last successful read, identity and value on the serialized worker before sending an absolute level. Do not require or grant live lighting or typing access.'
+        result 'Report the confirmed level, including zero and any rounding. Leave saved effects, permissions, power preferences and onboard slots alone.'
+        recovery 'Return the slider to the measured value, cancel or refresh to discard a draft. Disable the adjustment without a supported reading. Invalidate an ambiguous result, never retry a write and allow a fresh read. Lock or closure cancels remaining work.'
+      }
+    }
+    storedLighting = component 'Keyboard lighting shortcuts' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/StoredLighting.qml' panel 'apps/crosspoint/src/DeviceStatus.qml'
+        editor 'apps/crosspoint/src/desk.cpp' owner 'apps/crosspoint/src/output.cpp' protocol 'apps/crosspoint/src/storedlighting.cpp'
+        tests 'apps/crosspoint/tests/mouse.cpp' editorTests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'read-lighting-shortcuts' surface 'Device on the PRO X TKL'
+        gesture 'Choose Light shortcuts to look up Brightness combinations, the two custom effect names and the optional sleep transition. Hover over Saved on keyboard for the special effect IDs.'
+        guard 'Require a current device reading and no staged or ongoing brightness change. Check the same keyboard and 8071 v3. Read sleep fade with mask 0020 only. Require a complete virtual effect list with one Custom entry before querying the two names.'
+        pages 'Match each HID++ response by software ID. Require a valid first page flag for each name. Accept the fixed FF 00 01 00 00 prefix observed over USB or consistent echoes of the requested slot and page. Discard the name on malformed or mixed headers.'
+        result 'Present key combinations independently of the slot directory. Show returned names in firmware order without assigning them to individual keys. Point out active live lighting or zero brightness. Keep software IDs private and leave effects, profiles, memory and control unchanged.'
+        recovery 'Keep shortcuts visible on a missing reading. A rejected page hides only that name. Reject both names if the header or unit changes. Back cancels remaining work and refreshes Device. Closing the sheet drops the snapshot.'
+      }
+    }
+    slotLighting = component 'Copy a stored keyboard background' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/SlotDetails.qml' sheet 'apps/crosspoint/src/DeviceStatus.qml' model 'apps/crosspoint/src/Session.qml'
+        decoder 'apps/crosspoint/src/onboard.cpp' tests 'apps/crosspoint/tests/mouse.cpp' editorTests 'apps/crosspoint/tests/editor.cpp'
+        evidence ['source guard apps/crosspoint/src/DeviceStatus.qml@v1.24.49cd475b7b4a8174.72e21c22243725db',
+                  'test guard apps/crosspoint/tests/editor.cpp@v1.16.a1e8a8b77cef46a5.1ddf8bfa406d513c']
+        interaction 'copy-slot-lighting' surface 'Slot details on the PRO X TKL'
+        gesture 'Choose Copy lighting, compare the stored settings with the named profile, then move to Apply to profile. Keep the two hit areas disjoint so a repeated click cannot apply the copy.'
+        guard 'Use only the first zone from a verified slot. Accept Off, Fixed, Breathing, Cycle, a supported wave direction or compatible keyboard ripple on either connection. Reject invalid timing or intensity. Block locked or linked lighting, unavailable targets and equal settings.'
+        result 'Change only the listed profile fields in one undo step. Defaults can affect inheriting profiles. Preserve typing, paint, live permissions, keyboard dimmer and onboard memory.'
+        recovery 'Back returns to the assignment layers without another read. Close on target replacement. Leave unknown effects visible by name, offer no import and let the rest of the slot remain readable.'
+      }
+    }
+    slotDetails = component 'Onboard profile details' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        selector 'In a G502 X button bank, G-Shift can have an empty alternate entry at its own position. Leave that alternate blank and preserve later controls at their physical positions.'
+        source 'apps/crosspoint/src/SlotDetails.qml' sheet 'apps/crosspoint/src/DeviceStatus.qml' table 'apps/crosspoint/src/DpiTable.qml'
+        worker 'apps/crosspoint/src/output.cpp' protocol 'apps/crosspoint/src/hidpp.cpp' sector 'apps/crosspoint/src/onboard.cpp'
+        tests 'apps/crosspoint/tests/mouse.cpp' editorTests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'inspect-slot' surface 'Device and Slot details on the G502 X and PRO X TKL'
+        gesture 'Inspect the single keyboard slot directly. On a mouse start on the active slot if known. Inspect any listed slot including a disabled one. Open Buttons for both layers and return with Back without rereading the device. Selecting a row never switches the hardware profile.'
+        guard 'On request only, verify identity, onboard mode, format, active sector and directory mapping before and after reading the selected profile. Check report length, overlap and checksum. Never follow macro references.'
+        result 'Show the stored name. For a keyboard show the first stored lighting effect and twelve positions per layer. For a mouse show ordered speeds, report rate, Default, Shift and the primary click. Buttons compares main and G-Shift assignments by stored position, naming the physical buttons for the G502 X. An absent entry differs from Unassigned or Unknown. Preserve sequence references as references. Resolve speed roles before dropping unused positions. Offer a DPI draft only for distinct stages with both roles. Apply through the existing profile and lock rules.'
+        recovery 'Hide old data on selection. Coalesce choices until the resident acknowledges the read. On failure, refresh the directory before retrying. Cancel on close, disconnect or editor loss and dismiss the sheet on endpoint replacement. Cancel the DPI draft to keep local settings. No flash writes.'
+      }
+    }
+    slotTransfer = component 'Onboard transfer simulator' {
+      #perspective-ui
+      metadata {
+        source 'apps/crosspoint/src/slottransfer.cppm' tests 'apps/crosspoint/tests/slottransfer.cpp'
+        reader 'apps/crosspoint/src/onboard.cpp' directory 'apps/crosspoint/src/hidpp.cpp' effects 'apps/crosspoint/src/zone.cpp'
+        scope 'Only the test executable links the writer. No editor action, command or resident path can start a flash transfer.'
+        guard 'Check the unit, mode, directory and entire sector again. Require a spare enabled mouse profile with working primary clicks or a known TKL first zone. Check device support for both settings before proceeding.'
+        result 'Change only chosen DPI values, roles or rate, or one lighting record, and the checksum. Compare decoded lighting fields to avoid writing equivalent brightness or saturation encodings. Complete a started transfer and read back the whole sector even on a lost reply.'
+        recovery 'Compare all bytes with the proposed and original images. Never replay a lost page or overwrite a third state. Restoration requires the exact revised image and a separate request. Physical recovery from a partial write is unverified.'
+      }
+    }
+    slotActivation = component 'Select an existing G502 X slot' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/DeviceStatus.qml' owner 'apps/crosspoint/src/output.cpp'
+        protocol 'apps/crosspoint/src/hidpp.cpp' clicks 'apps/crosspoint/src/onboard.cpp'
+        tests 'apps/crosspoint/tests/mouse.cpp' editorTests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'use-slot' surface 'Device, Slot details, Buttons on a G502 X'
+        gesture 'Compare both layers, then choose Use slot for the reviewed slot. Back and Done leave the hardware untouched.'
+        guard 'Require an unlocked desktop, idle mouse control, enabled origin and target, known primary clicks and valid Default and Shift speeds. Compare the same endpoint, identity, active sector, directory and complete target bytes just before switching.'
+        result 'Select the mapped sector once. Return to Device with the verified active slot, current sensitivity and report rate. Leave the saved profile contents and local settings unchanged.'
+        recovery 'A lost acknowledgement requires a readback. Never replay the switch automatically. Clear uncertain readings and offer Refresh. Select the previous slot to switch back.'
+      }
+    }
+    software = component 'G502 X software control' {
+      #perspective-ux #perspective-runtime
+      description '''
+        **Ownership**
+        Software mode can survive a change by another utility. Check the button map and interval on mode recheck, before changing software settings and before restoration. Accept the exact sent value after an interrupted write or the last confirmed value. Only a verified wake allows an independent reset to the initial state. A different value ends this grant without writing. A short read leaves verification pending. A sensor step alone needs no extra reports. See softwareTakeover and interruptedSettings in apps/crosspoint/tests/mouse.cpp.
+
+        **Polling**
+        For HID++ 8060, intersect the interval bits with the supported profile rates at acquisition and on wake. Require a restorable rate. If the profile requests an unavailable rate, keep or restore the initial period and continue applying buttons and DPI. Report the verified speed without rewriting the profile. See supportedRates and rateReadback in apps/crosspoint/tests/mouse.cpp.
+
+        **Verification**
+        mouseDefaults in apps/crosspoint/tests/dispatch.cpp checks edge pairs, duplicate reports and G8 held with G4. mouseBanks in apps/crosspoint/tests/editor.cpp distinguishes the built-in action, an inherited custom action and raw Pass through.
+
+        **Physical**
+        Both C098 and 409F report the physical button position independently of its output usage. In ascending bit order after the two primary clicks come G3, G4, G6, G5, tilt left, tilt right, G9, G8 and G7. The wheel lock is mechanical. See physicalMouseControls in apps/crosspoint/tests/mouse.cpp.
+
+        **Silence**
+        With a confirmed wireless session, an unanswered read before edits can leave the same device listed online. Release held actions. Allow two delayed checks, then wait for descriptor readiness or a device event. Readiness carries no input and grants no control. Reopen the device, verify identity and compare the last DPI, mode, bindings, interval and wheel ownership before applying the current profile. Stop cancels recovery. A missing write acknowledgement follows restoration instead. See silentRead and silentTakeover in apps/crosspoint/tests/mouse.cpp.
+
+        **Interrupted**
+        If a slot selection loses its reply, read back the active sector. Accept the saved sector or retry from the observed starting sector. A different selection ends recovery. Verify the onboard mode, slot, interval and map before touching sensor speed. Remember the speed observed after the mode reset and the requested speed. Preserve a different manual value on retry. See interruptedSlotReturn, interruptedSensorReturn and changedReturnTarget in apps/crosspoint/tests/mouse.cpp.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/mouse.cpp' events 'apps/crosspoint/src/mouse_p.cppm' controls 'apps/crosspoint/src/mousebuttons.cppm' controller 'apps/crosspoint/src/output.cpp'
+        transport 'apps/crosspoint/src/hid.cppm' tests 'apps/crosspoint/tests/mouse.cpp'
+        interaction 'software-mouse' surface 'Software control and report rate confirmation'
+        evidence ['source gesture apps/crosspoint/src/Main.qml#fn Main.confirmDevice@88fd32a3fa1c9696',
+                  'source guard apps/crosspoint/src/Pointer.qml#fn Pointer.softwareTarget@4e2a06147932da26',
+                  'source guard apps/crosspoint/src/controller.cpp#fn Controller::Perform@5397f6606eb8c364',
+                  'source result apps/crosspoint/src/controller.cpp#fn Controller::observeMice@c3b3d12ccd530e8b',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::mouseControlReview@506ff4a7b11448af',
+                  'test guard apps/crosspoint/tests/notifications.cpp#fn NotificationTest::mouseReview@53bac729ce66eac1']
+        defaults 'Resolve the button name before generating output. G3 sends Middle, G4 Back, G5 Forward and each tilt scrolls horizontally. G5 reports position 6 while Forward uses HID button 5. Preserve both primary clicks and ordinary rotation. G9 starts disabled under software control so its physical position cannot leak an unrelated click. Explicit Pass through leaves the saved software map entry alone.'
+        verification ['apps/crosspoint/tests/dispatch.cpp', 'apps/crosspoint/tests/editor.cpp']
+        handoff 'Detach the physical listener, release keys and retire all active actions immediately. During a resumable software session keep the existing virtual endpoints registered so a fresh button can work on the first report. Do not create endpoints for DPI alone. Drop the reservation on Stop, lock, output failure, a terminal device error or return without assignments. A new virtual pair always waits for compositor discovery.'
+        gesture 'Use buttons and rate opens a separate review with the device and active profile. Cancel has focus. Escape returns to the requester. A repeated click on the requester cannot approve software control.'
+        review 'Allow only while the same mouse, attachment, active profile, edited source, panel owners and settings remain current. Require a confirmed DPI reading. Observe the Plasma screen only during review or an approved session. An expired review stays withdrawn. Start again from the current settings.'
+        guard 'Match the USB C098 or paired LIGHTSPEED 409F endpoint, device number, physical unit, transport IDs and sensor. Check the selected serial on both descriptors when identified. Match reply length, report type, address, feature and command. For software control require onboard mode, sector 1–5, a supported initial report interval and eleven slots with standard primary buttons.'
+        result 'Build each temporary map from the initial eleven entries. Suppress only controls with an assignment or Disabled, preserve both primary clicks and all Pass through entries. Verify the map and report rate by readback. Watch physical changes separately from native output. Only the Scroll trial can divert 2121, after virtual output is ready. Confirm the full mode again after arming the listener. Reset partial movement on direction, binding or layer changes. Each unbound direction still scrolls.'
+        recovery 'Stopping software mode restores the prior mode, slot, mapping and rate. Use hardware or Quit also restores the previous DPI. Preserve manual changes in DPI-only mode. Release held actions and temporary speeds on loss. After system or radio wake read the sensor on the verified mouse, even on the same interface. Reacquire software control from onboard mode only when the original slot, mapping and rate match. An unsolicited change ends control. Stop while detached cancels resume. Never replay restoration on another unit.'
+      }
+    }
+
+    hardware -[communicatesWith]-> logitech 'Match the vendor and resolve compatible paths'
+    roster -[communicatesWith]-> connections 'Resolve current interface and profile owner'
+    roster -[communicatesWith]-> hardware 'Enumerate actual interfaces'
+    roster -[communicatesWith]-> logitech 'Request the identity, region or wired charge on a Logitech attachment'
+    roster -[communicatesWith]-> names 'Edit a label by device ID'
+    roster -[communicatesWith]-> console 'Show availability and preserve selection as readings change'
+    names -[communicatesWith]-> local 'Save the label independently of profiles'
+    names -[communicatesWith]-> roster 'Retain both the model and the local label'
+    names -[communicatesWith]-> trayCharge 'Use the committed label in the tooltip'
+    names -[communicatesWith]-> alerts 'Label confirmed changes'
+    power -[communicatesWith]-> mixer 'Select an inactivity color'
+    power -[communicatesWith]-> local 'Store the keyboard plan independently of game profiles'
+    power -[communicatesWith]-> roster 'Match battery state to the keyboard'
+    power -[communicatesWith]-> output 'Apply a phase to the current lighting'
+    power -[communicatesWith]-> effects 'Preview the same level and colors'
+    power -[communicatesWith]-> trayCharge 'Share peripheral charge observations'
+    power -[communicatesWith]-> alerts 'Report peripheral charge independently of lighting plans'
+    deviceStatus -[communicatesWith]-> deviceBrightness 'Stage a keyboard level'
+    deviceStatus -[communicatesWith]-> storedLighting 'Look up keyboard shortcuts'
+    deviceStatus -[communicatesWith]-> slotDetails 'Inspect one onboard profile'
+    deviceStatus -[communicatesWith]-> headsetInfo 'Inspect the two firmware versions and headset settings'
+    deviceStatus -[communicatesWith]-> micNoise 'Apply a change to this headset'
+    deviceStatus -[communicatesWith]-> editor 'Read once without starting live output'
+    receivers -[communicatesWith]-> roster 'Match a unique Linux child to its current label and charge'
+    receivers -[communicatesWith]-> editor 'Request fresh attachment observations on entry and explicit Refresh'
+    receivers -[communicatesWith]-> guide 'Show instructions for checking a pairing'
+    receivers -[communicatesWith]-> settings 'Return observed pairings and Linux devices'
+    deviceBrightness -[communicatesWith]-> editor 'Apply a device-wide level'
+    storedLighting -[communicatesWith]-> editor 'Check saved lighting on demand'
+    slotLighting -[communicatesWith]-> session 'Copy the background as one edit'
+    slotDetails -[communicatesWith]-> slotLighting 'Review a stored keyboard effect'
+    slotDetails -[communicatesWith]-> editor 'Read the selected directory position'
+    slotDetails -[communicatesWith]-> mouse 'Review a copy of the speeds'
+    slotDetails -[communicatesWith]-> slotActivation 'Review mouse bindings before switching'
+    slotTransfer -[communicatesWith]-> slotDetails 'Reuse the checked sector reader in offline tests'
+    slotActivation -[communicatesWith]-> editor 'Use this enabled slot'
+    software -[communicatesWith]-> output 'Update temporary speed or restore the onboard state'
+    software -[communicatesWith]-> actions 'Report changes to assigned physical controls'
+  }
+}
+
+views {
+  dynamic view crosspointDeviceNames {
+    #perspective-ux
+    title 'Rename one unit without reassigning a profile'
+    crosspoint.console -> crosspoint.roster 'Search names, models and connections'
+    crosspoint.roster -> crosspoint.names 'Fix the draft to one device ID'
+    crosspoint.names -> crosspoint.roster 'Check for equivalent names, then preview the saved label or restore the model'
+    crosspoint.names -> crosspoint.local 'Publish the device name in the profile index'
+    crosspoint.deferredEditor -> reliquary.jobs.scope 'Serialize the save and await the receipt'
+    crosspoint.editor -> crosspoint.owner 'Announce a successful save'
+    crosspoint.names -> crosspoint.trayCharge 'Update cached text even with alerts paused'
+    crosspoint.inspection -> crosspoint.names 'Return saved names for detected and absent units'
+  }
+  dynamic view crosspointSlotDetails {
+    #perspective-ux
+    title 'Inspect a keyboard or mouse slot and optionally copy mouse speeds'
+    crosspoint.deviceStatus -> crosspoint.slotDetails 'Choose Slot details in onboard mode'
+    crosspoint.slotDetails -> crosspoint.editor 'Select a directory position'
+    crosspoint.editor -> crosspoint.owner 'Confirm the attached editor'
+    crosspoint.owner -> crosspoint.output 'Serialize the read and cancel a superseded request'
+    crosspoint.output -> crosspoint.roster 'Match the unit and the HID control node from the directory reading'
+    crosspoint.output -> crosspoint.slotDetails 'After the last directory page recheck unit, mode, active sector and original HID instance. Drop a late reply and offer Refresh if any changed'
+    crosspoint.slotDetails -> crosspoint.slotDetails 'Compare stored button layers, then return without another read'
+    crosspoint.slotDetails -> crosspoint.mouse 'On a mouse, open Edit DPI with an unsaved copy'
+    crosspoint.mouse -> crosspoint.session 'Apply only the sorted speeds and their roles'
+  }
+  dynamic view crosspointSlotTransfer {
+    #perspective-ux #perspective-data
+    title 'Verify reversible slot edits against a simulated mouse or keyboard'
+    crosspoint.slotTransfer -> crosspoint.slotDetails 'Inspect the directory and read the original sector'
+    crosspoint.slotTransfer -> crosspoint.slotTransfer 'Prepare only a mouse speed, rate or keyboard background change'
+    crosspoint.slotTransfer -> crosspoint.slotDetails 'Check the same unit and exact sector before beginning'
+    crosspoint.slotTransfer -> crosspoint.slotTransfer 'Submit pages in order and finish once without replay'
+    crosspoint.slotTransfer -> crosspoint.slotDetails 'Read back all bytes, including unrelated assignments'
+    crosspoint.slotTransfer -> crosspoint.slotTransfer 'Accept the original or revised image and stop on an unknown result'
+    crosspoint.slotTransfer -> crosspoint.slotDetails 'On a separate restore request, require the revised image and verify the original'
+  }
+  dynamic view crosspointSlotActivation {
+    #perspective-ux
+    title 'Select an enabled mouse slot without programming profile memory'
+    crosspoint.slotDetails -> crosspoint.slotActivation 'Compare the main and G-Shift actions'
+    crosspoint.slotActivation -> crosspoint.editor 'Use slot, explicitly, on the reviewed mouse'
+    crosspoint.editor -> crosspoint.owner 'Require the attached editor and unlocked session'
+    crosspoint.owner -> crosspoint.output 'Exclude live DPI, pending restoration and overlapping selections'
+    crosspoint.output -> crosspoint.roster 'Verify the same connection and the entire reviewed slot'
+    crosspoint.output -> crosspoint.roster 'Select the mapped sector once and read the actual device state'
+    crosspoint.output -> crosspoint.deviceStatus 'Show the confirmed slot or clear the reading and offer Refresh'
+  }
+  dynamic view crosspointDeviceBrightness {
+    #perspective-ux
+    title 'Change keyboard brightness independently of the profile'
+    crosspoint.deviceStatus -> crosspoint.deviceBrightness 'Show the sampled hardware level'
+    crosspoint.output -> crosspoint.owner 'Watch Plasma lock state while the measured dimmer is available'
+    crosspoint.deviceBrightness -> crosspoint.deviceBrightness 'Stage a change with the slider or arrows. Cancel or refresh discards it'
+    crosspoint.deviceBrightness -> crosspoint.editor 'Apply once'
+    crosspoint.editor -> crosspoint.owner 'Check the editor and session'
+    crosspoint.owner -> crosspoint.output 'Serialize with live output and honor cancellation'
+    crosspoint.output -> crosspoint.roster 'Require the original control node and confirm identity, range and prior level'
+    crosspoint.output -> crosspoint.deviceBrightness 'Set once and report readback, or require Refresh on uncertainty'
+  }
+  dynamic view crosspointStoredLighting {
+    #perspective-ux
+    title 'Check keyboard lighting shortcuts without taking control'
+    crosspoint.deviceStatus -> crosspoint.storedLighting 'Open Light shortcuts after a reading in either mode'
+    crosspoint.storedLighting -> crosspoint.editor 'Show the key combinations while reading the keyboard'
+    crosspoint.editor -> crosspoint.owner 'Check the attached editor'
+    crosspoint.owner -> crosspoint.output 'Use the device queue and the snapshot from the sheet'
+    crosspoint.output -> crosspoint.roster 'Recheck the selected TKL and connection'
+    crosspoint.output -> crosspoint.roster 'Check sleep fade separately and reread the whole-keyboard list before requesting names'
+    crosspoint.output -> crosspoint.roster 'For each valid Custom entry read seven pages in order. Recheck the header and unit'
+    crosspoint.output -> crosspoint.storedLighting 'Keep independent readings and show unavailable names explicitly'
+    crosspoint.storedLighting -> crosspoint.deviceStatus 'Back discards the details and requests a fresh check'
+  }
+  dynamic view crosspointSlotLighting {
+    #perspective-ux
+    title 'Copy an onboard keyboard background into an editable profile'
+    crosspoint.deviceStatus -> crosspoint.slotDetails 'Read the keyboard slot in onboard mode'
+    crosspoint.output -> crosspoint.slotDetails 'Decode the first zone after checksum and directory checks'
+    crosspoint.slotDetails -> crosspoint.slotLighting 'Compare supported fields with the selected profile'
+    crosspoint.slotLighting -> crosspoint.slotDetails 'Back keeps both sides unchanged'
+    crosspoint.slotDetails -> crosspoint.slotLighting 'Reopen the comparison from the same reading'
+    crosspoint.slotLighting -> crosspoint.session 'A separate Apply key copies only changed background fields to an unlocked, unlinked target'
+    crosspoint.session -> crosspoint.session 'Undo the copy together without writing to the slot'
+  }
+  dynamic view crosspointConnections {
+    #perspective-ux #perspective-runtime
+    title 'Check the connection and recover from device loss'
+    crosspoint.console -> crosspoint.roster 'Ctrl+D lists attached units. Offline includes absent units and saved keyboard access'
+    crosspoint.roster -> crosspoint.console 'Follow the selected device and the highlighted result by ID through inventory changes. Clear a missing highlight until the next choice'
+    crosspoint.editor -> crosspoint.owner 'Opening the picker or pressing Refresh also requests a new power observation'
+    crosspoint.owner -> crosspoint.trayCharge 'Share UPower and headset events across the editor and tray'
+    crosspoint.trayCharge -> crosspoint.owner 'When power reports are unavailable clear battery readings only. A real device scan establishes the baseline'
+    crosspoint.trayCharge -> crosspoint.owner 'Send charge, connection state and headset radio generation for this attachment'
+    crosspoint.owner -> crosspoint.output 'Recheck authorized control on attachment change or system resume, including a mouse without a keyboard'
+    crosspoint.owner -> crosspoint.editor 'Update the attached editor only'
+    crosspoint.editor -> crosspoint.roster 'Match the device ID and every HID interface instance. Discard stale observations'
+    crosspoint.roster -> crosspoint.console 'Update or clear charge without rebuilding profile edits or cancelling a DPI trial. Keep a sleeping keyboard or mouse offline until the same attachment reports a wake'
+    crosspoint.console -> crosspoint.deviceStatus 'Check the receiver alone or wake the headset and refresh'
+    crosspoint.roster -> crosspoint.headphones 'On confirmed wake complete a pending panel read on the same receiver'
+    crosspoint.console -> crosspoint.roster 'Reconnect or review saved access independently of tray status'
+    crosspoint.console -> crosspoint.editor 'Revoke one offline permission or return output to the device'
+    crosspoint.editor -> crosspoint.roster 'Refresh from the committed index. Retain selection until the operator moves on'
+  }
+  dynamic view crosspointHandoff {
+    #perspective-ux #perspective-runtime
+    title 'Reconnect a controller or switch between cable and LIGHTSPEED'
+    crosspoint.roster -> crosspoint.hardware 'Select a single registered provider by vendor for each HID attachment'
+    crosspoint.hardware -> crosspoint.logitech 'For Logitech hardware resolve each USB product to its family, services, 0003 identity rule and interface roles'
+    crosspoint.hardware -> crosspoint.roster 'Exclude paired children on a receiver firmware port before returning whole attachments with paths and power observations'
+    crosspoint.roster -> crosspoint.logitech 'On a new Logitech attachment read the unit and request the region if supported'
+    crosspoint.roster -> crosspoint.connections 'Resolve by provider, family and verified unit. Preserve existing profile keys across label changes'
+    crosspoint.connections -> crosspoint.roster 'On a late reply retry in the background. Replace a temporary row on confirmation or offer Refresh'
+    crosspoint.connections -> crosspoint.roster 'Keep one device row, selection, saved name and profile across verified interfaces'
+    crosspoint.roster -> crosspoint.console 'Offer supported profile panels independently of live controls. Retry missing regional data without losing the verified unit'
+    crosspoint.output -> crosspoint.roster 'Check the adapter and service for the verified attachment before using a control channel'
+    crosspoint.inspection -> crosspoint.owner 'For a USB device without a serial request the existing session observations'
+    crosspoint.inspection -> crosspoint.connections 'Match the exact attachment to one saved profile or report the cable as unidentified'
+    crosspoint.owner -> crosspoint.output 'Observe removal or loss of radio contact'
+    crosspoint.connections -> crosspoint.output 'Retire a command channel interrupted by a radio change. Preserve the active session for revalidation even if the HID node survives'
+    crosspoint.output -> crosspoint.console 'If a wireless getter stalls, show waiting. Retry checks immediately. Stop cancels delayed checks and the one-shot readiness watch'
+    crosspoint.output -> crosspoint.sharing 'End sharing on the affected keyboard even if its new transport is already present'
+    crosspoint.output -> crosspoint.keyboardZone 'Discard any partial frame. Retain the confirmed unit only while its original endpoint exists and ownership was established'
+    crosspoint.output -> crosspoint.actions 'Release held actions and discard temporary speed. Keep only the down bitmap for the same live mouse session'
+    crosspoint.output -> crosspoint.console 'Display waiting state. Stop cancels automatic resume even while detached'
+    crosspoint.roster -> crosspoint.console 'On return to the same unit restore its open section. Start a replacement on its first page.'
+    crosspoint.owner -> crosspoint.output 'Treat the initial roster as a baseline. On hotplug or wake, recheck active permissions and volatile Game Mode settings'
+    crosspoint.output -> crosspoint.connections 'Require the same unit, current descriptor and support for each requested operation including a change to software control'
+    crosspoint.output -> crosspoint.roster 'Acquire fresh handles and discard the previous restore snapshot when the interface changes'
+    crosspoint.output -> crosspoint.keyboardZone 'Recheck the unit and control mode. Restore the current lighting without replaying previous input or monitor colors'
+    crosspoint.output -> crosspoint.software 'On the same sleeping receiver retire the listener and retain settings for comparison. Stop offline discards them without writes'
+    crosspoint.software -> crosspoint.output 'Read DPI on wake. Reject a foreign mapping or rate. Keep the original restore value if the setting survived'
+    crosspoint.output -> crosspoint.actions 'Dispatch new presses in the first snapshot. Require a release before repeating a previously held button'
+    crosspoint.owner -> crosspoint.output 'On system wake recheck Game Mode independently of lighting. Retain the SDK binding on the same keyboard and await unlock before listening'
+    crosspoint.output -> crosspoint.console 'Apply the active profile. Keep one-shot device edits bound to their original reading'
+  }
+  dynamic view crosspointDeviceStatus {
+    #perspective-ux
+    title 'Check a keyboard or mouse without changing it'
+    crosspoint.console -> crosspoint.deviceStatus 'Open Device for the selected keyboard or mouse'
+    crosspoint.deviceStatus -> crosspoint.editor 'Request a single reading'
+    crosspoint.editor -> crosspoint.owner 'Check the attached editor'
+    crosspoint.owner -> crosspoint.output 'Queue a read on the HID worker'
+    crosspoint.output -> crosspoint.roster 'Resolve this unit, online state, control node and reply address'
+    crosspoint.output -> crosspoint.roster 'Read keyboard zones and the whole-keyboard list separately without taking control'
+    crosspoint.output -> crosspoint.roster 'Read Fn and Game Mode independently. A missing switch report leaves both its state and lock unknown'
+    crosspoint.output -> crosspoint.roster 'If Linux lacks a percentage, check the battery capability and read the device once'
+    crosspoint.output -> crosspoint.roster 'Recheck identity and observed mode and slot before publishing any values'
+    crosspoint.output -> crosspoint.deviceStatus 'Keep independent results. Show ordered IDs and missing tables on hover. Offer Refresh'
+    crosspoint.owner -> crosspoint.output 'Expire readings, slot details and brightness previews on suspend and attachment change'
+    crosspoint.output -> crosspoint.deviceStatus 'Leave interrupted slot and lighting views. Offer Refresh instead of waiting for cancelled reads'
+    crosspoint.deviceStatus -> crosspoint.editor 'Refresh after a connection or mode change'
+  }
+  dynamic view crosspointPower {
+    #perspective-ux
+    title 'Keyboard inactivity and low battery'
+    crosspoint.keyboard -> crosspoint.power 'Preview idle, lights off and low battery independently of timer activation'
+    crosspoint.power -> crosspoint.mixer 'Choose a color'
+    crosspoint.power -> crosspoint.effects 'Compute the dimmed or replacement colors'
+    crosspoint.power -> crosspoint.local 'Save the changed plan for this keyboard only. Offer Reset for a damaged entry and block edits to a damaged container'
+    crosspoint.owner -> crosspoint.power 'Start timers only for authorized lighting'
+    crosspoint.power -> crosspoint.roster 'Check charge and discharge state on UPower events and after system wake'
+    crosspoint.power -> crosspoint.output 'Apply the highest priority phase'
+    crosspoint.output -> crosspoint.effects 'Suspend typing and game effects'
+    crosspoint.keyboard -> crosspoint.power 'Stop warning for this keyboard across profiles and temporary loss of charge data'
+    crosspoint.power -> crosspoint.roster 'Rearm only on confirmed charging or recovery to 15 percent'
+    crosspoint.power -> crosspoint.output 'Resume the latest profile on recovery'
+  }
+  dynamic view crosspointReceivers {
+    #perspective-ux
+    title 'Compare stored LIGHTSPEED pairings with current Linux devices'
+    crosspoint.console -> crosspoint.settings 'Open Settings'
+    crosspoint.settings -> crosspoint.receivers 'Select Receivers or choose Refresh'
+    crosspoint.receivers -> crosspoint.editor 'Rescan the Linux device list even when hotplug was missed'
+    crosspoint.editor -> crosspoint.owner 'Request fresh attachment and power observations without forcing unrelated device checks'
+    crosspoint.owner -> crosspoint.editor 'Publish changed presence and charge by verified attachment'
+    crosspoint.receivers -> crosspoint.settings 'For a receiver on its firmware interface show only its status. Check other ports normally'
+    crosspoint.receivers -> reliquary.jobs.scope 'Check receiver identity and type. Read a single directory through 1894 or B5 and compare each slot with Linux'
+    reliquary.jobs.inbox -> crosspoint.receivers 'Discard cancelled scans. On a link or pairing event invalidate that receiver even before Linux replaces its child'
+    crosspoint.receivers -> crosspoint.roster 'Match only unique, nonconflicting child instances to current observations'
+    crosspoint.receivers -> crosspoint.settings 'Show verified receiver type, firmware, connection count and capacity above stored pairings, Linux names and battery status'
+    crosspoint.settings -> crosspoint.receivers 'Hover over a receiver name for sharing requirements or a slot count for confirmed occupancy or an incomplete reading'
+    crosspoint.receivers -> crosspoint.guide 'Press F1 to review the connection checks'
+    crosspoint.settings -> crosspoint.receivers 'Reconnect and recheck or leave the tab to cancel'
+  }
+}

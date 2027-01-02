@@ -1,0 +1,263 @@
+model {
+  extend crosspoint {
+    games = component 'Game profiles' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Picker.qml' rules 'apps/crosspoint/src/games.cpp' planner 'apps/crosspoint/src/gameplan.cpp' manifests 'shared/steam/games.cpp'
+        persistence 'apps/crosspoint/src/storage.cpp' destinations 'apps/crosspoint/src/profiles.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        evidence ['source guard apps/crosspoint/src/gameplan.cpp@v1.7.d898d462bcc0ac56.b93cc89c53545e3d',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::profileIndicators@29e3257cdf4f4231',
+                  'test guard apps/crosspoint/tests/editor.cpp@v1.10.c7f631cab4ec2ca0.e645e41baf309978',
+                  'test recovery apps/crosspoint/tests/editor.cpp@v1.7.ae31909f2b654628.de17faffc1615f8a']
+        interaction 'manage-profile' surface 'Editing picker, Installed, New, Duplicate and Edit'
+        composition 'Show the edit target, game choice, fallback and current route independently. Use the reported route for Active or Pinned. Keep a pending or failed pin separate from that route. Changes to live status must not reorder search results or change the target of Enter.'
+        gesture 'Search Steam manifests and desktop entries on demand. Add IDs manually or from Installed. Edit, pause, duplicate or delete a game. Duplicate starts with the current game when available. Choose another game by name or matching ID, or New game to enter independent IDs.'
+        guard 'Reserve Defaults and Desktop. Prevent new matches against the editor itself. Retain existing IDs during unrelated edits or exact replay. Validate every ID before saving. A normalized ID belongs to only one game, even when paused. Keep the registered Steam ID primary for command and event selection. Never combine multiple built-in sources in one profile.'
+        result 'Save one primary ID and any alternate matches. Search finds them all. Rename retains settings, IDs and pin. Pause affects every ID on Save. Duplicate copies only overrides. Deleting the last profile releases its IDs. Deleting an individual variant releases only its own locks.'
+        recovery 'Keep the draft. Scroll to the rejected ID and select it for correction. Show its owner on conflict. Keep Pause unavailable when every field is blank. Back from destination selection preserves the name and draft IDs. Cancel deletion returns to the original edit. Reject stale source edits and macro libraries. Preserve any file already at a new destination. If saving fails, roll back unchanged staged files and allow retry.'
+      }
+    }
+    catalog = component 'Installed games and apps' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/GameLibrary.qml' model 'apps/crosspoint/src/gamecatalog.cpp' scan 'apps/crosspoint/src/catalogscan.cpp' storage 'apps/crosspoint/src/catalogstore.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        chooser 'Cancel the executable picker to keep the current results. Accept a local program to reveal its catalog entry. Return to keyboard navigation in the library.'
+        evidence ['test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::checkFilePicker@87f8bfdfbd9c9700',
+                  'source result apps/crosspoint/src/GameLibrary.qml#fn GameLibrary.revealTitle@b0b90a22778a46bd',
+                  'source guard apps/crosspoint/src/catalogscan.cpp@v1.3.0a6d42daf3886457.be353131d9ada4e8',
+                  'test guard apps/crosspoint/tests/catalogscan.cpp@v1.10.a8c33b318021ce9b.65bedce793b52dae']
+        interaction 'organize-library' surface 'Games and applications window, Installed, Hidden, Excluded and Missing'
+        gesture 'Use Installed in Profiles or Ctrl+L. Raise one resizable window. Scan on first open or Rescan. Search by title, original name or ID. Choose a source and a collection, then any combination of tags. Switch between grid and list. Choose a title to edit its library entry or use its ID in a profile.'
+        guard 'Exclude editor launchers from discovery and omit cached copies in Missing. Keep browsing independent. Only a request for an ID from a draft blocks the parent. Respect open editor tasks before switching profiles. Scan, sort titles and save on workers. Confirm removal with exclusion off by default. Compare the saved revision before replacing the private file. Keep profiles independent of visibility.'
+        result 'Remember the local title, favorite and first discovery. An existing profile opens directly. An unmatched title fills a draft. Adding to an open draft preserves its other IDs.'
+        browsing 'A new query or section starts at the exact match or first result. Keep a matching title through sorting and source or tag changes. Cancel previous wheel motion before revealing the result or moving by keyboard, even at the first or last row. Enter uses the title shown in the detail pane.'
+        selection 'Resolve the supplied ID against current primary and alternate IDs. Show the same selected variant that Edit profile opens. Recompute on routing edits even when the catalog selection stays fixed. A pin or a paused group changes live activation independently.'
+        exit 'During a library edit write, remember whether to close this window, close the editor or quit the resident. A wider request takes precedence. Reopening cancels deferred closure. A successful write resumes the requested action through ordinary draft and storage review. On failure keep the library, error and editor available.'
+        recovery 'Cancel an ID request to resume the same draft. Clear filters or search. Include an excluded title before unhiding it. Rescan after removal or reinstallation. Keep saved settings for missing titles. Report write errors and retain the last accepted state.'
+      }
+    }
+    catalogArtwork = component 'Local game artwork' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/catalogimage.cpp' viewSource 'apps/crosspoint/src/GameLibrary.qml' reader 'apps/crosspoint/src/catalogart.cpp' scan 'apps/crosspoint/src/catalogscan.cpp' tests 'apps/crosspoint/tests/catalogart.cpp' windowTests 'apps/crosspoint/tests/editor.cpp'
+        evidence ['test result apps/crosspoint/tests/editor.cpp#fn EditorTest::libraryArtwork@33fe29b1b14fabca']
+        interaction 'browse-artwork' surface 'Games and applications window, grid and list cells, selected title and details background'
+        gesture 'Scroll, filter, choose a title or switch layouts. Rescan after an icon or a game installation changes.'
+        guard 'Read only for visible entries and the current selection. Derive Steam paths from a canonical AppID. Use local desktop Icon hints. Bound file size, decoded dimensions and output size. Keep two reads in flight and at most six MiB of cached results in the editor. Drop stale deliveries on changes to the title, visibility or scan.'
+        result 'Keep the same hit target and labels while artwork loads. Use the same local poster, icon or initial in grid, list and details for a title. Add a subdued background only to the selected details, independently of poster availability. Share repeated requests and use the current display scale.'
+        recovery 'Keep the title, initial and actions usable without artwork. Fall back on a missing or unreadable file. Discard images on rescan or window hide. Never save image data or paths in the library.'
+      }
+    }
+    manualGame = component 'Manually added programs' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/catalogprogram.cpp' model 'apps/crosspoint/src/gamecatalog.cpp' storage 'apps/crosspoint/src/catalogstore.cpp' surfaceSource 'apps/crosspoint/src/GameLibrary.qml' tests 'apps/crosspoint/tests/catalogstore.cpp'
+        evidence ['source guard apps/crosspoint/src/gamecatalog.cpp@v1.8.f043e3ecc42bf60f.1831c8cc4733a81a',
+                  'test guard apps/crosspoint/tests/catalogstore.cpp@v1.4.8cc204df1364e953.024baa0341796175']
+        interaction 'add-program' surface 'Games and applications, Add manually, native file chooser, Window ID and Missing'
+        gesture 'Choose a local program or AppImage. Set the optional KWin window ID. Pick window asks KWin for one window. Review the ID or type one manually and save. Explicitly choose a profile action to use the ID. Locate a missing program at its new path.'
+        guard 'Check local executable paths on a worker. Reject editor window IDs from the picker and the text field. Keep the draft for correction. Resolve a chosen link once. Use the canonical path for library identity, never infer a window ID or accept command arguments. Take the desktop file ID or fall back to resource class, as in the foreground observer. Keep all other window details out of the model. Discard late replies. Only a valid normalized ID can enter a profile. Compare the saved revision before writing.'
+        result 'Select the entry across filters. An existing entry retains its title, visibility, favorite and ID. A move preserves settings. Setting its ID and activating a profile are separate gestures.'
+        recovery 'Escape cancels the window selection. Type the ID when picking fails. Cancel keeps the selection and any open profile draft. Repair permissions or rescan after a change. Refuse to merge into an existing program. Restore hidden or excluded entries explicitly. Clear a saved window ID independently of profile matches.'
+      }
+    }
+    variants = component 'Profiles for one game' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/ProfileVariants.qml' storage 'apps/crosspoint/src/variants.cpp' actions 'apps/crosspoint/src/games.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'manage-variants' surface 'Editing, Variants and Copy from'
+        guidance 'A selected game choice and a default describe existing roles. For a disabled variant explain how to enable it. With no selected row, guide selection before role changes. Keep Enable and Disable distinct.'
+        evidence ['source guard apps/crosspoint/src/ProfileVariants.qml#fn ProfileVariants.create@205313d55ffa9d0d',
+                  'source result apps/crosspoint/src/ProfileVariants.qml#fn ProfileVariants.apply@ba98be83e1c7482f',
+                  'source recovery apps/crosspoint/src/ProfileVariants.qml#fn ProfileVariants.goBack@5c6c16657829d23d',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::variantPanel@820602647e51e83b']
+        entry 'Only the game profile selector opens Variants. The device selector reuses Picker for device search and renaming. It cannot create variants or open profile backups.'
+        search 'A highlighted search result is a preview. Enter or click selects it. Until the selection matches the preview, disable actions on the previous row. Cancel returns to the same copy source or variant with the filter intact. Escape leaves a review or copy step before it closes the selector.'
+        gesture 'Select a game profile. Open Variants to create an empty profile, copy explicit changes from any profile or select an existing variant. Edit opens the selected profile without activating it.'
+        guard 'All variants share the game IDs and pause state. Reserve unique profile names. Protect the default while it has siblings. Confirm disabling the chosen or pinned profile. Keep disabled profiles available for editing and copying.'
+        result 'Use for game selects the profile for all matching windows. Make default transfers the fallback and macro library together, preserving the selected profile, pin, locks and saved edits. Panel locks continue to override shared fields.'
+        recovery 'Reject a duplicate name without losing the draft. Disabling or removing the chosen profile restores the default and clears any pin on the affected profile. Re-enable without replacing the current choice.'
+        pin 'Only label the resident-confirmed profile Pinned. Show a requested or unsaved pin separately and keep the same recovery message as the switching panel. Check both pin identities before disabling a variant.'
+      }
+    }
+    backups = component 'Local profile backups' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/ProfileBackups.qml' document 'apps/crosspoint/src/backups.cpp' storage 'apps/crosspoint/src/profilebackups.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'recover-profile' surface 'Editing, Backups, This profile and All profiles'
+        availability 'A changed review and a missing name for a new profile have different remedies. Keep the existing review visible until cancellation.'
+        evidence ['source guard apps/crosspoint/src/ProfileBackups.qml#fn ProfileBackups.submit@65a61ecaea015f53',
+                  'source result apps/crosspoint/src/Session.qml#fn Session.restoreBackup@7d36c7f87d3ce229',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::deferredBackupChanges@e7b3d425d63814c7',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::backupPanel@e3612d1fed79b676']
+        gesture 'Back up the edited profile with a short description. Select a dated entry by pointer or with arrows, Home and End. Keep its description and selected row together. Review it before restore, save as new or delete.'
+        identity 'Put the description on each named row. Disambiguate timestamps shared by several copies with a short file ID. Carry the selected description and time into confirmation even on a late refresh. Name the source for deletion and copying. Name the target for restore and show the source if renamed. Retain the full ID and revision for the operation.'
+        guard 'Save only local overrides. Keep Defaults inheritance, shared locks, device access, login, matching IDs and game links outside the file. Validate the format, revision and fields. Enable in-place restore only for the original profile when its changes differ.'
+        result 'One undoable restore replaces the local edits, including values hidden by locks. Freeze linked macros at backup time and restore them as independent copies. Save as new creates a variant of the edited game or a manual profile. Never activate the copy automatically.'
+        browsing 'Wait for pending saves before refreshing the list. Distinguish loading and read failures from an empty list. During confirmation wait for the selected revision to be verified. On failure offer cancellation and a fresh selection.'
+        review 'Keep the reviewed ID and revision, target profile and prior edits separate from the changing list. A late listing cannot redirect an open confirmation. Disable confirmation if the target or source changes. Check the expected edits at restore.'
+        recovery 'Cancel reveals the reviewed row if it is still present, otherwise the first remaining row. Leave files intact. Reject stale input, preserve incompatible files and confirm deletion. Renaming preserves backup identity. A reused profile name can only copy an older backup.'
+      }
+    }
+    routing = component 'Active profile' {
+      #perspective-ui #perspective-ux #perspective-runtime #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Routing.qml'
+        interaction 'choose-active' surface 'Active selector and switching panel'
+        availability 'Expose the current switching status while routing changes are unavailable. Distinguish cancelling replacement from clearing a pin.'
+        policy 'Follow games controls foreground tracking. A pin selects the active profile without changing that preference. Removing the pin restores foreground matching or Desktop. Built-in integrations can use a pin. LED SDK input also requires tracking and a matching foreground application.'
+        evidence ['test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::trayActivation@9e5ac151fa6fd6f5',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::routingReview@7467cd890a2ab21d',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::followGames@cb6d94e5b62449f7']
+        quit 'Dismiss the selector and request the same draft and save review as tray Quit. A canceled review keeps the editor and the tray running.'
+        gesture 'Pin the profile being edited, unpin or toggle Follow games here or in Settings → General'
+        switching 'The switch shows the requested choice. Compare it and the pin against the last committed index, independently of other writes. Wait for the resident to report each accepted change. Distinguish a missing KWin listener from a disabled preference. A late report updates the current route and never rewrites the switch.'
+        guard 'Defaults and disabled variants cannot be activated. A second press in the same opening cannot confirm a replacement. Confirm on a separate key or cancel. A pin wins over foreground matching. Ignore Crosspoint while inspecting another profile.'
+        result 'The Active selector and routing panel show Connecting until the first resident report. A saved pin remains a request. Wait for confirmation before naming the active profile or its pin in the selector, variant list or lamp hints. Distinguish a pin change on the same profile from a switch. Edit active profile opens the reported profile without altering the pin. Retire prior DPI and audio confirmations during application. Discard late trials on a profile switch or reattachment.'
+        recovery 'On a failed write keep the draft and show the previous active route. Retry through the save controls. Cancel a review when either target changes. Fall back to Desktop for an unmatched game. Show service loss separately.'
+      }
+    }
+    foreground = component 'Plasma activation observer' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/controller.cpp' tests 'apps/crosspoint/tests/focus' recoveryTests 'apps/crosspoint/tests/notifications.cpp'
+        evidence ['source guard apps/crosspoint/src/profiles.cpp@v1.4.d20ecd4b38112cc7.d1f956402fbf7094',
+                  'source result apps/crosspoint/src/controller.cpp@v1.15.d45adf5fc8aad4d1.a303dadec252fc3a',
+                  'test result apps/crosspoint/tests/notifications.cpp@v1.10.fd2e2eceeda93c54.df90c944084f8e22']
+        interaction 'match-application' surface 'Follow games and the active indicator'
+        gesture 'Opt into active application ID matching'
+        guard 'Load a temporary KWin script with the same editor ID list as the profile planner. Accept reports only from the current compositor owner and the current observer instance. No ongoing process scans.'
+        result 'Normalize desktop and Steam IDs. Match primary and alternate IDs on activation, a rule change or a change to the active window’s desktop file or class. While inspecting in Crosspoint, hold the last focused external window and its reported ID and suspend SDK colors. If that window closes or its effective ID changes, return to Desktop or the pin. Only a new foreground activation can match the replacement. Preserve the edited profile. Only the compositor keeps the window reference.'
+        recovery 'Wait for the first active window report. Retry transient script startup failures on a bounded schedule. Reset to Desktop or the pin on owner loss. A new KWin owner starts fresh. Saving Follow games off, removing the index or quitting cancels retries and unloads the script. File changes alone cannot enable observation.'
+      }
+    }
+
+    games -[communicatesWith]-> locks 'Follow a rename or release deleted sources'
+    games -[communicatesWith]-> catalog 'Open Installed or ask for an ID'
+    games -[communicatesWith]-> local 'Save matching rule'
+    games -[communicatesWith]-> variants 'Manage variants for the edited game'
+    games -[communicatesWith]-> backups 'Review backups for the edited profile'
+    games -[communicatesWith]-> session 'Choose the new editing target'
+    games -[communicatesWith]-> routing 'Refresh the current match'
+    catalog -[communicatesWith]-> games 'Return the match or fill a profile draft'
+    catalog -[communicatesWith]-> local 'Save library choices independently'
+    catalog -[communicatesWith]-> catalogArtwork 'Request pictures only for the current viewport and selection'
+    catalog -[transitionsTo]-> manualGame 'Select a local program or set a window ID'
+    catalogArtwork -[communicatesWith]-> catalog 'Show a poster, application icon or printed initial'
+    manualGame -[communicatesWith]-> local 'Save the canonical path and optional ID privately'
+    manualGame -[communicatesWith]-> catalog 'Reveal the result in its actual section'
+    variants -[communicatesWith]-> local 'Save selection, fallback and disabled state'
+    variants -[communicatesWith]-> session 'Edit a separate set of sparse overrides'
+    variants -[communicatesWith]-> routing 'Recompute the selection for every matching ID'
+    variants -[communicatesWith]-> macroLibrary 'Preserve or copy linked definitions'
+    backups -[communicatesWith]-> local 'Read and save dated profile documents on demand'
+    backups -[communicatesWith]-> variants 'Save a separate copy in the target game'
+    backups -[communicatesWith]-> session 'Restore in place through the edit history'
+    backups -[communicatesWith]-> shortcuts 'Resolve retained references without restoring executable paths'
+    backups -[communicatesWith]-> macroLibrary 'Read the steps of assigned macros'
+    routing -[communicatesWith]-> scriptAccess 'Reconcile active profile and access'
+    routing -[communicatesWith]-> local 'Read and save switching policy'
+    foreground -[communicatesWith]-> routing 'Resolve foreground identity'
+  }
+}
+
+views {
+  dynamic view crosspointGames {
+    #perspective-ux
+    title 'One set of defaults for Desktop and each game'
+    crosspoint.console -> crosspoint.session 'Edit Defaults once'
+    crosspoint.session -> crosspoint.local 'Save shared values'
+    crosspoint.console -> crosspoint.games 'Choose an installed app, enter an ID or duplicate a profile'
+    crosspoint.games -> crosspoint.local 'Validate matches and copy sources. Identify the original row for a rejected ID and name the owner for a conflict. Stage files and save the index only after validation succeeds'
+    crosspoint.games -> crosspoint.routing 'Recompute focus with every ID for this game'
+    crosspoint.games -> crosspoint.session 'Open the game over current Defaults'
+    crosspoint.session -> crosspoint.local 'Save a changed field or remove it to inherit'
+  }
+  dynamic view crosspointLibrary {
+    #perspective-ux
+    title 'Find installed titles and match profiles'
+    crosspoint.console -> crosspoint.catalog 'Ctrl+L to browse alongside the editor'
+    crosspoint.games -> crosspoint.catalog 'Installed or select a match for a pending draft'
+    crosspoint.catalog -> reliquary.placement 'Open or restore the library window'
+    crosspoint.catalog -> crosspoint.local 'Save first discovery and optional library edits'
+    crosspoint.catalog -> crosspoint.catalogArtwork 'Load visible covers and the selected background'
+    crosspoint.catalogArtwork -> crosspoint.catalog 'Keep titles readable with or without art'
+    crosspoint.catalog -> crosspoint.session 'Look up the ID and display the chosen variant for the matching group'
+    crosspoint.variants -> crosspoint.session 'Publish changes to the selected variant, fallback or matching IDs'
+    crosspoint.session -> crosspoint.catalog 'Refresh the edit destination without rescanning or changing the current title'
+    crosspoint.catalog -> crosspoint.games 'Edit the indicated profile or begin a draft'
+    crosspoint.games -> crosspoint.session 'Resolve the same destination at activation. Leave the pin and active profile alone'
+    crosspoint.console -> crosspoint.catalog 'Wait for a pending library edit before closing the editor or quitting'
+    crosspoint.catalog -> crosspoint.console 'Resume the requested action on success or retain both windows on failure'
+  }
+  dynamic view crosspointArtwork {
+    #perspective-ux
+    title 'Look up artwork while browsing local games'
+    crosspoint.console -> crosspoint.catalog 'Open the library'
+    crosspoint.catalog -> crosspoint.catalogArtwork 'Scroll, filter, rescan or change the selection'
+    crosspoint.catalogArtwork -> reliquary.jobs.scope 'Coalesce active requests and withdraw obsolete reads'
+    reliquary.jobs.scope -> reliquary.jobs.ready 'Admit the current request'
+    reliquary.jobs.ready -> reliquary.jobs.io 'Look up a bounded local image'
+    reliquary.jobs.ready -> reliquary.jobs.inbox 'Return the decoded image or an empty result'
+    reliquary.jobs.inbox -> crosspoint.catalogArtwork 'Accept only a current request'
+    crosspoint.catalogArtwork -> crosspoint.catalog 'Use the same opening for the cover, icon or initial'
+    crosspoint.catalog -> crosspoint.catalogArtwork 'Hide the window to release the cache'
+  }
+  dynamic view crosspointManualGame {
+    #perspective-ux
+    title 'Add a local game and optionally use its window ID'
+    crosspoint.catalog -> crosspoint.manualGame 'Choose an executable or locate a missing program'
+    crosspoint.manualGame -> crosspoint.local 'Check for a duplicate and save against the expected revision'
+    crosspoint.manualGame -> crosspoint.catalog 'Select the title even when previously hidden or excluded'
+    crosspoint.catalog -> crosspoint.manualGame 'Optionally pick a window, type an ID or clear it'
+    crosspoint.manualGame -> crosspoint.local 'Remember the ID without editing profiles'
+    crosspoint.catalog -> crosspoint.games 'Use a supplied ID to edit the selected variant or fill a profile draft'
+  }
+  dynamic view crosspointBackups {
+    #perspective-ux #perspective-data
+    title 'Back up and restore one profile'
+    crosspoint.console -> crosspoint.games 'Select the profile to protect'
+    crosspoint.games -> crosspoint.backups 'View saved copies or enter a description'
+    crosspoint.backups -> crosspoint.local 'Save only explicit changes under a stable identity'
+    crosspoint.backups -> crosspoint.local 'Check the reviewed revision and target before restore, copy or deletion'
+    crosspoint.backups -> crosspoint.session 'Replace explicit changes as a single edit'
+    crosspoint.session -> crosspoint.local 'Undo restores the previous values'
+  }
+  dynamic view crosspointVariants {
+    #perspective-ux #perspective-data
+    title 'Select a profile for one game'
+    crosspoint.console -> crosspoint.games 'Select a game to edit'
+    crosspoint.games -> crosspoint.variants 'Manage profiles sharing its matching IDs'
+    crosspoint.games -> crosspoint.session 'Duplicate from the edited profile into the current game, another game or a new game'
+    crosspoint.variants -> crosspoint.local 'Create a blank profile or copy explicit overrides'
+    crosspoint.local -> crosspoint.session 'Check the source and linked definitions again before publication. Preserve a failed draft for retry'
+    crosspoint.variants -> crosspoint.session 'Choose a profile to edit independently of activation'
+    crosspoint.variants -> crosspoint.local 'Choose a profile for the game or change its fallback'
+    crosspoint.variants -> crosspoint.routing 'Re-evaluate the foreground match and any pin'
+    crosspoint.routing -> crosspoint.session 'Keep the confirmed pin separate from a requested change'
+    crosspoint.session -> crosspoint.variants 'Show confirmed pin, pending change or save failure'
+    crosspoint.owner -> crosspoint.output 'Apply the resulting active profile'
+  }
+  dynamic view crosspointFocus {
+    #perspective-ux #perspective-runtime
+    title 'Foreground matching remains active after close'
+    crosspoint.console -> crosspoint.routing 'Request Follow games in Active or General'
+    crosspoint.routing -> crosspoint.local 'Persist the preference'
+    crosspoint.owner -> crosspoint.foreground 'Load the observer on the current KWin owner. Retry startup until the first report or the retry limit'
+    crosspoint.foreground -> crosspoint.routing 'On editor focus retain the prior match. Otherwise resolve pin, match or Desktop on activation and changes to the active application ID'
+    crosspoint.owner -> crosspoint.routing 'Report the active name, pin, switching preference and listener independently of editing, queued changes and output confirmation'
+    crosspoint.console -> crosspoint.routing 'Inspect active profile or review a replacement pin on a separate key'
+    crosspoint.foreground -> crosspoint.routing 'On closure or changed identity of the exact source behind the editor, drop its automatic match and retain any pin'
+    crosspoint.foreground -> crosspoint.routing 'Wait for an external window to gain focus before accepting a replacement ID'
+    crosspoint.local -> crosspoint.owner 'Honor a saved revocation even if the editor exits before notifying the tray'
+    crosspoint.owner -> crosspoint.foreground 'Cancel previous attempts on disable or compositor restart. Reconnect only while Follow games is enabled'
+  }
+}

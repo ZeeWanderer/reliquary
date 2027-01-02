@@ -1,0 +1,404 @@
+model {
+  extend sourcegitRoutes {
+    g09 = component '09 · Working copy' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      stage = component 'Stage a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'stage'
+          surface 'Changes list'
+          gesture 'Click'
+          result 'Add selected path to index'
+          review 'Verified'
+          finding 'The add key stages only the first untracked file.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml#L119'
+        }
+      }
+      unstage = component 'Unstage a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'unstage'
+          surface 'Index list'
+          gesture 'Click'
+          result 'Remove path from index'
+          review 'Verified'
+          finding 'The remove key leaves the file on disk and the index empty.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml#L189'
+        }
+      }
+      multiStage = component 'Stage selection' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'multiStage'
+          surface 'Changes list'
+          gesture 'Multi-select'
+          result 'Stage chosen paths'
+          review 'Verified'
+          finding 'Control selects nonadjacent files. Git confirms only selected literal paths entered the index.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml#L119'
+          inspected 'apps/refspec/src/FileGroup.qml'
+        }
+      }
+      stageKeys = component 'Stage all' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'stageKeys'
+          surface 'Changes'
+          gesture 'Ctrl+Shift+S'
+          result 'Stage available paths'
+          review 'Verified'
+          finding 'Stage available paths in an unborn worktree through the Local changes shortcut.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml#L140'
+        }
+      }
+      ignore = component 'Ignore file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'ignore'
+          surface 'Path menu'
+          gesture 'Click'
+          result 'Add ignore entry'
+          review 'Verified'
+          finding 'Review an entire directory under local exclude and check matching paths with Git.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml.cs#L496'
+        }
+      }
+      hiddenPaths = component 'Assume unchanged' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'hiddenPaths'
+          surface 'Changes menu'
+          gesture 'Click'
+          result 'Manage hidden index entries'
+          review 'Verified'
+          finding 'Assume unchanged sets the index bit. The header reveals hidden paths and the chosen item restores its bit.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml#L97'
+          inspected 'apps/refspec/src/WorkPage.qml'
+        }
+      }
+      discardPath = component 'Discard working edits' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'discardPath'
+          surface 'File actions'
+          gesture 'Click'
+          result 'Restore from index'
+          review 'Verified'
+          finding 'Separate untracked trash from tracked discard and index edits. Cancelling keeps the untracked sibling.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml.cs#L423'
+        }
+      }
+      stashPaths = component 'Stash selected files' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'stashPaths'
+          surface 'Changes menu'
+          gesture 'Click'
+          result 'Save specific paths'
+          review 'Verified'
+          finding 'A selected untracked wildcard name is literal and the other matching path stays untouched.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml.cs#L841'
+          inspected 'apps/refspec/src/FileGroup.qml'
+        }
+      }
+      stageMenu = component 'Stage a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'stageMenu'
+          surface 'Path menu'
+          gesture 'Click'
+          result 'Stage only the pointed path'
+          review 'Verified'
+          finding 'Stage one path from its menu and compare the index bytes to the worktree fixture.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml.cs#L412'
+        }
+      }
+      unstageMenu = component 'Unstage a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'unstageMenu'
+          surface 'Path menu'
+          gesture 'Click'
+          result 'Unstage only the pointed path'
+          review 'Verified'
+          finding 'Unstage the pointed path and keep the working file.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml.cs#L1023'
+        }
+      }
+      unstageSelection = component 'Unstage selected files' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.changes', 'requireIncoming composition']
+          interaction 'unstageSelection'
+          surface 'Index list'
+          gesture 'Multi-select'
+          result 'Unstage chosen paths'
+          review 'Verified'
+          finding 'Select a range and unstage it from the initial index.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WorkingCopy.axaml#L189'
+          inspected 'apps/refspec/src/FileGroup.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g09 = component '09 · Working copy' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      stage = component 'Stage a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'stage'
+          surface 'Changes list'
+          gesture 'Click'
+          result 'Add selected path to index'
+          implementation 'apps/refspec/src/PathRow.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L776-L777@087c50a0851936e4', 'source surface apps/refspec/src/PathRow.qml#L119-L123@d29232179d3b8eb3', 'source surface apps/refspec/src/DiffPane.qml#L853-L864@06a2b5dff744eb30', 'test result apps/refspec/tests/interactions.cpp#L281-L292@798e69573227d811']
+        }
+      }
+      unstage = component 'Unstage a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'unstage'
+          surface 'Index list'
+          gesture 'Click'
+          result 'Remove path from index'
+          implementation 'apps/refspec/src/PathRow.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['source surface apps/refspec/src/PathRow.qml#L118-L123@2843db0e17d03892', 'test result apps/refspec/tests/workspace.cpp#L778-L779@9710930b3a016e5b', 'source surface apps/refspec/src/DiffPane.qml#L853-L864@06a2b5dff744eb30', 'test result apps/refspec/tests/interactions.cpp#L281-L292@798e69573227d811']
+        }
+      }
+      stageKeys = component 'Stage all' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'stageKeys'
+          surface 'Local changes'
+          gesture 'Ctrl+Shift+S'
+          result 'Stage available paths'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L435-L439@f6601916e88effbb', 'test result apps/refspec/tests/workspace.cpp#L812-L813@0de848608f9797d8']
+        }
+      }
+      ignore = component 'Ignore file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'ignore'
+          surface 'Path menu'
+          gesture 'Click'
+          result 'Add ignore entry'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L357-L362@f7698e66ee38204a', 'test result apps/refspec/tests/interactions.cpp#L1813-L1825@42c537c8db951085']
+        }
+      }
+      discardPath = component 'Discard working edits' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'discardPath'
+          surface 'File actions'
+          gesture 'Click'
+          result 'Review tracked discard separately from moving untracked files to trash'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L476-L481@7d5feadb09b2485b', 'test result apps/refspec/tests/interactions.cpp#L1825-L1829@161a6fa53f4b85f7', 'test result apps/refspec/tests/workspace.cpp#L973-L981@b254d83a9379e429', 'test result apps/refspec/tests/workspace.cpp#L1025-L1041@4d0894d678338e1e', 'source surface apps/refspec/src/DiffPane.qml#L802-L821@ad19f45b4322ef00', 'test result apps/refspec/tests/workspace.cpp#L181-L224@8cafcc1f9ef8ab38']
+        }
+      }
+      stageMenu = component 'Stage a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'stageMenu'
+          surface 'Path menu'
+          gesture 'Click'
+          result 'Stage only the pointed path'
+          implementation 'apps/refspec/src/PathRow.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L780-L787@27db8e2b60bc2f33', 'source surface apps/refspec/src/PathRow.qml#L38-L57@8d2c1ebd1f81d5f4']
+        }
+      }
+      unstageMenu = component 'Unstage a file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'unstageMenu'
+          surface 'Path menu'
+          gesture 'Click'
+          result 'Unstage only the pointed path'
+          implementation 'apps/refspec/src/PathRow.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L788-L789@637f5fa8dd08d878', 'source surface apps/refspec/src/PathRow.qml#L38-L57@8d2c1ebd1f81d5f4']
+        }
+      }
+      multiStage = component 'Stage selection' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace', 'require verification refspecChecks.interactions']
+          interaction 'multiStage'
+          surface 'Unstaged paths'
+          gesture 'Ctrl+click then Stage'
+          result 'Stage the chosen rows in natural path order. Include untracked files in Unstaged. Keep selection by visible path and side. During conflicts, navigate Unresolved and Staged only'
+          implementation 'apps/refspec/src/FileGroup.qml'
+          evidence ['source result apps/refspec/src/status.cpp#L16-L39@3f45d71a3dd121db', 'test result apps/refspec/tests/interactions.cpp#L2461-L2469@a6ef5c8bed928269', 'test result apps/refspec/tests/interactions.cpp#L2523-L2535@5f7c2da6a6eaebc1', 'source result apps/refspec/src/WorkPage.qml#L35-L41@cf960143748bc655', 'test result apps/refspec/tests/interactions.cpp#L2581-L2601@0869934be80e4cdf', 'source surface apps/refspec/src/FileGroup.qml#L47-L47@9736fddcaa36075f', 'source surface apps/refspec/src/FileGroup.qml#L107-L111@b9d42aec3056d730', 'test result apps/refspec/tests/workspace.cpp#L801-L805@5a7cd2c5a875676b']
+        }
+      }
+      unstageSelection = component 'Unstage selected files' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'unstageSelection'
+          surface 'Staged paths'
+          gesture 'Shift+click then Space'
+          result 'Unstage chosen paths'
+          implementation 'apps/refspec/src/FileGroup.qml'
+          evidence ['source surface apps/refspec/src/FileGroup.qml#L102-L102@72e2c0fd942212e9', 'source surface apps/refspec/src/FileGroup.qml#L107-L111@b9d42aec3056d730', 'test result apps/refspec/tests/workspace.cpp#L806-L809@fe951150372b1e87']
+        }
+      }
+      stashPaths = component 'Stash selected files' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'stashPaths'
+          surface 'File menu'
+          gesture 'Click'
+          result 'Save specific paths'
+          implementation 'apps/refspec/src/FileGroup.qml'
+          evidence ['source surface apps/refspec/src/PathRow.qml#L45-L46@76c188998efe3412', 'test result apps/refspec/tests/workspace.cpp#L2909-L2911@493d23d09838dab4']
+        }
+      }
+      hiddenPaths = component 'Assume unchanged' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'hiddenPaths'
+          surface 'File menu and change list header'
+          gesture 'Click'
+          result 'Manage hidden index entries'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L59-L63@8ea4c7f083712db0', 'test result apps/refspec/tests/workspace.cpp#L3062-L3072@ae81ed478f45d192']
+        }
+      }
+    }
+  }
+
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.stage 'Offer Stage a file'
+  sourcegitRoutes.g09.stage -[implementedBy]-> sourcegit.changes 'Handle Stage a file'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.unstage 'Offer Unstage a file'
+  sourcegitRoutes.g09.unstage -[implementedBy]-> sourcegit.changes 'Handle Unstage a file'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.multiStage 'Offer Stage selection'
+  sourcegitRoutes.g09.multiStage -[implementedBy]-> sourcegit.changes 'Handle Stage selection'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.stageKeys 'Offer Stage all'
+  sourcegitRoutes.g09.stageKeys -[implementedBy]-> sourcegit.changes 'Handle Stage all'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.ignore 'Offer Ignore file'
+  sourcegitRoutes.g09.ignore -[implementedBy]-> sourcegit.changes 'Handle Ignore file'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.hiddenPaths 'Offer Assume unchanged'
+  sourcegitRoutes.g09.hiddenPaths -[implementedBy]-> sourcegit.changes 'Handle Assume unchanged'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.discardPath 'Offer Discard working edits'
+  sourcegitRoutes.g09.discardPath -[implementedBy]-> sourcegit.changes 'Handle Discard working edits'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.stashPaths 'Offer Stash selected files'
+  sourcegitRoutes.g09.stashPaths -[implementedBy]-> sourcegit.changes 'Handle Stash selected files'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.stageMenu 'Offer Stage a file'
+  sourcegitRoutes.g09.stageMenu -[implementedBy]-> sourcegit.changes 'Handle Stage a file'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.unstageMenu 'Offer Unstage a file'
+  sourcegitRoutes.g09.unstageMenu -[implementedBy]-> sourcegit.changes 'Handle Unstage a file'
+  sourcegit.changes -[contains]-> sourcegitRoutes.g09.unstageSelection 'Offer Unstage selected files'
+  sourcegitRoutes.g09.unstageSelection -[implementedBy]-> sourcegit.changes 'Handle Unstage selected files'
+  refspecRoutes.g09.stage -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g09.stage -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g09.stage 'Offer Stage a file'
+  refspecRoutes.g09.stage -[implementedBy]-> refspecApp.workPage 'Handle Stage a file'
+  sourcegitRoutes.g09.stage -[correspondsTo]-> refspecRoutes.g09.stage 'Stage a file'
+  refspecRoutes.g09.unstage -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g09.unstage -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g09.unstage 'Offer Unstage a file'
+  refspecRoutes.g09.unstage -[implementedBy]-> refspecApp.workPage 'Handle Unstage a file'
+  sourcegitRoutes.g09.unstage -[correspondsTo]-> refspecRoutes.g09.unstage 'Unstage a file'
+  refspecRoutes.g09.stageKeys -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g09.stageKeys 'Offer Stage all'
+  refspecRoutes.g09.stageKeys -[implementedBy]-> refspecApp.window 'Handle Stage all'
+  sourcegitRoutes.g09.stageKeys -[correspondsTo]-> refspecRoutes.g09.stageKeys 'Stage all'
+  refspecRoutes.g09.ignore -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g09.ignore 'Offer Ignore file'
+  refspecRoutes.g09.ignore -[implementedBy]-> refspecApp.commands 'Handle Ignore file'
+  sourcegitRoutes.g09.ignore -[correspondsTo]-> refspecRoutes.g09.ignore 'Ignore file'
+  refspecRoutes.g09.discardPath -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g09.discardPath -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g09.discardPath 'Offer Discard working edits'
+  refspecRoutes.g09.discardPath -[implementedBy]-> refspecApp.commands 'Handle Discard working edits'
+  sourcegitRoutes.g09.discardPath -[correspondsTo]-> refspecRoutes.g09.discardPath 'Discard working edits'
+  refspecRoutes.g09.stageMenu -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g09.stageMenu 'Offer Stage a file'
+  refspecRoutes.g09.stageMenu -[implementedBy]-> refspecApp.workPage 'Handle Stage a file'
+  sourcegitRoutes.g09.stageMenu -[correspondsTo]-> refspecRoutes.g09.stageMenu 'Stage a file'
+  refspecRoutes.g09.unstageMenu -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g09.unstageMenu 'Offer Unstage a file'
+  refspecRoutes.g09.unstageMenu -[implementedBy]-> refspecApp.workPage 'Handle Unstage a file'
+  sourcegitRoutes.g09.unstageMenu -[correspondsTo]-> refspecRoutes.g09.unstageMenu 'Unstage a file'
+  refspecRoutes.g09.multiStage -[checkedBy]-> refspecChecks.interactions 'Verify path order and review selection'
+  refspecRoutes.g09.multiStage -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g09.multiStage 'Offer Stage selection'
+  refspecRoutes.g09.multiStage -[implementedBy]-> refspecApp.workPage 'Handle Stage selection'
+  sourcegitRoutes.g09.multiStage -[correspondsTo]-> refspecRoutes.g09.multiStage 'Stage selection'
+  refspecRoutes.g09.unstageSelection -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g09.unstageSelection 'Offer Unstage selected files'
+  refspecRoutes.g09.unstageSelection -[implementedBy]-> refspecApp.workPage 'Handle Unstage selected files'
+  sourcegitRoutes.g09.unstageSelection -[correspondsTo]-> refspecRoutes.g09.unstageSelection 'Unstage selected files'
+  refspecRoutes.g09.stashPaths -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g09.stashPaths 'Offer Stash selected files'
+  refspecRoutes.g09.stashPaths -[implementedBy]-> refspecApp.workPage 'Handle Stash selected files'
+  sourcegitRoutes.g09.stashPaths -[correspondsTo]-> refspecRoutes.g09.stashPaths 'Stash selected files'
+  refspecRoutes.g09.hiddenPaths -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g09.hiddenPaths 'Offer Assume unchanged'
+  refspecRoutes.g09.hiddenPaths -[implementedBy]-> refspecApp.workPage 'Handle Assume unchanged'
+  sourcegitRoutes.g09.hiddenPaths -[correspondsTo]-> refspecRoutes.g09.hiddenPaths 'Assume unchanged'
+
+  sourcegitRoutes.g09 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g09 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g09 -[correspondsTo]-> refspecRoutes.g09 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes09 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Working copy'
+    include sourcegit.changes, sourcegitRoutes.g09.*, refspecApp.commands,
+      refspecApp.window, refspecApp.workPage, refspecRoutes.g09.*
+    autoLayout LeftRight
+  }
+}

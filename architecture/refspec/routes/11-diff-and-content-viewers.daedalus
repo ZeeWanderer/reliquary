@@ -1,0 +1,652 @@
+model {
+  extend sourcegitRoutes {
+    g11 = component '11 · Diff and content viewers' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      firstChange = component 'First change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'firstChange'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Reveal first block'
+          review 'Verified'
+          finding 'Navigate between two distinct change blocks and verify the active block index.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L60'
+        }
+      }
+      prevChange = component 'Previous change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'prevChange'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Reveal previous block'
+          review 'Verified'
+          finding 'Navigate between two distinct change blocks and verify the active block index.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L75'
+        }
+      }
+      nextChange = component 'Next change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'nextChange'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Reveal next block'
+          review 'Verified'
+          finding 'Navigate between two distinct change blocks and verify the active block index.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L98'
+        }
+      }
+      lastChange = component 'Last change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'lastChange'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Reveal last block'
+          review 'Verified'
+          finding 'Navigate between two distinct change blocks and verify the active block index.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L113'
+        }
+      }
+      goto = component 'Go to line' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'goto'
+          surface 'Diff'
+          gesture 'Ctrl+G'
+          result 'Reveal original file line'
+          review 'Verified'
+          finding 'Expand to full context and mark a requested line outside the patch.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L128'
+        }
+      }
+      full = component 'Show entire file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'full'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Expand context'
+          review 'Verified'
+          finding 'Show surrounding lines and retain separate block navigation within a single hunk.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L167'
+        }
+      }
+      ignoreSpaces = component 'Ignore whitespace' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'ignoreSpaces'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Recompute comparison'
+          review 'Different'
+          finding 'Filtered comparisons disable partial writes.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L219'
+        }
+      }
+      wrap = component 'Wrap long lines' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'wrap'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Wrap text'
+          review 'Verified'
+          finding 'Both layouts support wrapping. Equal wheel steps retain their distance through variable heights.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L187'
+        }
+      }
+      syntax = component 'Syntax highlighting' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'syntax'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Change code presentation'
+          review 'Verified'
+          finding 'The toolbar key disabled syntax colors after enabling whitespace marks.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L179'
+        }
+      }
+      externalDiff = component 'External comparison' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'externalDiff'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Compare two snapshots'
+          review 'Verified'
+          finding 'A recording helper receives both working and historical byte pairs.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L226'
+        }
+      }
+      freeSelection = component 'Copy arbitrary text' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'freeSelection'
+          surface 'Diff text'
+          gesture 'Drag'
+          result 'Select a character range'
+          review 'Verified'
+          finding 'Drag across part of the text and copy the original characters with display marks enabled.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/TextDiffView.axaml.cs#L937'
+          inspected 'apps/refspec/src/DiffPane.qml'
+        }
+      }
+      historicalPatch = component 'Export historical patch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'historicalPatch'
+          surface 'Diff menu'
+          gesture 'Click'
+          result 'Save revision patch'
+          review 'Verified'
+          finding 'Copy and save the same file patch. Check historical bytes with reverse apply and selected working bytes against the clipboard.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1387'
+          inspected 'apps/refspec/src/DiffPane.qml'
+        }
+      }
+      image = component 'Image comparison' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'image'
+          surface 'Diff'
+          gesture 'Select image'
+          result 'Compare images'
+          review 'Verified'
+          finding 'Click the changed PNG and check its rendered size and both sides of the comparison.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L381'
+          inspected 'apps/refspec/src/DiffPane.qml'
+        }
+      }
+      binary = component 'Binary viewer' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'binary'
+          surface 'Diff'
+          gesture 'Select binary'
+          result 'Inspect binary data'
+          review 'Different'
+          finding 'Keep the bounded byte preview and export. Leave arbitrary-offset browsing and editing to specialist tools.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L269'
+          inspected 'apps/refspec/src/DiffPane.qml'
+        }
+      }
+      gitlink = component 'Submodule comparison' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'gitlink'
+          surface 'Diff'
+          gesture 'Select gitlink'
+          result 'Review linked history'
+          review 'Verified'
+          finding 'Check the added and removed sides of local pointer updates. Missing objects have a separate initialization or fetch explanation.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/DiffView.axaml#L368'
+          inspected 'apps/refspec/src/DiffPane.qml'
+        }
+      }
+      copyPatch = component 'Copy patch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.diff', 'requireIncoming composition']
+          interaction 'copyPatch'
+          surface 'Diff menu'
+          gesture 'Click'
+          result 'Copy patch bytes'
+          review 'Verified'
+          finding 'Copy and save the same file patch. Check historical bytes with reverse apply and selected working bytes against the clipboard.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/TextDiffView.axaml.cs#L751'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g11 = component '11 · Diff and content viewers' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      firstChange = component 'First change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'firstChange'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Reveal first block'
+          implementation 'apps/refspec/src/DiffBar.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L1003-L1004@9f7ad70646978fec', 'source surface apps/refspec/src/DiffBar.qml#L39-L42@9c144a0301b8c10e']
+        }
+      }
+      prevChange = component 'Previous change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'prevChange'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Reveal previous block'
+          implementation 'apps/refspec/src/DiffBar.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L1007-L1008@13db28ebb99d5600', 'source surface apps/refspec/src/DiffBar.qml#L39-L42@9c144a0301b8c10e']
+        }
+      }
+      nextChange = component 'Next change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'nextChange'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Reveal next block'
+          implementation 'apps/refspec/src/DiffBar.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L1005-L1006@5d8f04cd9001d851', 'source surface apps/refspec/src/DiffBar.qml#L39-L42@9c144a0301b8c10e', 'test result apps/refspec/tests/workspace.cpp#L980-L1000@1d5beb6c94bd207f']
+        }
+      }
+      lastChange = component 'Last change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'lastChange'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Reveal last block'
+          implementation 'apps/refspec/src/DiffBar.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L1001-L1002@fb2c4b24ccc335bf', 'source surface apps/refspec/src/DiffBar.qml#L39-L42@9c144a0301b8c10e']
+        }
+      }
+      goto = component 'Go to line' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'goto'
+          surface 'Diff'
+          gesture 'Ctrl+G'
+          result 'Reveal original file line'
+          implementation 'apps/refspec/src/DiffPane.qml'
+          evidence ['source surface apps/refspec/src/DiffPane.qml#L215-L219@5f64bf5baee436fc', 'test result apps/refspec/tests/workspace.cpp#L1426-L1435@70ca82a3c0a6d45d']
+        }
+      }
+      longLine = component 'Read a long record' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'longLine'
+          surface 'Diff text'
+          gesture 'Expand line, move between parts or collapse'
+          guard 'Long record in a complete patch'
+          result 'Open only that record. Copy and stage using the original text'
+          recovery 'Collapse back to the excerpt at the first edit'
+          implementation 'apps/refspec/src/LineDisclosure.qml'
+          check 'refspec_previews'
+          review 'Different'
+          finding 'Refspec expands one bounded excerpt without changing the record used for staging.'
+          evidence ['source surface apps/refspec/src/LineDisclosure.qml#L40-L62@8bdffd98a55fb8c2', 'test result apps/refspec/tests/interactions.cpp#L420-L431@781e500275e09e7a']
+        }
+      }
+      pageLine = component 'Locate a line in a large source' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'pageLine'
+          surface 'Large comparison'
+          gesture 'Scroll, use Ctrl+G or navigate a streamed change'
+          guard 'Seekable file, Git blob or captured patch'
+          result 'Keep the top character fixed across reads. Keep wrapping on when a record continues outside the window'
+          recovery 'Keep the visible revision and scroll position while correcting a missing line. Refresh after a file change'
+          implementation 'apps/refspec/src/PageReview.qml'
+          check 'refspec_previews'
+          review 'Different'
+          finding 'A missing line leaves the current large comparison in place.'
+          evidence ['source surface apps/refspec/src/PageReview.qml#L53-L64@3e5e12286e56000a', 'test result apps/refspec/tests/interactions.cpp#L355-L360@e5d9824b5cb345ec']
+        }
+      }
+      fold = component 'Reveal omitted context' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'fold'
+          surface 'Diff gutter'
+          gesture 'Click a painted arrow or the inward chevrons'
+          result 'Reveal or fold one gap on both sides'
+          implementation 'apps/refspec/src/FoldMark.qml'
+          guard 'Unfiltered rich text with an immutable base'
+          recovery 'Keep the comparison and show a local retry hint on failure'
+          check 'refspec_folds'
+          review 'Different'
+          finding 'Refspec opens or collapses one aligned gap on both sides.'
+          evidence ['source surface apps/refspec/src/FoldMark.qml#L61-L72@8a1c69e2f1065a10', 'test result apps/refspec/tests/workspace.cpp#L372-L383@7baec57051529f0b']
+        }
+      }
+      full = component 'Show entire file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'full'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Expand context'
+          implementation 'apps/refspec/src/DiffBar.qml'
+          evidence ['source surface apps/refspec/src/DiffBar.qml#L48-L48@f3a056c8ca3dda70', 'test result apps/refspec/tests/workspace.cpp#L1013-L1018@5fa9a6f235ff80c5']
+        }
+      }
+      ignoreSpaces = component 'Ignore whitespace' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition']
+          interaction 'ignoreSpaces'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Recompute comparison'
+          implementation 'apps/refspec/src/DiffBar.qml'
+          guard 'Display only while filtered'
+          divergence 'guard Preserve raw patch coordinates'
+        }
+      }
+      wrap = component 'Wrap long lines' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'wrap'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Wrap text'
+          implementation 'apps/refspec/src/DiffBar.qml'
+          evidence ['source surface apps/refspec/src/DiffBar.qml#L51-L53@2b4eaa39db02b35a', 'test result apps/refspec/tests/workspace.cpp#L459-L603@d82f5e444ab175fb']
+        }
+      }
+      syntax = component 'Syntax highlighting' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'syntax'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Change code presentation'
+          implementation 'apps/refspec/src/DiffBar.qml'
+          check 'Refspec fixture only'
+          evidence ['source surface apps/refspec/src/DiffBar.qml#L49-L50@b91b0142ac7f2ff5', 'test result apps/refspec/tests/workspace.cpp#L1389-L1395@ca7d7c7c5d2fd00d', 'test result apps/refspec/tests/workspace.cpp#L902-L922@9ea4fe2471448831']
+        }
+      }
+      externalDiff = component 'External comparison' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'externalDiff'
+          surface 'Diff toolbar'
+          gesture 'Click'
+          result 'Compare two snapshots'
+          implementation 'apps/refspec/src/DiffBar.qml'
+          evidence ['source surface apps/refspec/src/DiffBar.qml#L59-L63@f7fdad4076aa155b', 'test result apps/refspec/tests/workspace.cpp#L1042-L1055@7f33fbeebf659028', 'test result apps/refspec/tests/workspace.cpp#L1380-L1384@8750c618cf9b104a', 'test result apps/refspec/tests/interactions.cpp#L250-L265@3d1abb2157b8802f']
+        }
+      }
+      copyPatch = component 'Copy patch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'copyPatch'
+          surface 'Diff menu'
+          gesture 'Click'
+          result 'Copy patch bytes'
+          implementation 'apps/refspec/src/DiffPane.qml'
+          evidence ['source surface apps/refspec/src/DiffPane.qml#L145-L150@afaec6aaec7c91aa', 'test result apps/refspec/tests/interactions.cpp#L2263-L2269@77e89f8798c21601', 'test result apps/refspec/tests/interactions.cpp#L2275-L2299@7d0bee5dac245689', 'test result apps/refspec/tests/workspace.cpp#L1025-L1040@09e37715ec9355b9']
+        }
+      }
+      freeSelection = component 'Copy arbitrary text' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'freeSelection'
+          surface 'Diff text'
+          gesture 'Drag then Ctrl+C'
+          result 'Select a character range'
+          implementation 'apps/refspec/src/DiffPane.qml'
+          evidence ['source surface apps/refspec/src/DiffPane.qml#L343-L345@b7ff43f1864185b0', 'source surface apps/refspec/src/DiffPane.qml#L529-L541@2d174e000703133e', 'test result apps/refspec/tests/workspace.cpp#L1396-L1406@6a1f15b580e4b6bb']
+        }
+      }
+      historicalPatch = component 'Export historical patch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'historicalPatch'
+          surface 'Diff menu'
+          gesture 'Click'
+          result 'Save revision patch'
+          implementation 'apps/refspec/src/DiffPane.qml'
+          evidence ['source surface apps/refspec/src/DiffPane.qml#L145-L150@afaec6aaec7c91aa', 'test result apps/refspec/tests/interactions.cpp#L2263-L2269@77e89f8798c21601', 'test result apps/refspec/tests/interactions.cpp#L2275-L2299@7d0bee5dac245689', 'test result apps/refspec/tests/workspace.cpp#L1025-L1040@09e37715ec9355b9']
+        }
+      }
+      image = component 'Image comparison' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'image'
+          surface 'File list'
+          gesture 'Click'
+          result 'Compare images'
+          implementation 'apps/refspec/src/MediaReview.qml'
+          evidence ['source surface apps/refspec/src/FileGroup.qml#L107-L115@259ddf0401adb38c', 'test result apps/refspec/tests/workspace.cpp#L822-L856@2889a09728615b35']
+        }
+      }
+      binary = component 'Binary viewer' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'binary'
+          surface 'Binary comparison and image Bytes mode'
+          gesture 'Select a binary file or choose Bytes. Scroll either side'
+          guard 'The selected versions fit in the snapshot budget'
+          result 'Use a single table for additions and deletions. Keep the first difference visible in short splits and align both versions at matching offsets. Share one address when space is tight. Preserve the byte position and image mode if the same review moves in the list'
+          recovery 'When image decoding fails, show bytes. Larger versions keep the paged reader. Reselect a working path to reread its current status and sides. Show a local error if the index or file changes during the read'
+          implementation 'apps/refspec/src/ByteReview.qml'
+          evidence ['source surface apps/refspec/src/MediaReview.qml#L9-L19@e70e0c590dfeba3d', 'source result apps/refspec/src/ByteReview.qml#L19-L34@5076b4d4c18fc795', 'source result apps/refspec/src/ByteReview.qml#L164-L170@83fb06f597add3a4', 'source result apps/refspec/src/ByteReview.qml#L50-L65@42952606748993c1', 'source result apps/refspec/src/comparison.cpp#L124-L142@bef093c4b1f784c9', 'test result apps/refspec/tests/interactions.cpp#L2475-L2484@0087b7b06ff99b3e', 'test result apps/refspec/tests/interactions.cpp#L2485-L2514@2d5737ca82256a44', 'test result apps/refspec/tests/interactions.cpp#L2515-L2522@c18cc0f1c6ffade1', 'source result apps/refspec/src/work.cpp#L484-L494@8a125eb196385065', 'source result apps/refspec/src/workspace.cpp#L752-L760@eafd3f1b5458bdeb', 'test result apps/refspec/tests/interactions.cpp#L2523-L2533@099fe048d89d104b', 'test result apps/refspec/tests/interactions.cpp#L2536-L2548@dc0bed1f9dd05fe7', 'source result apps/refspec/src/work.cpp#L429-L437@0d64d02de53eba9d', 'source result apps/refspec/src/work.cpp#L470-L479@afa8a822c3a0cea5', 'source result apps/refspec/src/work.cpp#L499-L521@4487e458460aa783', 'source result apps/refspec/src/browser.cpp#L1266-L1277@0488f9af2c86a74b', 'test result apps/refspec/tests/interactions.cpp#L2551-L2579@d27ac1812e3a0387']
+        }
+      }
+      gitlink = component 'Submodule comparison' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.diffSurface', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'gitlink'
+          surface 'Diff'
+          gesture 'Select gitlink'
+          result 'Review linked history'
+          implementation 'apps/refspec/src/MediaReview.qml'
+          evidence ['source surface apps/refspec/src/MediaReview.qml#L101-L106@d38a0a1e250f909d', 'test result apps/refspec/tests/interactions.cpp#L1988-L2009@70a8b72fd21df8e6']
+        }
+      }
+    }
+  }
+
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.firstChange 'Offer First change'
+  sourcegitRoutes.g11.firstChange -[implementedBy]-> sourcegit.diff 'Handle First change'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.prevChange 'Offer Previous change'
+  sourcegitRoutes.g11.prevChange -[implementedBy]-> sourcegit.diff 'Handle Previous change'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.nextChange 'Offer Next change'
+  sourcegitRoutes.g11.nextChange -[implementedBy]-> sourcegit.diff 'Handle Next change'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.lastChange 'Offer Last change'
+  sourcegitRoutes.g11.lastChange -[implementedBy]-> sourcegit.diff 'Handle Last change'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.goto 'Offer Go to line'
+  sourcegitRoutes.g11.goto -[implementedBy]-> sourcegit.diff 'Handle Go to line'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.full 'Offer Show entire file'
+  sourcegitRoutes.g11.full -[implementedBy]-> sourcegit.diff 'Handle Show entire file'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.ignoreSpaces 'Offer Ignore whitespace'
+  sourcegitRoutes.g11.ignoreSpaces -[implementedBy]-> sourcegit.diff 'Handle Ignore whitespace'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.wrap 'Offer Wrap long lines'
+  sourcegitRoutes.g11.wrap -[implementedBy]-> sourcegit.diff 'Handle Wrap long lines'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.syntax 'Offer Syntax highlighting'
+  sourcegitRoutes.g11.syntax -[implementedBy]-> sourcegit.diff 'Handle Syntax highlighting'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.externalDiff 'Offer External comparison'
+  sourcegitRoutes.g11.externalDiff -[implementedBy]-> sourcegit.diff 'Handle External comparison'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.freeSelection 'Offer Copy arbitrary text'
+  sourcegitRoutes.g11.freeSelection -[implementedBy]-> sourcegit.diff 'Handle Copy arbitrary text'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.historicalPatch 'Offer Export historical patch'
+  sourcegitRoutes.g11.historicalPatch -[implementedBy]-> sourcegit.diff 'Handle Export historical patch'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.image 'Offer Image comparison'
+  sourcegitRoutes.g11.image -[implementedBy]-> sourcegit.diff 'Handle Image comparison'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.binary 'Offer Binary viewer'
+  sourcegitRoutes.g11.binary -[implementedBy]-> sourcegit.diff 'Handle Binary viewer'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.gitlink 'Offer Submodule comparison'
+  sourcegitRoutes.g11.gitlink -[implementedBy]-> sourcegit.diff 'Handle Submodule comparison'
+  sourcegit.diff -[contains]-> sourcegitRoutes.g11.copyPatch 'Offer Copy patch'
+  sourcegitRoutes.g11.copyPatch -[implementedBy]-> sourcegit.diff 'Handle Copy patch'
+  refspecRoutes.g11.firstChange -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.firstChange 'Offer First change'
+  refspecRoutes.g11.firstChange -[implementedBy]-> refspecApp.diffSurface 'Handle First change'
+  sourcegitRoutes.g11.firstChange -[correspondsTo]-> refspecRoutes.g11.firstChange 'First change'
+  refspecRoutes.g11.prevChange -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.prevChange 'Offer Previous change'
+  refspecRoutes.g11.prevChange -[implementedBy]-> refspecApp.diffSurface 'Handle Previous change'
+  sourcegitRoutes.g11.prevChange -[correspondsTo]-> refspecRoutes.g11.prevChange 'Previous change'
+  refspecRoutes.g11.nextChange -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.nextChange 'Offer Next change'
+  refspecRoutes.g11.nextChange -[implementedBy]-> refspecApp.diffSurface 'Handle Next change'
+  sourcegitRoutes.g11.nextChange -[correspondsTo]-> refspecRoutes.g11.nextChange 'Next change'
+  refspecRoutes.g11.lastChange -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.lastChange 'Offer Last change'
+  refspecRoutes.g11.lastChange -[implementedBy]-> refspecApp.diffSurface 'Handle Last change'
+  sourcegitRoutes.g11.lastChange -[correspondsTo]-> refspecRoutes.g11.lastChange 'Last change'
+  refspecRoutes.g11.goto -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.goto 'Offer Go to line'
+  refspecRoutes.g11.goto -[implementedBy]-> refspecApp.diffSurface 'Handle Go to line'
+  sourcegitRoutes.g11.goto -[correspondsTo]-> refspecRoutes.g11.goto 'Go to line'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.longLine 'Offer Read a long record'
+  refspecRoutes.g11.longLine -[checkedBy]-> refspecChecks.interactions 'Expand, collapse and stage the original record'
+  refspecRoutes.g11.longLine -[implementedBy]-> refspecApp.diffSurface 'Handle Read a long record'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.pageLine 'Offer Locate a line in a large source'
+  refspecRoutes.g11.pageLine -[checkedBy]-> refspecChecks.interactions 'Exercise previews'
+  refspecRoutes.g11.pageLine -[implementedBy]-> refspecApp.diffSurface 'Handle Locate a line in a large source'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.fold 'Offer Reveal omitted context'
+  refspecRoutes.g11.fold -[checkedBy]-> refspecChecks.workspace 'Exercise folds'
+  refspecRoutes.g11.fold -[implementedBy]-> refspecApp.diffSurface 'Handle Reveal omitted context'
+  refspecRoutes.g11.full -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.full 'Offer Show entire file'
+  refspecRoutes.g11.full -[implementedBy]-> refspecApp.diffSurface 'Handle Show entire file'
+  sourcegitRoutes.g11.full -[correspondsTo]-> refspecRoutes.g11.full 'Show entire file'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.ignoreSpaces 'Offer Ignore whitespace'
+  refspecRoutes.g11.ignoreSpaces -[implementedBy]-> refspecApp.diffSurface 'Handle Ignore whitespace'
+  sourcegitRoutes.g11.ignoreSpaces -[correspondsTo]-> refspecRoutes.g11.ignoreSpaces 'Ignore whitespace'
+  refspecRoutes.g11.wrap -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.wrap 'Offer Wrap long lines'
+  refspecRoutes.g11.wrap -[implementedBy]-> refspecApp.diffSurface 'Handle Wrap long lines'
+  sourcegitRoutes.g11.wrap -[correspondsTo]-> refspecRoutes.g11.wrap 'Wrap long lines'
+  refspecRoutes.g11.syntax -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.syntax 'Offer Syntax highlighting'
+  refspecRoutes.g11.syntax -[implementedBy]-> refspecApp.diffSurface 'Handle Syntax highlighting'
+  sourcegitRoutes.g11.syntax -[correspondsTo]-> refspecRoutes.g11.syntax 'Syntax highlighting'
+  refspecRoutes.g11.externalDiff -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g11.externalDiff -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.externalDiff 'Offer External comparison'
+  refspecRoutes.g11.externalDiff -[implementedBy]-> refspecApp.diffSurface 'Handle External comparison'
+  sourcegitRoutes.g11.externalDiff -[correspondsTo]-> refspecRoutes.g11.externalDiff 'External comparison'
+  refspecRoutes.g11.copyPatch -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g11.copyPatch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.copyPatch 'Offer Copy patch'
+  refspecRoutes.g11.copyPatch -[implementedBy]-> refspecApp.diffSurface 'Handle Copy patch'
+  sourcegitRoutes.g11.copyPatch -[correspondsTo]-> refspecRoutes.g11.copyPatch 'Copy patch'
+  refspecRoutes.g11.freeSelection -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.freeSelection 'Offer Copy arbitrary text'
+  refspecRoutes.g11.freeSelection -[implementedBy]-> refspecApp.diffSurface 'Handle Copy arbitrary text'
+  sourcegitRoutes.g11.freeSelection -[correspondsTo]-> refspecRoutes.g11.freeSelection 'Copy arbitrary text'
+  refspecRoutes.g11.historicalPatch -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g11.historicalPatch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.historicalPatch 'Offer Export historical patch'
+  refspecRoutes.g11.historicalPatch -[implementedBy]-> refspecApp.diffSurface 'Handle Export historical patch'
+  sourcegitRoutes.g11.historicalPatch -[correspondsTo]-> refspecRoutes.g11.historicalPatch 'Export historical patch'
+  refspecRoutes.g11.image -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.image 'Offer Image comparison'
+  refspecRoutes.g11.image -[implementedBy]-> refspecApp.diffSurface 'Handle Image comparison'
+  sourcegitRoutes.g11.image -[correspondsTo]-> refspecRoutes.g11.image 'Image comparison'
+  refspecRoutes.g11.binary -[checkedBy]-> refspecChecks.interactions 'Inspect added, modified and deleted bytes'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.binary 'Offer Binary viewer'
+  refspecRoutes.g11.binary -[implementedBy]-> refspecApp.diffSurface 'Handle Binary viewer'
+  sourcegitRoutes.g11.binary -[correspondsTo]-> refspecRoutes.g11.binary 'Binary viewer'
+  refspecRoutes.g11.gitlink -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.diffSurface -[contains]-> refspecRoutes.g11.gitlink 'Offer Submodule comparison'
+  refspecRoutes.g11.gitlink -[implementedBy]-> refspecApp.diffSurface 'Handle Submodule comparison'
+  sourcegitRoutes.g11.gitlink -[correspondsTo]-> refspecRoutes.g11.gitlink 'Submodule comparison'
+
+  sourcegitRoutes.g11 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g11 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g11 -[correspondsTo]-> refspecRoutes.g11 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes11NavigateAndExpandAPatch {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Navigate and expand a patch'
+    include sourcegit.diff, sourcegitRoutes.g11.firstChange, sourcegitRoutes.g11.prevChange,
+      sourcegitRoutes.g11.nextChange, sourcegitRoutes.g11.lastChange, sourcegitRoutes.g11.goto,
+      sourcegitRoutes.g11.historicalPatch, refspecApp.diffSurface, refspecRoutes.g11.firstChange,
+      refspecRoutes.g11.prevChange, refspecRoutes.g11.nextChange, refspecRoutes.g11.lastChange,
+      refspecRoutes.g11.goto, refspecRoutes.g11.historicalPatch, refspecRoutes.g11.longLine,
+      refspecRoutes.g11.pageLine, refspecRoutes.g11.fold
+    autoLayout LeftRight
+  }
+  view refspecRoutes11ComparisonPresentation {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Comparison presentation'
+    include sourcegit.diff, sourcegitRoutes.g11.full, sourcegitRoutes.g11.ignoreSpaces,
+      sourcegitRoutes.g11.wrap, sourcegitRoutes.g11.syntax, sourcegitRoutes.g11.externalDiff,
+      sourcegitRoutes.g11.freeSelection, sourcegitRoutes.g11.image, sourcegitRoutes.g11.binary,
+      sourcegitRoutes.g11.gitlink, sourcegitRoutes.g11.copyPatch, refspecApp.diffSurface,
+      refspecRoutes.g11.full, refspecRoutes.g11.ignoreSpaces, refspecRoutes.g11.wrap,
+      refspecRoutes.g11.syntax, refspecRoutes.g11.externalDiff, refspecRoutes.g11.freeSelection,
+      refspecRoutes.g11.image, refspecRoutes.g11.binary, refspecRoutes.g11.gitlink,
+      refspecRoutes.g11.copyPatch
+    autoLayout LeftRight
+  }
+}

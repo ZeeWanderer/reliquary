@@ -1,0 +1,252 @@
+model {
+  extend reliquary {
+    pipelineCache = component 'Session Vulkan pipelines' {
+      #observed #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        source 'shared/desktop/windowplacement.cpp' storage 'README.md' }
+      description 'Qt finalizes the graphics pipeline cache on its render thread. For the default Plasma Vulkan path, keep a file per window role on tmpfs and skip automatic disk persistence if unavailable. Preserve explicit cache overrides.'
+    }
+    pendingClose = component 'Close with pending work' {
+      #observed #perspective-runtime #perspective-ux
+      metadata {
+        architectureState 'observed' constraint 'require realization reliquary.jobs.close'
+        source 'shared/desktop/close.cpp' delivery 'shared/tests/close.cpp' test 'shared/tests/close-wayland' gates 'shared/tests/jobs.cpp'
+        interaction 'close-with-work' surface 'Window with unsaved edits or an active command'
+        gesture 'Close during a stalled operation'
+        guard 'Detach optional reads. If data would be lost, defer this close and keep the event loop running'
+        result 'Keep decisions visible. After an accepted dismissal keep the session alive for durable deliveries and recheck after follow-up jobs. A new activation cancels the pending exit'
+        recovery 'Keep editing or retry a failed save. Never let a canceled close discard a newer edit'
+      }
+    }
+  }
+
+  extend reliquary.jobs {
+    events = component 'Affinity-bound services' {
+      #perspective-implementation #perspective-runtime
+      metadata { architectureState 'observed' source 'apps/multitap/src/sessionpipe.cpp' audition 'apps/crosspoint/src/audition.cpp' }
+      description 'Each stateful Qt service has one event-loop owner. Attach timers, watches, replies, pipes and process lifetimes there. Report completions without holding a CPU slot.'
+    }
+  }
+
+  extend linuxApp {
+    coverDemand = component 'Visible shelf and predicted covers' {
+      #observed #perspective-runtime #perspective-ux
+      metadata {
+        architectureState 'observed' constraint 'require realization linuxApp.previews'
+        current 'apps/library/src/Bookshelf.qml' provider 'apps/library/src/covers.cpp' tests 'apps/library/tests/shelf/main.cpp'
+        apollo 'library:cover-demand'
+        interaction 'prioritize-covers' surface 'Shelf grid and book details'
+        gesture 'Scroll, reverse, jump or change physical scale'
+        guard 'Demand comes from the active viewport and explicit details. Keep only subscribers matching the same library, source revision and size'
+        result 'Serve resident art first and promote visible requests ahead of adjacent covers'
+        recovery 'Stop obsolete speculation. Finish every image response once, including cancellation. Fall back to the title or guarded original on cache failure'
+      }
+    }
+  }
+  extend tracker {
+    edits = component 'Pending card and draft commands' {
+      #observed #perspective-runtime #perspective-ux
+      metadata {
+        architectureState 'observed' constraint 'require realization tracker.drawer'
+        current 'apps/tracker/src/drawer.cpp' store 'apps/tracker/src/store.cpp' drafts 'apps/tracker/src/drafts.cpp'
+        interaction 'pending-card' surface 'Clipboard, tray and draft'
+        gesture 'Save an edited card, then select another row'
+        guard 'Capture catalogue identity, card ID, draft sequence and expected revision. Keep later edits separate'
+        result 'Acknowledge the original card without moving focus. Only clear the exact draft durably saved'
+        recovery 'Show a conflict or failed save on its owner. Preserve the draft for compare, reload or retry'
+      }
+    }
+  }
+  extend refspecApp {
+    visibleReview = component 'Active review demand' {
+      #observed #perspective-runtime #perspective-ux
+      metadata {
+        architectureState 'observed' constraint 'require realization refspecApp.browser'
+        adapter 'apps/refspec/src/requests.cppm' current 'apps/refspec/src/browser.cpp' work 'apps/refspec/src/workspace.cpp' model 'apps/refspec/src/historymodel.cpp'
+        interaction 'change-review-target' surface 'Active worktree, history and comparison'
+        gesture 'Select another file or tab during a slow read'
+        guard 'Pin worktree, revision pair, options and requested path. Keep patch actions bound to the matching completed preview'
+        result 'Highlight selection immediately. Prioritize its prerequisite reads over totals and hidden worktrees'
+        recovery 'Ignore a late obsolete result. Keep the marked prior preview or show retry. Reconcile Git mutations before retrying'
+      }
+    }
+  }
+  extend multitap {
+    sessionDemand = component 'Session control and directory demand' {
+      #observed #perspective-runtime #perspective-ux
+      metadata {
+        architectureState 'observed' constraint 'require realization multitap.panel'
+        pipe 'apps/multitap/src/sessionpipe.cpp' current 'apps/multitap/src/panel.cpp' connection 'apps/multitap/src/connection.cpp'
+        interaction 'live-directory' surface 'Sockets, session controls and directory'
+        gesture 'Change a permission while searching a large directory'
+        guard 'Bind account, helper incarnation, session and player. Keep acknowledgments and disconnects ordered'
+        result 'Display pending input until confirmed. Apply only the latest complete directory for this account'
+        recovery 'On helper loss invalidate its generation, clear live claims and offer reconnect. Never replay an invite automatically'
+      }
+    }
+  }
+
+  reliquary.desktop -[dependsOn]-> reliquary.jobs.scope 'Start the event loop before waiting for identity or instance ownership'
+  linuxApp.app -[dependsOn]-> reliquary.settingsIO 'Begin loading settings before deciding which window to create'
+  tracker.cli -[dependsOn]-> reliquary.settingsIO 'Open an explicit catalogue while loading preferences. Resolve a default location from the snapshot'
+  tracker.drawer -[dependsOn]-> reliquary.jobs.scope 'Submit card and catalogue operations'
+  multitap.connection -[dependsOn]-> reliquary.settingsIO 'Probe Steam independently. Require saved policy before helper startup'
+  refspecApp.browser -[dependsOn]-> reliquary.settingsIO 'Merge saved tabs around the active checkout when the snapshot arrives'
+  refspecApp.browser -[dependsOn]-> reliquary.jobs.scope 'Submit active repository reads'
+  refspecApp.timeline -[dependsOn]-> reliquary.jobs.scope 'Schedule history blocks and promote visible pages'
+  refspecApp.workspace -[dependsOn]-> reliquary.jobs.writes 'Serialize Git mutations and exports on distinct resources'
+  reliquary.pendingClose -[dependsOn]-> reliquary.resident 'Offer delayed status during unattended writes. Crosspoint keeps its independent owner'
+  reliquary.pendingClose -[dependsOn]-> reliquary.jobs.close 'Release readers and check required writes'
+  reliquary.placement -[dependsOn]-> reliquary.pipelineCache 'Set load and save targets before first map'
+  reliquary.placement -[dependsOn]-> reliquary.settingsIO 'Apply ready values and capture geometry deltas'
+  linuxApp.caseView -[communicatesWith]-> linuxApp.coverDemand 'Provide visible and nearby requests'
+  linuxApp.coverDemand -[dependsOn]-> linuxApp.previews 'Own shared variants, source reads, retirement and byte limits'
+  linuxApp.previews -[dependsOn]-> reliquary.jobs.compute 'Fit resident cover bytes'
+  linuxApp.shelf -[dependsOn]-> reliquary.jobs.scope 'Read the catalogue and assemble the shelf'
+  tracker.drawer -[communicatesWith]-> tracker.edits 'Snapshot a guarded change'
+  tracker.edits -[dependsOn]-> reliquary.jobs.scope 'Request a durable receipt'
+  refspecApp.browser -[communicatesWith]-> refspecApp.visibleReview 'Open a tab, revision or file'
+  refspecApp.visibleReview -[dependsOn]-> reliquary.jobs.scope 'Replace an unfinished preview'
+  refspecApp.workspace -[dependsOn]-> reliquary.jobs.scope 'Distinguish review reads, observation, totals and commands'
+  multitap.panel -[communicatesWith]-> multitap.sessionDemand 'Request the current directory'
+  multitap.sessionDemand -[dependsOn]-> reliquary.jobs.events 'Pump the helper in its own event loop'
+  multitap.sessionDemand -[dependsOn]-> reliquary.jobs.scope 'Apply a new filter to a complete snapshot'
+
+  reliquary.pendingClose -[implementedBy]-> reliquary.jobs.close 'Handle Close with pending work'
+  linuxApp.coverDemand -[implementedBy]-> linuxApp.previews 'Handle Visible shelf and predicted covers'
+  tracker.edits -[implementedBy]-> tracker.drawer 'Handle Pending card and draft commands'
+  refspecApp.visibleReview -[implementedBy]-> refspecApp.browser 'Handle Active review demand'
+  multitap.sessionDemand -[implementedBy]-> multitap.panel 'Handle Session control and directory demand'
+}
+
+views {
+  view startupInputs {
+    #perspective-implementation #perspective-runtime #perspective-data
+    title 'Launch · consumers of the desktop preference snapshot'
+    include linuxApp.app, tracker.cli, multitap.connection, refspecApp.browser, crosspoint.code.gui,
+      reliquary.placement, reliquary.settingsIO, reliquary.jobs
+    autoLayout LeftRight
+  }
+  dynamic view responsiveBoot {
+    #perspective-implementation #perspective-runtime
+    title 'Map a usable window with slow storage'
+    reliquary.desktop -> reliquary.settingsIO 'Start after choosing the application identity'
+    reliquary.settingsIO -> reliquary.jobs.writes 'Read the settings snapshot before patches'
+    reliquary.desktop -> reliquary.jobs.scope 'Capture explicit paths and register the activation endpoint'
+    reliquary.jobs.scope -> reliquary.jobs.io 'Resolve the owner or forward the request on a worker while the GUI handles events'
+    reliquary.jobs.io -> reliquary.jobs.inbox 'Return primary, forwarded or failed'
+    reliquary.jobs.inbox -> reliquary.desktop 'Only a primary instance constructs the view. Finish a forwarded or failed launch'
+    reliquary.desktop -> reliquary.placement 'Check for a ready snapshot without a timed wait'
+    alt {
+      when 'Settings available' {
+        reliquary.placement -> reliquary.settingsIO 'Restore normal size and mode before the first map'
+      }
+      else {
+        reliquary.placement -> reliquary.desktop 'Map fallback geometry once without replacing the saved bounds'
+        reliquary.jobs.inbox -> reliquary.settingsIO 'Overlay newer edits on the late snapshot. Keep normal bounds independent of a provisional mode change'
+      }
+    }
+    reliquary.desktop -> reliquary.jobs.scope 'Request the active content as its inputs become available'
+    reliquary.placement -> reliquary.jobs.probe 'Mark frame swaps separately from job completion'
+  }
+  dynamic view responsiveDemand {
+    #perspective-implementation #perspective-runtime
+    title 'Reprioritize work between dependencies'
+    reliquary.jobs.scope -> reliquary.jobs.plan 'Validate one terminal output per read plan'
+    reliquary.jobs.scope -> reliquary.jobs.ready 'Replace the output or submit a new generation'
+    reliquary.jobs.outputs -> reliquary.jobs.ready 'Promote unfinished work for the current selection'
+    reliquary.jobs.ready -> reliquary.jobs.io 'Admit foreground reads before queued speculation'
+    reliquary.jobs.io -> reliquary.jobs.ready 'Release capacity on actual completion'
+    reliquary.jobs.ready -> reliquary.jobs.compute 'Run a ready CPU step or bounded graph'
+    reliquary.jobs.compute -> reliquary.jobs.ready 'Return results without blocking a worker on another lane'
+    reliquary.jobs.ready -> reliquary.jobs.inbox 'Post the terminal delivery'
+    reliquary.jobs.inbox -> reliquary.jobs.scope 'Drop stale results and yield between batches'
+  }
+  dynamic view responsiveCovers {
+    #perspective-runtime #perspective-ux
+    title 'Promote visible shelf covers'
+    linuxApp.caseView -> linuxApp.coverDemand 'Change the viewport or physical size'
+    linuxApp.coverDemand -> linuxApp.previews 'Share matching flights and detach obsolete subscribers'
+    alt {
+      when 'Resident image' {
+        linuxApp.previews -> linuxApp.caseView 'Complete without waiting for storage'
+      }
+      else {
+        linuxApp.previews -> reliquary.jobs.compute 'After a bounded cache or source read, send image bytes for fitting'
+        reliquary.jobs.compute -> linuxApp.previews 'Return each fitted image independently'
+        linuxApp.previews -> linuxApp.caseView 'Complete live requests before optional cache writes'
+      }
+    }
+  }
+  dynamic view responsiveSave {
+    #perspective-runtime #perspective-ux
+    title 'A card save survives navigation'
+    tracker.editor -> tracker.drawer 'Capture immutable edit and current revision'
+    tracker.drawer -> tracker.edits 'Keep unsaved draft and expose pending status'
+    tracker.edits -> reliquary.jobs.scope 'Submit a command with separate receipt identity'
+    reliquary.jobs.scope -> reliquary.jobs.ready 'Reserve acceptance and terminal capacity'
+    reliquary.jobs.ready -> reliquary.jobs.writes 'Sequence against the catalogue'
+    reliquary.jobs.writes -> tracker.store 'Recheck revision and atomically publish off-thread'
+    tracker.store -> reliquary.jobs.writes 'Return commit, conflict, error or uncertain outcome'
+    reliquary.jobs.writes -> reliquary.jobs.inbox 'Retain the receipt even if selection changed'
+    reliquary.jobs.inbox -> tracker.edits 'Match sequence, reconcile the row or preserve the draft'
+    tracker.edits -> tracker.drafts 'Retire only the matching committed version'
+  }
+
+  dynamic view responsiveReview {
+    #perspective-runtime #perspective-ux
+    title 'Replace the selected diff while Git is slow'
+    refspecApp.window -> refspecApp.visibleReview 'Publish selection and disable mismatched patch commands'
+    refspecApp.visibleReview -> reliquary.jobs.scope 'Withdraw the old request. Promote visible history and foreground review'
+    reliquary.jobs.scope -> reliquary.jobs.ready 'Keep totals and passive inspection at lower priority'
+    reliquary.jobs.ready -> reliquary.jobs.io 'Admit work for the requested worktree'
+    reliquary.jobs.io -> refspecApp.reads 'Run the existing typed request with its stop and output policies'
+    refspecApp.reads -> refspecApp.workingGit 'Use the verified checkout, demand level and invalidation rules'
+    refspecApp.reads -> reliquary.jobs.inbox 'Return a result bound to that request'
+    reliquary.jobs.inbox -> refspecApp.workspace 'Apply only if worktree and selection still match'
+  }
+  dynamic view responsivePresence {
+    #perspective-runtime #perspective-ux
+    title 'Multitap · check Steam while preferences load'
+    multitap.panel -> multitap.connection 'Open the directory or press Retry'
+    multitap.connection -> reliquary.jobs.io 'Coalesce presence checks'
+    reliquary.jobs.io -> multitap.connection 'Report local process state'
+    opt 'Policy is still loading' {
+      multitap.connection -> multitap.ui 'Distinguish Steam detection from settings delay. Leave Retry available'
+      reliquary.settingsIO -> multitap.connection 'Install the saved policy. Preserve a changed filter'
+      multitap.connection -> reliquary.jobs.io 'Request fresh presence unless a check is already running'
+      reliquary.jobs.io -> multitap.connection 'Return current state'
+    }
+    multitap.connection -> multitap.panel 'Apply the ordinary attachment checks and reconnect budget'
+  }
+  dynamic view responsiveSession {
+    #perspective-runtime #perspective-ux
+    title 'Keep helper control live through directory bursts'
+    multitap.ui -> multitap.sessionDemand 'Change a permission while typing a filter'
+    multitap.sessionDemand -> reliquary.jobs.events 'Send once to the matching helper'
+    reliquary.jobs.events -> multitap.session 'Forward the command'
+    multitap.session -> reliquary.jobs.events 'Return control messages and bounded directory pages'
+    reliquary.jobs.events -> multitap.panel 'Deliver ordered batches and complete snapshots'
+    multitap.panel -> reliquary.jobs.scope 'Replace the previous directory filter'
+    reliquary.jobs.ready -> reliquary.jobs.compute 'Filter the current snapshot'
+    reliquary.jobs.inbox -> multitap.panel 'Publish only matching results'
+  }
+  dynamic view responsiveClose {
+    #perspective-runtime #perspective-ux
+    title 'Close without a GUI join'
+    reliquary.pendingClose -> reliquary.jobs.close 'Detach optional work. Keep required save receipts alive'
+    reliquary.jobs.close -> reliquary.jobs.writes 'Leave the event loop running while saves finish'
+    opt 'Slow unattended work on Plasma' {
+      reliquary.pendingClose -> reliquary.resident 'Publish temporary status after a delay unless an independent service owns it'
+      reliquary.resident -> reliquary.pendingClose 'Reopen on activation or loss of a host during an application write'
+    }
+    reliquary.jobs.writes -> reliquary.jobs.inbox 'Deliver the terminal state'
+    reliquary.pendingClose -> reliquary.jobs.close 'Fence dependent writes again and ignore obsolete close tickets'
+    reliquary.jobs.inbox -> reliquary.pendingClose 'Close on matching success or keep editing with recovery'
+    reliquary.placement -> reliquary.settingsIO 'Stage final geometry in memory'
+    reliquary.placement -> reliquary.pipelineCache 'Allow the render thread to release its session cache without syncing the storage drive'
+    reliquary.jobs.close -> reliquary.settingsIO 'Flush the last patches after view destruction'
+    reliquary.jobs.close -> reliquary.jobs.ready 'Drain after the GUI event loop exits, before Qt shuts down'
+  }
+}

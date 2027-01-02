@@ -1,0 +1,313 @@
+model {
+  extend sourcegitRoutes {
+    g02 = component '02 · Welcome and repository tree' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      welcome = component 'New welcome tab' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.welcome', 'requireIncoming composition']
+          interaction 'welcome'
+          surface 'Window'
+          gesture 'Ctrl+T'
+          result 'Open project list'
+          review 'Different'
+          finding 'A single repository index persists outside the tabs.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L231'
+        }
+      }
+      librarySearch = component 'Find a repository' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.welcome', 'requireIncoming composition']
+          interaction 'librarySearch'
+          surface 'Repository list'
+          gesture 'Type'
+          result 'Filter projects'
+          review 'Verified'
+          finding 'Find a pinned project by group and a second one by qualified name.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Welcome.axaml#L22'
+        }
+      }
+      groupOpen = component 'Open a group' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.welcome', 'requireIncoming composition']
+          interaction 'groupOpen'
+          surface 'Group menu'
+          gesture 'Click'
+          result 'Open projects together'
+          review 'Verified'
+          finding 'Open group includes nested projects and keeps the first tab active.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Welcome.axaml.cs#L190'
+          inspected 'apps/refspec/src/Repositories.qml'
+        }
+      }
+      libraryScan = component 'Discover repositories' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.welcome', 'requireIncoming composition']
+          interaction 'libraryScan'
+          surface 'Repository list'
+          gesture 'Click'
+          result 'Scan a directory'
+          review 'Verified'
+          finding 'Cancel an explicit scan. Repeated scans and per-row refresh preserve the saved list.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WelcomeToolbar.axaml#L63'
+        }
+      }
+      welcomeStatus = component 'Refresh saved projects' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.welcome', 'requireIncoming composition']
+          interaction 'welcomeStatus'
+          surface 'Welcome page'
+          gesture 'Open'
+          result 'Check all saved paths'
+          review 'Different'
+          finding 'Avoid touching cold repositories or disconnected media on entry.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Preferences.axaml#L188'
+          inspected 'apps/refspec/src/Repositories.qml'
+        }
+      }
+      moveGroup = component 'Move project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.welcome', 'requireIncoming composition']
+          interaction 'moveGroup'
+          surface 'Project menu'
+          gesture 'Click'
+          result 'Change group'
+          review 'Verified'
+          finding 'Edit a pinned entry and locate the saved group without opening a duplicate tab.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Welcome.axaml.cs#L168'
+        }
+      }
+      terminalWelcome = component 'Terminal from welcome' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.welcome', 'requireIncoming composition']
+          interaction 'terminalWelcome'
+          surface 'Welcome toolbar'
+          gesture 'Click'
+          result 'Open terminal without a worktree'
+          review 'Verified'
+          finding 'The welcome key started the discovered terminal in the home folder and left the project list open.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/WelcomeToolbar.axaml#L33'
+          inspected 'apps/refspec/src/Repositories.qml'
+        }
+      }
+      nestedGroup = component 'Create nested group' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.welcome', 'requireIncoming composition']
+          interaction 'nestedGroup'
+          surface 'Project menu'
+          gesture 'Click'
+          result 'Add child folder'
+          review 'Verified'
+          finding 'A slash-delimited group creates parent and child entries and includes the child in its parent.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Welcome.axaml.cs#L204'
+          inspected 'apps/refspec/src/Repositories.qml'
+        }
+      }
+      refreshProject = component 'Refresh one project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.welcome', 'requireIncoming composition']
+          interaction 'refreshProject'
+          surface 'Project menu'
+          gesture 'Click'
+          result 'Inspect one saved repository'
+          review 'Verified'
+          finding 'The pinned row returned a targeted refresh result without opening the repository.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Welcome.axaml.cs#L150'
+          inspected 'apps/refspec/src/Repositories.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g02 = component '02 · Welcome and repository tree' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      welcome = component 'New welcome tab' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition']
+          interaction 'welcome'
+          surface 'Repositories'
+          gesture 'Ctrl+R'
+          result 'Open project list'
+          implementation 'apps/refspec/src/Main.qml'
+          divergence 'gesture Project navigation has a dedicated binding'
+        }
+      }
+      librarySearch = component 'Find a repository' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.repositories', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'librarySearch'
+          surface 'Repository list'
+          gesture 'Type'
+          result 'Filter projects'
+          implementation 'apps/refspec/src/Repositories.qml'
+          evidence ['source surface apps/refspec/src/Repositories.qml#L72-L77@9edc8c72cee6bd95', 'test result apps/refspec/tests/workspace.cpp#L2271-L2295@d0b6e04435a4e491']
+        }
+      }
+      libraryScan = component 'Discover repositories' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.repositories', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'libraryScan'
+          surface 'Repository list'
+          gesture 'Click'
+          result 'Scan a directory'
+          implementation 'apps/refspec/src/Repositories.qml'
+          evidence ['source surface apps/refspec/src/Repositories.qml#L100-L115@ea9a00558d0c4003', 'test result apps/refspec/tests/workspace.cpp#L2255-L2266@84ab2a48e39e79a2', 'test result apps/refspec/tests/workspace.cpp#L2296-L2313@8a342c6945c726d6']
+        }
+      }
+      moveGroup = component 'Move project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.repositories', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'moveGroup'
+          surface 'Project menu'
+          gesture 'Click'
+          result 'Change group'
+          implementation 'apps/refspec/src/Repositories.qml'
+          evidence ['source surface apps/refspec/src/Repositories.qml#L267-L272@c3e0b94df58c5ff8', 'test result apps/refspec/tests/workspace.cpp#L2276-L2288@892cd51de30c2597']
+        }
+      }
+      terminalWelcome = component 'Terminal from welcome' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.repositories', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'terminalWelcome'
+          surface 'Project list'
+          gesture 'Click'
+          result 'Open terminal without a worktree'
+          implementation 'apps/refspec/src/Repositories.qml'
+          evidence ['source surface apps/refspec/src/Repositories.qml#L106-L106@a56ce3c5ce395deb', 'test result apps/refspec/tests/workspace.cpp#L692-L713@19a89b28d36e1365']
+        }
+      }
+      groupOpen = component 'Open a group' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.repositories', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'groupOpen'
+          surface 'Group menu'
+          gesture 'Click'
+          result 'Open projects together'
+          implementation 'apps/refspec/src/Repositories.qml'
+          evidence ['source surface apps/refspec/src/Repositories.qml#L136-L136@ba65b2ec31a69cc7', 'test result apps/refspec/tests/workspace.cpp#L2321-L2325@0f7d018a14cd84a2']
+        }
+      }
+      nestedGroup = component 'Create nested group' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.repositories', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'nestedGroup'
+          surface 'Group editor'
+          gesture 'Click'
+          result 'Add child folder'
+          implementation 'apps/refspec/src/Repositories.qml'
+          evidence ['source surface apps/refspec/src/Repositories.qml#L268-L271@0dab9d4046c8f772', 'source surface apps/refspec/src/Repositories.qml#L281-L281@5efa896e0053ef11', 'test result apps/refspec/tests/workspace.cpp#L2318-L2320@8ee35c83275bc679']
+        }
+      }
+      refreshProject = component 'Refresh one project' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.repositories', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'refreshProject'
+          surface 'Project menu'
+          gesture 'Click'
+          result 'Inspect one saved repository'
+          implementation 'apps/refspec/src/Repositories.qml'
+          evidence ['source surface apps/refspec/src/Repositories.qml#L175-L175@ecd5b1b0938eb3e1', 'test result apps/refspec/tests/workspace.cpp#L2310-L2314@24b98c5c0cd1a001']
+        }
+      }
+    }
+  }
+
+  sourcegit.welcome -[contains]-> sourcegitRoutes.g02.welcome 'Offer New welcome tab'
+  sourcegitRoutes.g02.welcome -[implementedBy]-> sourcegit.welcome 'Handle New welcome tab'
+  sourcegit.welcome -[contains]-> sourcegitRoutes.g02.librarySearch 'Offer Find a repository'
+  sourcegitRoutes.g02.librarySearch -[implementedBy]-> sourcegit.welcome 'Handle Find a repository'
+  sourcegit.welcome -[contains]-> sourcegitRoutes.g02.groupOpen 'Offer Open a group'
+  sourcegitRoutes.g02.groupOpen -[implementedBy]-> sourcegit.welcome 'Handle Open a group'
+  sourcegit.welcome -[contains]-> sourcegitRoutes.g02.libraryScan 'Offer Discover repositories'
+  sourcegitRoutes.g02.libraryScan -[implementedBy]-> sourcegit.welcome 'Handle Discover repositories'
+  sourcegit.welcome -[contains]-> sourcegitRoutes.g02.welcomeStatus 'Offer Refresh saved projects'
+  sourcegitRoutes.g02.welcomeStatus -[implementedBy]-> sourcegit.welcome 'Handle Refresh saved projects'
+  sourcegit.welcome -[contains]-> sourcegitRoutes.g02.moveGroup 'Offer Move project'
+  sourcegitRoutes.g02.moveGroup -[implementedBy]-> sourcegit.welcome 'Handle Move project'
+  sourcegit.welcome -[contains]-> sourcegitRoutes.g02.terminalWelcome 'Offer Terminal from welcome'
+  sourcegitRoutes.g02.terminalWelcome -[implementedBy]-> sourcegit.welcome 'Handle Terminal from welcome'
+  sourcegit.welcome -[contains]-> sourcegitRoutes.g02.nestedGroup 'Offer Create nested group'
+  sourcegitRoutes.g02.nestedGroup -[implementedBy]-> sourcegit.welcome 'Handle Create nested group'
+  sourcegit.welcome -[contains]-> sourcegitRoutes.g02.refreshProject 'Offer Refresh one project'
+  sourcegitRoutes.g02.refreshProject -[implementedBy]-> sourcegit.welcome 'Handle Refresh one project'
+  refspecApp.window -[contains]-> refspecRoutes.g02.welcome 'Offer New welcome tab'
+  refspecRoutes.g02.welcome -[implementedBy]-> refspecApp.window 'Handle New welcome tab'
+  sourcegitRoutes.g02.welcome -[correspondsTo]-> refspecRoutes.g02.welcome 'New welcome tab'
+  refspecRoutes.g02.librarySearch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.repositories -[contains]-> refspecRoutes.g02.librarySearch 'Offer Find a repository'
+  refspecRoutes.g02.librarySearch -[implementedBy]-> refspecApp.repositories 'Handle Find a repository'
+  sourcegitRoutes.g02.librarySearch -[correspondsTo]-> refspecRoutes.g02.librarySearch 'Find a repository'
+  refspecRoutes.g02.libraryScan -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.repositories -[contains]-> refspecRoutes.g02.libraryScan 'Offer Discover repositories'
+  refspecRoutes.g02.libraryScan -[implementedBy]-> refspecApp.repositories 'Handle Discover repositories'
+  sourcegitRoutes.g02.libraryScan -[correspondsTo]-> refspecRoutes.g02.libraryScan 'Discover repositories'
+  refspecRoutes.g02.moveGroup -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.repositories -[contains]-> refspecRoutes.g02.moveGroup 'Offer Move project'
+  refspecRoutes.g02.moveGroup -[implementedBy]-> refspecApp.repositories 'Handle Move project'
+  sourcegitRoutes.g02.moveGroup -[correspondsTo]-> refspecRoutes.g02.moveGroup 'Move project'
+  refspecRoutes.g02.terminalWelcome -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.repositories -[contains]-> refspecRoutes.g02.terminalWelcome 'Offer Terminal from welcome'
+  refspecRoutes.g02.terminalWelcome -[implementedBy]-> refspecApp.repositories 'Handle Terminal from welcome'
+  sourcegitRoutes.g02.terminalWelcome -[correspondsTo]-> refspecRoutes.g02.terminalWelcome 'Terminal from welcome'
+  refspecRoutes.g02.groupOpen -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.repositories -[contains]-> refspecRoutes.g02.groupOpen 'Offer Open a group'
+  refspecRoutes.g02.groupOpen -[implementedBy]-> refspecApp.repositories 'Handle Open a group'
+  sourcegitRoutes.g02.groupOpen -[correspondsTo]-> refspecRoutes.g02.groupOpen 'Open a group'
+  refspecRoutes.g02.nestedGroup -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.repositories -[contains]-> refspecRoutes.g02.nestedGroup 'Offer Create nested group'
+  refspecRoutes.g02.nestedGroup -[implementedBy]-> refspecApp.repositories 'Handle Create nested group'
+  sourcegitRoutes.g02.nestedGroup -[correspondsTo]-> refspecRoutes.g02.nestedGroup 'Create nested group'
+  refspecRoutes.g02.refreshProject -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.repositories -[contains]-> refspecRoutes.g02.refreshProject 'Offer Refresh one project'
+  refspecRoutes.g02.refreshProject -[implementedBy]-> refspecApp.repositories 'Handle Refresh one project'
+  sourcegitRoutes.g02.refreshProject -[correspondsTo]-> refspecRoutes.g02.refreshProject 'Refresh one project'
+
+  sourcegitRoutes.g02 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g02 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g02 -[correspondsTo]-> refspecRoutes.g02 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes02 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Welcome and repository tree'
+    include sourcegit.welcome, sourcegitRoutes.g02.*, refspecApp.repositories,
+      refspecApp.window, refspecRoutes.g02.*
+    autoLayout LeftRight
+  }
+}

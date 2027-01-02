@@ -1,0 +1,426 @@
+model {
+  extend crosspoint {
+    headphones = component 'Headphone monitor' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Headphones.qml' playback 'apps/crosspoint/src/audition.cpp'
+        interaction 'test-surround' surface 'Speaker ring and listening controls'
+        evidence ['source gesture apps/crosspoint/src/Headphones.qml#fn Headphones.hit@132e2193f4d03e68',
+                  'source guard apps/crosspoint/src/Headphones.qml@v1.13.9f6fbc1ed6709b4b.8b4d83064d044077',
+                  'source guard apps/crosspoint/src/Navigation.js#fn currentOutput@2eb53b23b9c025f5',
+                  'source result apps/crosspoint/src/audition.cpp#fn Audition::play@14abdb8d0eda422d',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::headphonePanel@342090368966463a',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::headsetReconnect@4fcc9118ea1b60d3']
+        gesture 'Compare stereo and spatial playback, select a direction or sweep the ring'
+        guard 'Require the selected headset, an active 7.1 output with a positive serial, a connected resident and a confirmed mode. Reject a previous profile even with the same serial. Disable tests and Bypass until the report matches. A zero test level disables tests alone.'
+        result 'Show the active mode or bypass and send a discrete channel only to the selected 7.1 input. Keep edits on the selected profile even while the output is off.'
+        recovery 'Show the destination beside the speaker ring on secondary pages. Stop on cancel, device, radio, profile, bypass or mode change. Name the pending profile and leave Stop and profile edits available. A restored route permits a fresh request. Never fall back to the desktop default.'
+      }
+    }
+    acoustics = component 'Surround levels and headphone EQ' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        modes 'apps/crosspoint/src/ListeningModes.qml'
+        source 'apps/crosspoint/src/SpeakerLevels.qml' curves 'apps/crosspoint/src/Equalizer.qml' settings 'apps/crosspoint/src/Session.qml'
+        interaction 'shape-headphone-sound' surface 'Listen, Modes, Levels, EQ and profile inspector'
+        gesture 'Choose the multichannel room and stereo stage independently. Adjust or test an individual channel. Choose a five-band curve or move a single fader.'
+        listening 'Keep modes editable while inactive. Use them only on the active virtual output with Spatial enabled and Bypass off. Back returns to Listen.'
+        guard 'Apply edits to this receiver in the edited profile. Keep system volume, test level and microphone separate.'
+        result 'Send changed DSP settings only for the active profile. A preset changes the five bands in one undo step. Equal values resume inheritance.'
+        recovery 'Reset one field, inherit the EQ or undo. Compare using Bypass without modifying the profile. Stereo Off preserves the channel levels and EQ.'
+      }
+    }
+    headsetEq = component 'Onboard EQ reading' {
+      #perspective-ui #perspective-ux
+      description '''
+        **Transport**
+        apps/crosspoint/src/centurion_wire.cppm encodes the receiver and nested headset messages. apps/crosspoint/src/centurion_io.cppm bounds Linux reads by both reply and session deadlines. Check queued radio events before sending and after a matching reply. The editor and tray accept only single report requests.
+
+        **Offline**
+        Only tests build apps/crosspoint/src/centurion_eq.cppm and apps/crosspoint/src/centurion_transfer.cppm. apps/crosspoint/tests/eqtransfer.cpp sends five reports over a local packet socket. Gain edits preserve current Q. Save copies current. A separate restore can reinstate distinct original Q values.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/HeadsetEq.qml' editor 'apps/crosspoint/src/desk.cpp' endpoint 'apps/crosspoint/src/headset.cpp' codec 'apps/crosspoint/src/centurion.cpp' protocol 'apps/crosspoint/src/centurion_link.cppm' tests 'apps/crosspoint/tests/centurion.cpp'
+        interaction 'compare-headset-eq' surface 'EQ, Onboard EQ'
+        transport ['apps/crosspoint/src/centurion_wire.cppm', 'apps/crosspoint/src/centurion_io.cppm']
+        offline ['apps/crosspoint/src/centurion_eq.cppm', 'apps/crosspoint/src/centurion_transfer.cppm', 'apps/crosspoint/tests/eqtransfer.cpp']
+        verification 'Keep both previous replies through the capacity check and fragmented transfer. Verification begins a new pair with distinct software IDs after the nested acknowledgment. Validate both through the final drain. The isolated sender can exit after any report. Reopen and inspect both curves before considering a separate restore. Never automatically repeat a storage write.'
+        gesture 'Compare Profile, Current and Saved. Use Refresh after an external change or return to Profile EQ.'
+        guard 'Read the selected PRO X 2 only on request. Verify 0636 v1 and its layout. Read current and saved with distinct software IDs in one receiver session. Validate both curves before display.'
+        result 'Mark profile gains that differ from Saved in amber and give a count. Show current and saved Q separately. Equal gains can sound different. Software bypass leaves headset processing in place.'
+        recovery 'Discard both readings on radio loss, receiver change, invalid data or a contradictory response. Keep checking late Current replies while waiting for Saved. Ignore USB padding. A rejection of the preceding change invalidates either verification read. Keep the profile visible and offer Refresh.'
+      }
+    }
+    audioLink = component 'Headset connection' {
+      #perspective-runtime
+      metadata {
+        source 'apps/crosspoint/src/audiolink.cpp' endpoints 'apps/crosspoint/src/mixer.cpp'
+        guard 'Require the selected USB receiver and a unique physical audio endpoint. Only resume automatically with a distinct device identity. Recheck the original graph session, virtual serial and channel map. Reject a different device even under an identical audio name.'
+        result 'After settling, wait for a change in devices, ports or links. Watch all nodes sharing either link address, including other stream classes. Removal prompts a fresh inventory. Connect verified mono or stereo ports passively behind a closed gate. Recheck the receiver serial and every channel before resuming. Leave defaults and game connections intact.'
+        recovery 'Check port identities, directions and matching mono or stereo links at startup and on PipeWire changes. A missing or crossed channel interrupts audio even if the receiver stays present. Silence the filter and verify all channels before resuming. Bound settling attempts and wait for another wiring change. Stop and Quit cancel the subscription and interrupt helpers.'
+      }
+    }
+    filters = component 'Offline headphone renderer' {
+      #perspective-ui #perspective-data
+      metadata {
+        source 'apps/crosspoint/src/playback.cpp' renderer 'apps/crosspoint/src/acoustics.cpp' entry 'apps/crosspoint/src/main.cpp'
+        lifetime 'Run once per explicit output start in a short-lived process with the OpenAL null backend. Return seven pairs of impulse responses. Keep both the resident and editor free of OpenAL device monitors. Preserve the desktop backend for launched programs.'
+      }
+    }
+    playback = component 'Session headphone output' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/playback.cpp' graph 'apps/crosspoint/src/graph_p.cppm' response 'apps/crosspoint/src/acoustics.cpp' test 'apps/crosspoint/tests/playback.py'
+        interaction 'route-game-audio' surface 'Start 7.1 output, Listen, Bypass and Stop'
+        sources 'Use the stereo stage only when all active players feeding this sink report a front pair. Mixed or unknown layouts retain multichannel processing. Monitor format and link events on the existing worker. Verify a changed mix on the same sink without announcing a master switch or changing the profile.'
+        gesture 'Start for this receiver and select Crosspoint 7.1 in a game or desktop mixer. Compare spatial and stereo playback.'
+        guard 'Verify a single stereo sink under the receiver USB path. Target its PipeWire serial. Match both filter nodes to the current start even during immediate restart. Require a connected pair of return channels and read back controls. Never change the desktop default.'
+        result 'Create an eight-channel virtual sink for the session. Render stereo with OpenAL Soft impulse responses, adjustable channel levels and EQ. Apply changes without replacing the sink. Continue in the tray.'
+        recovery 'Keep the game on its silent sink during an interruption. On device or wiring changes resolve the same identified receiver again. Mute both ears until its PipeWire serial, both channel links and the original graph are verified. Resume the latest profile or bypass. An anonymous receiver needs a manual restart. Stop cancels recovery immediately and retires helpers on the worker.'
+        verification 'Reject incomplete filters before opening a sink. Retry and check the resident has no OpenAL mapping. Simulate a different sink under the same name, a partial link, repeated replug, a profile or bypass change while away and Stop while disconnected. Measure all eight channels after recovery. Inspect the offline controls in voiceInputPanel.'
+      }
+    }
+    microphone = component 'Microphone test deck' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/VoiceTest.qml' meter 'apps/crosspoint/src/VoiceScope.qml' service 'apps/crosspoint/src/mictest.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'compare-mic-test' surface 'Headset, Mic, waveform, meters, Record, Play loop and Clear'
+        gesture 'Choose the receiver. Adjust gain, record a take, stop and play it repeatedly. Switch between Original and Processed at the same point in playback.'
+        guard 'Request the Plasma lock watch while Mic is open. Capture only on explicit Record with an unlocked session and a matched endpoint. Never monitor live input. Demo generates and meters a synthetic tone without audio devices.'
+        result 'Keep up to 30 seconds in editor memory. Show elapsed or remaining time, raw peaks and playback levels. Preserve input clipping warnings when comparing settings. A clipped processed signal alone calls for gain or limiter changes. Keep recordings out of profiles and the command interface.'
+        recovery 'Stop on focus loss or audio failure. Discard on Clear, lock, radio loss or reconnection, receiver replacement, device or profile selection, leaving Mic or editor exit. A receiver alone cannot record. Never restart automatically.'
+      }
+    }
+    micStream = component 'Receiver microphone and loop playback' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/micstream.cpp' selection 'apps/crosspoint/src/mixer.cpp' test 'apps/crosspoint/tests/micstream.py'
+        interaction 'target-mic-test' surface 'Selected headset and test status'
+        gesture 'Record or play through the selected PRO X 2'
+        guard 'Resolve by USB path and sound device class on a worker. Verify endpoint name, class and serial against PipeWire. Refuse monitors, ambiguity and muted nodes.'
+        result 'Transfer 48 kHz float samples through a single stream. Bound playback buffering and forbid moving or reconnecting to a default.'
+        recovery 'Ignore cancelled queries. Terminate stalled streams and report device loss. Resolve again on the next explicit request.'
+      }
+    }
+    voice = component 'Voice processing and presets' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/voice.cpp' controls 'apps/crosspoint/src/voicesettings.cpp' test 'apps/crosspoint/tests/voice.cpp'
+        panel 'apps/crosspoint/src/VoiceTest.qml' meter 'apps/crosspoint/src/VoiceScope.qml' editorTest 'apps/crosspoint/tests/editor.cpp'
+        interaction 'shape-voice-test' surface 'Original and Processed, stage picker, per-stage switch, faders, inheritance and Voice presets'
+        verification 'In voicePanel compare the same take at reduced output gain, switch to Original, then edit and inherit the high-pass frequency and adjust compressor release. Check voiceEqualization, voiceNoise, voiceGate, voiceSelectiveReduction, voiceDynamics and liveMatchesEditor for the processor.'
+        guidance 'Explain whether a bank already follows its inherited values, uses the initial settings or is paused by bypass. Clearing the selected bank leaves the other bank and mixer levels intact.'
+        gesture 'Choose a stage, enable it and adjust its parameters while looping. Save or load a named chain.'
+        guard 'Use the edited profile and receiver, respecting the Voice lock and Defaults. Start with all stages bypassed. Keep system gain and mute separate.'
+        result 'Share cleanup, compression, effects, limiter and output gain between tests and live input. Edit only changed stages. Keep the processor running on the take while listening to Original so Processed resumes with the same history. Bypass affects both paths. Stop retires the preview processor.'
+        recovery 'Bypass without editing, clear one override, inherit the whole chain or undo. Resetting a voice preset leaves the take available for comparison.'
+      }
+    }
+    voiceEffects = component 'Voice effects' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/pitch_p.cppm' room 'apps/crosspoint/src/ambience_p.cppm' analysis 'apps/crosspoint/src/fourier.cppm' panel 'apps/crosspoint/src/VoiceTest.qml' test 'apps/crosspoint/tests/voice.cpp'
+        interaction 'shape-voice-effects' surface 'Mic, Effects, per-stage controls and Effect presets'
+        gesture 'Choose a voice style, adjust pitch or formants, mix a second voice and change the space around both. Compare the same recording and save the effect settings.'
+        guard 'Keep each stage off by default. Chorus modulates only the second voice. Apply independent effect and cleanup presets through the same Voice lock. Bypass suspends effect editing and preset access while retaining the selected stage. Keep bypass outside both collections.'
+        result 'Analyze once for both voices. Follow their mix with phase modulation, ring modulation, two delay paths and reverb. Use the same parameter schema and mono processing order for the test and game microphone.'
+        recovery 'Clear one field, inherit the bank or undo a preset application without losing cleanup. Disarming the filter discards pitch, delay and reverb history.'
+      }
+    }
+    voiceInput = component 'Session voice input' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/voiceroute.cpp' panel 'apps/crosspoint/src/Main.qml' owner 'apps/crosspoint/src/output.cpp' test 'apps/crosspoint/tests/voiceroute.py'
+        interaction 'start-voice' surface 'Mic footer, session confirmation, status and Stop voice input on every page'
+        evidence ['source gesture apps/crosspoint/src/Main.qml#fn Main.confirmDevice@88fd32a3fa1c9696',
+                  'source guard apps/crosspoint/src/Main.qml@v1.19.ea73d8139be96f3e.c4f9dfc41b95465a',
+                  'source guard apps/crosspoint/src/Navigation.js#fn currentOutput@2eb53b23b9c025f5',
+                  'source result apps/crosspoint/src/OutputStrip.qml#fn OutputStrip.message@83da5a98f1d84523',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::voiceInputPanel@38636dea4a687f78']
+        transition 'A previous profile report blocks a new start in both the footer and confirmation. Keep Stop attached to the existing voice owner. Recording a private take for the edited profile needs no running virtual input.'
+        gesture 'Start with an active profile and an unmuted receiver. Review the receiver and profile with Cancel focused. Confirm and select Crosspoint Voice in the game or chat app.'
+        review 'A different profile, radio failure or connection change, stale reading, screen lock or minimized editor retires this request. Explain expiry without moving the confirmation. Cancel or Escape returns focus to the original control if available. A new start rechecks the current target.'
+        guard 'Only an attached editor can request a start. Require unlocked Plasma and one verified headset input. No saved grant. Watch screen lock and system suspend throughout capture, including after the editor closes or the tray host disappears.'
+        result 'Publish one mono PipeWire source without changing defaults. Reapply active edits, locks and profile switches on the same stream. Keep the filter out of the tray process.'
+        recovery 'Close the gate and verify disarm on receiver loss. Resume only in the same unlocked session after matching the receiver. Refresh the active profile, listeners and mute readings before opening the gate. Stop, lock, suspend or Quit kills the filter before waiting for helper cleanup. Warn that clients may then select another input. Wake requires a new explicit start.'
+        verification 'In the private graph keep an open game client. Substitute another same-name source, reconnect muted, change the active profile and remove the client while offline. Verify silence, resumed signal and idle processing separately.'
+      }
+    }
+    voiceFilter = component 'PipeWire voice filter' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/voiceplugin.cpp' interface 'apps/crosspoint/src/voice.cppm' test 'apps/crosspoint/tests/voice.cpp'
+        interaction 'process-voice' surface 'Live input status on Mic'
+        gesture 'Choose Crosspoint Voice in a recording client. Adjust stages or change the active profile.'
+        guard 'Start disarmed. Validate the capture link, receiver serial and an active consumer before enabling processing. Keep allocation and configuration parsing outside audio callbacks.'
+        result 'Run the shared chain at 48 kHz and clamp peaks. Monitor listener and mute changes throughout control updates. Clear delayed audio when a new recording stream targets this source by serial or name, when a manual capture stream appears without a destination, on link negotiation and on active listener changes. Only an active link to this source may arm the filter.'
+        recovery 'Stop on missing shared state, routing loss or control verification failure. Direct the user to check the receiver before restarting.'
+      }
+    }
+    headsetInfo = component 'Headset and receiver details' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/DeviceStatus.qml' editor 'apps/crosspoint/src/desk.cpp' endpoint 'apps/crosspoint/src/headset.cpp' codec 'apps/crosspoint/src/centurion.cpp' protocol 'apps/crosspoint/src/centurion_link.cppm' tests 'apps/crosspoint/tests/centurion.cpp'
+        interaction 'headset-firmware' surface 'Device on any PRO X 2 page'
+        gesture 'Open Device or choose Refresh to check the two firmware versions.'
+        guard 'Use a visible I/O job for the selected receiver. Verify the USB interface and report descriptor. Require Centurion 0100 version 5 on each target. Check the connected mask and nonzero packet capacity before requesting headset firmware. Keep disconnects observed during discovery through the final reply.'
+        result 'Display each version and the microphone hardware setting independently. Keep mixer, EQ and power drafts intact. Opening Device requires no microphone stream and changes no settings.'
+        recovery 'Keep receiver firmware during radio sleep. Drop headset readings on link loss and both readings on USB replacement. When Device sees only the receiver, finish the USB read before requesting a presence check. On confirmed wake within five seconds read once more in the same visible Device panel on the same receiver. Otherwise offer Refresh. Leave the underlying page alone and never repeat Apply.'
+      }
+    }
+    micNoise = component 'Onboard microphone noise reduction' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/DeviceStatus.qml' editor 'apps/crosspoint/src/desk.cpp' endpoint 'apps/crosspoint/src/headset.cpp' codec 'apps/crosspoint/src/centurion.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'set-headset-noise' surface 'PRO X 2, Device, Mic noise reduction'
+        gesture 'Compare the current reading with a staged On or Off. Choose Apply to change the headset for all profiles.'
+        guard 'Require 0602 version 1 and a single boolean byte. Device requests Plasma lock updates while open or applying, independently of Mic test. Recheck the original HID attachment and value under one receiver lock. Cancel on desktop lock or radio loss before dispatch.'
+        result 'Send once and verify by an independent GET. Keep profile filters, USB mixer, sidetone and microphone capture untouched.'
+        recovery 'Refresh or Cancel discards a draft. Require a fresh reading after any uncertain change. Keep a warning outside Device until confirmed. Never replay a change on reconnect.'
+      }
+    }
+    headsetPower = component 'Headset power' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/HeadsetPower.qml' editor 'apps/crosspoint/src/desk.cpp' endpoint 'apps/crosspoint/src/headset.cpp' codec 'apps/crosspoint/src/centurion.cpp' protocol 'apps/crosspoint/src/centurion_link.cppm' tests 'apps/crosspoint/tests/centurion.cpp'
+        evidence ['source recovery apps/crosspoint/src/HeadsetPower.qml@v1.5.6fa3c881c03bc58c.59b4e924649dec2d',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::headsetPowerPanel@e3f80822910b6767']
+        interaction 'headset-power' surface 'Power in the headset controls'
+        estimate 'On a verified 0AF7 radio report, show the rated 50 hours scaled to the remaining percentage, rounded to the nearest hour. Only estimate for positive charge during confirmed discharge. Use the same projection as the tray. See ghub:devices and the trayCharge test.'
+        gesture 'Open Power or Refresh to read charge and shutdown delay. Choose Never or a delay after audio stops. Review the current and proposed settings before Apply.'
+        guard 'Serialize headset queries with Mixer. Require the original HID connection and uninterrupted radio link. Check the descriptor and feature versions. Keep an existing custom value visible. A write requires a supported choice, a fresh matching delay and a final cancellation check before dispatch.'
+        result 'Use one bridge lookup for the timer and charge. Distinct software IDs isolate late replies. Each feature may fail independently. A disconnect invalidates both readings. After Apply, require an acknowledgment and one matching readback.'
+        recovery 'Discard the draft on Refresh, navigation, radio loss or receiver replacement. Invalidate late replies. With charge alone, show the battery, disable timer edits and offer Refresh. Preserve an unconfirmed change warning across panels until the timer can be read. Never retry a write automatically.'
+      }
+    }
+    sidetone = component 'Headset sidetone' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/HeadsetMix.qml' editor 'apps/crosspoint/src/desk.cpp' endpoint 'apps/crosspoint/src/headset.cpp' codec 'apps/crosspoint/src/centurion.cpp' protocol 'apps/crosspoint/src/centurion_link.cppm' tests 'apps/crosspoint/tests/centurion.cpp'
+        interaction 'adjust-sidetone' surface 'Mixer, Sidetone'
+        gesture 'Open Mixer to read the receiver. Move the fader to stage a level and choose Apply. Refresh or leave to discard the draft.'
+        guard 'Resolve the selected receiver, USB interface and exact report layout. Cancel queued writes on editor exit, radio loss or a new HID connection. Support only the verified Centurion versions and one microphone. Compare a fresh reading with the displayed level and check pending bridge events before dispatch. No background writes or microphone capture.'
+        result 'The headset mixes the local voice independently of system volume, mute and profiles. Require an acknowledgment and an independent readback. Ignore unsolicited notifications. A disconnect, conflicting replies or a late rejection during verification invalidates the result even if the value matches.'
+        recovery 'Returning to the current level clears Apply. Discard readings and drafts on sleep or replug. Keep the system mixer available during radio sleep. Preserve a warning across panels until the next verified level. Refresh after a conflict or reconnect. Never retry a write automatically.'
+      }
+    }
+    levels = component 'Headset system mixer' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/HeadsetMix.qml' service 'apps/crosspoint/src/mixer.cpp'
+        interaction 'adjust-headset' surface 'Mixer and Mic'
+        evidence ['source guard apps/crosspoint/src/desk.cpp#fn Desk::mix@5020eaef5699e33e',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::voiceInputPanel@38636dea4a687f78']
+        levels 'The mixer, test control and output strip share the selected receiver reading from Session. Show the input lookup error at the microphone and live voice action. Offer Refresh while the source is missing. Keep mute separate from gain and unmute only on explicit request.'
+        gesture 'Open Mixer or Mic. Change volume or mute here or in Plasma.'
+        guard 'Subscribe to pactl events only with a visible mixer or microphone page. Use an event index only to filter changes. Check the original HID instance, USB ancestry and observed audio endpoint name and serial before dispatch. Reject monitors, ambiguous targets and missing endpoints.'
+        result 'Coalesce notifications into background reads. Let a held control finish before updating. Preserve sidetone drafts, routing and channel proportions. Verify changes on the same system endpoint outside the profile.'
+        recovery 'Disable only the missing endpoint on a partial read. Show its error on hover. Require Refresh or reopen after an unconfirmed write. Retry the event subscription with bounded backoff. Discard stale reads on replug, selection change or hide. Never queue a write.'
+        controller 'apps/crosspoint/src/desk.cpp' microphone 'apps/crosspoint/src/VoiceTest.qml' test 'apps/crosspoint/tests/editor.cpp'
+      }
+    }
+    audio = component 'Disposable test source' {
+      #perspective-data
+      metadata { source 'apps/crosspoint/src/audition.cpp' }
+      description 'Open on demand and release after inactivity. Send eight discrete channels through pw-cat to the verified sink serial with fallback, reconnect and remix disabled.'
+    }
+
+    headphones -[communicatesWith]-> session 'Edit mode or level'
+    headphones -[communicatesWith]-> acoustics 'Edit channels and EQ'
+    headphones -[communicatesWith]-> editor 'Start or stop the selected receiver'
+    headphones -[communicatesWith]-> headsetPower 'Read power or apply a new shutdown delay'
+    headphones -[communicatesWith]-> levels 'Open mixer for the selected receiver'
+    headphones -[communicatesWith]-> microphone 'Open Mic and stop speaker tests'
+    headphones -[communicatesWith]-> audio 'Audition a test signal'
+    acoustics -[communicatesWith]-> headsetEq 'Compare profile and hardware EQ'
+    acoustics -[communicatesWith]-> designs 'Manage My curves'
+    acoustics -[communicatesWith]-> session 'Save scoped overrides'
+    headsetEq -[communicatesWith]-> roster 'Select the matching receiver'
+    headsetEq -[communicatesWith]-> acoustics 'Report both five-band curves or a recovery action'
+    audioLink -[communicatesWith]-> roster 'Check the receiver identity and USB path'
+    audioLink -[communicatesWith]-> levels 'Verify the physical endpoint and serial'
+    playback -[communicatesWith]-> locks 'Resolve surround and EQ independently'
+    playback -[communicatesWith]-> audioLink 'Resolve the stereo return'
+    playback -[communicatesWith]-> filters 'Measure the headphone response without opening a playback device'
+    playback -[communicatesWith]-> appliedSettings 'Resolve the active profile over Defaults'
+    playback -[communicatesWith]-> output 'Report verified output or device loss'
+    microphone -[communicatesWith]-> owner 'Request lock tracking for this editor'
+    microphone -[communicatesWith]-> levels 'Read or adjust system gain and mute'
+    microphone -[communicatesWith]-> micStream 'Record or loop one test'
+    microphone -[communicatesWith]-> voice 'Compare a processed block with the raw take'
+    microphone -[communicatesWith]-> editor 'Confirm live voice input for this session'
+    micStream -[communicatesWith]-> levels 'Resolve the receiver and confirm the PipeWire node'
+    micStream -[communicatesWith]-> microphone 'Return raw samples or stop on error'
+    voice -[communicatesWith]-> session 'Save the edited voice fields'
+    voice -[communicatesWith]-> designs 'Save or recall a chain'
+    voice -[communicatesWith]-> voiceEffects 'Process both voices and room before limiting'
+    voiceEffects -[communicatesWith]-> designs 'Save or recall only the effect settings'
+    voiceInput -[communicatesWith]-> audioLink 'Resolve the microphone and recheck its connections'
+    voiceInput -[communicatesWith]-> appliedSettings 'Read active settings, Defaults and locks'
+    voiceInput -[communicatesWith]-> voiceFilter 'Configure, verify and arm the filter'
+    voiceInput -[communicatesWith]-> output 'Report waiting, listening, receiver loss or failure'
+    voiceFilter -[communicatesWith]-> voice 'Process mono game input with the shared chain'
+    headsetInfo -[communicatesWith]-> roster 'Resolve this USB receiver'
+    headsetInfo -[communicatesWith]-> deviceStatus 'Return versions and the onboard microphone flag independently'
+    micNoise -[communicatesWith]-> roster 'Verify the receiver and check the original setting'
+    micNoise -[communicatesWith]-> deviceStatus 'Show readback or request a fresh check'
+    headsetPower -[communicatesWith]-> roster 'Match the selected receiver and USB path'
+    headsetPower -[communicatesWith]-> headphones 'Return charge and timer readings independently'
+    sidetone -[communicatesWith]-> roster 'Check the unit and its physical USB path'
+    sidetone -[communicatesWith]-> levels 'Show the verified level or offer Refresh'
+    levels -[communicatesWith]-> sidetone 'Read or explicitly apply a local monitoring level'
+    levels -[communicatesWith]-> roster 'Match a physical USB device'
+    audio -[communicatesWith]-> playback 'Test a live channel'
+  }
+}
+
+views {
+  dynamic view crosspointHeadsetFirmware {
+    #perspective-ux
+    title 'Read PRO X 2 firmware without changing receiver settings'
+    crosspoint.console -> crosspoint.deviceStatus 'Open Device for the headset'
+    crosspoint.deviceStatus -> crosspoint.headsetInfo 'Queue one editor job'
+    crosspoint.headsetInfo -> crosspoint.roster 'Recheck the USB interface and the headset link before requesting its version'
+    crosspoint.headsetInfo -> crosspoint.deviceStatus 'Separate local receiver and bridged headset versions. If only the receiver answers, check LIGHTSPEED mode. The guide distinguishes the cyan flash from Bluetooth blue'
+    crosspoint.editor -> crosspoint.owner 'When only the receiver is visible, request a presence check after the USB read finishes'
+    crosspoint.owner -> crosspoint.trayCharge 'Check the radio without refreshing the underlying page'
+    crosspoint.deviceStatus -> crosspoint.headsetInfo 'On confirmed wake within five seconds read once for this visible panel and receiver. Never replay Apply'
+  }
+  dynamic view crosspointHeadsetNoise {
+    #perspective-ux
+    title 'Check and apply microphone noise reduction on the headset'
+    crosspoint.console -> crosspoint.deviceStatus 'Open Device on any headset page'
+    crosspoint.deviceStatus -> crosspoint.headsetInfo 'Request one snapshot without disturbing the underlying page'
+    crosspoint.headsetInfo -> crosspoint.deviceStatus 'Show the reading when supported and keep firmware available independently'
+    crosspoint.deviceStatus -> crosspoint.micNoise 'Choose On or Off, then Apply'
+    crosspoint.micNoise -> crosspoint.roster 'Match the receiver, link and previous reading before sending once'
+    crosspoint.micNoise -> crosspoint.deviceStatus 'Show the verified value or clear both choices and require Refresh'
+  }
+  dynamic view crosspointHeadset {
+    #perspective-ux #perspective-runtime
+    title 'Headset audition, multichannel playback and system mixer'
+    crosspoint.console -> crosspoint.headphones 'Select the receiver'
+    crosspoint.headphones -> crosspoint.editor 'Start 7.1 output'
+    crosspoint.editor -> crosspoint.owner 'Confirm the attached editor'
+    crosspoint.owner -> crosspoint.output 'Select active profile and receiver'
+    crosspoint.output -> crosspoint.playback 'Create the virtual sink'
+    crosspoint.playback -> crosspoint.audioLink 'Resolve the receiver and stereo endpoint'
+    crosspoint.audioLink -> crosspoint.roster 'Verify the receiver and USB path'
+    crosspoint.playback -> crosspoint.filters 'Measure all seven directions offline before creating the sink or report a recoverable failure'
+    crosspoint.playback -> crosspoint.output 'Verify return links and filters and report the active mode and bypass'
+    crosspoint.headphones -> crosspoint.audio 'Test the selected active output. Stop on a stale profile, route loss or radio change. Wait for another press after recovery.'
+    crosspoint.audio -> crosspoint.playback 'Test a discrete channel'
+    crosspoint.headphones -> crosspoint.acoustics 'Choose room and stereo modes, adjust channels or apply an EQ curve'
+    crosspoint.acoustics -> crosspoint.session 'Save the override'
+    crosspoint.acoustics -> crosspoint.designs 'Save or choose a named curve'
+    crosspoint.designs -> crosspoint.local 'Read or save the EQ collection'
+    crosspoint.designs -> crosspoint.session 'Apply the five bands together'
+    crosspoint.playback -> crosspoint.appliedSettings 'Apply the latest selection and reject superseded confirmations'
+    crosspoint.playback -> crosspoint.playback 'Match linked source formats to the stereo stage or multichannel room and verify changed filters'
+    crosspoint.output -> crosspoint.playback 'Require a confirmed route to bypass or restore. A speaker test also requires a positive test level'
+    crosspoint.audioLink -> crosspoint.playback 'Detect a broken stereo pair even while the receiver remains present'
+    crosspoint.playback -> crosspoint.output 'Report the interruption and silence both ears while retaining the game sink'
+    crosspoint.playback -> crosspoint.audioLink 'Recheck the selected receiver after a port returns or a conflicting link or duplicate name disappears'
+    crosspoint.playback -> crosspoint.appliedSettings 'Recheck both muted links and use the latest approved profile'
+    crosspoint.playback -> crosspoint.output 'Resume the original game output or stay silent if unverified'
+    crosspoint.output -> crosspoint.playback 'Cancel reports and retire helpers off the input path on Stop or Quit'
+    crosspoint.headphones -> crosspoint.levels 'Open the system mixer'
+    crosspoint.levels -> crosspoint.roster 'Verify USB identity before applying and reading back levels'
+    crosspoint.levels -> crosspoint.headphones 'Keep confirmed changes when the other endpoint is unavailable. Refresh to retry missing readings'
+  }
+  dynamic view crosspointHeadsetEq {
+    #perspective-ux
+    title 'Compare the edited profile with current and saved headset EQ'
+    crosspoint.headphones -> crosspoint.acoustics 'Choose EQ'
+    crosspoint.acoustics -> crosspoint.headsetEq 'Open Onboard EQ or refresh'
+    crosspoint.headsetEq -> crosspoint.roster 'Match the receiver'
+    crosspoint.headsetEq -> crosspoint.headsetEq 'Read Current then Saved. Check late replies to Current until both readings agree with all replies in this exchange'
+    crosspoint.headsetEq -> crosspoint.acoustics 'Keep Profile on radio loss. Clear Current and Saved together on loss or conflict and offer Refresh'
+  }
+  dynamic view crosspointHeadsetPower {
+    #perspective-ux
+    title 'Check headset charge and adjust automatic power off'
+    crosspoint.headphones -> crosspoint.headsetPower 'Open Power'
+    crosspoint.headsetPower -> crosspoint.roster 'Verify the selected receiver'
+    crosspoint.headsetPower -> crosspoint.headphones 'Display charge, estimated hours or status, and the current delay where available'
+    crosspoint.trayCharge -> crosspoint.headphones 'Update the meter on new readings or clear it on loss without replacing the timer draft'
+    crosspoint.headphones -> crosspoint.headsetPower 'Apply a changed timer explicitly only after reading its current value. Refresh if only charge is known'
+    crosspoint.headsetPower -> crosspoint.roster 'Confirm the receiver and radio link before applying a matching delay'
+    crosspoint.headsetPower -> crosspoint.headphones 'Read back the delay. Sleep or replug retires the draft and requires Refresh'
+  }
+  dynamic view crosspointSidetone {
+    #perspective-ux
+    title 'Set sidetone on the selected receiver'
+    crosspoint.headphones -> crosspoint.levels 'Open Mixer and follow system levels while visible'
+    crosspoint.levels -> crosspoint.sidetone 'Read the receiver on demand'
+    crosspoint.sidetone -> crosspoint.roster 'Match the headset and verify the HID interface'
+    crosspoint.sidetone -> crosspoint.levels 'Show the current level'
+    crosspoint.levels -> crosspoint.sidetone 'Apply a changed draft explicitly'
+    crosspoint.sidetone -> crosspoint.roster 'Recheck identity, level and queued disconnects before sending once'
+    crosspoint.sidetone -> crosspoint.levels 'Keep USB volume on sleep. Mark an unconfirmed change until readback and require Refresh after wake or conflicting replies'
+  }
+  dynamic view crosspointMicrophone {
+    #perspective-ux
+    title 'Record once and compare voice processing on the headset'
+    crosspoint.headphones -> crosspoint.microphone 'Open Mic'
+    crosspoint.microphone -> crosspoint.owner 'Ask for screen state'
+    crosspoint.owner -> crosspoint.microphone 'Confirm unlocked Plasma'
+    crosspoint.microphone -> crosspoint.levels 'Follow input gain and mute without opening an audio stream'
+    crosspoint.microphone -> crosspoint.micStream 'For a new take require an awake headset and a checked positive unmuted input. Explain the missing condition separately from playback of a previous take'
+    crosspoint.micStream -> crosspoint.levels 'Verify the microphone'
+    crosspoint.micStream -> crosspoint.microphone 'Return samples until Stop or 30 seconds'
+    crosspoint.microphone -> crosspoint.voice 'Choose and enable a stage'
+    crosspoint.voice -> crosspoint.voiceEffects 'Shape and mix the voices'
+    crosspoint.voiceEffects -> crosspoint.designs 'Save or apply effects separately'
+    crosspoint.voice -> crosspoint.session 'Save parameters over Defaults'
+    crosspoint.voice -> crosspoint.designs 'Optionally save a preset'
+    crosspoint.designs -> crosspoint.local 'Write only validated settings'
+    crosspoint.microphone -> crosspoint.micStream 'Play loop'
+    crosspoint.micStream -> crosspoint.levels 'Verify the headphones'
+    crosspoint.microphone -> crosspoint.voice 'Update the running chain and crossfade Original and Processed at the same position'
+    crosspoint.owner -> crosspoint.microphone 'Discard take on lock or change of headset connection'
+    crosspoint.microphone -> crosspoint.micStream 'Cancel pending work and close the stream'
+  }
+  dynamic view crosspointVoiceInput {
+    #perspective-ux #perspective-runtime
+    title 'Choose the processed headset input for a game or call'
+    crosspoint.microphone -> crosspoint.editor 'Request live input. Recheck the unit, attachment, active output profile, input level and availability when confirming. Stop remains available during a profile change.'
+    crosspoint.editor -> crosspoint.owner 'Start for this receiver'
+    crosspoint.owner -> crosspoint.output 'Confirm unlocked Plasma'
+    crosspoint.output -> crosspoint.voiceInput 'Start one source'
+    crosspoint.voiceInput -> crosspoint.audioLink 'Match USB receiver and microphone'
+    crosspoint.audioLink -> crosspoint.levels 'Check initial mute and level'
+    crosspoint.voiceInput -> crosspoint.appliedSettings 'Load approved microphone settings'
+    crosspoint.voiceInput -> crosspoint.voiceFilter 'Create a disarmed source'
+    crosspoint.voiceInput -> crosspoint.output 'Report ready for a client'
+    crosspoint.voiceInput -> crosspoint.voiceFilter 'Arm while a game is listening'
+    crosspoint.voiceFilter -> crosspoint.voice 'Process the live signal'
+    crosspoint.voice -> crosspoint.voiceEffects 'Apply the active style and space'
+    crosspoint.output -> crosspoint.voiceInput 'Switch profile'
+    crosspoint.voiceInput -> crosspoint.voiceFilter 'Apply and verify while watching listener and mute events'
+    crosspoint.voiceInput -> crosspoint.voiceFilter 'Invalidate buffered audio on a new capture request or link negotiation, before waiting for activation'
+    crosspoint.voiceFilter -> crosspoint.voice 'Clear delayed audio on the next block and recheck mute and active listeners'
+    crosspoint.audioLink -> crosspoint.voiceInput 'Detect a lost microphone port or link even on the same receiver'
+    crosspoint.voiceInput -> crosspoint.output 'Close the gate on receiver or channel loss and retain the game listener'
+    crosspoint.voiceInput -> crosspoint.audioLink 'Verify the source behind the closed gate on return or when a conflicting capture address clears'
+    crosspoint.voiceInput -> crosspoint.appliedSettings 'Apply the latest selection and reject superseded confirmations'
+    crosspoint.voiceInput -> crosspoint.voiceFilter 'Check current mute and listeners before reopening'
+    crosspoint.owner -> crosspoint.output 'Revoke input on lock or suspend, even without a tray host'
+    crosspoint.output -> crosspoint.voiceInput 'Remove on Stop, lock, suspend or Quit. Never restart on wake'
+  }
+}

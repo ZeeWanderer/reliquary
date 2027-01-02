@@ -1,0 +1,205 @@
+model {
+  mcpClient = system 'Local MCP client' {
+    #observed #perspective-runtime #perspective-ux
+    metadata { architectureState 'observed' }
+  }
+  extend reliquary {
+    existingTools = component 'Compatibility contract' {
+      #observed #perspective-implementation
+      metadata {
+        source 'shared/mcp/stdio.cpp' architectureState 'observed'
+        constraint ['require dependency reliquary.stdio', 'forbid dependency reliquary.agentTools', 'forbid dependency reliquary.toolCatalog', 'forbid dependency reliquary.toolResults', 'forbid dependency reliquary.retrieval']
+      }
+      description 'Select the previous JSON and pagination contract at launch with RELIQUARY_MCP_COMPAT=1. Keep envelope negotiation independent of this choice.'
+    }
+    agentTools = component 'Agent-facing tools' {
+      #observed #perspective-implementation
+      metadata {
+        source 'shared/mcp/stdio.cppm' tests 'tests/agent_contract.py' session 'tests/coexist.py' architectureState 'observed'
+        constraint ['require dependency reliquary.stdio', 'require dependency reliquary.toolCatalog', 'require dependency reliquary.toolResults']
+      }
+      description 'A distinct entry point selects descriptors and compact results. A protocol version or server name never selects an application contract.'
+    }
+    toolCatalog = component 'Tools available in this launch mode' {
+      #observed #perspective-implementation
+      metadata { source 'shared/mcp/render_p.cppm' architectureState 'observed' constraint 'require dependency reliquary.schema' }
+      description 'One declaration drives discovery, validation, effect annotations and dispatch. Build it without scanning the catalogue, devices or providers.'
+    }
+    requests = component 'Per-request protocol and dispatch' {
+      #observed #perspective-runtime #perspective-implementation
+      metadata {
+        source 'shared/mcp/stdio.cpp' architectureState 'observed'
+        constraint ['forbid dependency reliquary.toolCatalog', 'forbid dependency reliquary.toolResults', 'forbid dependency reliquary.retrieval', 'forbid dependency reliquary.desktop', 'forbid dependency reliquary.jobs']
+      }
+      description 'Independent modern requests alongside the legacy handshake. Keep input and cancellation responsive. Bound pending calls and serialize publication within each app resource. Keep exactly one stdout writer.'
+    }
+    toolResults = component 'Evidence, outcomes and continuations' {
+      #observed #perspective-implementation #perspective-ux
+      metadata { source 'shared/mcp/render_p.cppm' architectureState 'observed' }
+      description 'Render compact text within a byte budget. Preserve stable references, revisions, partial coverage, ambiguity, effects and recovery. Emit binary media only on request. Keep machine output explicit.'
+    }
+    continuations = component 'Scoped page boundaries' {
+      #observed #perspective-data #perspective-implementation
+      metadata { source 'shared/mcp/retrieval.cpp' architectureState 'observed' }
+      description 'Bind a stable boundary to scope, options, ordering, revision and ranking version. Give each expanded field its own continuation. Never infer a previous call from the connection.'
+    }
+    retrieval = component 'Exact resolution and ranked search' {
+      #observed #perspective-implementation #perspective-data
+      metadata { source 'shared/mcp/retrieval.cppm' measurements 'tests/retrieval.py' architectureState 'observed' constraint 'require dependency reliquary.continuations' }
+      description 'Apply scope before scoring. Preserve exact matches. Rank normalized words across allowed fields with bounded typo recovery. A hit identifies a candidate. Recheck it at the source.'
+    }
+    searchCache = data 'Bounded search result cache' {
+      #observed #perspective-data
+      metadata { source 'shared/mcp/retrieval.cpp' architectureState 'observed' }
+      description 'Store up to 256 KiB of recent result pages in process memory. Validate local file identities, inode changes, sizes and nanosecond times. Check the Tracker marker and full cards manifest. Bypass uncertain storage, active SQLite journals and incomplete results. Discard the cache on exit.'
+    }
+  }
+  extend linuxApp {
+    resumeQuery = component 'Effective edition and verified progress' {
+      #observed #perspective-data #perspective-ux
+      metadata { source 'apps/library/src/positionmain.cpp' resolver 'apps/library/src/resume.cpp' architectureState 'observed' constraint ['require dependency linuxApp.core', 'forbid dependency linuxApp.window'] }
+      description 'Use the same file selection and locator rules as Shelf and Reader. No state repair or saved-position update. Load the resolver only on demand.'
+    }
+    intakePlan = component 'Local intake preview and publication' {
+      #observed #perspective-data #perspective-ux
+      metadata { source 'apps/library/src/intake.cpp' architectureState 'observed' constraint 'require dependency linuxApp.core' }
+      description 'Require explicit local input access. Show metadata sources, proposed associations, duplicates and conflicts. Commit the exact reviewed intent through the existing publisher.'
+    }
+  }
+  reliquary.stdio -[dependsOn]-> reliquary.requests 'Pass the frame and launch policy to the shared host'
+  reliquary.existingTools -[dependsOn]-> reliquary.stdio 'Supply existing callbacks and reply encoder'
+  reliquary.agentTools -[dependsOn]-> reliquary.stdio 'Supply descriptor dispatch and rendering'
+  reliquary.agentTools -[dependsOn]-> reliquary.toolCatalog 'Validate by descriptor before invoking the app'
+  reliquary.toolCatalog -[dependsOn]-> reliquary.schema 'Enforce the advertised input contract'
+  reliquary.agentTools -[dependsOn]-> reliquary.toolResults 'Render the outcome once'
+  reliquary.toolResults -[dependsOn]-> reliquary.continuations 'Fit and resume a page or one field'
+  reliquary.retrieval -[dependsOn]-> reliquary.continuations 'Validate the snapshot and seek after the last hit'
+  reliquary.retrieval -[dependsOn]-> reliquary.searchCache 'Reuse only current projections'
+  linuxApp.curation -[dependsOn]-> reliquary.retrieval 'Project works, editions, collections and watches'
+  linuxApp.curation -[dependsOn]-> linuxApp.resumeQuery 'Resolve the selected file on demand'
+  linuxApp.curation -[dependsOn]-> linuxApp.intakePlan 'Request a preview or submit a reviewed plan'
+  linuxApp.resumeQuery -[dependsOn]-> linuxApp.core 'Read file candidates and positions'
+  linuxApp.intakePlan -[dependsOn]-> linuxApp.core 'Share intake validation, staging and receipts'
+  tracker.server -[dependsOn]-> reliquary.retrieval 'Project cards, aliases, parts and provider identifiers'
+  linuxApp.server -[dependsOn]-> reliquary.agentTools 'Project Library evidence and actions'
+  tracker.server -[dependsOn]-> reliquary.agentTools 'Project Tracker evidence and actions'
+  crosspoint.server -[dependsOn]-> reliquary.agentTools 'Expose stored inspection and mode-specific previews and edits'
+  crosspoint.server -[dependsOn]-> reliquary.retrieval 'Find stored profiles, backups and exact setting names'
+  linuxApp.resumeQuery -[dependsOn]-> linuxApp.engine 'Resolve the position with the shared Reader layout and on-demand worker'
+}
+views {
+  dynamic view mcpRequest {
+    #perspective-runtime #perspective-implementation
+    title 'MCP · discovery and request lifetime'
+    mcpClient -> reliquary.stdio 'Send a newline-framed message'
+    reliquary.stdio -> reliquary.requests 'Validate the envelope and resolve the protocol version'
+    alt {
+      when 'Modern discovery or legacy initialization' {
+        reliquary.requests -> reliquary.stdio 'Return capabilities for the requested protocol and launch mode'
+      }
+      when 'Malformed or unsupported' {
+        reliquary.requests -> reliquary.stdio 'Return the protocol error, with supported versions on mismatch'
+      }
+      when 'Compatibility mode' {
+        reliquary.requests -> reliquary.existingTools 'Invoke the supplied list or call callback serially'
+        reliquary.existingTools -> reliquary.stdio 'Preserve the application result inside the requested wire envelope'
+      }
+      else 'Tool list or call' {
+        reliquary.requests -> reliquary.agentTools 'Dispatch through the selected adapter'
+        reliquary.agentTools -> reliquary.toolCatalog 'List visible tools or select and validate an operation'
+        opt 'Cancellation during a call' {
+          mcpClient -> reliquary.stdio 'Identify the outstanding request'
+          reliquary.stdio -> reliquary.requests 'Stop pending work, suppress further output and let a started commit settle'
+        }
+        opt 'Request still active' {
+          reliquary.agentTools -> reliquary.toolResults 'Render data or an actionable tool failure under the negotiated contract'
+          reliquary.toolResults -> reliquary.stdio 'Queue one complete response'
+        }
+      }
+    }
+  }
+  dynamic view mcpSearch {
+    #perspective-data #perspective-ux
+    title 'MCP · resolve a candidate or continue a stable page'
+    mcpClient -> tracker.server 'Find a card by title fragments, alias or provider URL'
+    tracker.server -> tracker.store 'Check the bound root and read the current card manifest'
+    tracker.server -> reliquary.retrieval 'Supply allowed fields, filters, identity and source revisions'
+    opt 'Continue a page' {
+      reliquary.retrieval -> reliquary.continuations 'Reject a changed query or snapshot with a restart instruction'
+    }
+    opt 'Valid request' {
+      reliquary.retrieval -> reliquary.searchCache 'Validate the live source manifest before reusing a page'
+      alt {
+        when 'Cold, invalid or unavailable' {
+          tracker.server -> tracker.store 'Use current records directly and retain unreadable file warnings'
+        }
+        else 'Current' {
+          reliquary.searchCache -> reliquary.retrieval 'Return a page for the same read in the permitted scope'
+        }
+      }
+      reliquary.retrieval -> tracker.server 'Return stable keys, evidence and any continuation'
+      tracker.server -> tracker.store 'Hydrate the requested fields and validate revisions'
+      tracker.server -> mcpClient 'Show exact matches or distinguish candidates. Keep provider calls explicit'
+    }
+  }
+  dynamic view mcpReading {
+    #perspective-data #perspective-ux
+    title 'Library · where would this book reopen'
+    mcpClient -> linuxApp.server 'Identify a work and request progress'
+    linuxApp.curation -> linuxApp.resumeQuery 'Resolve the requested edition or the file Shelf would open'
+    linuxApp.resumeQuery -> linuxApp.core 'Read current candidates, preference and immutable position evidence'
+    alt {
+      when 'No available file or no saved mark' {
+        linuxApp.resumeQuery -> linuxApp.curation 'Distinguish unavailable holdings from absence of saved progress'
+      }
+      else 'Saved evidence' {
+        linuxApp.resumeQuery -> linuxApp.files 'Check the selected bytes and resolve marks using Reader rules'
+        linuxApp.resumeQuery -> linuxApp.curation 'Return a verified location and source or explain why resolution failed'
+      }
+    }
+    linuxApp.curation -> mcpClient 'Name the file and edition. Offer raw marks separately. Keep completion independent'
+  }
+  dynamic view mcpImport {
+    #perspective-data #perspective-ux
+    title 'Library · review and publish an external ebook'
+    mcpClient -> linuxApp.server 'Submit an approved local source and collection'
+    linuxApp.curation -> linuxApp.intakePlan 'Check intake authority and target identity'
+    linuxApp.intakePlan -> linuxApp.loose 'Read the bounded source and compute its digest'
+    linuxApp.intakePlan -> linuxApp.core 'Check conflicts, prior receipts, edition and release candidates'
+    linuxApp.intakePlan -> mcpClient 'Show proposed fields with provenance and a plan reference'
+    opt 'Apply enabled and explicitly requested' {
+      mcpClient -> linuxApp.intakePlan 'Repeat the reviewed source and options with generation and preview token'
+      linuxApp.intakePlan -> linuxApp.core 'Recheck identity, stage the source and compare under the publication lock'
+      alt {
+        when 'Already published' {
+          linuxApp.core -> mcpClient 'Recover the matching receipt without copying again'
+        }
+        when 'Inputs changed or target ambiguous' {
+          linuxApp.core -> mcpClient 'Require a fresh preview without publishing'
+        }
+        else 'Confirmed' {
+          linuxApp.core -> linuxApp.files 'Publish the managed copy and preserve the original'
+          linuxApp.core -> linuxApp.db 'Commit the association and receipt through the existing recovery protocol'
+          linuxApp.core -> mcpClient 'Return work, edition, file and revision for verification'
+        }
+      }
+    }
+  }
+  dynamic view mcpProfile {
+    #perspective-ux #perspective-runtime
+    title 'Crosspoint · find and review a saved setting'
+    mcpClient -> reliquary.agentTools 'List the tools available to this connection'
+    reliquary.agentTools -> crosspoint.server 'Select inspection or explicitly enabled editing'
+    mcpClient -> crosspoint.server 'Search saved profiles or field names'
+    crosspoint.server -> reliquary.retrieval 'Rank the permitted labels and validate any cursor'
+    crosspoint.server -> mcpClient 'Return exact names. Only list_devices requests a hardware scan'
+    mcpClient -> crosspoint.server 'Preview a targeted operation'
+    crosspoint.server -> crosspoint.inspection 'Resolve current values and return the revision and effects'
+    opt 'Explicit apply with editing enabled' {
+      mcpClient -> crosspoint.server 'Repeat the reviewed change with the revision'
+      crosspoint.server -> crosspoint.inspection 'Check the editor lease and current revision before publishing'
+      crosspoint.inspection -> reliquary.toolResults 'Return the saved outcome, recovery details or a refusal'
+      reliquary.toolResults -> mcpClient 'Show the outcome or return a typed receipt on request'
+    }
+  }
+}

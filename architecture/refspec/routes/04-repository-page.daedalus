@@ -1,0 +1,332 @@
+model {
+  extend sourcegitRoutes {
+    g04 = component '04 · Repository page' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      dashboard = component 'Show history' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.repository', 'requireIncoming composition']
+          interaction 'dashboard'
+          surface 'Page switcher'
+          gesture 'Click'
+          result 'Open Dashboard'
+          review 'Verified'
+          finding 'Click the page key and check the current page and its data.'
+          input 'Repository'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml#L54'
+          check 'Isolated Linux windows'
+        }
+      }
+      changes = component 'Show local edits' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.repository', 'requireIncoming composition']
+          interaction 'changes'
+          surface 'Page switcher'
+          gesture 'Click'
+          result 'Open Local Changes'
+          review 'Verified'
+          finding 'Click the page key and check the current page and its data.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml#L65'
+          check 'Isolated Linux windows'
+        }
+      }
+      stashes = component 'Show saved changes' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.repository', 'requireIncoming composition']
+          interaction 'stashes'
+          surface 'Page switcher'
+          gesture 'Click'
+          result 'Open Stashes'
+          review 'Verified'
+          finding 'An empty stash page hides the comparison and its actions. View local changes restores the real file list.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml#L95'
+          check 'Isolated Linux windows'
+        }
+      }
+      repoConfigure = component 'Configure a repository' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.repository', 'requireIncoming composition']
+          interaction 'repoConfigure'
+          surface 'Repository frame'
+          gesture 'Click'
+          result 'Open repository configuration'
+          review 'Verified'
+          finding 'Select the repository scope, then Git. Local identity is read from the active fixture.'
+          target 'Repository settings and Git config'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml#L121'
+        }
+      }
+      focus = component 'Focus current branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.repository', 'requireIncoming composition']
+          interaction 'focus'
+          surface 'Repository toolbar'
+          gesture 'Click'
+          result 'Limit graph to HEAD and upstream'
+          review 'Different'
+          finding 'Keep graph scope with History and retain per-worktree state.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L157'
+        }
+      }
+      goHead = component 'Locate HEAD' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.repository', 'requireIncoming composition']
+          interaction 'goHead'
+          surface 'Repository toolbar'
+          gesture 'Click'
+          result 'Reveal the current commit'
+          review 'Different'
+          finding 'The HEAD display doubles as a control. Reveal the branch without checking it out.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L144'
+        }
+      }
+      operationLog = component 'Operation log' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.repository', 'requireIncoming composition']
+          interaction 'operationLog'
+          surface 'Repository toolbar'
+          gesture 'Click'
+          result 'Inspect jobs'
+          review 'Verified'
+          finding 'Select, copy, remove and filter completed entries in the current session.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L17'
+        }
+      }
+      commandFinder = component 'Find command' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.repository', 'requireIncoming composition']
+          interaction 'commandFinder'
+          surface 'Repository'
+          gesture 'Keyboard'
+          result 'Filter commands'
+          review 'Verified'
+          finding 'Keyboard search leads to a file for blame, a branch for switching or a source revision for merge.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L271'
+        }
+      }
+      recovery = component 'Resume interrupted operation' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.repository', 'requireIncoming composition']
+          interaction 'recovery'
+          surface 'Repository banner'
+          gesture 'Open'
+          result 'Show recovery across pages'
+          review 'Verified'
+          finding 'Reopen conflicted worktrees. Git determines whether Skip is available and Continue waits for resolution.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml#L251'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g04 = component '04 · Repository page' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      dashboard = component 'Show history' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'dashboard'
+          surface 'Page switcher'
+          gesture 'Click'
+          result 'Open Dashboard'
+          implementation 'apps/refspec/src/Main.qml'
+          input 'Repository'
+          evidence ['source surface apps/refspec/src/CommandBar.qml#L185-L198@50d537e591cde160', 'test result apps/refspec/tests/workspace.cpp#L771-L772@06cfd72289bac2c3']
+        }
+      }
+      changes = component 'Show local edits' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'changes'
+          surface 'Page switcher'
+          gesture 'Click'
+          result 'Open Local Changes'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/CommandBar.qml#L185-L198@50d537e591cde160', 'test result apps/refspec/tests/workspace.cpp#L774-L775@588892af43437436']
+        }
+      }
+      stashes = component 'Show saved changes' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'stashes'
+          surface 'Page switcher'
+          gesture 'Click'
+          result 'Open Stashes'
+          implementation 'apps/refspec/src/CommandBar.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L297-L308@a77c65dc937704f7', 'source surface apps/refspec/src/CommandBar.qml#L185-L198@50d537e591cde160', 'test result apps/refspec/tests/workspace.cpp#L764-L770@d19365fb7337f00e']
+        }
+      }
+      repoConfigure = component 'Configure a repository' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.settings', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'repoConfigure'
+          surface 'Settings window'
+          gesture 'Click'
+          result 'Open repository configuration'
+          implementation 'apps/refspec/src/PreferencesWindow.qml'
+          evidence ['source surface apps/refspec/src/PreferencesWindow.qml#L381-L383@95ae11d0405245d2', 'test result apps/refspec/tests/workspace.cpp#L1817-L1825@003290e94152eae2']
+        }
+      }
+      focus = component 'Focus current branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition']
+          interaction 'focus'
+          surface 'History title'
+          gesture 'Click'
+          result 'Limit graph to HEAD and upstream'
+          implementation 'apps/refspec/src/History.qml'
+          divergence 'surface Filter belongs beside the graph'
+        }
+      }
+      goHead = component 'Locate HEAD' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition']
+          interaction 'goHead'
+          surface 'Title strip'
+          gesture 'Click'
+          result 'Reveal the current commit'
+          implementation 'apps/refspec/src/Main.qml'
+        }
+      }
+      operationLog = component 'Operation log' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'operationLog'
+          surface 'Status strip'
+          gesture 'Click'
+          result 'Inspect jobs'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L755-L759@6d04c1dfdc925d94', 'test result apps/refspec/tests/workspace.cpp#L1671-L1683@7615422493525ca8']
+        }
+      }
+      commandFinder = component 'Find command' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'commandFinder'
+          surface 'Command finder'
+          gesture 'Keyboard'
+          result 'Filter commands'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L185-L190@0dab3fae8c68c1e2', 'test result apps/refspec/tests/interactions.cpp#L2360-L2372@8dc488a206dac373', 'test result apps/refspec/tests/workspace.cpp#L1779-L1784@94a4c55ee8d107dd']
+        }
+      }
+      recovery = component 'Resume interrupted operation' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'recovery'
+          surface 'Changes page'
+          gesture 'Open'
+          result 'Inspect the active Git operation and resume, skip or abort when available'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L274-L280@adb2ecdbb6c6a0d6', 'test result apps/refspec/tests/workspace.cpp#L243-L278@e4484c326e436f9a', 'test result apps/refspec/tests/interactions.cpp#L2410-L2424@dfca6bfe6d76d23e']
+        }
+      }
+    }
+  }
+
+  sourcegit.repository -[contains]-> sourcegitRoutes.g04.dashboard 'Offer Show history'
+  sourcegitRoutes.g04.dashboard -[implementedBy]-> sourcegit.repository 'Handle Show history'
+  sourcegit.repository -[contains]-> sourcegitRoutes.g04.changes 'Offer Show local edits'
+  sourcegitRoutes.g04.changes -[implementedBy]-> sourcegit.repository 'Handle Show local edits'
+  sourcegit.repository -[contains]-> sourcegitRoutes.g04.stashes 'Offer Show saved changes'
+  sourcegitRoutes.g04.stashes -[implementedBy]-> sourcegit.repository 'Handle Show saved changes'
+  sourcegit.repository -[contains]-> sourcegitRoutes.g04.repoConfigure 'Offer Configure a repository'
+  sourcegitRoutes.g04.repoConfigure -[implementedBy]-> sourcegit.repository 'Handle Configure a repository'
+  sourcegit.repository -[contains]-> sourcegitRoutes.g04.focus 'Offer Focus current branch'
+  sourcegitRoutes.g04.focus -[implementedBy]-> sourcegit.repository 'Handle Focus current branch'
+  sourcegit.repository -[contains]-> sourcegitRoutes.g04.goHead 'Offer Locate HEAD'
+  sourcegitRoutes.g04.goHead -[implementedBy]-> sourcegit.repository 'Handle Locate HEAD'
+  sourcegit.repository -[contains]-> sourcegitRoutes.g04.operationLog 'Offer Operation log'
+  sourcegitRoutes.g04.operationLog -[implementedBy]-> sourcegit.repository 'Handle Operation log'
+  sourcegit.repository -[contains]-> sourcegitRoutes.g04.commandFinder 'Offer Find command'
+  sourcegitRoutes.g04.commandFinder -[implementedBy]-> sourcegit.repository 'Handle Find command'
+  sourcegit.repository -[contains]-> sourcegitRoutes.g04.recovery 'Offer Resume interrupted operation'
+  sourcegitRoutes.g04.recovery -[implementedBy]-> sourcegit.repository 'Handle Resume interrupted operation'
+  refspecRoutes.g04.dashboard -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g04.dashboard 'Offer Show history'
+  refspecRoutes.g04.dashboard -[implementedBy]-> refspecApp.window 'Handle Show history'
+  sourcegitRoutes.g04.dashboard -[correspondsTo]-> refspecRoutes.g04.dashboard 'Show history'
+  refspecRoutes.g04.changes -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g04.changes 'Offer Show local edits'
+  refspecRoutes.g04.changes -[implementedBy]-> refspecApp.window 'Handle Show local edits'
+  sourcegitRoutes.g04.changes -[correspondsTo]-> refspecRoutes.g04.changes 'Show local edits'
+  refspecRoutes.g04.stashes -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g04.stashes 'Offer Show saved changes'
+  refspecRoutes.g04.stashes -[implementedBy]-> refspecApp.commands 'Handle Show saved changes'
+  sourcegitRoutes.g04.stashes -[correspondsTo]-> refspecRoutes.g04.stashes 'Show saved changes'
+  refspecRoutes.g04.repoConfigure -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.settings -[contains]-> refspecRoutes.g04.repoConfigure 'Offer Configure a repository'
+  refspecRoutes.g04.repoConfigure -[implementedBy]-> refspecApp.settings 'Handle Configure a repository'
+  sourcegitRoutes.g04.repoConfigure -[correspondsTo]-> refspecRoutes.g04.repoConfigure 'Configure a repository'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g04.focus 'Offer Focus current branch'
+  refspecRoutes.g04.focus -[implementedBy]-> refspecApp.dashboard 'Handle Focus current branch'
+  sourcegitRoutes.g04.focus -[correspondsTo]-> refspecRoutes.g04.focus 'Focus current branch'
+  refspecApp.window -[contains]-> refspecRoutes.g04.goHead 'Offer Locate HEAD'
+  refspecRoutes.g04.goHead -[implementedBy]-> refspecApp.window 'Handle Locate HEAD'
+  sourcegitRoutes.g04.goHead -[correspondsTo]-> refspecRoutes.g04.goHead 'Locate HEAD'
+  refspecRoutes.g04.operationLog -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g04.operationLog 'Offer Operation log'
+  refspecRoutes.g04.operationLog -[implementedBy]-> refspecApp.commands 'Handle Operation log'
+  sourcegitRoutes.g04.operationLog -[correspondsTo]-> refspecRoutes.g04.operationLog 'Operation log'
+  refspecRoutes.g04.commandFinder -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g04.commandFinder -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g04.commandFinder 'Offer Find command'
+  refspecRoutes.g04.commandFinder -[implementedBy]-> refspecApp.commands 'Handle Find command'
+  sourcegitRoutes.g04.commandFinder -[correspondsTo]-> refspecRoutes.g04.commandFinder 'Find command'
+  refspecRoutes.g04.recovery -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g04.recovery -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g04.recovery 'Offer Resume interrupted operation'
+  refspecRoutes.g04.recovery -[implementedBy]-> refspecApp.workPage 'Handle Resume interrupted operation'
+  sourcegitRoutes.g04.recovery -[correspondsTo]-> refspecRoutes.g04.recovery 'Resume interrupted operation'
+
+  sourcegitRoutes.g04 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g04 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g04 -[correspondsTo]-> refspecRoutes.g04 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes04 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Repository page'
+    include sourcegit.repository, sourcegitRoutes.g04.*, refspecApp.commands,
+      refspecApp.dashboard, refspecApp.settings, refspecApp.window,
+      refspecApp.workPage, refspecRoutes.g04.*
+    autoLayout LeftRight
+  }
+}

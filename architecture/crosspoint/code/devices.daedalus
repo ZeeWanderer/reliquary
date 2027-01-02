@@ -1,0 +1,123 @@
+model {
+  extend crosspoint.code {
+    support = component 'Device operations' {
+      #perspective-implementation
+      description 'Match profile panels to advertised services or retained fields. Choose a specialized editor only for an installed adapter. Inventory verifies eligibility for each request.'
+      metadata {
+        source 'apps/crosspoint/src/support.cpp'
+        permissions 'savedKeyboardAccess projects the same validated grants for inspection and the editor, including dormant profiles. No saved permission proves presence, live control or the availability of an operation.'
+        eligibility 'apps/crosspoint/src/devices.cpp'
+        provider 'apps/crosspoint/src/logitechdevices.cpp'
+        expansion 'The remaining adapter contracts in crosspointCore describe the target.'
+        identity 'Inventory owns discovery and stable unit identity. A device name, product, receiver slot or connection cannot substitute for identity. Advance the attachment generation on replacement or re-enumeration, including return to the same port.'
+        applicability 'Report unsupported, waiting for evidence, unavailable, denied, conflicting or ready per operation. Separate passive observation, configuration, execution and restoration. Never infer a driver from a service flag. Preserve known fields and revocation for absent equipment.'
+        registration 'A provider supplies matchers, optional child evidence, layout and individual operations. Reuse an adapter only under verified protocol, family, identity and range contracts. A new wire protocol implements its own adapter. Limit provider registration to compiled code.'
+        supportModule 'apps/crosspoint/src/support.cppm'
+      }
+    }
+    inventory = component 'crosspoint_devices and crosspoint_hardware' {
+      #perspective-implementation #perspective-data
+      description 'Scan attachments, select a provider and resolve identity, supported services, regional layout and battery. Resolve the protocol adapter independently from portable panels. Refuse ambiguous providers.'
+      metadata {
+        source 'apps/crosspoint/src/devices.cppm'
+        hardware 'apps/crosspoint/src/hardware.cpp'
+        identity 'apps/crosspoint/src/connections.cpp'
+        family 'apps/crosspoint/src/logitech.cpp'
+        connectionsModule 'apps/crosspoint/src/connections.cppm'
+        device_namesModule 'apps/crosspoint/src/device_names.cppm'
+        firmwareModule 'apps/crosspoint/src/firmware.cppm'
+        hardwareModule 'apps/crosspoint/src/hardware.cppm'
+        logitechModule 'apps/crosspoint/src/logitech.cppm'
+        peripheralSource 'apps/crosspoint/src/peripheral.cpp'
+        receiversSource 'apps/crosspoint/src/receivers.cpp'
+        receiversModule 'apps/crosspoint/src/receivers.cppm'
+        rosterModule 'apps/crosspoint/src/roster.cppm'
+      }
+    }
+    hid = component 'Mouse and keyboard operations' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        source 'apps/crosspoint/src/hid.cppm'
+        mouse 'apps/crosspoint/src/mouse.cpp'
+        lighting 'apps/crosspoint/src/zone.cpp'
+        firstFrame 'Build absolute reports from the lamp bitmap and current profile. On RGB Effects v3 and Per Key Lighting v2, send the frame directly on attachment or wake. A whole-zone fill would temporarily override dark lamps. Retain the static reset when cancelling a delegated effect or handling older versions. Issue one per-key commit. Record the new baseline only after acknowledgement.'
+        replug 'A fresh receiver endpoint discards the previous descriptor and colors. Permit a verified, authorized radio keyboard on RGB Effects v3 and Per Key Lighting v2 to resume mode 3 with event flags zero. A different subscription, an unknown unit or a pending command cannot use this path.'
+        mode 'apps/crosspoint/src/keycontrols_p.cppm'
+        switchSource 'On the serialized worker, resolve the keyboard, layout and version-zero feature indices. A read-only check opens a second verified descriptor before the switch GET so notifications survive the command wait. Without that descriptor the timestamped read remains usable. A write cannot request a listener.'
+        brightnessSource 'apps/crosspoint/src/brightness.cpp'
+        hidppSource 'apps/crosspoint/src/hidpp.cpp'
+        hidppModule 'apps/crosspoint/src/hidpp.cppm'
+        keycontrolsModule 'apps/crosspoint/src/keycontrols.cppm'
+        linkSource 'apps/crosspoint/src/link.cpp'
+        mouseModule 'apps/crosspoint/src/mouse.cppm'
+        mouse_pModule 'apps/crosspoint/src/mouse_p.cppm'
+        onboardSource 'apps/crosspoint/src/onboard.cpp'
+        packets_pModule 'apps/crosspoint/src/packets_p.cppm'
+        slottransferModule 'apps/crosspoint/src/slottransfer.cppm'
+        storedlightingSource 'apps/crosspoint/src/storedlighting.cpp'
+        zoneModule 'apps/crosspoint/src/zone.cppm'
+      }
+    }
+    input = component 'Assignment and script execution' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        source 'apps/crosspoint/src/routes_p.cppm'
+        symbol ['fn crosspoint::ActionRoutes::scriptActivity',
+                'apps/crosspoint/src/livescript.cpp#fn crosspoint::scripts::Run::start',
+                'apps/crosspoint/src/livescript.cpp#fn crosspoint::scripts::Run::recheck',
+                'apps/crosspoint/src/livescript.cpp#fn crosspoint::scripts::Run::edge',
+                'apps/crosspoint/src/livescript.cpp#fn crosspoint::scripts::Run::stop']
+        dispatch 'apps/crosspoint/src/dispatch.cpp'
+        scripts 'apps/crosspoint/src/livescript.cpp'
+        dispatchModule 'apps/crosspoint/src/dispatch.cppm'
+        livescriptModule 'apps/crosspoint/src/livescript.cppm'
+        scriptkeysModule 'apps/crosspoint/src/scriptkeys.cppm'
+        scriptplayback_pModule 'apps/crosspoint/src/scriptplayback_p.cppm'
+      }
+    }
+    audio = component 'Playback and voice routes' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        source 'apps/crosspoint/src/playback.cpp'
+        input 'apps/crosspoint/src/voiceroute.cpp'
+        links 'apps/crosspoint/src/audiolink.cpp'
+        filter 'apps/crosspoint/src/voiceplugin.cpp'
+        audiolinkModule 'apps/crosspoint/src/audiolink.cppm'
+        graph_pModule 'apps/crosspoint/src/graph_p.cppm'
+        playbackModule 'apps/crosspoint/src/playback.cppm'
+        voicerouteModule 'apps/crosspoint/src/voiceroute.cppm'
+      }
+    }
+    receiver = component 'Headset and system mixer' {
+      #perspective-implementation #perspective-runtime
+      description 'A verified HID instance holds an exclusive receiver lock for a complete exchange. Passive charge checks yield immediately. Editor operations have a bounded wait and do not repeat unconfirmed writes. Mixer routes use PipeWire endpoints independently.'
+      metadata {
+        source 'apps/crosspoint/src/headset.cpp'
+        settings 'apps/crosspoint/src/centurion.cpp'
+        levels 'apps/crosspoint/src/mixer.cpp'
+        centurionModule 'apps/crosspoint/src/centurion.cppm'
+        centurion_eqModule 'apps/crosspoint/src/centurion_eq.cppm'
+        centurion_ioModule 'apps/crosspoint/src/centurion_io.cppm'
+        centurion_linkModule 'apps/crosspoint/src/centurion_link.cppm'
+        centurion_transferModule 'apps/crosspoint/src/centurion_transfer.cppm'
+        centurion_wireModule 'apps/crosspoint/src/centurion_wire.cppm'
+        headsetModule 'apps/crosspoint/src/headset.cppm'
+        mixerModule 'apps/crosspoint/src/mixer.cppm'
+      }
+    }
+
+    support -[dependsOn]-> inventory 'Match provider, family and current attachment'
+    support -[dependsOn]-> profiles 'Project editable fields'
+    inventory -[dependsOn]-> paths 'Locate stored device observations'
+    hid -[dependsOn]-> snapshot 'Read the current Game Mode selection'
+    hid -[dependsOn]-> inventory 'Check family and endpoint'
+    input -[dependsOn]-> snapshot 'Read approved assignment layers'
+    input -[dependsOn]-> scriptBook 'Resolve the authorized keyboard program'
+    input -[dependsOn]-> launchBook 'Check and dispatch a target in report order'
+    input -[dependsOn]-> profiles 'Compile references in approved assignment layers'
+    input -[communicatesWith]-> lua 'Run an authorized script through scriptwire'
+    audio -[dependsOn]-> snapshot 'Bind playback and microphone controls to the same settings'
+    audio -[dependsOn]-> receiver 'Resolve mixer endpoints'
+    receiver -[dependsOn]-> inventory 'Match the receiver'
+  }
+}

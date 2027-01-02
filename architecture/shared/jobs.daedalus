@@ -1,0 +1,129 @@
+model {
+  extend reliquary {
+    settingsIO = component 'Settings file owner' {
+      #observed #perspective-implementation #perspective-data #perspective-runtime
+      description 'One persistence sequence per backing store. The GUI consults an in-memory snapshot and records local edits. The writer retries failed patches before later edits and reports each save separately. Reserve room for the last patch after the event loop stops.'
+      metadata {
+        architectureState 'observed'
+        constraint 'require dependency reliquary.jobs'
+        source 'shared/jobs/settings.cpp' interface 'shared/jobs/settings.cppm' properties 'shared/desktop/sessionsettings.h'
+        symbol ['fn reliquary::Projection::load', 'fn reliquary::Projection::flush', 'fn reliquary::Writer::apply']
+        qml 'shared/desktop/sessionsettings.cpp' current 'shared/desktop/windowplacement.cpp' restore 'shared/desktop/placement.cpp'
+      }
+    }
+    jobs = component 'Demand graph and Qt delivery' {
+      #observed #perspective-implementation #perspective-runtime
+      metadata {
+        architectureState 'observed'
+        constraint ['acyclic dependency', 'require verification checks.jobs']
+        apollo 'reliquary:async-ui' ux 'ux:pending-work'
+        api 'shared/jobs/jobs.cppm' source 'shared/jobs/jobs.cpp'
+        cpu 'shared/jobs/compute.cpp' tests 'shared/tests/jobs.cpp'
+      }
+      scope = component 'GUI subscription' {
+        #perspective-implementation #perspective-runtime
+        metadata { source 'shared/jobs/jobs.cpp' symbol ['fn reliquary::jobs::submit', 'fn reliquary::jobs::Runtime::accept'] }
+        description 'Keep GUI state and core computation separate. Capture immutable inputs before submitting. Core tasks return values. Only the queued presentation callback may update Qt models or views. Bind one owner epoch and generation per output. Capture immutable IDs and intent, reserve a reply, accept or refuse immediately. Destruction invalidates demand without joining.'
+      }
+      plan = component 'Validated task descriptions' {
+        #perspective-implementation #perspective-runtime
+        metadata { source 'shared/jobs/jobs.cpp' symbol 'fn reliquary::jobs::submitGraph' }
+        description 'Validate topological order and a single output reachable from every node. Refuse commands in replaceable graphs. Limit nodes, total live requests and caller-declared bytes. Reserve request slots for commands. The byte budget is shared and counts only declared estimates.'
+      }
+      outputs = component 'Requested outputs and priorities' {
+        #perspective-implementation #perspective-runtime
+        metadata {
+          apollo 'reliquary:responsive-launch' source 'shared/jobs/jobs.cpp'
+          symbol ['fn reliquary::jobs::Runtime::change', 'fn reliquary::jobs::Runtime::submitPending']
+        }
+        description 'Coalesce same-turn reads by owner and key. Invalidate prior generations immediately. Priority changes apply to all unstarted dependencies in this plan. Artifact identity and cross-request sharing belong to the app.'
+      }
+      ready = component 'Demand and resource coordinator' {
+        #perspective-implementation #perspective-runtime
+        metadata { source 'shared/jobs/jobs.cpp' symbol 'fn reliquary::jobs::Dispatcher::schedule' }
+        description 'One coordinator thread ranks eligible steps after each request, completion or priority change. Limit speculative reads and CPU work. A named resource can serialize related operations across owners.'
+      }
+      io = component 'Blocking work' {
+        #perspective-implementation #perspective-runtime
+        metadata { source 'shared/jobs/jobs.cpp' symbol 'fn reliquary::jobs::Dispatcher::dispatch' }
+        description 'Run blocking operations on bounded workers outside Taskflow. The app selects worktree and catalogue exclusion keys, scopes connections and checks revisions.'
+      }
+      compute = component 'Taskflow CPU executor' {
+        #perspective-implementation #perspective-runtime
+        metadata { source 'shared/jobs/compute.cpp' partition 'shared/jobs/compute_p.cppm' symbol ['fn reliquary::jobs::compute', 'fn reliquary::jobs::computePlan'] }
+        description 'Transfer a bounded all-CPU tail with dependencies to Taskflow. Schedule a single ready CPU step independently while there are external inputs. The cover producer has its own admission budget on this executor.'
+      }
+      writes = component 'Ordered commands' {
+        #perspective-implementation #perspective-runtime
+        metadata { source 'shared/jobs/jobs.cpp' symbol ['fn reliquary::jobs::Request::durable', 'fn reliquary::jobs::Dispatcher::eligible'] }
+        description 'Reserve one outstanding job through delivery. Failure stops dependent steps. Deliver the failure callback once to a live current owner. Cancellation suppresses both success and failure. Survive view destruction. Order by resource with a separate serial settings lane. Apps own revision checks, save acknowledgments and failure recovery.'
+      }
+      inbox = component 'Bounded GUI delivery' {
+        #perspective-implementation #perspective-runtime
+        metadata { source 'shared/jobs/jobs.cpp' symbol 'fn reliquary::jobs::Runtime::deliver' }
+        description 'Coalesce replaceable updates. Queue one wake, drain bounded batches and yield. Resolve command receipts separately from view generations. Retire large discarded values off-thread.'
+      }
+      close = component 'Shutdown coordinator' {
+        #perspective-implementation #perspective-runtime
+        metadata { source 'shared/jobs/jobs.cpp' symbol ['fn reliquary::jobs::drain', 'fn reliquary::jobs::Runtime::finish'] }
+        description 'Cancel optional reads on owner withdrawal. Retain required commands. Views with unsaved edits stay live until the app confirms a receipt. Drain remaining operations after the GUI event loop exits.'
+      }
+      probe = component 'Task and GUI timings' {
+        #perspective-implementation #perspective-runtime
+        metadata {
+          apollo 'reliquary:responsiveness-tests' tool 'tools/jobs' exportTest 'shared/tests/jobs.py' audit 'tools/ui-io'
+          source 'shared/jobs/jobs.cpp' symbol ['fn reliquary::jobs::Trace::event', 'fn reliquary::jobs::Trace::flush']
+        }
+        description 'Opt-in bounded trace of graph edges, reprioritization, worker spans, GUI deliveries, Qt timer gaps and swap notifications. Flush at teardown. Report latency, render DOT or export a Perfetto timeline.'
+      }
+    }
+  }
+  reliquary.jobs.close -[communicatesWith]-> reliquary.jobs.ready 'Drain commands after event processing ends'
+  reliquary.jobs.scope -[communicatesWith]-> reliquary.jobs.plan 'Validate names, prerequisites and terminal node'
+  reliquary.jobs.scope -[communicatesWith]-> reliquary.jobs.ready 'Submit a read or guarded command'
+  reliquary.jobs.outputs -[communicatesWith]-> reliquary.jobs.ready 'Reprioritize or withdraw current demand'
+  reliquary.jobs.ready -[communicatesWith]-> reliquary.jobs.io 'Admit blocking reads'
+  reliquary.jobs.ready -[communicatesWith]-> reliquary.jobs.compute 'Run ready CPU work'
+  reliquary.jobs.ready -[communicatesWith]-> reliquary.jobs.writes 'Order accepted commands'
+  reliquary.jobs.ready -[communicatesWith]-> reliquary.jobs.inbox 'Post results and receipts'
+  reliquary.jobs.inbox -[communicatesWith]-> reliquary.jobs.scope 'Check recipient and generation on the GUI thread'
+  reliquary.jobs.ready -[communicatesWith]-> reliquary.jobs.probe 'Record operation labels, edges and timings'
+  reliquary.settingsIO -[communicatesWith]-> reliquary.jobs.scope 'Sequence settings reads and writes'
+  reliquary.settingsIO -[dependsOn]-> reliquary.jobs 'Use the jobs service to sequence persistence'
+}
+
+views {
+  view jobScheduling {
+    #perspective-runtime #perspective-implementation
+    title 'Shared jobs · demand, execution and delivery'
+    include reliquary.jobs.scope, reliquary.jobs.outputs, reliquary.jobs.plan,
+      reliquary.jobs.ready, reliquary.jobs.io, reliquary.jobs.compute,
+      reliquary.jobs.writes, reliquary.jobs.inbox, reliquary.jobs.close
+    autoLayout LeftRight
+  }
+  dynamic view commandOutcomes {
+    #perspective-runtime #perspective-implementation
+    title 'Shared jobs · outcomes of an editor save'
+    crosspoint.code.storage -> reliquary.jobs.scope 'Capture a snapshot and request a durable write'
+    alt {
+      when 'Admission refused' {
+        reliquary.jobs.scope -> crosspoint.code.storage 'Return false synchronously. Retain edits and retry after 100 ms'
+      }
+      else {
+        reliquary.jobs.scope -> reliquary.jobs.ready 'Charge the request until GUI delivery'
+        reliquary.jobs.ready -> reliquary.jobs.writes 'Wait for earlier users of the same resource'
+        alt {
+          when 'Saved or domain failure returned' {
+            reliquary.jobs.writes -> reliquary.jobs.inbox 'Enqueue a receipt'
+            reliquary.jobs.inbox -> crosspoint.code.storage 'If the owner is alive, release its writing flag and reconcile the snapshot'
+          }
+          else {
+            reliquary.jobs.writes -> reliquary.jobs.ready 'Record unexpected failure separately from cancellation. Stop dependent work'
+            reliquary.jobs.ready -> reliquary.jobs.inbox 'Wait for running steps to retire and queue one failure receipt'
+            reliquary.jobs.inbox -> crosspoint.code.storage 'Clear writing. Retain edits, source revisions and the original move order. Offer explicit recovery without replay'
+          }
+        }
+      }
+    }
+  }
+}

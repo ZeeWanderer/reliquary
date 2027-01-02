@@ -1,0 +1,54 @@
+// Structural maps. The contracts and dynamic views live together in workflows/.
+// Follow implementedBy from a control for its verified implementation owners.
+views {
+  view crosspointWorkspaceSurfaces {
+    #perspective-ui
+    title 'Workspace and profile controls'
+    include crosspoint.frame, crosspoint.mount, crosspoint.choices, crosspoint.indicators
+    include crosspoint.console, crosspoint.session, crosspoint.inspector, crosspoint.roster
+    include crosspoint.names, crosspoint.locks, crosspoint.routing, crosspoint.deferredEditor
+  }
+  view crosspointGameSurfaces {
+    #perspective-ui
+    title 'Applications, variants and integration settings'
+    include crosspoint.games, crosspoint.catalog, crosspoint.catalogArtwork, crosspoint.manualGame
+    include crosspoint.variants, crosspoint.backups, crosspoint.gameAccess, crosspoint.ledSetup
+    include crosspoint.commandCatalog, crosspoint.gameLights
+  }
+  view crosspointControlSurfaces {
+    #perspective-ui
+    title 'Device, mouse and keyboard controls'
+    include crosspoint.deviceStatus, crosspoint.deviceBrightness, crosspoint.storedLighting, crosspoint.slotLighting
+    include crosspoint.slotDetails, crosspoint.slotActivation, crosspoint.keyboard, crosspoint.functionRow
+    include crosspoint.gameMode, crosspoint.mouse, crosspoint.tester
+  }
+  view crosspointBindingSurfaces {
+    #perspective-ui
+    title 'Assignments, actions and scripts'
+    include crosspoint.assignments, crosspoint.assignmentGestures, crosspoint.sharedShift, crosspoint.profileCycle
+    include crosspoint.shortcuts, crosspoint.macroLibrary, crosspoint.macros, crosspoint.macroTiming
+    include crosspoint.macroTrack, crosspoint.macroText, crosspoint.macroLaunch, crosspoint.scriptEditor
+    include crosspoint.scriptAccess
+  }
+  view crosspointLightingSurfaces {
+    #perspective-ui
+    title 'Keyboard lighting and game effects'
+    include crosspoint.keyboard, crosspoint.designs, crosspoint.patterns, crosspoint.lightingSync
+    include crosspoint.visualizer, crosspoint.sampler, crosspoint.templates, crosspoint.animations
+    include crosspoint.mixer, crosspoint.typing, crosspoint.gameLights, crosspoint.commandKeys
+  }
+  view crosspointAudioSurfaces {
+    #perspective-ui
+    title 'Headset, microphone and mixer controls'
+    include crosspoint.headphones, crosspoint.acoustics, crosspoint.headsetEq, crosspoint.microphone
+    include crosspoint.voice, crosspoint.voiceEffects, crosspoint.headsetInfo, crosspoint.micNoise
+    include crosspoint.headsetPower, crosspoint.sidetone, crosspoint.levels
+  }
+  view crosspointSessionSurfaces {
+    #perspective-ui
+    title 'Settings, tray and status'
+    include crosspoint.settings, crosspoint.guide, crosspoint.diagnostics, crosspoint.receivers
+    include crosspoint.login, crosspoint.trayCharge, crosspoint.alerts, crosspoint.batteryButton
+    include crosspoint.output, crosspoint.indicators
+  }
+}

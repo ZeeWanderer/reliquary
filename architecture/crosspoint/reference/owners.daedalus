@@ -1,0 +1,51 @@
+// These links locate original code recorded in the adjacent reference.
+// They establish which side handles a task, not hardware support or Crosspoint parity.
+model {
+  extend ghub {
+    renderer = component 'G HUB renderer' {
+      #perspective-implementation
+      metadata { architectureState 'reference' }
+      description 'app.min.js contains the client controls and service requests. Each feature records its own locations and guards.'
+    }
+    service = component 'G HUB agent' {
+      #perspective-implementation #perspective-runtime
+      metadata { architectureState 'reference' }
+      description 'lghub_agent.exe handles native event dispatch, effects and integration actions traced from the shipped agent.'
+    }
+    home -[implementedBy]-> renderer
+    firstUse -[implementedBy]-> renderer
+    support -[implementedBy]-> renderer
+    notifications -[implementedBy]-> renderer
+    games -[implementedBy]-> renderer
+    library -[implementedBy]-> renderer
+    profiles -[implementedBy]-> renderer
+    activities -[implementedBy]-> renderer
+    agent -[implementedBy]-> renderer
+    panel -[implementedBy]-> renderer
+    identity -[implementedBy]-> renderer
+    pairing -[implementedBy]-> renderer
+    hosts -[implementedBy]-> renderer
+    battery -[implementedBy]-> renderer
+    firmware -[implementedBy]-> renderer
+    functionKeys -[implementedBy]-> renderer
+    dpi -[implementedBy]-> renderer
+    assignments -[implementedBy]-> renderer
+    scripts -[implementedBy]-> renderer
+    storageLighting -[implementedBy]-> renderer
+    sync -[implementedBy]-> renderer
+    lighting -[implementedBy]-> renderer
+    echo -[implementedBy]-> renderer
+    integrations -[implementedBy]-> renderer
+    audioCards -[implementedBy]-> renderer
+    acoustics -[implementedBy]-> renderer
+    micNoise -[implementedBy]-> renderer
+    centurionEq -[implementedBy]-> renderer
+    samples -[implementedBy]-> renderer
+    microphone -[implementedBy]-> renderer
+    customLighting -[implementedBy]-> renderer
+    memory -[implementedBy]-> renderer
+    scriptApi -[implementedBy]-> service 'Lua registration and callbacks'
+    pluginActions -[implementedBy]-> service 'Integration dispatch'
+    colors -[implementedBy]-> service 'Sampling and key effects'
+  }
+}

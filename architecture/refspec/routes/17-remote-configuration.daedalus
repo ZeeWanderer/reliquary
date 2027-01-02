@@ -1,0 +1,215 @@
+model {
+  extend sourcegitRoutes {
+    g17 = component '17 · Remote configuration' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      remoteAdd = component 'Add remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.remotes', 'requireIncoming composition']
+          interaction 'remoteAdd'
+          surface 'Remote menu'
+          gesture 'Click'
+          result 'Save named remote'
+          review 'Verified'
+          finding 'Save separate URLs and fetch from a local origin. Preserve configuration and a fetch-only retry following a failed transfer.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml#L397'
+        }
+      }
+      remoteEdit = component 'Edit remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.remotes', 'requireIncoming composition']
+          interaction 'remoteEdit'
+          surface 'Remote menu'
+          gesture 'Click'
+          result 'Change URL or identity'
+          review 'Verified'
+          finding 'Rename a remote and retain ordered addresses, tracking configuration and tracking refs.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1194'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      remotePrune = component 'Prune remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.remotes', 'requireIncoming composition']
+          interaction 'remotePrune'
+          surface 'Remote menu'
+          gesture 'Click'
+          result 'Remove stale tracking refs'
+          review 'Verified'
+          finding 'Refuse a changed list and remove only the stale refs after a new preview.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1162'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      remoteDelete = component 'Remove remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.remotes', 'requireIncoming composition']
+          interaction 'remoteDelete'
+          surface 'Remote menu'
+          gesture 'Click'
+          result 'Delete named remote'
+          review 'Verified'
+          finding 'Refuse a new tracking ref during review. Removing the remote leaves the matching branch on the other remote.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1212'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      pushURL = component 'Push endpoint' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.remotes', 'requireIncoming composition']
+          interaction 'pushURL'
+          surface 'Remote menu'
+          gesture 'Click'
+          result 'Set or clear push URL'
+          review 'Verified'
+          finding 'Set a separate push address and clear it to follow the fetch URL without contacting the destination.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1202'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      perRemoteFetch = component 'Automatic fetch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.remotes', 'requireIncoming composition']
+          interaction 'perRemoteFetch'
+          surface 'Remote menu'
+          gesture 'Toggle'
+          result 'Schedule one remote'
+          review 'Different'
+          finding 'No unattended network work. Manual fetch remains available.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1181'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g17 = component '17 · Remote configuration' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      remoteAdd = component 'Add remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'remoteAdd'
+          surface 'Remote menu'
+          gesture 'Click'
+          result 'Save named remote'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L412-L417@1a8014f3c60a6187', 'test result apps/refspec/tests/interactions.cpp#L2034-L2039@09e683ef40974679', 'test result apps/refspec/tests/interactions.cpp#L2092-L2094@a0f30256715615de']
+        }
+      }
+      remotePrune = component 'Prune remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'remotePrune'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Remove stale tracking refs'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L209-L214@c7e0c85c8d7c2dd5', 'test result apps/refspec/tests/interactions.cpp#L2067-L2072@518f79d51a008552']
+        }
+      }
+      remoteDelete = component 'Remove remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'remoteDelete'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Delete named remote'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L210-L215@798daa403876ba1f', 'test result apps/refspec/tests/interactions.cpp#L2086-L2091@9f505de718cee195']
+        }
+      }
+      remoteEdit = component 'Edit remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'remoteEdit'
+          surface 'Repository navigation'
+          gesture 'Click'
+          result 'Change URL or identity'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L373-L378@5ea518c4ea269d73', 'test result apps/refspec/tests/interactions.cpp#L2041-L2051@71da02779694afe8']
+        }
+      }
+      pushURL = component 'Push endpoint' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'pushURL'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Set or clear push URL'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L208-L213@31a70f58bc88a596', 'test result apps/refspec/tests/interactions.cpp#L2050-L2057@5de31fd33036b394']
+        }
+      }
+    }
+  }
+
+  sourcegit.remotes -[contains]-> sourcegitRoutes.g17.remoteAdd 'Offer Add remote'
+  sourcegitRoutes.g17.remoteAdd -[implementedBy]-> sourcegit.remotes 'Handle Add remote'
+  sourcegit.remotes -[contains]-> sourcegitRoutes.g17.remoteEdit 'Offer Edit remote'
+  sourcegitRoutes.g17.remoteEdit -[implementedBy]-> sourcegit.remotes 'Handle Edit remote'
+  sourcegit.remotes -[contains]-> sourcegitRoutes.g17.remotePrune 'Offer Prune remote'
+  sourcegitRoutes.g17.remotePrune -[implementedBy]-> sourcegit.remotes 'Handle Prune remote'
+  sourcegit.remotes -[contains]-> sourcegitRoutes.g17.remoteDelete 'Offer Remove remote'
+  sourcegitRoutes.g17.remoteDelete -[implementedBy]-> sourcegit.remotes 'Handle Remove remote'
+  sourcegit.remotes -[contains]-> sourcegitRoutes.g17.pushURL 'Offer Push endpoint'
+  sourcegitRoutes.g17.pushURL -[implementedBy]-> sourcegit.remotes 'Handle Push endpoint'
+  sourcegit.remotes -[contains]-> sourcegitRoutes.g17.perRemoteFetch 'Offer Automatic fetch'
+  sourcegitRoutes.g17.perRemoteFetch -[implementedBy]-> sourcegit.remotes 'Handle Automatic fetch'
+  refspecRoutes.g17.remoteAdd -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g17.remoteAdd 'Offer Add remote'
+  refspecRoutes.g17.remoteAdd -[implementedBy]-> refspecApp.commands 'Handle Add remote'
+  sourcegitRoutes.g17.remoteAdd -[correspondsTo]-> refspecRoutes.g17.remoteAdd 'Add remote'
+  refspecRoutes.g17.remotePrune -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g17.remotePrune 'Offer Prune remote'
+  refspecRoutes.g17.remotePrune -[implementedBy]-> refspecApp.navigation 'Handle Prune remote'
+  sourcegitRoutes.g17.remotePrune -[correspondsTo]-> refspecRoutes.g17.remotePrune 'Prune remote'
+  refspecRoutes.g17.remoteDelete -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g17.remoteDelete 'Offer Remove remote'
+  refspecRoutes.g17.remoteDelete -[implementedBy]-> refspecApp.navigation 'Handle Remove remote'
+  sourcegitRoutes.g17.remoteDelete -[correspondsTo]-> refspecRoutes.g17.remoteDelete 'Remove remote'
+  refspecRoutes.g17.remoteEdit -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g17.remoteEdit 'Offer Edit remote'
+  refspecRoutes.g17.remoteEdit -[implementedBy]-> refspecApp.commands 'Handle Edit remote'
+  sourcegitRoutes.g17.remoteEdit -[correspondsTo]-> refspecRoutes.g17.remoteEdit 'Edit remote'
+  refspecRoutes.g17.pushURL -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g17.pushURL 'Offer Push endpoint'
+  refspecRoutes.g17.pushURL -[implementedBy]-> refspecApp.navigation 'Handle Push endpoint'
+  sourcegitRoutes.g17.pushURL -[correspondsTo]-> refspecRoutes.g17.pushURL 'Push endpoint'
+
+  sourcegitRoutes.g17 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g17 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g17 -[correspondsTo]-> refspecRoutes.g17 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes17 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Remote configuration'
+    include sourcegit.remotes, sourcegitRoutes.g17.*, refspecApp.commands,
+      refspecApp.navigation, refspecRoutes.g17.*
+    autoLayout LeftRight
+  }
+}

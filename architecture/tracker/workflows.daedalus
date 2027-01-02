@@ -1,0 +1,408 @@
+views {
+  dynamic view trackerScroll {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Scroll the surface under the pointer'
+    description 'The fixed edge sits at the clip. Shade only an edge with hidden content. Wheel, touchpad and grip input share the same limits.'
+    alt {
+      when 'Record tray' {
+        tracker.ui.index -> tracker.ui.edges.brass 'Wheel over the slot or drag the grip. Keep the filter strip and foot rail still'
+        tracker.ui.edges.brass -> reliquary.motion 'Track the offset relative to the list origin. Preserve the point grabbed on the slider'
+        reliquary.motion -> tracker.ui.index 'Move records behind the metal lip. Leave an empty rail when every row fits'
+      }
+      else 'Clipboard, Parts, comparison or report' {
+        alt {
+          when 'Clipboard' {
+            tracker.ui.sheet -> tracker.ui.edges.tab 'Keep the type and sign-off visible. Give the Parts rows their own ledger edges'
+          }
+          else 'Modal sheet' {
+            tracker.ui.slips -> tracker.ui.edges.tab 'Scroll only the result rows or report text'
+          }
+        }
+        tracker.ui.edges.tab -> reliquary.motion 'Accept the exposed end of the tab. Clamp movement without changing the writing width'
+        reliquary.motion -> tracker.ui.edges.tab 'Update continuation shadows and hide the tab when all the content fits'
+      }
+    }
+  }
+
+  dynamic view trackerParts {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Review anime releases and choose how to track progress'
+    tracker.ui.sheet.parts -> tracker.clipboard 'Open Parts from a saved anime card. Keep the original progress and revision'
+    tracker.clipboard -> tracker.ui.sheet.parts 'Follow a release link, edit its ID, role or length, add, reorder or remove a row'
+    tracker.ui.sheet.parts -> tracker.drawer 'Preview the draft locally after each change'
+    tracker.drawer -> tracker.domain 'Validate IDs and roles. Add cour offsets, skip extras and keep the saved position in single-mark mode'
+    tracker.drawer -> tracker.ui.sheet.parts 'Show episode ranges, aired counts, provider length differences and before and after values. Explain invalid input on the sheet'
+    alt {
+      when 'Keep one position' {
+        tracker.ui.sheet.parts -> tracker.clipboard 'Keep watched fields hidden. Confirming the order alone resolves a review unless another card shares an ID'
+      }
+      when 'Map a saved position' {
+        tracker.ui.sheet.parts -> tracker.drawer 'Project the existing position into the proposed order'
+        tracker.drawer -> tracker.domain 'Check that earlier lengths and the requested season locate the episode'
+        tracker.drawer -> tracker.ui.sheet.parts 'Populate watched counts on success. Leave the proposal available for correction on failure'
+      }
+      when 'Stop tracking counts' {
+        tracker.ui.sheet.parts -> tracker.domain 'Carry the last projected position forward. Request missing earlier lengths if the mark cannot be expressed'
+      }
+      else 'Switch to another card' {
+        tracker.clipboard -> tracker.drafts 'Retain changed parts, progress mode and ledger offset'
+        tracker.drafts -> tracker.clipboard 'Restore the ledger when the card is selected again'
+      }
+    }
+    alt {
+      when 'Save parts' {
+        tracker.ui.sheet.save -> tracker.drawer 'Check the original revision'
+        tracker.drawer -> tracker.store 'Write the accepted mapping, projected Latest and progress together. Keep the draft on conflict'
+      }
+      else 'Cancel' {
+        tracker.clipboard -> tracker.drafts 'Discard only this mapping'
+      }
+    }
+  }
+
+  dynamic view trackerComparison {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Review AniList differences on paper'
+    tracker.ui.index -> tracker.ui.slips.compare 'Open Compare AniList from an eligible media tray'
+    tracker.ui.slips.compare -> tracker.account 'Read a public name or compare an export. Cancel stops a pending request'
+    tracker.account -> tracker.drawer 'Match results against local entries'
+    tracker.drawer -> tracker.domain 'For a confirmed group with one progress mark, locate the remote episode by ID and apply the cour offset. Compare individual counts when enabled'
+    tracker.drawer -> tracker.ui.slips.compare 'Show comparable AniList and local positions side by side. Keep the headings outside the ledger'
+    alt {
+      when 'Uncertain match or local draft' {
+        tracker.drawer -> tracker.ui.slips.compare 'Block ambiguous matches, unknown offsets, extras outside the group mark and open drafts. Explain the issue in the row'
+      }
+      else 'Accept a change' {
+        tracker.ui.slips.compare -> tracker.drawer 'Apply one suggestion and optionally its status. Guard the next row against a second click'
+        tracker.drawer -> tracker.store 'Write only the local card'
+        tracker.drawer -> tracker.ui.slips.compare 'Refresh the remaining offers at the same scroll offset'
+      }
+    }
+  }
+
+  dynamic view trackerCatalogueSheet {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Change catalogue or publish local history'
+    description 'The live cabinet manages catalogues. The demo offers only a location report.'
+    tracker.ui.slips.choices -> tracker.ui.slips.catalogue 'Open Catalogue and Git'
+    tracker.ui.slips.catalogue -> tracker.git 'Inspect local history and the working tree. Lock dismissal while a job is running'
+    tracker.git -> reliquary.gitQueries 'Require a local root marker and ask Git to verify the exact checkout'
+    alt {
+      when 'No local marker' {
+        tracker.git -> tracker.ui.slips.catalogue 'Offer initialization without inspecting an enclosing repository'
+      }
+      when 'Link, wrong root or verification failure' {
+        tracker.git -> tracker.ui.slips.catalogue 'Explain the problem and keep commit and push unavailable'
+      }
+      else 'Verified checkout' {
+        tracker.git -> reliquary.gitQueries 'Read branch, tracking and paths together'
+        tracker.git -> tracker.ui.slips.catalogue 'Report catalogue changes and excluded files. Block conflicts and partially staged catalogue paths'
+      }
+    }
+    alt {
+      when 'Open, create or clone' {
+        tracker.ui.slips.catalogue -> tracker.git 'Collect a folder and, for a clone, an address. Back abandons the form'
+        tracker.git -> tracker.drawer 'Validate cards and optional folders.json before switching catalogues. Discard an invalid temporary clone'
+        tracker.drawer -> tracker.drafts 'Flush the old working copies. If persistence fails with pending edits, stay in the current catalogue'
+        tracker.drawer -> tracker.ui.index 'After a successful switch, clear filters and show the destination and its own drafts'
+      }
+      else 'Work in the current catalogue' {
+        tracker.ui.slips.catalogue -> tracker.git 'Initialize history or commit reviewed changes after validating cards and folders'
+        tracker.git -> tracker.ui.slips.catalogue 'Show branch, local changes and remote status'
+        tracker.ui.slips.catalogue -> tracker.git 'Push only on explicit confirmation of the destination'
+        tracker.git -> tracker.ui.slips.catalogue 'Report completion or failure and release the action lock'
+      }
+    }
+  }
+
+  dynamic view trackerNewCard {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Create a card on the clipboard'
+    description 'Keep the tray in place during entry. The header shows the current type and opens a dropdown on request. Save card and Cancel stay pinned while the fields scroll. Creating a card works offline.'
+    tracker.ui -> tracker.clipboard 'New card or Ctrl+N. Suspend automatic reloads while keeping the tray usable'
+    tracker.clipboard -> tracker.editor 'Start on the selected type, or Novel from All media. Focus Title beside the Active status stamp'
+    alt {
+      when 'Series or anime' {
+        tracker.clipboard -> tracker.editor 'Enter a season and episode together, such as S01E02. Offer IMDb, plus AniList for anime'
+      }
+      when 'Novel or manga' {
+        tracker.clipboard -> tracker.editor 'Offer author, chapter or custom label and an optional AniList link'
+      }
+      else 'Movie' {
+        tracker.clipboard -> tracker.editor 'Offer year and IMDb. Completed records a viewing without an episode mark'
+      }
+    }
+    tracker.editor -> tracker.drawer 'Preview pasted links locally. Keep manual TMDB input behind + TMDB. Put other links, notes and aliases below the primary fields'
+    tracker.editor -> tracker.clipboard 'Changing type retains title, status and notes. Keep chapter and episode drafts separate. Enter advances through single-line fields'
+    alt {
+      when 'Cancel or Escape' {
+        tracker.ui <- tracker.clipboard 'Discard the draft and show the current tray selection without changing filters'
+      }
+      else 'Save card or Ctrl+S' {
+        tracker.clipboard -> tracker.editor 'Submit the fields for the chosen media type'
+        tracker.editor -> tracker.drawer 'Require a title. Check any progress and provider links, including duplicate identities'
+        tracker.drawer -> tracker.domain 'Normalize title links to IDs and compare episode positions numerically'
+        alt {
+          when 'Invalid input or duplicate identity' {
+            tracker.editor <- tracker.drawer 'Keep the draft. Explain the issue above the actions and reveal the field for correction'
+          }
+          else 'Valid draft' {
+            tracker.drawer -> tracker.store 'Save one new card. A write failure leaves the draft open'
+            tracker.drawer -> tracker.ui 'Only after success, clear filters and locate the new card'
+            tracker.ui -> tracker.clipboard 'Show saved progress, link stamps and available actions'
+          }
+        }
+      }
+    }
+  }
+
+  dynamic view trackerProgress {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Progress, repeat and latest release'
+    description 'Keep each step beside its value. Narrow sheets move Latest below both counters. Only long entries need a second writing row.'
+    tracker.drawer -> tracker.ui.sheet.progress 'Open the saved position and any repeat. Keep the release value read-only'
+    alt {
+      when 'Reread or rewatch' {
+        tracker.ui.sheet.repeat -> tracker.drawer 'Start a separate count at zero, or stop it while keeping the main position'
+      }
+      when 'Click a step' {
+        tracker.ui.sheet.progress -> tracker.drawer 'Left advances and right retreats on the chosen counter. Keep the other counter still'
+      }
+      when 'Write a position' {
+        tracker.ui.sheet.progress -> tracker.clipboard 'Enter or leave the field to save just the correction. Keep incomplete input and broader edits in the draft'
+        tracker.clipboard -> tracker.drawer 'Apply a valid quick correction'
+      }
+      else 'Refresh this card' {
+        tracker.ui.sheet.latest -> tracker.drawer 'Request the latest release for this card. Preserve both positions'
+        tracker.drawer -> tracker.ui.sheet.latest 'Show the new release, a missing key prompt or the failure'
+      }
+    }
+    tracker.drawer -> tracker.domain 'Reconcile changed positions. Retire Repeat when it catches up'
+    tracker.drawer -> tracker.ui.sheet.progress 'Show the saved counters on the same sheet'
+  }
+
+  dynamic view trackerCardWorkflow {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Browse, advance and correct a saved card'
+    description 'Selecting a row opens its own editable paper. Quick actions apply immediately. Click a printed alternate title to edit it. Blank paper beside it stays inert. Archived cards must be restored before editing.'
+    tracker.ui -> tracker.tray 'Choose a tab, filter or search. Ctrl+F selects the query'
+    tracker.tray -> tracker.drawer 'Resolve a title, alias, site or pasted provider URL. Select by click, arrow keys or right-click'
+    tracker.drawer -> tracker.clipboard 'Show progress, repeat, available releases, stamped links and notes'
+    alt {
+      when 'Adjust progress' {
+        alt {
+          when 'Record in the tray' {
+            tracker.tray -> tracker.drawer 'Adjust the main position with the circled plus, row menu or + and − keys. Movies use Mark watched'
+          }
+          else 'Clipboard' {
+            tracker.ui.sheet.progress -> tracker.drawer 'Use the outlined +1 beside the desired position. See trackerProgress'
+          }
+        }
+        tracker.drawer -> tracker.domain 'Step the main or repeat position. Preserve episode padding, skip extras and require a known previous season length to cross a boundary'
+        tracker.drawer -> tracker.store 'Write the changed card with its original revision'
+      }
+      when 'Click the status stamp or choose Set status on a row' {
+        tracker.editor -> tracker.drawer 'Choose a status and apply it immediately'
+        tracker.drawer -> tracker.store 'Write the changed card with its original revision'
+      }
+      else 'Edit card or write on the paper' {
+        tracker.clipboard -> tracker.editor 'Keep the type, text geometry and scroll position. Reveal the caret only as needed. Open Parts for counted anime and Edit links for provider inputs'
+        tracker.editor -> tracker.drawer 'On Save, validate changes against the original card ID and revision. Skip identical writes'
+        tracker.drawer -> tracker.store 'Check the original revision and save one card'
+      }
+    }
+    alt {
+      when 'A concurrent writer changed the file' {
+        tracker.drawer -> tracker.ui 'Explain the conflict. Keep any open draft available to copy or cancel before reloading'
+      }
+      else 'Saved' {
+        tracker.drawer -> tracker.clipboard 'Show the saved values on paper. Keep the row in Recent until a new query, explicit sort or reload'
+        tracker.tray -> tracker.drawer 'If the row leaves the filter, leave the clipboard empty. Reject a rapid follow-up click in the same spot on a different card'
+      }
+    }
+  }
+
+  dynamic view trackerDraft {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Switch between unfinished cards'
+    description 'Every card remains editable while another has unfinished changes. One paper editor serves all working copies. Drafts stay outside the catalogue and Git.'
+    tracker.ui -> tracker.clipboard 'Open a card, new entry or Parts. Hold the original card ID and revision or allocate a new draft ID'
+    alt {
+      when 'Standalone progress or status' {
+        tracker.editor -> tracker.drawer 'Apply a status choice immediately. Commit valid progress on Enter or leaving the field. Escape reverts the input'
+        tracker.drawer -> tracker.store 'Check the original revision. Keep invalid or conflicting input editable'
+      }
+      when 'No changes or all changes undone' {
+        tracker.tray -> tracker.clipboard 'Switch rows immediately without saving or changing Recent'
+      }
+      else 'Full edit or incomplete input' {
+        tracker.clipboard -> tracker.drafts 'Capture raw fields, inactive type values, link controls, part order and paper offset. Flush on close and catalogue change'
+        tracker.drafts -> tracker.tray 'Mark unfinished rows with a pencil. Include new entries and missing originals in the Drafts filter'
+        tracker.tray -> tracker.clipboard 'Selecting another row opens its editable paper. Search, quick actions on other cards and Settings stay available'
+        tracker.drafts -> tracker.clipboard 'Restore the fields on selection. Apply the offset after the first populated frame and disconnect. A different selection cancels the pending restore'
+      }
+    }
+    alt {
+      when 'Cancel' {
+        tracker.clipboard -> tracker.drafts 'Discard only this working copy. Escape dismisses an open menu or dialog first'
+      }
+      else 'Save or Save all' {
+        tracker.clipboard -> tracker.drawer 'Build the same validated changes for one card or every draft, including those outside the filter'
+        tracker.drawer -> tracker.store 'Queue work against the original revisions. Save each valid card independently and reject stale revisions and duplicates'
+        tracker.tray -> tracker.clipboard 'Allow selection to move while the save runs'
+        tracker.drawer -> tracker.drafts 'Remove only confirmed drafts whose fields still match the submitted version'
+        tracker.drawer -> tracker.ui 'Update the saved rows without taking back the selection. Report remaining issues'
+      }
+    }
+  }
+
+  dynamic view trackerClose {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Close with unsaved work'
+    tracker.ui -> tracker.clipboard 'Remember the current paper. A locked Git sheet asks to wait before starting a close'
+    tracker.ui -> tracker.drawer 'Wait for admitted writes while the window remains responsive'
+    alt {
+      when 'Escape or a new edit' {
+        tracker.ui -> tracker.clipboard 'Cancel the close request and keep the draft. Let the submitted write finish'
+      }
+      when 'A catalogue write failed' {
+        tracker.drawer -> tracker.ui 'Keep the window open and explain the failure'
+      }
+      else 'Catalogue ready' {
+        tracker.ui -> tracker.drafts 'Flush the newest local edits against the confirmed draft file revision'
+        tracker.drafts -> tracker.ui 'Resume a pending close on success. Keep unsaved work available after a storage error'
+      }
+    }
+  }
+
+  dynamic view trackerArchive {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Archive, browse and restore'
+    description 'Archiving is reversible. Keep the active catalogue available on return, even after changing tabs or searching in the archive.'
+    tracker.clipboard -> tracker.drawer 'Archive the selected card from the sheet or row menu'
+    tracker.drawer -> tracker.store 'Keep the card, progress, notes and links with the archive flag set'
+    tracker.drawer -> tracker.clipboard 'Remove only this row and clear its selection. Guard the next card against a second click on Archive or Restore'
+    tracker.ui -> tracker.tray 'Open Archived cards. Remember the search, filters, order, selected ID and scroll offset'
+    tracker.tray -> tracker.drawer 'Browse only archived cards with their own type counts. Clear filters stays in the archive'
+    tracker.drawer -> tracker.clipboard 'Show a read-only card and its links with Restore as the primary action'
+    alt {
+      when 'Restore' {
+        tracker.clipboard -> tracker.drawer 'Restore the selected card'
+        tracker.drawer -> tracker.store 'Clear the archive flag and return the card to the catalogue'
+        tracker.drawer -> tracker.clipboard 'Stay in the archive with no forced selection'
+      }
+      else 'Back to catalogue' {
+        tracker.tray -> tracker.drawer 'Resume the previous search, filters, selection and viewport. Keep the visible Recent order, appending restored matches until the next sort'
+      }
+    }
+  }
+
+  dynamic view trackerLinks {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Open and copy card links'
+    description 'Use solid ink for built-in IMDb, TMDB and AniList links and outlined stamps for ordinary sites. The treatment identifies the provider, independent of how the address was entered.'
+    tracker.editor -> tracker.drawer 'Preview draft links locally or read the saved selection, including archived cards'
+    tracker.drawer -> tracker.domain 'Match provider identities and return original addresses with their labels'
+    tracker.drawer -> tracker.editor 'A single AniList entry shows AL alone. Put S1, S2 and later season numbers in the seal. Keep extras, cours and unconfirmed parts distinct'
+    alt {
+      when 'Clipboard' {
+        tracker.editor -> tracker.drawer 'Click to open. Right-click for Open link and Copy address'
+      }
+      else 'Tray' {
+        tracker.ui -> tracker.tray 'Right-click a row or use the menu key. Select the row before building its menu'
+        tracker.tray -> tracker.drawer 'Open one link directly. For multiple links use Open link with the same season codes. Copy offers title, progress and individual addresses'
+        tracker.tray -> tracker.ui 'Escape dismisses a submenu first. Keep catalogue reloads suspended until the parent closes'
+      }
+    }
+  }
+
+  dynamic view trackerAnimeRefresh {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Refresh anime against AniList'
+    description 'Refresh only linked releases. Use trackerParts to add a sequel or correct its numbering. Anime with only a TMDB or IMDb link follows trackerSeriesRefresh.'
+    alt {
+      when 'One card' {
+        tracker.ui.sheet.latest -> tracker.drawer 'Refresh a saved card from its sheet or tray menu'
+        tracker.drawer -> tracker.providers 'Request its linked AniList entries'
+      }
+      when 'Matching cards' {
+        tracker.ui.slips.refresh -> tracker.drawer 'For a bulk check, confirm the scope and skip drafts'
+        tracker.drawer -> tracker.providers 'Batch up to 50 AniList IDs and keep each card together'
+      }
+      else 'MCP' {
+        tracker.server -> tracker.providers 'Check one revision. Preview by default and require apply to save'
+      }
+    }
+    alt {
+      when 'Missing release, duplicate result or invalid schedule' {
+        tracker.providers -> tracker.drawer 'Leave the affected card intact. Report the failure for retry on desktop'
+        tracker.providers -> tracker.server 'Return an error on an MCP request'
+      }
+      else 'Complete card' {
+        tracker.providers -> tracker.domain 'Match by ID. A future premiere means zero aired. Keep an earlier observation when the schedule is missing'
+        tracker.domain -> tracker.providers 'Project the last aired numbered episode. Skip extras. Preserve imported numbering when saved season lengths conflict'
+        alt {
+          when 'Desktop' {
+            tracker.providers -> tracker.store 'Check the original revision before publishing changes. Preserve progress, repeat, order, chosen lengths and Recent'
+            tracker.drawer -> tracker.ui.sheet.latest 'Update Latest and the release filter together. Review ambiguous groupings in Parts'
+          }
+          else 'MCP' {
+            tracker.providers -> tracker.server 'Return before and after positions, Latest and changed fields'
+            tracker.server -> tracker.store 'Only save an applied change at the original revision. Keep the personal edit time'
+          }
+        }
+      }
+    }
+  }
+
+  dynamic view trackerSeriesRefresh {
+    #perspective-ui #perspective-ux #perspective-runtime
+    variant sequence
+    title 'Tracker • Refresh a linked series'
+    description 'Offer Refresh on a linked card and in its tray menu. An IMDb title in ordinary links also works. For linked AniList releases see trackerAnimeRefresh. Desktop and MCP use the same provider rules.'
+    tracker.editor -> tracker.drawer 'Refresh one saved card, or refresh matching results. Skip cards with unfinished edits'
+    alt {
+      when 'Missing local API key' {
+        tracker.drawer -> tracker.ui 'Pause before sending any request'
+        tracker.ui -> tracker.settings 'Offer Save and refresh, Cancel or skipping series in a bulk check'
+        tracker.settings -> tracker.drawer 'Resume the selected scope only on request'
+      }
+      else 'Configured' {
+        tracker.drawer -> tracker.providers 'Build a request from the stored ID or a recognized provider URL'
+      }
+    }
+    alt {
+      when 'IMDb only' {
+        tracker.drawer -> tracker.providers 'Find the IMDb ID on TMDB. Require a single TV match and queue its details using the original revision'
+      }
+      else 'TMDB already known' {
+        tracker.drawer -> tracker.providers 'Use the linked TV ID directly'
+      }
+    }
+    tracker.providers -> tracker.drawer 'Use the last aired episode for Latest. Season counts and the date of the next episode do not establish that it has aired'
+    alt {
+      when 'Cancelled, missing match or invalid details' {
+        tracker.ui <- tracker.drawer 'Leave this card unchanged. Show failures by title and continue past individual mismatches'
+      }
+      when 'Unchanged details' {
+        tracker.drawer -> tracker.ui 'Count a check without writing a revision or disturbing the selection, scroll position or order'
+      }
+      else 'Changed details' {
+        tracker.providers -> tracker.store 'Save the resolved ID, IMDb source and release data together after checking the revision'
+        tracker.drawer -> tracker.ui 'Update the tray and clipboard together. Preserve personal edit times. Remove rows that left the filter without reordering the others'
+      }
+    }
+  }
+}

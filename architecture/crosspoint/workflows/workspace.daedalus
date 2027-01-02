@@ -1,0 +1,330 @@
+model {
+  extend crosspoint {
+    console = component 'Device, editing and active selectors' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        apollo 'crosspoint:materials'
+        source 'apps/crosspoint/src/Main.qml' fascia 'apps/crosspoint/src/Fascia.qml' picker 'apps/crosspoint/src/Picker.qml'
+        interaction 'switch-profile' surface 'Raised selector keys above a single device editor'
+        evidence ['test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::pickerRows@39bc5e5fbc991d84',
+                  'source gesture apps/crosspoint/src/ListScroll.qml#fn ListScroll.step@6ea8d383aa6b5de4']
+        rows 'Click the filtered device row to switch by unit identity without changing the editing profile. Click the filtered game row to change the editing profile and keep the device.'
+        gesture 'Choose a device with Ctrl+D or step with Ctrl+PageUp and Ctrl+PageDown. Ctrl+F searches profiles in the main editor and searches commands in the command workspace.'
+        guard 'Show one device control for any inventory size. Preserve the profile on device switches. Match an instrument by class and the panels offered by this attachment. A charge observation alone has no editor.'
+        result 'Build the selected device controls over multiple frames after live discovery. Keep the selectors available and show the controls together once ready. Activation changes the active indicator independently.'
+        recovery 'Escape dismisses a picker. Search by connection or kind. Refresh or switch when disconnected. For a partial device, expose its supported fields in Profile settings. Explain a missing editor without suggesting that a connected unit is asleep.'
+      }
+    }
+    frame = component 'Window frame and controls' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code', 'requireIncoming composition']
+        source 'apps/crosspoint/src/Shell.qml' keys 'apps/crosspoint/src/WindowKeys.qml' resize 'apps/crosspoint/src/WindowEdges.qml'
+        drag 'apps/crosspoint/src/TitleDrag.qml'
+        main 'apps/crosspoint/src/Main.qml' tool 'apps/crosspoint/src/ToolWindow.qml' settings 'apps/crosspoint/src/SettingsWindow.qml'
+        mark 'apps/crosspoint/src/Emblem.qml' lamp 'apps/crosspoint/src/Lamp.qml' trim 'apps/crosspoint/src/Trim.qml' well 'apps/crosspoint/src/Well.qml' label 'apps/crosspoint/src/Ink.qml'
+        review 'The planned UX review covers all features and surfaces at minimum, ordinary, wide, tall, maximized, fullscreen and restored sizes. At each desktop scale, keep control and text sizes stable, reflow available content and check focus, scroll, overlays and unsaved state in both resize directions. See goal:crosspoint-ux-rebalance.'
+        interaction 'manage-editor-windows' surface 'Title strip, window keys and borders'
+        evidence ['source result apps/crosspoint/src/ToolWindow.qml#fn ToolWindow.present@3fcf5b0d69071bce',
+                  'source gesture apps/crosspoint/src/TitleDrag.qml#handler TitleDrag.onPositionChanged@e760f4e19786d010',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::checkTitleDrag@d81a56cf5b8c2ec7',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::checkResizableTitle@5320fd103ab40525',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::clickMinimize@73e958dd93fa4b33',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::checkToolFrame@4ce81aa80b1939ae',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::windowStates@b3ffab62d1d5faf4']
+        controls 'Maximize and Restore share a key. Its accessible name and hint follow the actual state. Preserve the instrument through both transitions. The close key uses the window manager draft checks. When a tool has focus, disable the parent window shortcuts including F11 and Ctrl+W. A transient tool can otherwise match both handlers. Ctrl+Q remains available across the session.'
+        gesture 'Drag unused title space past the desktop threshold to request one system move per press. Release or cancel before trying again. On resizable windows, double-click the strip to toggle maximize, resize at an edge or corner, or use F11 for fullscreen. Minimize and reopen through the desktop or tray. Ctrl+W reviews only the focused window.'
+        guard 'Expose resize handles in the framed state of resizable windows. Settings has a fixed size and its own Close key. Choose a modal tool only when the caller needs a result. Cancel a press on Close to tray if releasing it would now quit Crosspoint.'
+        result 'Use desktop window placement. Size the main and tool work areas in Qt logical pixels. Reflow diagrams, panels and lists while keeping controls, menus, hints and wheel distances at desktop scale. The main close key names the outcome under the current tray policy or announces a pending save or review.'
+        tests 'apps/crosspoint/tests/editor.cpp'
+        recovery 'Restore the normal dimensions and the same task, including its selection or draft, owner and modality. Minimize stops a live animation preview. Reopening preserves its draft and waits for Play. The tray restores the existing editor.'
+      }
+    }
+    mount = component 'Fixed key opening' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code', 'requireIncoming composition']
+        source 'apps/crosspoint/src/KeyMount.qml' button 'apps/crosspoint/src/Cap.qml' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'press-key' surface 'Selectors, swatches, control keys and keyboard'
+        evidence ['source guard apps/crosspoint/src/Cap.qml#handler Cap.Keys.onShortcutOverride@03b65e6d927e771f',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::checkMounts@f6c7d152eca27e42',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::click@7e62ee7e66a467e0',
+                  'source recovery apps/crosspoint/src/Cap.qml#fn Cap.restoreFocus@d2a4b908d6249936']
+        gesture 'Press, hold and release a raised or selected key'
+        focus 'A key with a visible keyboard focus ring takes Space before a window shortcut. A pointer edit leaves playback available. Restore keyboard focus on dismissal using Cap.restoreFocus. If the popup already returned focus, restore the keyboard reason on that control without moving focus again. Keep the mint outline on the fixed opening through subsequent presses.'
+        guard 'Keep the case, opening, focus ring and target fixed. The raised face projects above the far rim by the height of its lower skirt.'
+        availability 'Use the orange action face only while the action can run. When disabled, return the key to the dark face with muted lettering. Keep ivory selection and assigned color samples independent of action availability.'
+        result 'Move the complete face and printing into exact alignment with all edges of the opening. A selected key stays flush.'
+        recovery 'Cancel or release to return to rest. Another press on a flush key sinks behind the fixed lip.'
+      }
+    }
+    choices = component 'Choices, value controls and contextual hints' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code', 'requireIncoming composition']
+        source 'apps/crosspoint/src/Choice.qml' fader 'apps/crosspoint/src/Fader.qml' popup 'apps/crosspoint/src/FloatingPanel.qml' scroll 'apps/crosspoint/src/ListScroll.qml'
+        help 'apps/crosspoint/src/Help.qml' presenter 'apps/crosspoint/src/HelpTip.qml' tests 'apps/crosspoint/tests/editor.cpp'
+        evidence ['test recovery apps/crosspoint/tests/editor.cpp@v1.13.e69778382a4c89cf.2960dd16e13bc013',
+                  'test gesture apps/crosspoint/tests/editor.cpp@v1.17.56a1996fddcbaff0.82c7f7860e3a4011',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::checkChoiceNavigation@a40bc43f1ce05d50',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::checkViewport@ff28e2d983bd4ecd',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::effectMenu@1d5ccbedc4e13876',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::choiceTargets@66f64d01f4d7b432',
+                  'source guard apps/crosspoint/src/Fader.qml#fn Fader.finish@2922b1764fba220f',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::faderTargets@e3b91aac8693aeb1']
+        interaction 'choose-or-adjust' surface 'Option keys, slider tracks, floating panels and the current window hint'
+        availability 'Use the inactive metal finish on the slider handle and range when adjustment is unavailable. Keep its accepted value legible, use the arrow cursor and explain the recovery on hover. Never move the handle to zero on disable.'
+        target 'Compare the menu snapshot with the destination, current index and option labels both on change and before accepting. Power uses the keyboard identity across profiles. EQ, listening modes and voice choices use the edited field and lock owner through Session.settingDestination. Keep the highlighted row through a battery update on the same unit.'
+        search 'apps/crosspoint/src/MatchField.qml' cursor 'apps/crosspoint/src/MatchCursor.qml'
+        results 'In catalog, command, assignment and shared macro searches, Up and Down move an outline between eligible results. Keep text focus. Enter uses that cursor or the sole eligible match in a one-row list. Escape dismisses the cursor first. Clear it on a new model, scroll or lost focus. The outline and any existing selection are independent.'
+        scrolling 'The list owns its rail. Hide both together. Stop wheel and flick motion when a list loses input or a new cursor takes over. A disabled list keeps its position and a dim grip but cannot be dragged. A fresh search reveals its first eligible match even if the resulting rows are unchanged. Preserve a device cursor by identity across roster updates and clear it on removal.'
+        scrollInterruption 'While holding the grip, ignore wheel input over the view. Changing a query or leaving the window ends that drag. Further pointer movement cannot scroll the replacement list. The next press starts an independent drag. A fitting view consumes wheel input without changing the current choice.'
+        gesture 'Focus a control or point to it. Open a list with a click, Space, Enter or an arrow. Ignore repeated Enter presses when focus returns to the trigger. Navigate with arrows, Home, End, Page Up and Page Down. Choose a row with the pointer or keyboard. Drag a slider or adjust with arrow keys.'
+        input 'Only the input that began a slider adjustment may finish it. Ignore arrow presses and key releases during a pointer drag. Losing keyboard focus cancels a held arrow. Reversed effect ranges use explicit keyboard steps toward the chosen end.'
+        feedback 'Reserve the slider and its value when positioning a hint. Place it outside both when space permits. Keyboard focus and hover expose the same activity and ownership descriptions. Keep the hint clear of the search field when filtering a list.'
+        guard 'Scope hints to the active window and front panel. Hide the underlying hint during a press or an open choice. If the upper position would cover a focused text field, use the lower position when it fits clear of the field. Put the menu entirely above or below its trigger. Use whole rows and the shared scrolling controls for overflow. The saved value and highlighted row remain distinct.'
+        result 'An option starts on the saved selection. Outline the current row independently as the keyboard moves. Enter and Space apply that row. Return keyboard focus and its outline to the selector. A pointer choice closes the list and delivers its index. Preview the slider position during a drag. Submit a changed value once on release to the original destination. A discrete adjustment without a press applies immediately.'
+        interruption 'Escape cancels the current slider gesture first. Changing the destination or accepted value, disabling the control or leaving its page cancels the pending edit even if the original target returns. Restore the accepted readout on cancellation or rejection. Keep a device-wide adjustment independent of the editing profile. Releasing a reset key after its owner changes cannot clear another setting.'
+        recovery 'Escape, Tab and Backtab dismiss without applying and restore visible focus. A resize, hidden trigger, changed options or changed selection closes the list without taking focus back. Recheck the destination on effect, direction and mouse binding controls. A pending decision can require explicit cancellation. Recheck hints after state changes under a stationary pointer.'
+      }
+    }
+    indicators = component 'Activity and profile lamps' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code', 'requireIncoming composition']
+        source 'apps/crosspoint/src/Navigation.js' key 'apps/crosspoint/src/NavigationKey.qml'
+        lamps 'apps/crosspoint/src/StateLamps.qml'
+        owner 'apps/crosspoint/src/Session.qml' activitySource 'apps/crosspoint/src/output.cpp' routes 'apps/crosspoint/src/routes_p.cppm'
+        devices 'apps/crosspoint/src/Picker.qml' options 'apps/crosspoint/src/Choice.qml' effects 'apps/crosspoint/src/Patterns.qml'
+        screen 'apps/crosspoint/src/screencast.cpp' monitor 'apps/crosspoint/src/monitor.cpp'
+        tests 'apps/crosspoint/tests/editor.cpp'
+        profiles 'apps/crosspoint/src/ProfileState.qml' counts 'apps/crosspoint/src/games.cpp' settings 'apps/crosspoint/src/ProfilePanel.qml'
+        interaction 'follow-device-state' surface 'Device and profile selectors, variants, inspector, instrument sections, assignment layers and slots, typing effects, listening and voice controls'
+        evidence ['test result apps/crosspoint/tests/editor.cpp#fn EditorTest::headsetActivity@3f249f154d602872']
+        gesture 'Hover or focus a key for both meanings. For color boost, game thresholds and equalizer bands, hover the readout or focus the slider for the same description. Follow the amber lamp into the edited profile or the mint lamp toward a running feature.'
+        guard 'Index explicit local fields by device and branch even behind a lock. Independently accept activity from the connected service for a present unit. A selected tab, a saved permission and a preview supply no activity evidence.'
+        result 'The left square follows confirmed device activity. The right square follows local ownership. Each parent combines both facts separately. A live assignment route confirms the section. It cannot identify a particular pressed key.'
+        choices 'Each visible device row reads its own unit. The selected device keeps its pair on the closed selector. A retained parameter shared by multiple effects lights each applicable choice. Keep the active effect and editing selection independent.'
+        confirmation 'Wait for a complete monitor frame or a running playback monitor process. Screen selection and visualizer access alone leave the left lamp dark. Power management takes over when the applied board settings enter a saving stage.'
+        scope 'Profile rows use their cached field counts. Unknown counts stay unknown. Only the routed profile can show confirmed output. Hardware switch position, a power timer, a selection check and pinning alone do not qualify. A lock can hide an amber edit while the displayed value comes from another profile.'
+        applications 'Mark the current source only when telemetry contributes colors to that keyboard. Keep command shortcuts, category colors and game settings separate. Mark the shared G-Shift input only on a ready route configured to accept it. Never infer a held modifier.'
+        stages 'Use acknowledged effect settings while the voice or playback route is live. Keep local settings visible for bypassed stages. A preset name supplies no evidence about individual bands or channels.'
+        recovery 'Drop activity when the relevant route pauses, fails or disappears. Inherit or undo an edit to recompute its ancestors. Keep sibling and hidden changes visible.'
+      }
+    }
+    session = component 'Profile editor' {
+      #perspective-ui #perspective-ux #perspective-runtime #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Session.qml' factory 'apps/crosspoint/src/profiles.cpp' reset 'apps/crosspoint/src/SettingSource.qml' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'configure-activity' surface 'Defaults, Desktop and game settings'
+        evidence ['test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::animationStorage@2b6c1dc96b14c35d']
+        gesture 'Change Defaults for all devices or override a setting in Desktop or a game'
+        guard 'Desktop and games are siblings. Merge sparse settings per unit over current Defaults. Treat each sorted DPI table as a unit. Keep rate and lighting fields independent.'
+        result 'Returning to the current baseline removes a change unless the same value was intentionally kept. Compare stage lists and both selectors by value. Inherit removes one override. Reset profile clears every device in the profile.'
+        recovery 'Undo only the affected fields. A failed save leaves the published version intact. Keep open retains the draft and a Retry save key through edits and profile changes. Retry the latest draft against its original baseline. If another writer changed it, resolve the conflict or discard the draft and reopen.'
+        warning 'Give Retry save its own opening even while output controls are visible. Fit a complete warning in the remaining space. Keep the full reason in the status hint.'
+        paletteFailure 'Keep storage recovery in the active color mixer or preset picker, including those inside the animation editor. After dismissal the output strip still exposes Retry save. Show the blocking save decision on a requested close or quit.'
+      }
+    }
+    inspector = component 'Profile settings and changes' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code', 'requireIncoming composition']
+        source 'apps/crosspoint/src/ProfilePanel.qml' layout 'apps/crosspoint/src/Main.qml' help 'apps/crosspoint/src/HelpTip.qml'
+        grouping 'apps/crosspoint/src/panels.cpp' session 'apps/crosspoint/src/Session.qml' storage 'apps/crosspoint/src/profileedits.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'review-overrides' surface 'One inspector beside or below the instrument, or opened from Profile settings'
+        gesture 'Choose This device or Changes. Keep a value, clear an override or use By feature to review one device panel before clearing it.'
+        guard 'Dock beside the instrument from 1440 logical pixels wide. In narrower windows at least 1060 high, place the controls beside the list in a lower dock. Otherwise open the inspector on demand. Retain the section and feature selection across resizes. Reset the filter on profile or device switches. Show fields for supported panels in This device and every edited unit in Changes. Built-in values cannot be kept in Defaults. Group by stable unit and feature, allow offline edits and exclude unclassified fields from bulk removal.'
+        result 'Keep fixes this value across later changes to Defaults. List custom and kept values including individual keys. Preserve a valid DPI table when restoring stages.'
+        recovery 'Use Undo in Changes to restore every affected field including lighting group membership. A hidden override belongs to the edited profile and never redirects a clear to the lock owner. Escape dismisses the compact inspector.'
+      }
+    }
+    locks = component 'Device panel locks' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/PanelLocks.qml' resolution 'apps/crosspoint/src/panels.cpp' editing 'apps/crosspoint/src/profileedits.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'lock-device-panel' surface 'Profile settings, Locks tab, source hints and editing selector'
+        gesture 'Choose Desktop or a game and lock Lighting, Sensitivity, Report rate, Buttons, Surround or Equalizer for one device.'
+        guard 'Keep Defaults editable and game commands and telemetry local. Leave device access, typing permission and mixer state independent.'
+        result 'Each matching field reads and edits the shared source. Apply Defaults for missing fields. Changes shows saved values even when hidden. Refresh enabled outputs after changes to the lock or its source.'
+        recovery 'Unlock from any profile, including for absent devices or unreadable sources. Restore hidden edits. Renaming follows the source. Deleting it releases its locks. Undo checks each affected field before reversal.'
+      }
+    }
+    deferredEditor = component 'Pending profile publication' {
+      #observed #perspective-ui #perspective-ux #perspective-runtime #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code', 'requireIncoming composition']
+        source 'apps/crosspoint/src/storage.cpp' editor 'apps/crosspoint/src/desk.cpp' controls 'apps/crosspoint/src/Main.qml'
+        interaction 'close-profile-editor' surface 'Profile editor with pending changes'
+        evidence ['source gesture apps/crosspoint/src/Main.qml#fn Main.requestQuit@79c9a62c49f35b61',
+                  'source guard apps/crosspoint/src/Main.qml#fn Main.resumeExit@46d73536db44425f',
+                  'source guard apps/crosspoint/src/Main.qml#fn Main.discardForExit@298cb4fed991760c',
+                  'source result apps/crosspoint/src/storage.cpp#fn Desk::finishEditor@b7fe607d2eb378ac',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::saveExit@24b0d3d79473fd97']
+        gesture 'Close a single window with its title key or Ctrl+W. Quit from the active profile menu or tray, or use Ctrl+Q in any editor window. Both the quit shortcut and editor shutdown use the same set of child windows. Review all drafts before leaving.'
+        guard 'The window owns one outstanding exit request. Check drafts and independent writers again after a save. Preserve the expected profile revision. A background failure alone cannot authorize a discard. Cancel a held Retry or Discard if the requested action or tray outcome changes.'
+        result 'After a successful retry, return to editing, close the editor or quit the session according to the remaining request. A relaunch withdraws an ordinary close. Keep open cancels either exit request. The resident receives the quit result only on explicit Quit.'
+        recovery 'Offer discard only for a requested exit while the profile save is still failed and other writes are settled. The decision owns hints over open menus. Show them below the buttons to keep the error readable. Retry can publish the requested close preference. Discard keeps the last accepted policy. Review any new draft separately. On resident loss clear activity and review unsent work before closing the editor.'
+      }
+    }
+
+    console -[contains]-> frame 'Own the editor frame'
+    console -[contains]-> choices 'Scope choices and hints to the current surface'
+    console -[contains]-> mount 'Move the face inside a fixed mounting'
+    console -[contains]-> indicators 'Request state for a device or section'
+    console -[communicatesWith]-> deviceStatus 'Check the selected device'
+    console -[contains]-> roster 'Choose physical unit'
+    console -[contains]-> session 'Choose editing profile'
+    console -[contains]-> inspector 'Review profile scope and changes'
+    console -[communicatesWith]-> editor 'Request or stop live output'
+    console -[contains]-> routing 'Choose switching policy'
+    console -[communicatesWith]-> games 'Add or correct a profile'
+    console -[transitionsTo]-> catalog 'Ctrl+L raises one library window'
+    console -[communicatesWith]-> keyboard 'Select keyboard'
+    console -[communicatesWith]-> mouse 'Select mouse'
+    console -[communicatesWith]-> headphones 'Select headset'
+    console -[transitionsTo]-> guide 'Question key or F1'
+    console -[transitionsTo]-> settings 'Open settings'
+    frame -[contains]-> mount 'Render minimize, maximize and close'
+    frame -[communicatesWith]-> inspector 'Arrange a single inspector in the available space'
+    choices -[contains]-> mount 'Latch the selected option'
+    indicators -[communicatesWith]-> mount 'Carry the pair of lights with the key face'
+    indicators -[communicatesWith]-> choices 'Describe both positions in hints and accessible descriptions'
+    indicators -[communicatesWith]-> inspector 'Follow each signal into the selected unit, lock, feature and exact field'
+    indicators -[communicatesWith]-> variants 'Keep a selected variant distinct from the one currently driving an output'
+    indicators -[communicatesWith]-> gameLights 'Separate per-game edits from delivery to the selected unit'
+    indicators -[communicatesWith]-> commandKeys 'Separate category colors and shortcut changes'
+    indicators -[communicatesWith]-> sharedShift 'Separate the saved sharing preference, active receiver and held layer'
+    indicators -[communicatesWith]-> headphones 'Show only the observed listening mode, active trims and bands'
+    indicators -[communicatesWith]-> voice 'Expose applied processing stages independently from microphone selection'
+    session -[communicatesWith]-> indicators 'Index edits by unit and feature independently of effective values'
+    session -[communicatesWith]-> locks 'Resolve the source of each edited field'
+    session -[communicatesWith]-> commands 'Read group definitions'
+    session -[communicatesWith]-> local 'Save overrides'
+    inspector -[transitionsTo]-> scriptEditor 'Open the selected profile'
+    inspector -[communicatesWith]-> session 'Keep or clear an individual setting'
+    inspector -[contains]-> locks 'Choose the device and panel'
+    locks -[communicatesWith]-> local 'Save or release the source by device and panel'
+    deferredEditor -[communicatesWith]-> scriptEditor 'Check uncommitted source and pending operations before closing'
+  }
+}
+
+views {
+  dynamic view crosspointControls {
+    #perspective-ux
+    title 'Working with the enclosure, choices and hints'
+    crosspoint.console -> crosspoint.frame 'Move, resize or change window state'
+    crosspoint.frame -> crosspoint.inspector 'Dock beside or below the editor, or retain the review behind Profile settings'
+    crosspoint.frame -> crosspoint.mount 'Keep each window key in its own opening'
+    crosspoint.indicators -> crosspoint.mount 'Move the lamps with the rigid face through press, latch and release'
+    crosspoint.indicators -> crosspoint.choices 'Give both lamp meanings in text'
+    crosspoint.console -> crosspoint.choices 'Request a hint by hover or keyboard focus'
+    crosspoint.choices -> crosspoint.mount 'Show the current option when a choice opens'
+    crosspoint.choices -> crosspoint.console 'Apply the selected row or cancel without a change'
+    crosspoint.console -> crosspoint.frame 'Close the window or review a draft before quitting'
+  }
+  dynamic view crosspointDesk {
+    #perspective-ux
+    title 'Crosspoint device previews'
+    crosspoint.console -> crosspoint.session 'Choose Defaults, Desktop or a game'
+    crosspoint.console -> crosspoint.roster 'Choose a device or select Offline to review saved keyboard access'
+    crosspoint.roster -> crosspoint.console 'Match the attachment to an instrument by class and available panels'
+    crosspoint.output -> crosspoint.indicators 'Report playback, microphone, keyboard and mouse activity independently'
+    crosspoint.session -> crosspoint.indicators 'Combine local changes for the edited profile'
+    crosspoint.console -> crosspoint.indicators 'Read each branch without opening a hidden editor'
+    crosspoint.indicators -> crosspoint.choices 'Show independent states on device rows and lighting options'
+    crosspoint.console -> crosspoint.inspector 'Offer individual supported fields even without a complete instrument'
+    crosspoint.console -> crosspoint.keyboard 'Choose a group or key'
+    crosspoint.keyboard -> crosspoint.mixer 'Choose background, group, key or press color'
+    crosspoint.mixer -> crosspoint.mixer 'Optionally sample a design key into the draft without changing its target'
+    crosspoint.mixer -> crosspoint.session 'Apply one color or discard the draft'
+    crosspoint.keyboard -> crosspoint.typing 'Type to preview the return to resting colors'
+    crosspoint.typing -> crosspoint.session 'Set the mode for this profile'
+    crosspoint.session -> crosspoint.local 'Save just the override'
+    crosspoint.console -> crosspoint.mouse 'Choose default and Shift speeds'
+    crosspoint.mouse -> crosspoint.session 'Edit stages as one table'
+    crosspoint.console -> crosspoint.headphones 'Choose direction'
+    crosspoint.headphones -> crosspoint.audio 'Play a short signal'
+  }
+  dynamic view crosspointScroll {
+    #perspective-ux
+    title 'Assign a direction without suppressing wheel click or tilt'
+    crosspoint.mouse -> crosspoint.assignments 'Choose Scroll up or Scroll down in the trial. Optionally override only G-Shift'
+    crosspoint.assignments -> crosspoint.session 'Accept one action per notch, pass through or disable'
+    crosspoint.session -> crosspoint.local 'Apply the Buttons lock, inheritance and explicit overrides'
+    crosspoint.editor -> crosspoint.owner 'Resolve profile DPI and separate software control for the current mouse session'
+    crosspoint.owner -> crosspoint.output 'Require the trial, an unlocked session and an active assignment'
+    crosspoint.output -> crosspoint.actions 'Prepare virtual output and await discovery while scrolling stays native'
+    crosspoint.output -> crosspoint.software 'Keep feature 8110 unchanged. Check 2121 support, preserve resolution and verify diversion before and after arming the reader'
+    crosspoint.output -> crosspoint.software 'On verified wake check the entire wheel mode before profile writes. Reacquire a reset diversion only if still assigned. Yield on a conflicting mode'
+    crosspoint.software -> crosspoint.actions 'Accumulate signed detents. Sample the local and shared selectors at each turn'
+    crosspoint.actions -> crosspoint.output 'Send the chosen pulse or replay an unassigned direction once. Never repeat a held action'
+    crosspoint.output -> crosspoint.software 'Retire diversion on lock, stop, output loss or removing the last assignment. Restore only an unchanged mode'
+    crosspoint.software -> crosspoint.output 'End the session on conflicting or malformed reports. Reconnect and grant again after failure'
+  }
+  dynamic view crosspointNavigationState {
+    #perspective-ux #perspective-data
+    title 'Follow a stored change or a running feature across profiles'
+    crosspoint.console -> crosspoint.session 'Select the editing profile. Keep the currently routed title separate'
+    crosspoint.session -> crosspoint.indicators 'Read local fields and cached counts before resolving lock owners'
+    crosspoint.output -> crosspoint.indicators 'Accept current activity by unit, service and confirmed setting'
+    crosspoint.indicators -> crosspoint.variants 'Show independent row markers and keep the selection check in place'
+    crosspoint.indicators -> crosspoint.inspector 'Expand a marked feature. Show the origin of the displayed value'
+    crosspoint.inspector -> crosspoint.locks 'Identify hidden changes and the profile supplying this setting'
+    crosspoint.inspector -> crosspoint.session 'In Changes clear one stored field without editing its lock owner'
+    crosspoint.session -> crosspoint.indicators 'Keep the sibling path lit. Restore the edited branch on Undo'
+    crosspoint.output -> crosspoint.indicators 'Withdraw expired confirmations on interruption without clearing edits'
+  }
+  dynamic view crosspointFeatureChanges {
+    #perspective-ux
+    title 'Review or clear one feature in the edited profile'
+    crosspoint.console -> crosspoint.indicators 'Follow the amber lamp to a changed branch'
+    crosspoint.console -> crosspoint.inspector 'Open Changes in the side dock, lower dock or compact inspector'
+    crosspoint.frame -> crosspoint.inspector 'Retain the selected section and feature on resize'
+    crosspoint.inspector -> crosspoint.session 'By feature groups saved fields by device and panel on request'
+    crosspoint.inspector -> crosspoint.locks 'Show which changes are shared or hidden'
+    crosspoint.inspector -> crosspoint.session 'Select a group and review individual values, count and sync impact'
+    crosspoint.session -> crosspoint.local 'Clear only the selected stored overrides in one edit'
+    crosspoint.session -> crosspoint.indicators 'Recompute ancestor ownership while preserving the live route'
+    crosspoint.inspector -> crosspoint.session 'Undo the operation in that profile'
+    crosspoint.session -> crosspoint.local 'Restore affected values and any sync membership together'
+  }
+  dynamic view crosspointLocks {
+    #perspective-ux #perspective-data
+    title 'Sharing one device panel between profiles'
+    crosspoint.console -> crosspoint.inspector 'Select Locks on Desktop or a game'
+    crosspoint.inspector -> crosspoint.locks 'Lock one panel to the selected profile'
+    crosspoint.locks -> crosspoint.local 'Remember the source without copying values'
+    crosspoint.session -> crosspoint.locks 'Route edits to the shared source'
+    crosspoint.session -> crosspoint.local 'Write only changed fields'
+    crosspoint.output -> crosspoint.locks 'Apply current settings on enabled devices'
+    crosspoint.playback -> crosspoint.locks 'Resolve surround independently of EQ'
+    crosspoint.inspector -> crosspoint.locks 'Unlock from any profile'
+    crosspoint.locks -> crosspoint.local 'Release the source and reveal each saved override'
+  }
+  dynamic view crosspointDraftRecovery {
+    #perspective-ux #perspective-data
+    title 'Preserve edits when an assignment closes or changes owner'
+    crosspoint.assignments -> crosspoint.macros 'Capture the editing profile, lock owner, device identity and control for this opening'
+    crosspoint.macros -> crosspoint.shortcuts 'Open an independent shortcut draft inside the macro'
+    crosspoint.session -> crosspoint.assignments 'A different device or editing profile replaces the original control'
+    crosspoint.assignments -> crosspoint.macros 'Invalidate the original assignment and stop recording without losing completed steps'
+    crosspoint.shortcuts -> crosspoint.local 'Allow an explicit shortcut save without changing the destination'
+    crosspoint.shortcuts -> crosspoint.macros 'Return the selected shortcut to the draft only'
+    crosspoint.macros -> crosspoint.designs 'Keep an independent template or discard the draft'
+    crosspoint.assignments -> crosspoint.macroLibrary 'Reopen the selected application before making another link'
+  }
+  dynamic view responsiveProfile {
+    #perspective-runtime #perspective-ux
+    title 'Keep device ownership independent of profile saves'
+    crosspoint.console -> crosspoint.deferredEditor 'Edit, close or request Quit through the same draft review'
+    crosspoint.deferredEditor -> reliquary.jobs.scope 'Capture the profile change and save request'
+    reliquary.jobs.ready -> reliquary.jobs.writes 'Serialize publication'
+    reliquary.jobs.writes -> crosspoint.publish 'Validate the revision and commit the profile'
+    reliquary.jobs.inbox -> crosspoint.deferredEditor 'Reconcile success or retain the failed edits. Recheck the exit request and drafts before leaving.'
+    crosspoint.owner -> reliquary.jobs.scope 'Reload its own index after change notification'
+  }
+}

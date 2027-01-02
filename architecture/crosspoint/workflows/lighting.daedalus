@@ -1,0 +1,457 @@
+model {
+  extend crosspoint {
+    keyboardZone = component 'PRO X TKL lighting session' {
+      #perspective-ux #perspective-runtime
+      description '''
+        **Controls**
+        Render 87 keys and five control lamps in a single frame. Only use individually advertised lamps on the verified 8071 v3 and 8081 v2 path. Rebuild the baseline after a change of connection. Never send a color to a radio or Game Mode indicator. See controlLights in apps/crosspoint/tests/zone.cpp.
+
+        **Quiet**
+        A verified USB or LIGHTSPEED device can stay online while a read goes unanswered. Release held inputs and discard cached colors. Use apps/crosspoint/src/radio_p.cppm for two delayed checks, then wait for descriptor readiness without consuming input. Revalidate the physical unit, layout and observed control and event flags before redrawing the latest profile. Stop cancels the wait and attempts a verified release. A lost write reply cannot use this path. See quietKeyboard and quietKeyboardOwnership in apps/crosspoint/tests/zone.cpp.
+
+        **Radio**
+        A link change during a color update discards the entire frame. Retain the identity and event flags from a confirmed claim on that endpoint. An interrupted claim or release cannot renew it. Check the route, unit, features, layout and control mode on wake. Resume retained control or acquire from idle after a confirmed wake and redraw the current profile in full. Stop while disconnected forgets the claim. See interruptedLighting and keyboardResetOnWake in apps/crosspoint/tests/zone.cpp.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        addressing 'Resolve logical BACKSLASH to the physical lamp before checking the address mask or building packed ranges and deltas. A keyboard can announce unpopulated lamp addresses. Preserve the same saved colors and assignments when the cable or receiver changes.'
+        quiet 'apps/crosspoint/src/radio_p.cppm'
+        source 'apps/crosspoint/src/zone.cpp' encoding 'apps/crosspoint/src/packets_p.cppm' transport 'apps/crosspoint/src/hidpp.cpp' tests 'apps/crosspoint/tests/zone.cpp'
+        interaction 'keyboard-zone-effect' surface 'Effects and live lighting status'
+        evidence ['source guard apps/crosspoint/src/zone.cpp#fn crosspoint::zone::Session::display@e4dd24f98181cdb0',
+                  'test result apps/crosspoint/tests/zone.cpp#fn ZoneTest::firstFrame@d0a18993aaf1cda4',
+                  'test recovery apps/crosspoint/tests/zone.cpp#fn ZoneTest::receiverReplug@2e195e3b87517f66']
+        gesture 'Start the tray with CROSSPOINT_DEVICE_EFFECTS=1. Enable lighting on USB or LIGHTSPEED and choose Breathing, forward Color cycle, Color wave or Keyboard ripple.'
+        guard 'Verify the descriptor, unit, layout, idle or compatible retained control mode and a unique slot for the requested effect on the primary zone. Require RGB Effects v3 and per-key lighting v2. Keep typing, paint, games, damage and power overrides on the host.'
+        ripple 'While device-local Ripple is selected, observe the Plasma lock independently of typing permission. Only use the saturation variant with the screen unlocked. The board reacts without a host listener. Suspend on lock and fall back to the static background if unavailable. Keep the host Ripple and its fade independent.'
+        result 'Send one volatile effect with the appropriate intensity or scaled RGB. Show Keyboard effect active and suspend host frames. A temporary overlay restores per-key output. Check the new connection’s table on handoff. Use the basic per-key encoding on USB and permit packing on LIGHTSPEED. Advance the reference colors after the entire frame is acknowledged.'
+        receiver 'After receiver removal and reinsertion, recheck the saved keyboard, link, capabilities and zero event flags before reusing retained software mode. Enumeration alone cannot wake a silent radio. Wait for a verified response. Hardware lighting may be visible before discovery. Commit the complete per-key frame once without an all-key fill and attach Echo to the new input path if enabled and unlocked.'
+        resume 'Controller::deviceResumed in apps/crosspoint/src/standby.cpp signals each affected unit once per system resume. Output::resumeDevice rechecks lighting independently of Game Mode. If a profile changes during a stalled read, the same session consumes the wake on its next verified control reading and draws the latest profile. See profileDuringWake. A delayed enumeration attempt, an unrelated hotplug or a queued profile edit cannot repeat a write with a missing acknowledgement. A changed event subscription also pauses output. Review other lighting software and choose Retry or stop lighting.'
+        recovery 'Unknown effect tables use host frames. Never repeat an incomplete frame. If a profile switch, edit or animation loses an update to an established frame, verify the unit and event flags, release control and confirm idle on the same attachment. After the delay, check access and redraw the current profile. Stop cancels recovery. Allow one such restart per keyboard in 30 seconds. Pause on ownership loss, an uncertain claim, initial frame or release, or repeated failure. A lost release reply permits readback only. See frameRelease, lostFrame and lostProfileFrame. Never change profile mode, startup or shutdown effects.'
+      }
+    }
+    effects = component 'Live keyboard effects' {
+      #perspective-ux #perspective-runtime #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/effects.cpp' input 'apps/crosspoint/src/press_p.cppm' access 'apps/crosspoint/src/controller.cpp'
+        interaction 'live-key-effects' surface 'Simulate damage, Off, Echo, Ripple, Forget typing and Use hardware'
+        gesture 'Send a damage wave with live lighting or explicitly allow the selected keyboard to drive Echo and Ripple'
+        guard 'The damage wave needs no keyboard input. Require a saved grant, enabled effect and an unlocked session. Only Echo additionally accepts the four consumer codes. Verify the same LIGHTSPEED input or a unique USB sibling with matching identity and capabilities. Never forward key events to the editor.'
+        result 'Composite over the active resting colors. Coalesce frames per keyboard. Sleep during a hold until the next frame boundary or input. Stop scheduling identical or fully masked sequences. Continue in the tray. The latest press centers Ripple. Echo holds the pressed color without a timer and fades each lamp back to its current background on release. Ignore repeats and unmatched releases.'
+        edits 'An edit within one active profile recolors held keys on the first write and preserves the current release state when the write completes. Keep compatible fades, Ripple, damage and pending stars. A duration change retires old fades. Clear typing on effect changes, power saving and profile switches.'
+        media 'Brightness has no press trigger. Filter repeats and isolate report loss on the optional USB node. Keep ordinary typing on loss of that node. Rebuild the input pair on retry, attachment or reaction change.'
+        recovery 'Drop held and fading colors on input loss. Discard incomplete events through the next sync report. Off, lock, loss of the lock service or disconnect suspends the listener. Recheck before resuming. Forget typing removes access across profiles and keeps color output. Use hardware also forgets lighting and playback access.'
+      }
+    }
+    designs = component 'Reusable device settings and drafts' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Presets.qml' storage 'apps/crosspoint/src/profiles.cpp' validation 'apps/crosspoint/src/presets.cpp'
+        evidence ['source guard apps/crosspoint/src/storage.cpp@v1.22.c0c30f29fc96657d.a248c7d4c064512a',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::keySets@024ad9dfa01fca94',
+                  'source result apps/crosspoint/src/Presets.qml#fn Presets.frameColors@cba3af7aac600822',
+                  'source result apps/crosspoint/src/Presets.qml@v1.19.b21852f697317a19.a50caaaad35022b1',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::presetRecovery@86d07716956668d4']
+        interaction 'reuse-presets' surface 'Key sets, Game Mode presets, My animations, macro templates, DPI sets, My curves, voice cleanup and effects'
+        availability 'While reviewing a replacement or deletion, suppress normal row actions and their hints. Distinguish an unreadable collection, a missing selection, an unchanged name and an empty source. Leave the reason or retry beside the unavailable action. Built-in animations can still load into a draft when the local collection is unreadable.'
+        composition 'Distinguish the animation draft count from the selected animation and its timing. Use the same preview for a built-in animation and its saved copy. Include individual key colors as well as frame backgrounds.'
+        gesture 'Select a saved copy by name with the pointer or arrows, Home and End. Show the owner of the affected panel or the draft destination. Save current or Save draft captures the editor. Duplicate copies the selected entry even with an empty draft.'
+        guard 'Read one collection per family on demand. Shortcut checks preload macro templates. Share an outstanding read across reopen. Require a distinct confirmation key for Replace and Delete. Hold selection and name steady during review. Reject duplicate names and stale writes.'
+        result 'Keep the new copy selected and in view. Apply only the chosen settings to the panel owner in one edit. Load independent animation and macro drafts without changing assigned copies. Exclude recordings and the voice bypass switch. Deleting a copy leaves applied settings intact.'
+        recovery 'Escape cancels review first. Close preserves collection changes without applying or loading the selection into a draft. Retry an unreadable collection without losing the typed name. Preserve the selection after rejected Apply. On a write conflict keep the pending edit, protect outside changes and offer Retry save. Undo restores the previous profile settings.'
+      }
+    }
+    patterns = component 'Lighting patterns' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Patterns.qml' renderer 'apps/crosspoint/src/effects.cpp'
+        directions 'apps/crosspoint/src/Session.qml' encoding 'apps/crosspoint/src/zone.cpp'
+        slots 'apps/crosspoint/src/onboard.cpp' fields 'apps/crosspoint/src/panels.cpp'
+        storage 'apps/crosspoint/src/profiles.cpp' backup 'apps/crosspoint/src/backups.cpp'
+        timing 'apps/crosspoint/src/EffectTime.qml'
+        evidence ['source guard apps/crosspoint/src/EffectTime.qml@v1.15.07dc174e058df170.5303223eceae69b0',
+                  'test result apps/crosspoint/tests/zone.cpp@v1.24.1220c615ed0100fb.fef578919f4595d2',
+                  'test recovery apps/crosspoint/tests/editor.cpp@v1.11.f05f64c59318e7fc.c33d0bd9accbf92f']
+        interaction 'select-pattern' surface 'Effects, color targets and timing controls'
+        gesture 'Choose Fixed, Off, Breathing, Color cycle, Color wave, Two colors, Scanner, Starlight, Audio visualizer, Screen sampler, Animation or the optional Keyboard ripple. Choose Right, Down, Center out, Center in, Left or Up for Color wave. Forward and Reverse change only Color cycle. Adjust timing, saturation, count and accents where applicable. Move right or up for faster playback. Home and End select slowest and fastest.'
+        guard 'Use one renderer in preview and host output. Keep painted keys fixed during animated backgrounds and use a separate lighting lease. Starlight owns its sky, stars, fade time and count. Limit stars to the selected count (5 to 100) and available unpainted keys. Waiting stars count toward that limit. Offer Keyboard ripple for opt-in sessions on both PRO X TKL connections. Keep its independent background and 2 to 200 millisecond step editable when already selected. Preview the background only.'
+        duration 'Ordinary periods reach 20 seconds. Keep the short end at 100 ms. Starlight fades take 100 ms to 10 seconds. Use 100 ms steps except for single millisecond steps on Keyboard ripple. Preserve exact stored milliseconds until edited.'
+        result 'Store waveDirection separately from cycle order. Resolve previous shared direction values once when reading an older profile or backup. Center waves run horizontally in mirrored halves. Layer reactions and damage over the current frame. Reserve one star per tick, delay by less than five fade times, then fade in and out over the same duration. Sleep until a pending star starts when the quota is full and all stars are waiting. Stop the animation clock for a white zero-saturation spectrum, equal colors or a fully painted board. Update only while visible in the editor or active on the device.'
+        recovery 'Discard releases after a target, owner, effect or duration change. Restore the accepted readout on rejection. Clear one field or undo. Off darkens the board, suspends presses and retains paint.'
+      }
+    }
+    lightingSync = component 'Shared keyboard effect' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/LightingSync.qml' controls 'apps/crosspoint/src/Keyboard.qml'
+        membership 'apps/crosspoint/src/lightsync.cppm' edit 'apps/crosspoint/src/profileedits.cpp'
+        commands 'apps/crosspoint/src/batch_p.cppm' output 'apps/crosspoint/src/zone.cpp'
+        tests 'apps/crosspoint/tests/editor.cpp'
+        readiness 'apps/crosspoint/src/desk.cpp' capabilities 'apps/crosspoint/src/devices.cpp'
+        evidence ['source guard apps/crosspoint/src/profileedits.cpp@v1.17.c341df89243d6ba0.25ae45d64d49a4c8',
+                  'test guard apps/crosspoint/tests/editor.cpp@v1.5.02bc22389d91d804.64804563c069578a',
+                  'test result apps/crosspoint/tests/editor.cpp@v1.16.0f14e7e4becd0771.85712b21de2ea9f3',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::lightingGroup@3e3f3fd09d280a00']
+        interaction 'sync-keyboards' surface 'Effects → Sync and Profile settings → Changes'
+        guidance 'Keep the source, peer or lock issue visible beside Apply. Identify an unchanged group separately from an empty initial selection. Describe unlinking and replacement before saving.'
+        gesture 'Start from a keyboard, stage the other units by pointer or keyboard and apply. Keep saved membership distinct from pending additions and removals. Starting from another keyboard requires an explicit Replace group action. Change a shared setting on any member. Remove individual links or stop syncing.'
+        guard 'One group per profile. The source and new peers need confirmed lighting support. Require unlocked panels or matching locks to the edited profile. Never change a lock when sharing a background. Verify the source, profile, source lock, overrides and Defaults again. Share only Fixed, Off, Breathing, Color cycle, Color wave, Two colors and Scanner. Keep local brightness, paint, typing, device permissions and game overlays independent.'
+        result 'Store the current preset and its active parameters on each member in one undoable edit. Reuse the resident clock for synchronized motion. A batch preview names affected peers.'
+        recovery 'Keep the same units in order when one drops. Resume a pending link on its return or let the draft exclude that keyboard. Cancel discards the draft. Removing a member keeps its last preset. Inherit or choose an unsupported effect to unlink the edited unit. Unlink offline units in Changes. Remove a singleton automatically. Undo restores the previous group and values.'
+      }
+    }
+    visualizer = component 'Keyboard audio visualizer' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Visualizer.qml' renderer 'apps/crosspoint/src/visualizer.cpp' controls 'apps/crosspoint/src/Keyboard.qml'
+        evidence ['source result apps/crosspoint/src/visualizer.cpp#fn crosspoint::Visualizer::activeFields@a5e836858967be1e',
+                  'source result apps/crosspoint/src/spectrum.cpp#fn crosspoint::Spectrum::preview@0655d315bf90b6e1',
+                  'source guard apps/crosspoint/src/desk.cpp#fn Desk::previewPower@90e24855436ad5bd',
+                  'source guard apps/crosspoint/src/effects.cpp#fn crosspoint::lighting@52c70f46d93cd2c5',
+                  'test result apps/crosspoint/tests/sampler.cpp#fn SamplerTest::visualizerPreview@2ccefc92e06d0395',
+                  'source recovery apps/crosspoint/src/lightsync.cppm#fn crosspoint::lightsync::upgrade@6e9bc5574754a824',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::visualizerPanel@ec5cc4fa4799ba0a',
+                  'test result apps/crosspoint/tests/sampler.cpp#fn SamplerTest::visualizerLayout@b71cb86ac795c824',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::visualizerProfiles@d0e335a97cf5c4a8',
+                  'test recovery apps/crosspoint/tests/inspection.py#fn audio_colors@7176c9ce3f9dada1']
+        interaction 'edit-audio-lighting' surface 'Keyboard, Effects, Audio visualizer, Bars, Gain, EQ and Peak'
+        gesture 'Choose Fixed, Reactive or Gradient. Select Bars for a single color or Low and High for Reactive. Gradient follows the key columns. All modes share Base and optional Peak. Adjust smoothness, intensity, gain, bass, treble and threshold.'
+        guard 'Preview a fixed range of quiet and loud synthetic bands at every gain without requesting playback access. Route individual settings through lighting locks and profile inheritance. Resolve the physical layout before computing visibility for preview or output.'
+        result 'Show sample bars separately from output status. Follow applied fields and stored changes independently through the four tabs, mode choices and color targets. Use the physical layout for the band and gradient column beside Enter. Media keys span the two bands above 4 kHz. Brightness keeps the base color. Preserve painted keys and overlay typing and damage.'
+        recovery 'Restore each field independently or undo. Retain dormant palettes, manual gain and peak settings. Split only explicit legacy low colors into Fixed and Reactive on read. Version four preserves an independent reset across restart, batch edits and backup restore.'
+      }
+    }
+    monitor = component 'Desktop playback monitor' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/monitor.cpp' analysis 'apps/crosspoint/src/spectrum.cpp' owner 'apps/crosspoint/src/output.cpp' tests 'apps/crosspoint/tests/monitor.py'
+        evidence ['source guard apps/crosspoint/src/output.cpp#fn crosspoint::Output::Impl::syncMedia@e4c082d529866f7b',
+                  'source recovery apps/crosspoint/src/monitor.cpp#fn crosspoint::Monitor::Impl::select@31858b02919e3433',
+                  'test result apps/crosspoint/tests/monitor.py#fn test@2b65ec0c7a8f31d0']
+        interaction 'enable-audio-lighting' surface 'Allow audio, device consent, Revoke audio and playback status'
+        gesture 'Remember playback access for this keyboard independently of typing. Revoke audio leaves typing and lighting available. Use hardware revokes all three.'
+        guard 'Require an unlocked session and an authorized active keyboard. At least one unpainted key must have an enabled frequency band and a bar or peak color distinct from its background. Target only the current PipeWire output monitor. Keep playback access outside profile settings and backups. A device grant never extends one profile’s lighting request to a different profile.'
+        result 'Share one frequency analysis across eligible keyboards. A passive link waits for playback. Only arriving samples light active indicators. Send the editor the applied mode and field names without audio data. Keep only a short working window and levels in memory.'
+        recovery 'Clear levels and activity on source loss or 140 ms without samples. Release demand on lock, device loss, power saving, mapped game lighting, temporary animation playback or a profile change that hides all bars. Resume when eligible.'
+      }
+    }
+    sampler = component 'Screen regions and keyboard map' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/SamplerEditor.qml' geometry 'apps/crosspoint/src/SampleArea.qml' renderer 'apps/crosspoint/src/sampler.cpp'
+        window 'apps/crosspoint/src/LightingWindow.qml' session 'apps/crosspoint/src/Session.qml'
+        referenceSource 'apps/crosspoint/src/reference.cpp'
+        evidence ['source gesture apps/crosspoint/src/SamplerEditor.qml#fn SamplerEditor.capture@c2707cd508553ea0',
+                  'source guard apps/crosspoint/src/reference.cpp#fn Desk::requestStill@432e50a49d7384df',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::samplerPanel@691e992205caf1a7',
+                  'source gesture apps/crosspoint/src/SamplerEditor.qml#handler SamplerEditor.chooseFile.onAccepted@3f4efd1806a4d35e',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::samplerReference@b302534d8b6b478c',
+                  'test result apps/crosspoint/tests/screencast.cpp#fn ScreenCastTest::referenceAndRetry@9a6006c667739184',
+                  'test recovery apps/crosspoint/tests/screencast.cpp#fn ScreenCastTest::discardReference@ac21c9cccebccd74']
+        interaction 'edit-screen-sampler' surface 'Resizable Edit regions window from Screen sampler'
+        gesture 'Try a sample, a local PNG or JPEG, or Snapshot to choose one monitor in Plasma. Hover or focus a row to locate its region. Arrows move the selection and Shift with arrows resizes it. Paint keys, repeat to unlink or right-click to clear. Adjust boost and smoothing separately in Effects.'
+        editing 'Select, add, rename or drag a region. Delete or Backspace removes one region and unlinks its keys. Ctrl+Z and Ctrl+Shift+Z restore and redo the change with its selection. The name field owns those keys during text entry. Disable draft shortcuts during a drag, a paint stroke, a file choice or a pending exit decision.'
+        guard 'Keep one to sixteen named regions within the picture. Keep identifiers stable through edits. Start with a sample. Only an explicit Snapshot in a connected, unlocked session may request a single still. Check the opening keyboard, profile, inherited map and lock again before Apply. Keep unrelated edits.'
+        result 'Fit the image to the available area and keep normalized coordinates. Release the grant before showing a snapshot. Apply the region map as one profile edit. Keep every reference image out of the profile. Unassigned keys use the background. Fixed paint takes priority over sampled colors.'
+        recovery 'Escape cancels a pending snapshot. Failure preserves the last picture and draft. Drop stale replies and clear snapshots on lock, service loss, retirement and close. Undo a stroke or drag, restore the five keyboard regions or discard the draft. Review unsaved edits on close or quit. Keep conflicting drafts open for review.'
+      }
+    }
+    sharing = component 'Monitor sharing session' {
+      #perspective-ui #perspective-ux
+      description '''
+        **Sampled color**
+        Prime history with the first sample. Smooth three area averages with weights 3, 2 and 1 over 6 before increasing HSV saturation and value. Zero boost keeps the input. Apply profile brightness last. See colorBoost, smoothingBeforeBoost and staticColorControls in apps/crosspoint/tests/sampler.cpp.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/screencast.cpp' owner 'apps/crosspoint/src/output.cpp' tests 'apps/crosspoint/tests/screencast.py'
+        evidence ['source guard apps/crosspoint/src/output.cpp#fn crosspoint::Output::Impl::screenUnavailable@1fc37b2bd08f0080',
+                  'test recovery apps/crosspoint/tests/screencast.cpp#fn ScreenCastTest::sampleAndRevoke@c58ba3338456d36a']
+        interaction 'share-monitor' surface 'Share monitor, Plasma chooser, live status and Stop sharing'
+        gesture 'Apply lighting, then choose one monitor for the current keyboard. Stop sharing from any device page.'
+        guard 'Require an unlocked session and a visible sampler on the active keyboard. Disable Share monitor during game lighting. Discard pending unlock replies on a change of profile, keyboard attachment or permission. Bind a fresh portal grant to that stream only.'
+        result 'Sample at most ten times a second. Retain two raw colors and one displayed color for each visible region. Apply control and key changes immediately on still screens. Moved or newly visible regions use the background until fresh video arrives. For the live stream the editor receives status only. Mark regions, smoothing and boost from the sampling keyboard and applied settings independently of local edits.'
+        sampledColor 'apps/crosspoint/tests/sampler.cpp'
+        recovery 'Stop sharing and clear samples on game takeover, lock, profile switch, loss of visible regions, keyboard replacement, revocation or capture failure. Keep the map and ask for a new share when available.'
+      }
+    }
+    templates = component 'Built-in keyboard animations' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/animations.cpp' picker 'apps/crosspoint/src/Presets.qml' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'load-animation-template' surface 'Animations, My animations and Built-in'
+        gesture 'Select a built-in by name and palette. Load a copy into the editor.'
+        guard 'Keep built-in names independent of saved copies. Hide save, rename and delete in Built-in. Generate frames from keyboard geometry on demand.'
+        result 'Editable frames with their own speed, traversal and transitions. The original remains available after painting, saving or applying a copy.'
+        recovery 'Undo restores the previous draft. Cancel leaves the active lighting alone. Saved names can match built-in names.'
+      }
+    }
+    animations = component 'Keyframe editor and timeline' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/AnimationEditor.qml' timeline 'apps/crosspoint/src/AnimationTimeline.qml' preview 'apps/crosspoint/src/Board.qml' rendering 'apps/crosspoint/src/keyframes.cpp'
+        clock 'apps/crosspoint/src/PreviewClock.qml' controller 'apps/crosspoint/src/desk.cpp'
+        window 'apps/crosspoint/src/LightingWindow.qml' session 'apps/crosspoint/src/Session.qml'
+        playback 'apps/crosspoint/src/animationpreview.cpp' destination 'apps/crosspoint/src/output.cpp'
+        evidence ['source gesture apps/crosspoint/src/AnimationTimeline.qml#fn AnimationTimeline.aim@5db850eeab0e9dd7',
+                  'source gesture apps/crosspoint/src/AnimationEditor.qml#fn AnimationEditor.insert@d9b9740239e7d8dd',
+                  'source result apps/crosspoint/src/AnimationEditor.qml#fn AnimationEditor.commit@1947e5126df35fd4',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::animationFrameEdits@73cadef954c62766',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::animationPanel@1fec8aca9f713602',
+                  'source gesture apps/crosspoint/src/AnimationEditor.qml#fn AnimationEditor.play@ea339955b6971941',
+                  'source guard apps/crosspoint/src/controller.cpp#fn Controller::PreviewAnimation@492b0ed751fdc9bb',
+                  'source guard apps/crosspoint/src/animationpreview.cpp#fn crosspoint::AnimationPreview::install@8015d16143828c84',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::animationPlayback@d5341e85f889efab',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::animationTrial@19bad8a282c2af7f',
+                  'test recovery apps/crosspoint/tests/zone.cpp#fn ZoneTest::previewLighting@17fdbb6320f67c66',
+                  'test guard apps/crosspoint/tests/notifications.cpp#fn NotificationTest::animationChannel@c7b223e1d8cb2edd']
+        interaction 'compose-frames' surface 'Resizable Animation window with timeline and My animations'
+        scrolling 'Drag the thumb under the frame strip or scroll over a frame to pan without changing the selected frame. A frame drag at the edge scrolls toward the drop target. Escape cancels that drag and reveals the selection.'
+        availability 'During preview, identify Stop as the way back to editing for order, timing, transitions and paint tools. Return their individual descriptions when playback ends.'
+        composition 'New frame appends a five-tick cyan frame with a linear transition, independent of the brush. Duplicate and Paste insert after the selection. Fill frame replaces all key colors in the selected frame. Moving across identical frames follows the selection without adding an undo step.'
+        gesture 'Paint or select keys, drag a frame or its edge, scroll with the wheel and pick a transition. Step with Left and Right or jump with Home and End. Speed handles its own arrow keys. Space starts playback at the selected frame or stops on the displayed frame. Save a named copy or apply to the profile.'
+        editing 'Ctrl+C copies the current frame. Ctrl+V inserts it after the selection. Delete or Backspace removes one frame and selects its successor or the new last frame. Keep at least two. Ctrl+Z and Ctrl+Shift+Z undo and redo in the draft. Protect playback from deletion and yield to open menus, nested editors and gestures in progress.'
+        guard 'Bind the single window to the opening device and profile. Recheck ownership, inherited and current pattern on Apply. Check supported keys, curve, step count and speed. Two to 256 frames. Open the collection only on demand. Draft editing and playback never grant access or change a profile.'
+        preview 'Show the available destination before Play. Render locally and send the draft only to an eligible, already controlled keyboard. Keep the other members of a lighting group on their saved settings. Show Connecting until the first successful frame, then Screen + keyboard. Leave the drawing running on loss of the device. A fresh Play is needed after interruption.'
+        result 'Apply stores a self-contained lighting effect in one profile edit respecting locks. Save and Load use independent copies. Use monotonic elapsed time for the tray and preview. Start the profile at frame one. Keep the same timeline through brightness and paint edits. Fade with the same brightness rule as Echo. Hold and visually identical steps sleep until their boundary. Suppress covered previews and sample elapsed time on return. Fixed paint stays above the animation and typing reacts on top.'
+        recovery 'Escape cancels a drag, dismisses a menu or stops playback first. Restore the current lighting owner on Stop, minimize, editor exit, profile switch or lock. Do not restart a preview after a reconnect. Undo or redo edits. Confirm discard on close. Keep invalid data on disk until explicitly replaced. Reject stale preset writes. Preserve the draft after an unsuccessful profile save. Deletion leaves previously applied profiles unchanged.'
+      }
+    }
+    mixer = component 'Color mixer' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/ColorMixer.qml' palette 'apps/crosspoint/src/profiles.cpp'
+        swatches 'apps/crosspoint/src/ColorBank.qml' entry 'apps/crosspoint/src/HexField.qml'
+        evidence ['source gesture apps/crosspoint/src/ColorBank.qml@v1.16.286fbf684f58d6bf.47ae34c2bfb17ff2',
+                  'source guard apps/crosspoint/src/desk.cpp#fn Desk::setPaletteName@324c2376d62790c0',
+                  'source result apps/crosspoint/src/ColorMixer.qml#fn ColorMixer.applyColor@ac607df0b456dd78',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::checkMixerInput@eef16f62dcf9f0ce',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::mixerRecovery@4b834093eab269b1']
+        interaction 'mix-color' surface 'Keyboard palette, Mix RGB, preset palette and Used, Frame or Saved colors'
+        availability 'Keep validation or a changed target visible next to Apply color. Avoid a duplicate tooltip that covers the reason.'
+        preference 'The keyboard, mixer and animation brush share one palette selection. Choosing a preset replaces the offered swatches. It leaves painted keys, the brush and current frame alone. Session.paletteBlock explains unavailable settings at each selector. Desk.setPaletteName checks again before staging the edit. A failed save blocks palette changes until Retry.'
+        gesture 'Adjust channels, enter three or six hex digits, or sample a key. Alt-click on the board samples a design color. In animation Brush mode this loads the brush immediately. Choose a preset or browse the grid with arrows, Home and End. Enter or Space samples the focused swatch. Save or remove the draft color. Delete or drag outside to remove a saved swatch.'
+        guard 'Bind the original device, profile, field, lighting owner and selected keys. Require three or six hex digits or an integer channel from 0 to 255. An incomplete entry explains the range and disables Apply and the swatch action. Ignore frame sampling during playback. Count keys independently of brightness and transient effects. Preserve selection on sampling. Keep preset and in-use colors read-only. A saved color drag must finish outside the mixer.'
+        preview 'A valid entry immediately updates the preview and whether the swatch action saves or removes a color. Preserve the text being typed. Return or moving focus commits a valid channel to the draft. Leaving an invalid field restores its last accepted value.'
+        result 'Apply paints the original target in one edit, returns a brush or label color to its draft, or updates the device inactivity plan. Save swatch and palette selection update shared preferences independently. Two rows expose the original fourteen saved colors. Scroll to reach additional colors.'
+        recovery 'Cancel or Escape discards the draft and retains saved colors. Releasing on a different key cancels sampling. Keep the mixer open on rejection. An open mixer owns Retry save in the main editor or Animation window. Keep the close decision available on Close or Quit. Undo restores an applied profile color edit.'
+      }
+    }
+    typing = component 'Typing effects' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Typing.qml' display 'apps/crosspoint/src/Board.qml'
+        fields 'apps/crosspoint/src/typing.cppm' palette 'apps/crosspoint/src/profiles.cpp' upgrade 'apps/crosspoint/src/lightsync.cppm'
+        timing 'apps/crosspoint/src/EffectTime.qml'
+        evidence ['source guard apps/crosspoint/src/Typing.qml@v1.22.eedf8f03588839e2.8db2bf618bbefbd0',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::sharedTyping@6081162252ed1f94']
+        interaction 'preview-typing' surface 'Typing tab and illuminated key map'
+        gesture 'Select Echo or Ripple, adjust Background, Press and the fade or wave duration, then preview. Move the same speed control right to shorten the reaction. Keep the range at 200 ms to 10 seconds across edits and retain keyboard focus on a nudge. Selecting a reaction on an eligible keyboard requests both input and lighting for the owning profile.'
+        guard 'Use focused key codes only for preview. Ignore repeats, shortcuts and text entry. Each reaction inherits its own colors and duration. Check identity, service access and the lighting owner. A preview, a color change or an import never enables the listener. A stored effect or panel lock alone never grants access.'
+        result 'Keep both settings through Off and profile changes. A lighting lock selects the owner of both reactions. Background sync leaves them local. Starlight and keyboard Ripple display their own background controls. Otherwise each reaction rests on the base color until overridden. G HUB colors applies red and cyan to the visible pair. Use the same selected colors and timing for preview and resident output.'
+        status 'Report reactions only for the selected effect on the active output with confirmed listening. Distinguish a pending effect, a different active profile, a sleeping or missing keyboard, denied access, save failure and a locked session. When colors are working but the current reaction has lost input, show the interruption in both Typing and the output strip. Offer Retry without granting access. An absent report or a pause for sleep, power saving or screen lock does not establish an input failure.'
+        recovery 'Clear held previews on focus loss, tab change, Off, profile or device change. Read older profiles and backups by seeding only previously explicit fields into both reactions. Clear or undo individual values independently thereafter.'
+      }
+    }
+
+    effects -[communicatesWith]-> output 'Send only changed keys and commit each frame'
+    designs -[communicatesWith]-> local 'Read or save the selected collection separately'
+    designs -[communicatesWith]-> session 'Apply a single bank of settings to its current owner'
+    designs -[communicatesWith]-> templates 'Browse built-in animations'
+    patterns -[transitionsTo]-> visualizer 'Configure keyboard audio bars'
+    patterns -[transitionsTo]-> sampler 'Edit monitor regions'
+    patterns -[transitionsTo]-> animations 'Open the animation editor'
+    patterns -[communicatesWith]-> session 'Edit pattern settings'
+    patterns -[communicatesWith]-> effects 'Render the background'
+    lightingSync -[communicatesWith]-> roster 'Identify available keyboards'
+    lightingSync -[communicatesWith]-> session 'Apply a reversible change to one profile'
+    visualizer -[communicatesWith]-> session 'Change individual audio lighting settings'
+    visualizer -[communicatesWith]-> effects 'Render a synthetic preview'
+    visualizer -[communicatesWith]-> editor 'Grant or revoke playback access'
+    monitor -[communicatesWith]-> effects 'Feed frequency levels to authorized boards'
+    sampler -[communicatesWith]-> session 'Apply only the map to the reviewed keyboard and profile'
+    sampler -[communicatesWith]-> editor 'Choose or cancel a one-frame reference'
+    editor -[communicatesWith]-> sampler 'Return a picture or error for the current request'
+    sampler -[communicatesWith]-> effects 'Preview region colors from the current picture'
+    keyboard -[communicatesWith]-> editor 'Request live sharing from Effects'
+    sharing -[communicatesWith]-> effects 'Provide reduced RGB frames'
+    templates -[communicatesWith]-> animations 'Load independent draft frames'
+    animations -[communicatesWith]-> mixer 'Choose the brush color'
+    animations -[communicatesWith]-> designs 'Save a named copy or load a draft'
+    animations -[communicatesWith]-> effects 'Sample draft colors with profile paint'
+    animations -[communicatesWith]-> owner 'Temporarily preview on one eligible keyboard'
+    animations -[communicatesWith]-> session 'Apply the sequence as one lighting setting'
+    mixer -[communicatesWith]-> animations 'Apply one draft brush color'
+    mixer -[communicatesWith]-> session 'Commit a color edit'
+    mixer -[communicatesWith]-> local 'Save shared palette preferences'
+    macros -[communicatesWith]-> mixer 'Choose a macro label color'
+    mixer -[communicatesWith]-> macros 'Return the color to the macro draft'
+    typing -[communicatesWith]-> editor 'Request reactions for the selected profile and keyboard'
+    typing -[communicatesWith]-> session 'Edit effect settings'
+  }
+}
+
+views {
+  dynamic view crosspointPaint {
+    #perspective-ux
+    title 'Lighting, key sets and effects'
+    crosspoint.console -> crosspoint.keyboard 'Choose individual lamps, a group or By color'
+    crosspoint.keyboard -> crosspoint.session 'Read the design palette. Preview matching keys without replacing the current selection'
+    crosspoint.session -> crosspoint.keyboard 'Select the matching lamps on activation. Show Mixed for a selection spanning colors'
+    crosspoint.keyboard -> crosspoint.session 'Apply a swatch to those positions as one undoable edit'
+    crosspoint.keyboard -> crosspoint.mixer 'Alt-click a key to sample its design color for the current target'
+    crosspoint.mixer -> crosspoint.local 'Optionally save a swatch independently of applying the color'
+    crosspoint.mixer -> crosspoint.session 'On Apply, paint the original selection or field in one edit'
+    crosspoint.keyboard -> crosspoint.designs 'Save or apply local key highlights'
+    crosspoint.designs -> crosspoint.local 'Read saved copies once. Retry on failure or review a proposed change to the collection'
+    crosspoint.designs -> crosspoint.session 'Apply local highlights to the lighting owner. Clear selection only on success'
+    crosspoint.keyboard -> crosspoint.patterns 'Choose a background and speed, then adjust color saturation'
+    crosspoint.patterns -> crosspoint.session 'Store the effect fields independently'
+    crosspoint.patterns -> crosspoint.effects 'Preview unpainted keys'
+    crosspoint.effects -> crosspoint.output 'Send changed frames when enabled'
+  }
+  dynamic view crosspointLightingSync {
+    #perspective-ux
+    title 'Share one lighting preset without sharing input access'
+    crosspoint.keyboard -> crosspoint.lightingSync 'Open Sync on the selected effect'
+    crosspoint.lightingSync -> crosspoint.roster 'Hold rows by identity and check lighting support and profile locks'
+    crosspoint.lightingSync -> crosspoint.session 'Apply only if the profile and selection are still valid'
+    crosspoint.session -> crosspoint.local 'Save the active parameters and membership in one profile'
+    crosspoint.keyboard -> crosspoint.session 'Adjust a setting from any member'
+    crosspoint.session -> crosspoint.local 'Update that group together and retain a single undo record'
+    crosspoint.batch -> crosspoint.lightingSync 'Preview automation effects on linked peers'
+    crosspoint.owner -> crosspoint.output 'Reload authorized units on the active profile'
+    crosspoint.effects -> crosspoint.output 'Render from the shared clock with per-device masks and intensity'
+    crosspoint.keyboard -> crosspoint.lightingSync 'Remove a keyboard, keeping the last effect'
+    crosspoint.inspector -> crosspoint.session 'Unlink a missing keyboard from Changes'
+  }
+  dynamic view crosspointWave {
+    #perspective-ux
+    title 'Choose a Color wave direction on a per-key keyboard'
+    crosspoint.keyboard -> crosspoint.patterns 'Choose Effects and Color wave. Replace the cycle order key with the direction menu.'
+    crosspoint.patterns -> crosspoint.session 'Select Right, Down, Center out, Center in, Left or Up. Dismiss without changes to cancel.'
+    crosspoint.session -> crosspoint.local 'Resolve the Lighting lock. Save one override, mirroring it only to linked wave members.'
+    crosspoint.patterns -> crosspoint.effects 'Show travel across rows, columns or mirrored halves. Keep explicit paint.'
+    crosspoint.owner -> crosspoint.output 'Update only the active profile on authorized keyboards'
+    crosspoint.output -> crosspoint.keyboardZone 'Use an advertised wave slot only for an eligible plain preset with device effects enabled'
+    crosspoint.output -> crosspoint.effects 'Otherwise use the preview geometry and host clock, including for linked boards'
+    crosspoint.patterns -> crosspoint.session 'Inherit to clear one direction and detach from sync, or Undo to restore the previous values and links'
+  }
+  dynamic view crosspointDeviceEffects {
+    #perspective-ux #perspective-runtime
+    title 'Hand a plain effect to one lighting zone and recover after a flash'
+    crosspoint.keyboard -> crosspoint.patterns 'Choose a plain effect on the active profile'
+    crosspoint.patterns -> crosspoint.effects 'Compile the unpainted background'
+    crosspoint.owner -> crosspoint.output 'Resolve remembered lighting access and the session option'
+    crosspoint.output -> crosspoint.keyboardZone 'Check the unit, ownership, layout and physical zone table only'
+    crosspoint.keyboardZone -> crosspoint.output 'Confirm a device effect or keep rendering frames'
+    crosspoint.keyboard -> crosspoint.output 'Simulate damage'
+    crosspoint.output -> crosspoint.keyboardZone 'Seed static lighting from the current frame and commit its per-key colors once'
+    crosspoint.output -> crosspoint.keyboardZone 'Pack changed keys against acknowledged colors'
+    crosspoint.keyboardZone -> crosspoint.output 'Commit on frame end or stop and release on failure'
+    crosspoint.effects -> crosspoint.output 'End the flash and reevaluate the background'
+    crosspoint.output -> crosspoint.keyboardZone 'Restart the effect only if still eligible'
+    crosspoint.output -> crosspoint.keyboardZone 'After radio sleep verify retained control on the same unit or acquire from idle. Rebuild the complete baseline'
+    crosspoint.output -> crosspoint.keyboardZone 'After silence without a disconnect verify both ownership fields and the layout before redrawing the latest profile'
+    crosspoint.owner -> crosspoint.output 'Stop lighting or quit'
+    crosspoint.output -> crosspoint.keyboardZone 'Verify the unit and return control'
+  }
+  dynamic view crosspointKeyboardRipple {
+    #perspective-ux #perspective-runtime
+    title 'Run Ripple inside the keyboard while the desktop is unlocked'
+    crosspoint.keyboard -> crosspoint.patterns 'Select Keyboard ripple and edit its step and background'
+    crosspoint.patterns -> crosspoint.effects 'Preview the idle color and preserve existing paint'
+    crosspoint.output -> crosspoint.owner 'Request lock updates while a live keyboard uses device-local Ripple'
+    crosspoint.owner -> crosspoint.output 'Check lighting access and desktop lock independently'
+    crosspoint.output -> crosspoint.keyboardZone 'Check the saturation slot on the active USB or LIGHTSPEED connection'
+    crosspoint.keyboardZone -> crosspoint.output 'Run without a host key listener or show background only'
+    crosspoint.owner -> crosspoint.output 'Lock the desktop or lose the lock service'
+    crosspoint.output -> crosspoint.keyboardZone 'Return to the static background'
+    crosspoint.owner -> crosspoint.output 'Confirm unlock and check the current profile'
+    crosspoint.output -> crosspoint.keyboardZone 'Resume only if overlays and paint are absent'
+  }
+  dynamic view crosspointVisualizer {
+    #perspective-ux #perspective-runtime
+    title 'From synthetic audio preview to authorized playback lighting'
+    crosspoint.keyboard -> crosspoint.patterns 'Choose Audio visualizer'
+    crosspoint.patterns -> crosspoint.visualizer 'Edit bars, gain, EQ or peaks'
+    crosspoint.visualizer -> crosspoint.session 'Save only explicit changes and keep the two palettes independent'
+    crosspoint.visualizer -> crosspoint.effects 'Preview bars without accessing audio'
+    crosspoint.visualizer -> crosspoint.editor 'Enable playback for this keyboard while its lighting owner is active. Recheck the unit and profile when confirming'
+    crosspoint.editor -> crosspoint.owner 'Remember the separate device choice'
+    crosspoint.owner -> crosspoint.output 'Intersect playback access with active lighting, then check focus and lock'
+    crosspoint.output -> crosspoint.monitor 'Share one passive link to the current desktop output'
+    crosspoint.monitor -> crosspoint.effects 'Update the spectrum on unpainted keys'
+    crosspoint.effects -> crosspoint.output 'Overlay typing and retain bars and gain history across palette edits'
+    crosspoint.output -> crosspoint.monitor 'Suspend each keyboard during game colors or a temporary animation and resume on fresh audio'
+    crosspoint.output -> crosspoint.monitor 'Release when no keyboard has visible bars. Recheck on paint, filter, brightness or color changes.'
+  }
+  dynamic view crosspointSampler {
+    #perspective-ux
+    title 'Map monitor regions to keyboard lighting and share one monitor'
+    crosspoint.keyboard -> crosspoint.patterns 'Choose Screen sampler'
+    crosspoint.patterns -> crosspoint.sampler 'Open or raise the region editor for the original keyboard and profile'
+    crosspoint.sampler -> crosspoint.editor 'Optionally request a still or open a local picture'
+    crosspoint.editor -> crosspoint.sampler 'Release a snapshot grant, check the request and replace the picture only on success'
+    crosspoint.sampler -> crosspoint.effects 'Preview region colors without live sharing'
+    crosspoint.sampler -> crosspoint.session 'Recheck ownership and apply only the map or retain a conflicting draft'
+    crosspoint.patterns -> crosspoint.session 'Adjust and inherit boost and smoothing separately from the map'
+    crosspoint.keyboard -> crosspoint.editor 'Choose Share monitor in Effects for live lighting'
+    crosspoint.editor -> crosspoint.owner 'Request sharing from the attached editor'
+    crosspoint.owner -> crosspoint.output 'Recheck unlock, lighting permission, original profile and keyboard attachment'
+    crosspoint.output -> crosspoint.sharing 'Ask Plasma for a single monitor'
+    crosspoint.sharing -> crosspoint.effects 'Average each visible region, smooth raw samples if enabled, then apply color boost and brightness'
+    crosspoint.effects -> crosspoint.output 'Recalculate unchanged areas on edits without waiting for a new frame'
+    crosspoint.effects -> crosspoint.output 'Combine fixed keys, typing and damage'
+    crosspoint.output -> crosspoint.sharing 'Stop on game colors mapped to this keyboard, lock, attachment change or loss of demand'
+    crosspoint.output -> crosspoint.editor 'Show when game lighting owns the keyboard. Enable a fresh share on return'
+  }
+  dynamic view crosspointAnimation {
+    #perspective-ux
+    title 'Compose, preview and apply an animation'
+    crosspoint.keyboard -> crosspoint.patterns 'Open Effects'
+    crosspoint.patterns -> crosspoint.animations 'Open or raise one animation window with a private draft'
+    crosspoint.animations -> crosspoint.designs 'Open the animation library'
+    crosspoint.designs -> crosspoint.templates 'Choose Built-in to load a draft or make an independent saved copy'
+    crosspoint.templates -> crosspoint.animations 'Replace the draft with an editable copy'
+    crosspoint.animations -> crosspoint.mixer 'Mix a brush or Alt-click to sample a frame key for a selection'
+    crosspoint.mixer -> crosspoint.animations 'Apply the draft color to the brush and any selected keys'
+    crosspoint.animations -> crosspoint.effects 'Play from the selection with fixed paint and profile brightness'
+    crosspoint.animations -> crosspoint.owner 'Send one draft for the offered output and this Play request'
+    crosspoint.owner -> crosspoint.output 'Check the editor and managed keyboard before compiling'
+    crosspoint.output -> crosspoint.effects 'Sample on the existing lighting clock. Resume current settings on Stop'
+    crosspoint.output -> crosspoint.editor 'Identify the first successful frame or fall back to the drawing'
+    crosspoint.animations -> crosspoint.designs 'Save or retrieve a named copy'
+    crosspoint.designs -> crosspoint.local 'Validate and update only the animation collection'
+    crosspoint.animations -> crosspoint.session 'Recheck the original pattern and apply one undoable edit or review conflicts'
+    crosspoint.session -> crosspoint.local 'Write to the profile that owns lighting'
+    crosspoint.effects -> crosspoint.output 'Play the active animation on authorized devices'
+  }
+  dynamic view crosspointEffects {
+    #perspective-ux
+    title 'Damage, typing effects and mouse controls'
+    crosspoint.console -> crosspoint.mount 'Press flush, release and latch a selection'
+    crosspoint.keyboard -> crosspoint.editor 'Simulate damage with live lighting'
+    crosspoint.typing -> crosspoint.editor 'Select a reaction for this keyboard and profile'
+    crosspoint.editor -> crosspoint.owner 'Authenticate the attached editor'
+    crosspoint.owner -> crosspoint.output 'Validate the live unit and active settings'
+    crosspoint.output -> crosspoint.effects 'Select the matching inputs and update active colors while preserving held keys and compatible fades'
+    crosspoint.effects -> crosspoint.output 'Echo a key or media press on its own lamp and fade on release. Keep the brightness control at its background color'
+    crosspoint.mouse -> crosspoint.editor 'Confirm software control separately'
+    crosspoint.editor -> crosspoint.owner 'Forward the device selection'
+    crosspoint.owner -> crosspoint.output 'Use the selected mouse'
+    crosspoint.output -> crosspoint.software 'Apply rate and stage controls'
+    crosspoint.software -> crosspoint.output 'Return to onboard settings on Stop'
+  }
+}

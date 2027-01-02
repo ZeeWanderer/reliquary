@@ -1,0 +1,268 @@
+model {
+  extend crosspoint {
+    commands = data 'Built-in key groups' {
+      #perspective-data
+      metadata { source 'apps/crosspoint/src/profiles.cpp' }
+      description 'Movement, actions, shortcuts and numbers are unpainted selection groups. Game command colors require an explicit design.'
+    }
+    commandCatalog = component 'Game command catalog' {
+      #perspective-ui #perspective-ux #perspective-runtime #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/CommandBrowser.qml' editor 'apps/crosspoint/src/commandbrowser.cpp' reader 'apps/crosspoint/src/commandimport.cpp' storage 'apps/crosspoint/src/commandbook.cpp' test 'apps/crosspoint/tests/commandimport.cpp'
+        interaction 'attach-commands' surface 'Keys, Commands, Catalog and the local file chooser'
+        evidence ['source gesture apps/crosspoint/src/MatchField.qml#fn MatchField.browse@56a801fd4c3f5746',
+                  'source guard apps/crosspoint/src/commandbrowser.cpp#fn CommandBrowser::current@6737cbc0fa6a0047',
+                  'source result apps/crosspoint/src/commandbrowser.cpp#fn CommandBrowser::publish@a9d6aab71b1ec232',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::commandCatalog@510b34d6564fb2e9',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::catalogLists@adf3fbde60d8bd23',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::importPersistence@8a0d9e81038c3398']
+        search 'Ctrl+F focuses the catalog filter and selects the query. Keep focus there while browsing matches. A filtered-out choice cannot be applied. Escape cancels a detach and keeps the attached commands. Ctrl+W closes only the catalog. Closing during load discards pending results.'
+        lists 'Scroll titles and commands independently. Reveal the keyboard candidate even if the row starts off screen. Filtering starts the title list at the top. Choosing a different title stops wheel and flick motion and starts the preview on the first command, even when both titles have identical commands.'
+        labels 'Keep each imported name on a single line. Recognize one key per array element. Leave a joined chord written in a single element unbound for manual review.'
+        copy 'Mouse assignments and macros offer effective keyboard shortcuts in the edited profile, including custom commands. Show distinct chords separately and identify their keyboard in the hint. Omit unbound and detached entries. Copy the chosen chord independently of later edits.'
+        gesture 'Open a local applications.json or request the public catalog. Search by title or Steam ID. Review categories, colors, shortcuts and unbound keys. Use these commands or go back. Raising a visible catalog preserves the current review. A cancelled load preserves the shortcut search. Publishing a different catalog clears the old category and query.'
+        guard 'Require the same profile, primary application ID and original revision on apply. Keep registered event sources on their built-in commands. Choose explicitly among multiple matches. Loading alone grants no control.'
+        resident 'On a trusted editor publication, compare the active primary ID and catalog revision. Refresh matching outputs even if a pinned variant keeps the same name. Leave unrelated catalogs alone.'
+        result 'Publish one validated set before linking its revision to the application. Variants share the set. Edits remain local to a keyboard and profile. Assignments can send keypad and extended keys absent from the board. Light only present keys. Keep repeated or unsupported shortcuts unbound until remapped. Release the source catalog on close.'
+        recovery 'Cancel a read or retry a failed source. Reattach missing data or confirm Detach. Keep previous overrides dormant until the same fields return. Existing independent assignments keep their copied shortcuts. Close cancels browsing. Quit reviews unfinished tasks in other windows. Keeping the draft preserves the catalog query and selection.'
+      }
+    }
+    commandKeys = component 'Game command keys' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Commands.qml' colors 'apps/crosspoint/src/CommandColors.qml' palette 'apps/crosspoint/src/profiles.cpp' catalog 'apps/crosspoint/src/counterstrike.cpp' fields 'apps/crosspoint/src/Session.qml'
+        interaction 'match-command-keys' surface 'Keys, Commands, the shared keyboard and separate Key bindings and Colors tabs'
+        evidence ['source gesture apps/crosspoint/src/Commands.qml#fn Commands.showCategory@aa7a41df6059e134',
+                  'source guard apps/crosspoint/src/Session.qml#fn Session.commandColorField@f60c9c460ff8d772',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::commandKeys@ae0ba155e36e6000',
+                  'source recovery apps/crosspoint/src/Board.qml#fn Board.cancelRange@ccf8de1db9caaeed',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::keyMarquee@29ee1255f67350f5']
+        categories 'Open a color group by its stable field. Use the same membership for counts, change lamps and listed commands. Search within that group, or clear it to search all categories and add custom commands. Skip unbound or absent keys when navigating results for the physical board. Keep those commands available for remapping.'
+        gesture 'Search by name, category or shortcut. Select keys on the adjacent board. Use selected replaces one shortcut. Add command creates one outside a category. Selecting a command name returns to lighting with its keys highlighted. Open Colors to enable lighting and edit a category.'
+        guard 'Scope changes to the game and keyboard. Command lighting starts off. Keep selection separate from writing a shortcut. Disable sampling and right-click paint reset while choosing keys. Exclude round lights. Require no game connection and send no input.'
+        layout 'Reflow the board and list inside the current workspace without replacing either. Preserve the query, filter and selected keys while docking the inspector. Show shortcut changes on Key bindings and category colors and activity on Colors.'
+        result 'Colors follow current bindings. Explicit shortcuts win collisions with factory mappings. Hover shows the matching commands. CS2 warnings follow reload and weapon bindings. The 51 Dota commands are separate from four ability and six item lights.'
+        recovery 'Ctrl+F returns to search. Escape cancels a selection drag without leaving Commands. Release preserves the previous keys. With a search candidate, Escape clears the cursor first. A fresh Escape or Done returns to lighting and restores focus and paint access. Restore a color or binding, turn off the layer or remove a custom command.'
+      }
+    }
+    gameSources = component 'Native game integrations' {
+      #perspective-runtime #perspective-data
+      metadata {
+        source 'apps/crosspoint/src/gamestate.cppm' registry 'apps/crosspoint/src/gamestate.cpp'
+        counterStrike 'apps/crosspoint/src/cs_integration.cpp' dota 'apps/crosspoint/src/dota_integration.cpp'
+        test 'apps/crosspoint/tests/dota.cpp'
+        identity 'Register each Steam ID and saved link once. Require an exact decimal ID. Scope a profile, permissions, command catalog, install folder and decoder to that identity. Reject conflicting IDs, keys and unsafe relative paths.'
+        contract 'Supply defaults, shortcuts, category colors, field names, editors, sample scenes, a subscription and a decoder. Keep editor choices lazy. A source can reuse an existing report and renderer. Each new report type needs its own typed frame handling.'
+        lifecycle 'The owner selects an authorized link. Validate its token, source and timestamp before advancing the match. Keep the same listener and deadline across unrelated grants. Preserve the existing LED SDK path for other games.'
+        recovery 'Reject an unknown or malformed source. Keep the original two-field CS2 registration readable. Disconnect revokes first and removes only an unchanged owned file. Inspect saved link status independently from live activity.'
+      }
+    }
+    gameLights = component 'Game lighting' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/GameLighting.qml' consent 'apps/crosspoint/src/storage.cpp' discovery 'shared/steam/games.cpp'
+        interaction 'configure-game-lighting' surface 'Keys, Games, Setup, Colors, Health and either Ammo or Skills and Items'
+        evidence ['source guard apps/crosspoint/src/Session.qml#fn Session.feedStatus@5dd5c38307168496',
+                  'source result apps/crosspoint/src/GameLighting.qml@v1.15.eb7dadde729684cd.123f39ead613df46',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::gameStatusRouting@1aa5c64cbeeb0aed',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::preferences@510d320cf32c2135']
+        delivery 'A source can send events without painting this keyboard. Use the current profile and individual keyboard report for the activity light, screen sharing and animation preview. Wait for a new report on a profile change. During a connection show how to pause while preserving the link. Restore setup guidance while waiting for game events.'
+        samples 'The CS2 preview uses the same team keys, active weapon, health strip and timed warnings as live play. Bomb equipped follows slot 5. The planted animation needs a number pad. Preview a local reload blink with synthetic reports.'
+        gesture 'Choose a registered game. Create or open its profile. Preview events, change warnings, press or click a key for each Dota slot and clear individual overrides. Confirm Connect or Disconnect.'
+        guard 'Preview uses the local renderer. Never write game files from demo. Require a Steam install and a new filename under its configuration folder. Only Dota may create its integration subfolder.'
+        result 'Link a local endpoint for the next game launch. Show the Dota launch option. Keep profile edits, live keyboard consent and connection independent. Scope active and waiting messages to the selected game. Keep Connect visible while scrolling setup.'
+        recovery 'Disconnect even when the saved registration is malformed or the game has been uninstalled. Remove only an unchanged owned file. Explain conflicts and retain edits on failure.'
+      }
+    }
+    gameAccess = component 'Game lighting permissions' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/SettingsWindow.qml' changes 'apps/crosspoint/src/desk.cpp' policy 'apps/crosspoint/src/gamestate.cpp' routing 'apps/crosspoint/src/controller.cpp' runtime 'apps/crosspoint/src/output.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'choose-game-lighting-access' surface 'Settings → Games, Permissions in Keys → Games, and the Game lighting guide'
+        evidence ['source guard apps/crosspoint/src/controller.cpp#fn Controller::gameLink@452165dc8548890a',
+                  'source result apps/crosspoint/src/SettingsWindow.qml@v1.15.0a035a09ef85ad99.564ed9a63f9f5f76',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::gameAccess@be2c2f025a8d53b9']
+        ownership 'Variants share the primary application grant. Report a live SDK status only for the matching active application and current profile. A pause, failed save or revocation takes precedence over an earlier report.'
+        gesture 'Pause all game lighting, scroll through registered games and toggle each individually, pause all LED SDK clients or grant access for the edited game. Read whether a game is linked, blocked, waiting, unavailable or sending updates.'
+        guard 'Sample devices cannot change permissions. Finish connection changes first. Keep title choices visible while paused. Require both the overall switch and a title grant. SDK games also require Allow LED SDK. A missing SDK switch preserves prior choices. An invalid value pauses access.'
+        result 'Notify the tray after saving. Reevaluate the active title without resetting an unchanged profile, typing consent or mouse stages. Profile switching, previews and command colors still work. Expose only saved switches and link validity through profile inspection.'
+        recovery 'Turn game lighting back on to reuse permitted links. Wait for a new valid report. To remove a game file use Disconnect in Setup. Retry failed saves or discard pending edits.'
+      }
+    }
+    ledSetup = component 'LED SDK runtime check' {
+      #perspective-ui #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/LedSetup.qml' reader 'apps/crosspoint/src/ledcheck.cpp' dispatch 'apps/crosspoint/src/games.cpp' query 'apps/crosspoint/src/inspection.cpp' steam 'shared/steam/games.cpp' tests 'apps/crosspoint/tests/ledcheck.cpp'
+        interaction 'check-led-runtime' surface 'Settings → Games → Check setup or led_sdk_status for one saved game profile'
+        evidence ['test result apps/crosspoint/tests/editor.cpp#fn EditorTest::ledSetup@dfba8e7b751cc0af']
+        guidance 'A matching runtime leads to the first missing permission, then the same switching check as the game permission row. Require Follow games, the KWin listener and foreground match even with a pin. A pin to another primary title needs clearing. Use Apply lighting on the keyboard and focus the permitted game.'
+        gesture 'Check the primary Steam title in its own library. In Settings optionally choose a local Wine prefix containing system.reg. Return to Games or press Escape to leave.'
+        guard 'Require the edited game and its primary ID outside the dedicated game links. Skip samples. Never accept a caller path in automation. Read bounded machine registry and DLL headers within the prefix. Do not load code, start a process, save a path or change access.'
+        result 'Report 32-bit and 64-bit registrations, DLL architecture, overall lighting, Allow LED SDK and the game permission separately. Only incoming colors confirm a live connection. Allow inspection even while game lighting is paused.'
+        recovery 'Explain missing installations, absent or unreadable prefixes, external mappings and mismatches. Pick another prefix or retry. Discard pending results on leaving or changing targets.'
+      }
+    }
+    ledSdk = component 'Local LED SDK lighting' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        regional 'Preserve both backslash cells in a 21 by 6 SDK bitmap. Resolve the physical cell independently for each live keyboard. A named backslash action addresses both layouts. An update confined to the absent cell leaves that board’s sampler, visualizer and firmware effect alone.'
+        standby 'Automatic switches to CS2 or Dota 2 keep a permitted SDK client registered without painting. Native state and match expiry stay independent of SDK reconnects and grant changes. On a port conflict the match has priority. Refocus accepts fresh colors from the returning instance.'
+        composition 'Transparent bitmap pixels and excluded keys preserve prior overrides. Unclaimed keys keep animating. Opaque black turns a key off. Paint SDK keys above the animation and below typing and damage. A full board can suspend the hidden background. Keep screen and audio capture paused during game lighting.'
+        source 'apps/crosspoint/src/ledserver.cpp' protocol 'apps/crosspoint/src/ledwire.cpp' keys 'apps/crosspoint/src/scriptkeys.cppm' access 'apps/crosspoint/src/games.cpp' tests 'apps/crosspoint/tests/led.cpp'
+        interaction 'allow-sdk-lighting' surface 'Editing profile, Settings → Games, LED SDK and live keyboard'
+        batches 'Preserve earlier key colors between scan-code updates. Skip blank positions and absent keys on a tenkeyless layout. Restore the saved layer after a transient full-board flash.'
+        gesture 'Choose a game with a primary application ID. Enable Allow LED SDK, the title permission, Follow games and live keyboard lighting. Focus a title with a compatible runtime.'
+        pause 'Close the loopback listener and release colors on SDK pause. Keep only the last issued binding while eligible. Require a fresh batch on resume. Forget the binding on final revocation or keyboard loss even during a pause.'
+        guard 'Each game starts without permission. The shared SDK switch starts enabled. Require the exact primary foreground ID, master permission, enabled profile, unlocked session and live keyboard. A pinned sibling can replace the automatic variant only within the same authorized game. Alternate IDs cannot drive the SDK. Keep CS2 and Dota 2 on their native feeds. The client path cannot identify a trusted process. Local applications can supply colors while enabled.'
+        result 'With a permission, Follow games and an unlocked live keyboard, prepare the loopback listener before the game window appears. The most recent successful activation owns the session. Opening the editor holds the selected profile and suspends external lighting. Apply valid foreground batches of key, board or bitmap colors with profile brightness. Save and restore whole or individual overrides independently of the stored profile.'
+        recovery 'Discard a broken batch. Restore profile lighting on disconnect, focus loss, lock or revocation. Keep registration across focus changes, discard inactive updates and require fresh colors. Close the port on lock or when no grant remains. A returning runtime must supply the last issued instance and matching integration. Drop the binding on device loss or final revocation. Retry a busy port by refocusing. Changing or removing the primary ID clears permission. Leave prefix setup to the owner.'
+      }
+    }
+    feed = component 'Local game state receiver' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/feed.cpp' protocol 'apps/crosspoint/src/gsi.cpp' state 'apps/crosspoint/src/gamestate.cpp' counterStrike 'apps/crosspoint/src/counterstrike.cpp' dota 'apps/crosspoint/src/dota.cpp' slots 'apps/crosspoint/tests/dota.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'follow-game-events' surface 'Selected game connection and live keyboard'
+        gesture 'Focus CS2 or Dota 2 with Follow games enabled or pin its profile, with live lighting enabled'
+        guard 'Require an active, unpaused profile for a registered Steam game, permitted game lighting, a valid link, a live keyboard and an unlocked Plasma session. Bind only to loopback. Check request size, token, app, current player and time. Reject reports from before startup or the latest expiry. Malformed reports cannot replace the frame or renew its timer.'
+        result 'Run CS2 lights on the keyboard frame clock. Keep a continuing warning in phase and start its replacement at the first frame. Dota reports advance low health flashes and draw health and mana before ability and item slots. Compose transient effects last.'
+        dotaState 'Reject a spectator roster in any player, hero, abilities or items section. While picking a hero leave absent bars dark. Accept each percentage independently, including zero. An explicit death also sets health to zero. Only a reported health value or death can start a warning.'
+        counterStrikeEffects 'Chat takes priority over a win, low health and low ammo in that order. Pulse all lamps for a win or warning. Reload-only blinks on accepted reports. Otherwise light the bound gameplay controls and active slot over a dark field. A missing number pad gets no replacement animation.'
+        recovery 'Restore regular lighting after five seconds of silence. Resume on a valid report. On lock, revocation or last keyboard loss, release the port and clear the match. Resume saved playback when eligible. Screen capture needs a new share. Reconnect for a busy port.'
+      }
+    }
+
+    commands -[communicatesWith]-> gameSources 'Resolve the built-in catalog before considering an imported revision'
+    commandCatalog -[communicatesWith]-> local 'Save only the chosen commands and update the application link'
+    commandCatalog -[communicatesWith]-> commandKeys 'Refresh labels, defaults and colors'
+    commandKeys -[communicatesWith]-> commandCatalog 'Choose a catalog for this game'
+    commandKeys -[communicatesWith]-> assignments 'Copy an available shortcut when explicitly assigned'
+    commandKeys -[communicatesWith]-> mixer 'Adjust a category color'
+    commandKeys -[communicatesWith]-> session 'Select keys or change lighting bindings and colors'
+    gameLights -[communicatesWith]-> gameSources 'List games, preview scenes and fields by registered identity'
+    gameLights -[communicatesWith]-> games 'Open or create the registered game profile'
+    gameLights -[communicatesWith]-> session 'Store per-device options'
+    gameLights -[communicatesWith]-> effects 'Preview a synthetic match'
+    gameLights -[communicatesWith]-> local 'Register or revoke game link'
+    gameLights -[communicatesWith]-> settings 'Open Permissions in the same Settings window'
+    gameAccess -[communicatesWith]-> gameSources 'List the independent native grants'
+    gameAccess -[communicatesWith]-> ledSetup 'Check files independently of lighting access'
+    gameAccess -[communicatesWith]-> local 'Save independent game and master lighting switches'
+    ledSetup -[communicatesWith]-> gameAccess 'Return without changing any permission'
+    ledSdk -[communicatesWith]-> feed 'Publish changed key overrides or clear them'
+    feed -[communicatesWith]-> gameSources 'Validate each message and decode a typed report'
+    feed -[communicatesWith]-> ledSdk 'Register clients early and gate colors on exact focus'
+    feed -[communicatesWith]-> output 'Report changed lamp inputs or expiry'
+  }
+}
+
+views {
+  dynamic view crosspointIntegrationAccess {
+    #perspective-ux
+    title 'Pause game lighting while keeping installed connections'
+    crosspoint.gameLights -> crosspoint.settings 'Open Permissions'
+    crosspoint.settings -> crosspoint.gameAccess 'Choose all game lighting, all SDK clients or one linked title'
+    crosspoint.gameAccess -> crosspoint.gameSources 'Discover native permissions by Steam ID. Keep SDK grants separate'
+    crosspoint.gameAccess -> crosspoint.local 'Save independent choices'
+    crosspoint.editor -> crosspoint.owner 'Identify the committed revision and changed fields. Recheck before applying access'
+    crosspoint.owner -> crosspoint.local 'Check title, variant, saved link and applicable switches'
+    crosspoint.owner -> crosspoint.output 'Update just the receiver for an unchanged profile'
+    crosspoint.output -> crosspoint.feed 'Listen only with a live keyboard and unlocked session'
+    crosspoint.feed -> crosspoint.output 'Report a valid update or expire after five seconds'
+    crosspoint.output -> crosspoint.owner 'Report waiting, failure or receiving'
+    crosspoint.owner -> crosspoint.editor 'Publish the active source and status'
+    crosspoint.editor -> crosspoint.gameAccess 'Match source, profile and current grant before showing incoming events'
+    crosspoint.output -> crosspoint.feed 'Close and forget events on revocation, lock or keyboard loss'
+    crosspoint.output -> crosspoint.effects 'Restore profile lighting and eligible audio without restarting screen capture'
+  }
+  dynamic view crosspointLedSetup {
+    #perspective-ux
+    title 'Check a game runtime before enabling lighting'
+    crosspoint.settings -> crosspoint.gameAccess 'Choose Games while editing an eligible game'
+    crosspoint.gameAccess -> crosspoint.ledSetup 'Check setup even when lighting is off'
+    crosspoint.ledSetup -> reliquary.jobs.scope 'Resolve the Steam library or choose a local prefix'
+    reliquary.jobs.inbox -> crosspoint.ledSetup 'Show the two registrations and matching DLL headers or explain missing evidence'
+    crosspoint.ledSetup -> reliquary.jobs.scope 'Retry Steam or check another prefix'
+    reliquary.jobs.inbox -> crosspoint.ledSetup 'Accept only the current request'
+    crosspoint.ledSetup -> crosspoint.gameAccess 'Back or Escape cancels outstanding work'
+    crosspoint.server -> crosspoint.inspection 'Alternatively request led_sdk_status for a profile'
+    crosspoint.inspection -> crosspoint.ledSetup 'Check only the saved primary Steam ID and return codes without paths'
+  }
+  dynamic view crosspointLedSdk {
+    #perspective-ux #perspective-runtime
+    title 'Allow keyboard colors from a local LED SDK client for a focused game'
+    crosspoint.settings -> crosspoint.gameAccess 'Identify the edited game and disclose local access'
+    crosspoint.gameAccess -> crosspoint.local 'Remember the primary ID with no executable path'
+    crosspoint.gameAccess -> crosspoint.session 'Match the edited and active games by primary ID, including sibling variants'
+    crosspoint.owner -> crosspoint.local 'Check master switch, grant, pause and the automatic or pinned variant of this game'
+    crosspoint.owner -> crosspoint.output 'Select standby or output for an exact foreground match. Editing retains the profile and suspends output'
+    crosspoint.output -> crosspoint.feed 'Check the live keyboard and screen lock'
+    crosspoint.feed -> crosspoint.ledSdk 'Prepare loopback 9010 before first game focus'
+    crosspoint.ledSdk -> crosspoint.ledSdk 'Apply bitmap and global colors in order. Include the control lamps in a whole-board color and restore. A keyboard bitmap leaves them intact'
+    crosspoint.ledSdk -> crosspoint.feed 'Publish one validated batch or clear on disconnect'
+    crosspoint.feed -> crosspoint.output 'Report incoming updates for the session. Check each layout before transferring control of its lamps or disabling Share Monitor'
+    crosspoint.output -> crosspoint.effects 'Render SDK keys at profile brightness. Skip transparent and excluded pixels. Keep uncovered keys animated'
+    crosspoint.output -> crosspoint.feed 'On automatic switch to CS2 or Dota 2, retain SDK registration and paint only the native feed'
+    crosspoint.output -> crosspoint.feed 'Recheck on blur, lock, keyboard loss or revocation'
+    crosspoint.feed -> crosspoint.ledSdk 'Clear layers on blur. Release the listener on lock or final revocation'
+    crosspoint.gameAccess -> crosspoint.feed 'Pause just the SDK listener while native events continue'
+    crosspoint.ledSdk -> crosspoint.feed 'After unlock or resume accept fresh colors with a valid returning instance'
+    crosspoint.output -> crosspoint.effects 'Resume profile output'
+  }
+  dynamic view crosspointCommandCatalog {
+    #perspective-ux #perspective-data
+    title 'Review and attach game commands to one application'
+    crosspoint.keyboard -> crosspoint.commandKeys 'Open Commands on a game profile'
+    crosspoint.commandKeys -> crosspoint.commandCatalog 'Open the catalog window'
+    crosspoint.commandCatalog -> reliquary.jobs.scope 'Choose a file or request the public catalog'
+    reliquary.jobs.inbox -> crosspoint.commandCatalog 'Present candidate titles or a recoverable error'
+    crosspoint.commandCatalog -> crosspoint.choices 'Browse matches by pointer or keyboard. Do not apply a hidden choice'
+    crosspoint.choices -> crosspoint.commandCatalog 'Select a visible title for review. Explain unbound or malformed chords'
+    crosspoint.commandCatalog -> reliquary.jobs.scope 'Save the approved set'
+    reliquary.jobs.inbox -> crosspoint.commandCatalog 'Recheck the current game before publishing'
+    crosspoint.commandCatalog -> crosspoint.local 'Attach or detach the revision for all variants'
+    crosspoint.editor -> crosspoint.owner 'Publish the saved catalog choice once'
+    crosspoint.owner -> crosspoint.output 'Refresh when the active command source changes'
+    crosspoint.commandCatalog -> crosspoint.commandKeys 'Return to Commands and refresh labels'
+    crosspoint.commandKeys -> crosspoint.choices 'Scope to one exact category or search all. Distinguish highlighting from selection'
+    crosspoint.choices -> crosspoint.commandKeys 'Select the visible physical keys without rewriting the command'
+    crosspoint.commandKeys -> crosspoint.session 'Optionally change bindings or enable category lighting'
+    crosspoint.commandKeys -> crosspoint.assignments 'Offer whole supported chords, including output-only keys'
+    crosspoint.assignments -> crosspoint.mouse 'Copy a chosen keyboard shortcut to a mouse control or macro'
+    crosspoint.assignments -> crosspoint.session 'Store the chosen chord independently on explicit assignment'
+    crosspoint.output -> crosspoint.local 'Read the active set only when command lighting is enabled'
+    crosspoint.inspection -> crosspoint.local 'Resolve IDs and labels for an explicit profile query'
+  }
+  dynamic view crosspointGame {
+    #perspective-ux #perspective-runtime
+    title 'CS2 and Dota 2 lighting, activation and recovery'
+    crosspoint.keyboard -> crosspoint.commandKeys 'Match a game action to the selected keys'
+    crosspoint.commandKeys -> crosspoint.mixer 'Choose a category color'
+    crosspoint.commandKeys -> crosspoint.session 'Enable command lighting for this game'
+    crosspoint.session -> crosspoint.commands 'Resolve shortcuts and explicit paint'
+    crosspoint.keyboard -> crosspoint.gameLights 'Choose a game'
+    crosspoint.gameLights -> crosspoint.gameSources 'Resolve its profile, setup, command catalog, scenes and option pages'
+    crosspoint.gameLights -> crosspoint.games 'Create or select the matching Steam profile'
+    crosspoint.gameLights -> crosspoint.effects 'Preview a game event'
+    crosspoint.gameLights -> crosspoint.session 'Edit colors, warnings and slot lights'
+    crosspoint.indicators -> crosspoint.gameLights 'Show delivery on this keyboard separately from updates to the current game. Mark local edits on each settings tab'
+    crosspoint.gameLights -> crosspoint.gameLights 'Review the selected game at a separate confirmation target. Changing the source or profile cancels review'
+    crosspoint.gameLights -> crosspoint.local 'Confirm Connect or Disconnect. A damaged link can be removed while preserving the game file'
+    crosspoint.editor -> crosspoint.owner 'Notify the session'
+    crosspoint.owner -> crosspoint.gameSources 'Select the registered decoder from the primary identity'
+    crosspoint.owner -> crosspoint.output 'Resolve active profile and enabled keyboard'
+    crosspoint.output -> crosspoint.feed 'Start loopback listener while eligible'
+    crosspoint.feed -> crosspoint.gameSources 'Reject wrong source, stale timestamp and invalid token before decoding'
+    crosspoint.feed -> crosspoint.output 'Require a current local player and a fresh report. Reject spectator rosters. Update only on change, leaving missing Dota bars dark'
+    crosspoint.output -> crosspoint.effects 'Compose the match with typing and damage. Use the next visible frame deadline for timed warnings'
+    crosspoint.feed -> crosspoint.output 'Resume regular lighting after five seconds of silence. Resume game colors only on a fresh report'
+    crosspoint.output -> crosspoint.feed 'Close when inactive or disconnected'
+  }
+}

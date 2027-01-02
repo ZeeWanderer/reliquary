@@ -1,0 +1,266 @@
+model {
+  extend sourcegitRoutes {
+    g08 = component '08 · Snapshot files, history and blame' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      revisionTree = component 'Snapshot navigation' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.files', 'requireIncoming composition']
+          interaction 'revisionTree'
+          surface 'Revision tree'
+          gesture 'Click'
+          result 'Inspect a file at revision'
+          review 'Verified'
+          finding 'Detach Files and keep its tree at the original commit while the source tab moves.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RevisionFiles.axaml#L115'
+        }
+      }
+      saveBlob = component 'Save revision file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.files', 'requireIncoming composition']
+          interaction 'saveBlob'
+          surface 'Snapshot menu'
+          gesture 'Click'
+          result 'Export original bytes'
+          review 'Verified'
+          finding 'Export empty and binary blobs through the revision dialog and compare their bytes.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RevisionFileTreeView.axaml.cs#L589'
+          inspected 'apps/refspec/src/Revision.qml'
+        }
+      }
+      fileHistory = component 'File history' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.files', 'requireIncoming composition']
+          interaction 'fileHistory'
+          surface 'File menu'
+          gesture 'Click'
+          result 'Follow path revisions'
+          review 'Verified'
+          finding 'Follow a rename from the selected file, open its old path and return to the original commit.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RevisionFileTreeView.axaml.cs#L633'
+        }
+      }
+      blame = component 'Blame' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.files', 'requireIncoming composition']
+          interaction 'blame'
+          surface 'File menu'
+          gesture 'Click'
+          result 'Show line authorship'
+          review 'Verified'
+          finding 'Open blame from the finder. Earlier shows older content and Back restores the selected revision.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RevisionFileTreeView.axaml.cs#L643'
+        }
+      }
+      previousBlame = component 'Previous blame' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.files', 'requireIncoming composition']
+          interaction 'previousBlame'
+          surface 'Blame line'
+          gesture 'Click'
+          result 'Traverse previous revision'
+          review 'Verified'
+          finding 'Earlier follows the selected line to the preceding content. Back restores the original revision.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Blame.axaml#L153'
+          inspected 'apps/refspec/src/Revision.qml'
+        }
+      }
+      revisionRestore = component 'Restore revision path' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.files', 'requireIncoming composition']
+          interaction 'revisionRestore'
+          surface 'Revision file menu'
+          gesture 'Click'
+          result 'Write historical file to checkout'
+          review 'Verified'
+          finding 'An intervening edit invalidates the confirmation. A fresh review restores exact bytes and leaves the index unchanged.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RevisionFileTreeView.axaml.cs#L658'
+          inspected 'apps/refspec/src/Revision.qml'
+        }
+      }
+      readExternal = component 'System viewer' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.files', 'requireIncoming composition']
+          interaction 'readExternal'
+          surface 'Revision file menu'
+          gesture 'Click'
+          result 'Open historical file in system viewer'
+          review 'Verified'
+          finding 'The file handler receives a read-only temporary document whose bytes match the selected blob.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RevisionFileTreeView.axaml.cs#L555'
+          inspected 'apps/refspec/src/Revision.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g08 = component '08 · Snapshot files, history and blame' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      revisionTree = component 'Snapshot navigation' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'revisionTree'
+          surface 'Revision browser'
+          gesture 'Click'
+          result 'Inspect a file at revision'
+          implementation 'apps/refspec/src/Revision.qml'
+          evidence ['source surface apps/refspec/src/Revision.qml#L88-L93@9eb5629e41de5571', 'test result apps/refspec/tests/interactions.cpp#L1744-L1753@e48195af7b10f715']
+        }
+      }
+      fileHistory = component 'File history' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'fileHistory'
+          surface 'Path search'
+          gesture 'Click'
+          result 'Follow path revisions'
+          implementation 'apps/refspec/src/Revision.qml'
+          evidence ['source surface apps/refspec/src/Revision.qml#L178-L183@0555adc14be80157', 'test result apps/refspec/tests/interactions.cpp#L1721-L1730@fd97634dfdfe2d9f']
+        }
+      }
+      blame = component 'Blame' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'blame'
+          surface 'Revision browser'
+          gesture 'Click'
+          result 'Show line authorship'
+          implementation 'apps/refspec/src/Revision.qml'
+          evidence ['source surface apps/refspec/src/Revision.qml#L163-L168@39ef97efcd5d9a45', 'test result apps/refspec/tests/workspace.cpp#L1754-L1765@551444cd723262cb', 'test result apps/refspec/tests/interactions.cpp#L2360-L2366@681100aed7cf990b']
+        }
+      }
+      readExternal = component 'System viewer' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'readExternal'
+          surface 'Revision file menu'
+          gesture 'Click'
+          result 'Open historical file in system viewer'
+          implementation 'apps/refspec/src/Revision.qml'
+          evidence ['source surface apps/refspec/src/Revision.qml#L132-L132@9602bb6e19dd2a39', 'test result apps/refspec/tests/workspace.cpp#L1749-L1754@8d50e70bb575764e']
+        }
+      }
+      revisionRestore = component 'Restore revision path' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'revisionRestore'
+          surface 'Revision file menu'
+          gesture 'Click'
+          result 'Write historical file to checkout'
+          implementation 'apps/refspec/src/Revision.qml'
+          evidence ['source surface apps/refspec/src/Revision.qml#L133-L136@0cd5ef39d7ac46ec', 'test result apps/refspec/tests/workspace.cpp#L1766-L1777@88bd95b2c20b394a']
+        }
+      }
+      saveBlob = component 'Save revision file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'saveBlob'
+          surface 'Snapshot menu'
+          gesture 'Click'
+          result 'Export original bytes'
+          implementation 'apps/refspec/src/Revision.qml'
+          evidence ['source surface apps/refspec/src/Revision.qml#L130-L135@a7dda56af1b9f2d2', 'test result apps/refspec/tests/interactions.cpp#L2311-L2319@c52ea2cec446674a', 'test result apps/refspec/tests/workspace.cpp#L1737-L1745@a363bc88a31e8445']
+        }
+      }
+      previousBlame = component 'Previous blame' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'previousBlame'
+          surface 'File blame'
+          gesture 'Click'
+          result 'Traverse previous revision'
+          implementation 'apps/refspec/src/Revision.qml'
+          evidence ['source surface apps/refspec/src/Revision.qml#L165-L172@d0a2383a47d8c821', 'test result apps/refspec/tests/workspace.cpp#L1758-L1765@738e09a96d505fa6']
+        }
+      }
+    }
+  }
+
+  sourcegit.files -[contains]-> sourcegitRoutes.g08.revisionTree 'Offer Snapshot navigation'
+  sourcegitRoutes.g08.revisionTree -[implementedBy]-> sourcegit.files 'Handle Snapshot navigation'
+  sourcegit.files -[contains]-> sourcegitRoutes.g08.saveBlob 'Offer Save revision file'
+  sourcegitRoutes.g08.saveBlob -[implementedBy]-> sourcegit.files 'Handle Save revision file'
+  sourcegit.files -[contains]-> sourcegitRoutes.g08.fileHistory 'Offer File history'
+  sourcegitRoutes.g08.fileHistory -[implementedBy]-> sourcegit.files 'Handle File history'
+  sourcegit.files -[contains]-> sourcegitRoutes.g08.blame 'Offer Blame'
+  sourcegitRoutes.g08.blame -[implementedBy]-> sourcegit.files 'Handle Blame'
+  sourcegit.files -[contains]-> sourcegitRoutes.g08.previousBlame 'Offer Previous blame'
+  sourcegitRoutes.g08.previousBlame -[implementedBy]-> sourcegit.files 'Handle Previous blame'
+  sourcegit.files -[contains]-> sourcegitRoutes.g08.revisionRestore 'Offer Restore revision path'
+  sourcegitRoutes.g08.revisionRestore -[implementedBy]-> sourcegit.files 'Handle Restore revision path'
+  sourcegit.files -[contains]-> sourcegitRoutes.g08.readExternal 'Offer System viewer'
+  sourcegitRoutes.g08.readExternal -[implementedBy]-> sourcegit.files 'Handle System viewer'
+  refspecRoutes.g08.revisionTree -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g08.revisionTree 'Offer Snapshot navigation'
+  refspecRoutes.g08.revisionTree -[implementedBy]-> refspecApp.dashboard 'Handle Snapshot navigation'
+  sourcegitRoutes.g08.revisionTree -[correspondsTo]-> refspecRoutes.g08.revisionTree 'Snapshot navigation'
+  refspecRoutes.g08.fileHistory -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g08.fileHistory 'Offer File history'
+  refspecRoutes.g08.fileHistory -[implementedBy]-> refspecApp.dashboard 'Handle File history'
+  sourcegitRoutes.g08.fileHistory -[correspondsTo]-> refspecRoutes.g08.fileHistory 'File history'
+  refspecRoutes.g08.blame -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g08.blame -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g08.blame 'Offer Blame'
+  refspecRoutes.g08.blame -[implementedBy]-> refspecApp.dashboard 'Handle Blame'
+  sourcegitRoutes.g08.blame -[correspondsTo]-> refspecRoutes.g08.blame 'Blame'
+  refspecRoutes.g08.readExternal -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g08.readExternal 'Offer System viewer'
+  refspecRoutes.g08.readExternal -[implementedBy]-> refspecApp.dashboard 'Handle System viewer'
+  sourcegitRoutes.g08.readExternal -[correspondsTo]-> refspecRoutes.g08.readExternal 'System viewer'
+  refspecRoutes.g08.revisionRestore -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g08.revisionRestore 'Offer Restore revision path'
+  refspecRoutes.g08.revisionRestore -[implementedBy]-> refspecApp.dashboard 'Handle Restore revision path'
+  sourcegitRoutes.g08.revisionRestore -[correspondsTo]-> refspecRoutes.g08.revisionRestore 'Restore revision path'
+  refspecRoutes.g08.saveBlob -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g08.saveBlob -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g08.saveBlob 'Offer Save revision file'
+  refspecRoutes.g08.saveBlob -[implementedBy]-> refspecApp.dashboard 'Handle Save revision file'
+  sourcegitRoutes.g08.saveBlob -[correspondsTo]-> refspecRoutes.g08.saveBlob 'Save revision file'
+  refspecRoutes.g08.previousBlame -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g08.previousBlame 'Offer Previous blame'
+  refspecRoutes.g08.previousBlame -[implementedBy]-> refspecApp.dashboard 'Handle Previous blame'
+  sourcegitRoutes.g08.previousBlame -[correspondsTo]-> refspecRoutes.g08.previousBlame 'Previous blame'
+
+  sourcegitRoutes.g08 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g08 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g08 -[correspondsTo]-> refspecRoutes.g08 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes08 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Snapshot files, history and blame'
+    include sourcegit.files, sourcegitRoutes.g08.*, refspecApp.dashboard,
+      refspecRoutes.g08.*
+    autoLayout LeftRight
+  }
+}

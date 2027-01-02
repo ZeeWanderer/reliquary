@@ -1,0 +1,330 @@
+model {
+  extend sourcegitRoutes {
+    g15 = component '15 · Integration and rewrite dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      merge = component 'Merge into current' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.rewrite', 'requireIncoming composition']
+          interaction 'merge'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Merge selected head'
+          review 'Verified'
+          finding 'Force a merge commit with a custom message and verify both parents. Squash changes the index without moving the tip.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1868'
+        }
+      }
+      rebase = component 'Rebase' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.rewrite', 'requireIncoming composition']
+          interaction 'rebase'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Replay onto selection'
+          review 'Verified'
+          finding 'Check a clean replay and retained draft. Abort a conflict and retry with a staged resolution.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1151'
+        }
+      }
+      interactive = component 'Interactive rebase' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.rewrite', 'requireIncoming composition']
+          interaction 'interactive'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Edit replay order and actions'
+          review 'Verified'
+          finding 'Reject a command outside the supported edit language. An ordered list of reviewed commits replays in the chosen order.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1266'
+          inspected 'apps/refspec/src/ActionSheet.qml'
+        }
+      }
+      pick = component 'Cherry-pick' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.rewrite', 'requireIncoming composition']
+          interaction 'pick'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Apply revision'
+          review 'Verified'
+          finding 'Pick dependent commits oldest first. Resume a middle conflict and inspect the final three subjects.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1213'
+        }
+      }
+      revert = component 'Revert' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.rewrite', 'requireIncoming composition']
+          interaction 'revert'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Reverse revision'
+          review 'Verified'
+          finding 'Undo the selected commits newest first. Revert a merge relative to an explicit parent.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1223'
+        }
+      }
+      reset = component 'Reset branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.rewrite', 'requireIncoming composition']
+          interaction 'reset'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Move checked-out branch'
+          review 'Verified'
+          finding 'The second review guards file loss. A new edit blocks reset and preserves the distinct staged version.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1137'
+        }
+      }
+      resetOther = component 'Move another branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.rewrite', 'requireIncoming composition']
+          interaction 'resetOther'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Move ref without checkout'
+          review 'Verified'
+          finding 'Preview and move a non-current branch to a chosen target without changing the active index.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L940'
+          inspected 'apps/refspec/src/ActionSheet.qml'
+        }
+      }
+      reword = component 'Reword commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.rewrite', 'requireIncoming composition']
+          interaction 'reword'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Rewrite one message'
+          review 'Verified'
+          finding 'Rewrite the pointed message on a linear series and keep the later message intact.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1266'
+          inspected 'apps/refspec/src/HistoryActions.js'
+        }
+      }
+      dropCommit = component 'Drop commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.rewrite', 'requireIncoming composition']
+          interaction 'dropCommit'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Remove one revision from a sequence'
+          review 'Verified'
+          finding 'Escape preserves the tip. Confirmation drops the selected commit and retains its predecessor.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1302'
+          inspected 'apps/refspec/src/HistoryActions.js'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g15 = component '15 · Integration and rewrite dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      merge = component 'Merge into current' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'merge'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Merge selected head'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L448-L460@0b75a0b073903f55', 'test result apps/refspec/tests/interactions.cpp#L1884-L1890@a36c55250c11affc', 'test result apps/refspec/tests/interactions.cpp#L1899-L1902@fe93efeb2617d219']
+        }
+      }
+      rebase = component 'Rebase' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'rebase'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Replay onto selection'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L448-L460@0b75a0b073903f55', 'test result apps/refspec/tests/interactions.cpp#L2395-L2424@a0335068313bbd65']
+        }
+      }
+      pick = component 'Cherry-pick' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'pick'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Apply selected revisions oldest first'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L442-L447@f6defee453f474e0', 'test result apps/refspec/tests/interactions.cpp#L1871-L1881@9bb297ff1430dfb6', 'test result apps/refspec/tests/interactions.cpp#L2425-L2442@4a52ccaf90f30ea0']
+        }
+      }
+      revert = component 'Revert' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'revert'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Reverse selected revisions newest first'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L442-L447@f6defee453f474e0', 'test result apps/refspec/tests/interactions.cpp#L1882-L1891@2766100135c54902']
+        }
+      }
+      reset = component 'Reset branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'reset'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Move checked-out branch'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L438-L443@352bb69ab70bbbe1', 'test result apps/refspec/tests/interactions.cpp#L1901-L1906@cc72dbf7565fb01d']
+        }
+      }
+      resetOther = component 'Move another branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'resetOther'
+          surface 'Repository navigation'
+          gesture 'Click'
+          result 'Move ref without checkout'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L391-L396@7da821caf92f4193', 'test result apps/refspec/tests/interactions.cpp#L1868-L1870@287411f6838cd0be']
+        }
+      }
+      reword = component 'Reword commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'reword'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Rewrite one message'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L94-L94@fa8c3d40c7fecf26', 'test result apps/refspec/tests/workspace.cpp#L3034-L3037@d556b821494f83bc']
+        }
+      }
+      dropCommit = component 'Drop commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'dropCommit'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Remove one revision from a sequence'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L97-L97@8142879bd48240ec', 'test result apps/refspec/tests/workspace.cpp#L3051-L3056@06c638b6b94332e5']
+        }
+      }
+      interactive = component 'Interactive rebase' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'interactive'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Edit linear replay order and actions'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L91-L96@9774e6926a803260', 'test result apps/refspec/tests/workspace.cpp#L3039-L3050@9622f562e68abdb3']
+        }
+      }
+    }
+  }
+
+  sourcegit.rewrite -[contains]-> sourcegitRoutes.g15.merge 'Offer Merge into current'
+  sourcegitRoutes.g15.merge -[implementedBy]-> sourcegit.rewrite 'Handle Merge into current'
+  sourcegit.rewrite -[contains]-> sourcegitRoutes.g15.rebase 'Offer Rebase'
+  sourcegitRoutes.g15.rebase -[implementedBy]-> sourcegit.rewrite 'Handle Rebase'
+  sourcegit.rewrite -[contains]-> sourcegitRoutes.g15.interactive 'Offer Interactive rebase'
+  sourcegitRoutes.g15.interactive -[implementedBy]-> sourcegit.rewrite 'Handle Interactive rebase'
+  sourcegit.rewrite -[contains]-> sourcegitRoutes.g15.pick 'Offer Cherry-pick'
+  sourcegitRoutes.g15.pick -[implementedBy]-> sourcegit.rewrite 'Handle Cherry-pick'
+  sourcegit.rewrite -[contains]-> sourcegitRoutes.g15.revert 'Offer Revert'
+  sourcegitRoutes.g15.revert -[implementedBy]-> sourcegit.rewrite 'Handle Revert'
+  sourcegit.rewrite -[contains]-> sourcegitRoutes.g15.reset 'Offer Reset branch'
+  sourcegitRoutes.g15.reset -[implementedBy]-> sourcegit.rewrite 'Handle Reset branch'
+  sourcegit.rewrite -[contains]-> sourcegitRoutes.g15.resetOther 'Offer Move another branch'
+  sourcegitRoutes.g15.resetOther -[implementedBy]-> sourcegit.rewrite 'Handle Move another branch'
+  sourcegit.rewrite -[contains]-> sourcegitRoutes.g15.reword 'Offer Reword commit'
+  sourcegitRoutes.g15.reword -[implementedBy]-> sourcegit.rewrite 'Handle Reword commit'
+  sourcegit.rewrite -[contains]-> sourcegitRoutes.g15.dropCommit 'Offer Drop commit'
+  sourcegitRoutes.g15.dropCommit -[implementedBy]-> sourcegit.rewrite 'Handle Drop commit'
+  refspecRoutes.g15.merge -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g15.merge 'Offer Merge into current'
+  refspecRoutes.g15.merge -[implementedBy]-> refspecApp.commands 'Handle Merge into current'
+  sourcegitRoutes.g15.merge -[correspondsTo]-> refspecRoutes.g15.merge 'Merge into current'
+  refspecRoutes.g15.rebase -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g15.rebase 'Offer Rebase'
+  refspecRoutes.g15.rebase -[implementedBy]-> refspecApp.commands 'Handle Rebase'
+  sourcegitRoutes.g15.rebase -[correspondsTo]-> refspecRoutes.g15.rebase 'Rebase'
+  refspecRoutes.g15.pick -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g15.pick 'Offer Cherry-pick'
+  refspecRoutes.g15.pick -[implementedBy]-> refspecApp.commands 'Handle Cherry-pick'
+  sourcegitRoutes.g15.pick -[correspondsTo]-> refspecRoutes.g15.pick 'Cherry-pick'
+  refspecRoutes.g15.revert -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g15.revert 'Offer Revert'
+  refspecRoutes.g15.revert -[implementedBy]-> refspecApp.commands 'Handle Revert'
+  sourcegitRoutes.g15.revert -[correspondsTo]-> refspecRoutes.g15.revert 'Revert'
+  refspecRoutes.g15.reset -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g15.reset 'Offer Reset branch'
+  refspecRoutes.g15.reset -[implementedBy]-> refspecApp.commands 'Handle Reset branch'
+  sourcegitRoutes.g15.reset -[correspondsTo]-> refspecRoutes.g15.reset 'Reset branch'
+  refspecRoutes.g15.resetOther -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g15.resetOther 'Offer Move another branch'
+  refspecRoutes.g15.resetOther -[implementedBy]-> refspecApp.commands 'Handle Move another branch'
+  sourcegitRoutes.g15.resetOther -[correspondsTo]-> refspecRoutes.g15.resetOther 'Move another branch'
+  refspecRoutes.g15.reword -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g15.reword 'Offer Reword commit'
+  refspecRoutes.g15.reword -[implementedBy]-> refspecApp.dashboard 'Handle Reword commit'
+  sourcegitRoutes.g15.reword -[correspondsTo]-> refspecRoutes.g15.reword 'Reword commit'
+  refspecRoutes.g15.dropCommit -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g15.dropCommit 'Offer Drop commit'
+  refspecRoutes.g15.dropCommit -[implementedBy]-> refspecApp.dashboard 'Handle Drop commit'
+  sourcegitRoutes.g15.dropCommit -[correspondsTo]-> refspecRoutes.g15.dropCommit 'Drop commit'
+  refspecRoutes.g15.interactive -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g15.interactive 'Offer Interactive rebase'
+  refspecRoutes.g15.interactive -[implementedBy]-> refspecApp.dashboard 'Handle Interactive rebase'
+  sourcegitRoutes.g15.interactive -[correspondsTo]-> refspecRoutes.g15.interactive 'Interactive rebase'
+
+  sourcegitRoutes.g15 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g15 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g15 -[correspondsTo]-> refspecRoutes.g15 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes15 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Integration and rewrite dialogs'
+    include sourcegit.rewrite, sourcegitRoutes.g15.*, refspecApp.commands,
+      refspecApp.dashboard, refspecRoutes.g15.*
+    autoLayout LeftRight
+  }
+}

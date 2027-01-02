@@ -1,0 +1,8 @@
+// Shared perspective names. Element and view membership are independent.
+specification {
+  tag perspective-implementation
+  tag perspective-runtime
+  tag perspective-ui
+  tag perspective-ux
+  tag perspective-data
+}

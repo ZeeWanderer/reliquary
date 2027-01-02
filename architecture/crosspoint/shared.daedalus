@@ -1,0 +1,68 @@
+// Shared implementation dependencies and runtime exchanges across the application boundary.
+model {
+  crosspoint.code.host -[dependsOn]-> reliquary.instance 'Claim one owner per session'
+  crosspoint.code.host -[dependsOn]-> reliquary.resident 'Register the status item and receive tray actions'
+  crosspoint.code.host -[dependsOn]-> reliquary.stdio 'Forward CLI and MCP requests through the shared entry point'
+  crosspoint.code.gui -[dependsOn]-> reliquary.activation 'Activate the separate editor'
+  crosspoint.code.gui -[dependsOn]-> reliquary.desktop 'Initialize the GUI process'
+  crosspoint.code.gui -[dependsOn]-> reliquary.settingsIO 'Load editor and window preferences independently of device profiles'
+  crosspoint.code.shell -[dependsOn]-> reliquary.placement 'Bind placement to the editor window'
+  crosspoint.code.shell -[dependsOn]-> reliquary.popups 'Load transient panels on demand'
+  crosspoint.code.shell -[dependsOn]-> reliquary.motion 'Use shared scroll behavior'
+  crosspoint.code.cli -[dependsOn]-> reliquary.stdio 'Run the stdio server'
+  crosspoint.code.cli -[dependsOn]-> reliquary.schema 'Validate tool parameters'
+  crosspoint.code.feeds -[dependsOn]-> reliquary.loader 'Resolve optional game feed and LED listeners on demand'
+  crosspoint.code.library -[dependsOn]-> reliquary.steamGames 'Discover installed games and locate integration files'
+  crosspoint.code.storage -[dependsOn]-> reliquary.steamGames 'Resolve installation paths when applying changes'
+  crosspoint.code.host -[dependsOn]-> reliquary.jobs 'Drain outstanding work on exit'
+  crosspoint.code.gui -[dependsOn]-> reliquary.jobs 'Replace device and receiver reads on selection changes'
+  crosspoint.code.controller -[dependsOn]-> reliquary.jobs 'Reload profile revisions and collect charge readings'
+  crosspoint.code.storage -[dependsOn]-> reliquary.jobs 'Order profile publication and game link changes'
+  crosspoint.code.library -[dependsOn]-> reliquary.jobs 'Scan games and deliver artwork to visible items'
+  crosspoint.code.profileEditor -[dependsOn]-> reliquary.jobs 'Check game lighting setup off the GUI thread'
+  crosspoint.code.input -[dependsOn]-> reliquary.jobs 'Resolve shortcuts and check macro access'
+  crosspoint.code.bindingEditor -[dependsOn]-> reliquary.jobs 'Read and export script drafts'
+  crosspoint.code.soundEditor -[dependsOn]-> reliquary.jobs 'Resolve microphone routes and drain audition playback'
+
+  reliquary.install -[communicatesWith]-> crosspoint.launcher 'Register Crosspoint'
+  crosspoint.server -[communicatesWith]-> reliquary.stdio 'Serve JSON tools with optional profile edits'
+  crosspoint.server -[communicatesWith]-> reliquary.schema 'Validate commands and tool arguments'
+  crosspoint.owner -[communicatesWith]-> reliquary.instance 'Claim the session or forward a request'
+  crosspoint.editor -[communicatesWith]-> reliquary.desktop 'Initialize GUI and Vulkan on demand'
+  crosspoint.editor -[communicatesWith]-> reliquary.activation 'Raise the window with a desktop token'
+  crosspoint.owner -[communicatesWith]-> reliquary.resident 'Register the status item'
+  crosspoint.ledSetup -[communicatesWith]-> reliquary.jobs.scope 'Read files away from the GUI'
+  reliquary.jobs.inbox -[communicatesWith]-> crosspoint.ledSetup 'Return status codes to the active request'
+  crosspoint.commandCatalog -[communicatesWith]-> reliquary.jobs.scope 'Read a chosen catalog or write a reviewed selection'
+  reliquary.jobs.inbox -[communicatesWith]-> crosspoint.commandCatalog 'Deliver to the current browser and recheck the target'
+  crosspoint.catalogArtwork -[communicatesWith]-> reliquary.jobs.scope 'Submit or withdraw an image request for the visible item'
+  reliquary.jobs.inbox -[communicatesWith]-> crosspoint.catalogArtwork 'Deliver only to the current item and scan'
+  crosspoint.receivers -[communicatesWith]-> reliquary.jobs.scope 'Replace or cancel the receiver scan'
+  reliquary.jobs.inbox -[communicatesWith]-> crosspoint.receivers 'Return only the current scan while the tab is open'
+  crosspoint.trayCharge -[communicatesWith]-> reliquary.jobs.scope 'Submit a replaceable charge check per receiver'
+  crosspoint.power -[communicatesWith]-> reliquary.jobs.scope 'Read the HID power supplies on a worker'
+  reliquary.jobs.inbox -[communicatesWith]-> crosspoint.trayCharge 'Deliver charge only to attached units'
+  crosspoint.trayCharge -[communicatesWith]-> reliquary.resident 'Replace a changed tooltip'
+  reliquary.resident -[communicatesWith]-> crosspoint.owner 'Dispatch tray actions'
+  crosspoint.console -[communicatesWith]-> reliquary.placement 'Open and restore the window'
+  crosspoint.catalog -[communicatesWith]-> reliquary.placement 'Track the library window independently'
+  crosspoint.console -[communicatesWith]-> reliquary.motion 'Scroll pickers'
+  crosspoint.console -[communicatesWith]-> reliquary.popups 'Load transient panels'
+  crosspoint.console -[contains]-> crosspoint.deferredEditor 'Record changes against the active profile'
+  crosspoint.deferredEditor -[communicatesWith]-> reliquary.jobs.scope 'Request a serialized save'
+  crosspoint.owner -[communicatesWith]-> reliquary.jobs.scope 'Read the active index independently of the editor'
+}
+
+views {
+  view crosspointShared {
+    #perspective-implementation
+    title 'Shared desktop, command and worker dependencies'
+    include crosspoint.code.host, crosspoint.code.gui, crosspoint.code.shell, crosspoint.code.cli
+    include crosspoint.code.feeds, crosspoint.code.library, crosspoint.code.storage
+    include crosspoint.code.controller, crosspoint.code.profileEditor, crosspoint.code.input
+    include crosspoint.code.bindingEditor, crosspoint.code.soundEditor, reliquary.settingsIO
+    include reliquary.jobs, reliquary.instance, reliquary.resident, reliquary.activation, reliquary.desktop
+    include reliquary.motion, reliquary.popups, reliquary.placement, reliquary.stdio, reliquary.schema
+    include reliquary.loader, reliquary.steamGames
+  }
+}

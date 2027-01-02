@@ -1,0 +1,97 @@
+model {
+  extend crosspoint.code {
+    host = component 'crosspoint' {
+      #perspective-implementation #perspective-runtime
+      description 'Composition root. Qt Core process, D-Bus service and tray. Connects controller signals to output methods and assembles reports. Dispatches command line requests before creating the resident.'
+      metadata {
+        source 'apps/crosspoint/src/main.cpp'
+        symbol ['fn Session::show', 'fn Session::send', 'fn Session::launch', 'fn Session::finish', 'fn Session::stop']
+        shutdown 'SIGTERM and SIGINT wake the resident event loop through eventfd. Request editor exit with a bounded grace period. Unwind device leases on the normal session destruction path. A delayed editor can observe owner loss and recover its own draft after the resident exits.'
+        sessionHeader 'apps/crosspoint/src/session.h'
+      }
+    }
+    gui = component 'crosspoint-editor' {
+      #perspective-implementation #perspective-runtime
+      description 'Separate Qt Quick process. Desk owns drafts, task selection and some direct hardware operations. The editor can be destroyed while resident work continues.'
+      metadata {
+        entry 'apps/crosspoint/src/ui.cpp'
+        exit 'Forward the validated editor exit result. The resident distinguishes explicit Quit from ordinary window closure. Ordinary closure uses the committed tray preference.'
+        source 'apps/crosspoint/src/desk.cpp'
+        referenceSource 'apps/crosspoint/src/reference.cpp'
+        referenceLifetime 'The editor owns one request generation for samples, local images and stills. Decode, scale, encode and normalize on a visible I/O job. Drop stale deliveries on replacement, cancellation or close. Lock or service loss cancels a pending capture and clears the displayed still.'
+        symbol ['apps/crosspoint/src/ui.cpp#fn EditorConnection::Update',
+                'apps/crosspoint/src/reference.cpp#fn Desk::preparePicture',
+                'fn Desk::power', 'fn Desk::setPower', 'fn Desk::powerReadable',
+                'apps/crosspoint/src/ui.cpp#fn EditorSession::open',
+                'apps/crosspoint/src/editor.cpp#fn presentEditor',
+                'apps/crosspoint/src/editor.cpp#fn watchEditorRecovery',
+                'apps/crosspoint/src/editor.cpp#fn Recovery::Reveal',
+                'fn Desk::lostService', 'fn Desk::sessionState', 'fn Desk::prepareDraft', 'fn Desk::stopDraftOutput']
+        routing 'The resident sends the active name, pin status, accepted Follow setting and KWin listening state together. Preserve them separately from the requested settings, even during a failed write. The output report separately identifies the profile in use by workers.'
+        shell 'apps/crosspoint/src/Main.qml'
+        editorSource 'apps/crosspoint/src/editor.cpp'
+        editorHeader 'apps/crosspoint/src/editor.h'
+        diagnosticsSource 'apps/crosspoint/src/diagnostics.cpp'
+      }
+    }
+    cli = component 'crosspoint-mcp' {
+      #perspective-implementation #perspective-runtime
+      description 'Offline command and stdio host. Offers inspection and revision-checked edits. Optional query of an existing session, no Qt Quick or continuous device control.'
+      metadata {
+        constraint ['forbid dependency crosspoint.code.gui', 'forbid dependency crosspoint.code.shell']
+        entry 'apps/crosspoint/src/inspectmain.cpp'
+        source 'apps/crosspoint/src/inspection.cpp'
+        revision 'apps/crosspoint/src/revision_p.cppm'
+        archive_pModule 'apps/crosspoint/src/archive_p.cppm'
+        batch_pModule 'apps/crosspoint/src/batch_p.cppm'
+        bindings_pModule 'apps/crosspoint/src/bindings_p.cppm'
+        inspectfields_pModule 'apps/crosspoint/src/inspectfields_p.cppm'
+        inspectionModule 'apps/crosspoint/src/inspection.cppm'
+        lifecycle_pModule 'apps/crosspoint/src/lifecycle_p.cppm'
+        matches_pModule 'apps/crosspoint/src/matches_p.cppm'
+        owner_pModule 'apps/crosspoint/src/owner_p.cppm'
+        power_pModule 'apps/crosspoint/src/power_p.cppm'
+        preset_pModule 'apps/crosspoint/src/preset_p.cppm'
+        routing_pModule 'apps/crosspoint/src/routing_p.cppm'
+      }
+    }
+    lua = component 'crosspoint-lua' {
+      #perspective-implementation #perspective-runtime
+      description 'Separate Lua interpreter for simulation or an authorized script. The parent owns the output devices.'
+      metadata {
+        source 'apps/crosspoint/src/luatest.cpp'
+        protocol 'apps/crosspoint/src/scriptwire.cppm'
+        simulationScript 'apps/crosspoint/src/simulation.lua'
+      }
+    }
+    login = component 'crosspoint_login' {
+      #perspective-implementation
+      metadata {
+        source 'apps/crosspoint/src/login.cpp'
+        loginModule 'apps/crosspoint/src/login.cppm'
+      }
+    }
+
+    host -[communicatesWith]-> gui 'Launch on demand and send state over D-Bus'
+    host -[communicatesWith]-> cli 'Forward headless commands'
+    host -[dependsOn]-> controller 'Compose the session'
+    host -[dependsOn]-> scheduler 'Publish active profile, approved routes and grants in one batch'
+    gui -[dependsOn]-> portals 'Request an optional one-frame reference independently of the resident'
+    gui -[dependsOn]-> login 'Set or inspect login startup'
+    gui -[dependsOn]-> shell 'Load the Qt Quick root'
+    gui -[dependsOn]-> library 'Query installed applications on demand'
+    gui -[communicatesWith]-> host 'Attach and send actions and save notifications'
+    gui -[dependsOn]-> support 'Project supported operations independently of editor layout'
+    gui -[dependsOn]-> storage 'Submit edits'
+    gui -[dependsOn]-> inventory 'Build editor device rows'
+    gui -[dependsOn]-> receiver 'Perform direct headset operations'
+    gui -[communicatesWith]-> lua 'Run a simulation'
+    gui -[dependsOn]-> catalog 'Expose the selected registration and recovery options'
+    cli -[dependsOn]-> support 'Inspect passive capabilities only'
+    cli -[dependsOn]-> inventory 'Enumerate on explicit request'
+    cli -[dependsOn]-> profiles 'Read, validate and publish changes'
+    cli -[dependsOn]-> rules 'Inspect named chords and quick choices from the assignment catalog'
+    cli -[communicatesWith]-> host 'Query an existing owner or notify reviewed changes'
+    cli -[dependsOn]-> catalog 'Inspect registration separately from permission'
+  }
+}

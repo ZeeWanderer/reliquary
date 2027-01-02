@@ -1,0 +1,54 @@
+// A verification edge identifies the assertion to inspect. Check execution
+// separately, especially for tests requiring a compositor or a device.
+model {
+  checks = system 'Scheduling and desktop regression checks' {
+    #perspective-implementation
+    jobs = component 'Admission, scheduling and delivery' {
+      #perspective-implementation
+      metadata { source 'shared/tests/jobs.cpp' }
+    }
+    close = component 'Close under a held preferences lock' {
+      #perspective-implementation
+      metadata { source 'shared/tests/close-wayland' recovery 'shared/tests/close.cpp' }
+    }
+    shelf = component 'Shelf contention and reader reuse' {
+      #perspective-implementation
+      metadata { source 'apps/library/tests/shelf/concurrent.cpp' }
+    }
+    collections = component 'Collection editor' {
+      #perspective-implementation
+      metadata {
+        source 'apps/library/tests/shelf/main.cpp'
+        fixtures 'apps/library/tests/shelf/CMakeLists.txt'
+        session 'shared/tests/wayland-session'
+      }
+      description 'Run the shelf and both readers in private Wayland sessions when KWin is available. Isolate focus, pointer events, settings and the bus. Serialize the input fixtures on a shared display when KWin is unavailable.'
+    }
+    cards = component 'Card edit responsiveness' {
+      #perspective-implementation
+      metadata { source 'apps/tracker/tests/responsiveness.cpp' }
+    }
+    session = component 'Lost contact and reconnect' {
+      #perspective-implementation
+      metadata { source 'apps/multitap/tests/window.cpp' }
+    }
+  }
+  reliquary.jobs -[checkedBy]-> checks.jobs 'Exercise admission, worker exceptions, suppression of stale errors and fence ordering'
+  reliquary.pendingClose -[checkedBy]-> checks.close 'Check a clean close while preferences are locked'
+  linuxApp.coverDemand -[checkedBy]-> checks.shelf 'Check busy covers and changing viewports'
+  tracker.edits -[checkedBy]-> checks.cards 'Check input during delayed catalogue access'
+  multitap.sessionDemand -[checkedBy]-> checks.session 'Hold preferences through presence and Retry. Expire a busy session and retry'
+  crosspoint.profileCycle -[checkedBy]-> crosspointChecks.editor 'Reject a busy lease and discard a stale press'
+  refspecApp.visibleReview -[checkedBy]-> refspecChecks.interactions 'Open another checkout during a stalled sequencer read. Preserve a tab closure and a draft when settings arrive. Edit during a held patch export and check the file after its write fence'
+}
+views {
+  view desktopChecks {
+    #perspective-implementation #perspective-runtime
+    title 'Responsiveness · asynchronous operations and regression tests'
+    include reliquary.jobs, reliquary.pendingClose, linuxApp.coverDemand, tracker.edits,
+      refspecApp.visibleReview, multitap.sessionDemand, crosspoint.deferredEditor, crosspoint.profileCycle,
+      checks.jobs, checks.close, checks.shelf, checks.cards, checks.session,
+      refspecChecks.interactions, crosspointChecks.editor
+    autoLayout LeftRight
+  }
+}

@@ -1,0 +1,11 @@
+model {
+  extend tracker {
+    cabinet = component 'Cabinet window' {
+      #perspective-ui #perspective-implementation
+      metadata { architectureState 'observed' source 'apps/tracker/src/Main.qml' shell 'apps/tracker/src/Cabinet.qml' }
+    }
+    cabinet -[contains]-> tray 'Show the current collection'
+    cabinet -[contains]-> clipboard 'Keep the selection beside the tray'
+    cabinet -[dependsOn]-> drawer 'Bind actions to the current catalogue'
+  }
+}

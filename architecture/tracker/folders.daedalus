@@ -1,0 +1,174 @@
+model {
+    extend tracker {
+      folder = component 'Folder membership and viewing orders' {
+        #perspective-implementation #perspective-runtime #perspective-data
+        metadata {
+          architectureState 'observed' symbol ['apps/tracker/src/folders.cpp#fn tracker::Folders::validate']
+          source 'apps/tracker/src/folders.cpp' storage 'apps/tracker/src/store.cpp' }
+        description 'Store an optional versioned folders.json in the catalogue. Validate and atomically replace it under the catalogue lock. Each order lists the same card IDs. Resolve the first incomplete member in the chosen order. Derive the count from the cards once, independent of order.'
+      }
+    }
+    extend tracker.ui {
+      fileCards = component 'Group existing cards' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.folder']
+          source 'apps/tracker/src/Filing.qml' form 'apps/tracker/src/FolderForm.qml'
+          interaction 'fileCards' surface 'Tray checkboxes and a clipboard with the folder name, color and ordered picks'
+          gesture 'Choose New folder on an anime card, Ctrl-click a card or start empty with Ctrl+Shift+N. Click to toggle and Shift-click to extend a range'
+          guard 'Only loose anime cards and current members are eligible. Require a name and at least two distinct cards'
+          result 'Keep checked IDs across searches and filters. Show progress beside each pick. Reorder before creating the folder'
+          recovery 'Remove an unwanted pick or press Escape to restore the previous filter, scroll position and selection'
+        }
+      }
+      pocket = component 'Paper folder in the tray' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.tray']
+          source 'apps/tracker/src/FolderPocket.qml'
+          interaction 'folderCover' surface 'Tabbed cover with the title, count and next card'
+          gesture 'Click the cover or reach it with Up and Down for its checklist. Use the arrow for the next card'
+          guard 'A member matches the filter, or the folder title matches without a status filter'
+          result 'Place the cover among cards at the first matching member in Recent, or by folder title within the chosen sort. Expand in place and keep the selected member in view'
+          recovery 'Return to the cover from the card heading or press Escape'
+        }
+      }
+      checklist = component 'Watch order on the clipboard' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.clipboard']
+          source 'apps/tracker/src/FolderLedger.qml'
+          interaction 'folderOrder' surface 'Ruled checklist with an order selector and a fixed footer'
+          gesture 'Select an order, inspect a member or open the next unwatched card. Choose paper color from the folder icon or edit membership'
+          guard 'Open next requires an unwatched member'
+          result 'Keep each card’s progress and status across release, story and other personal orders'
+          recovery 'Untick a card or switch back to a previous order'
+        }
+      }
+      arrangeOrder = component 'Arrange a personal order' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' source 'apps/tracker/src/FolderLedger.qml' constraint ['requireIncoming composition', 'require realization tracker.folder']
+          interaction 'folderArrange' surface 'Named order on the same sheet'
+          gesture 'Copy the current sequence, name it and move rows up or down'
+          guard 'A distinct nonempty name and one occurrence of every member'
+          result 'Save an independent sequence for the same members'
+          recovery 'Cancel or Escape restores the original order'
+        }
+      }
+    }
+    tracker.ui.index.select -[transitionsTo]-> tracker.ui.fileCards 'Start with the chosen card or an empty list'
+    tracker.ui.index.filter -[transitionsTo]-> tracker.ui.fileCards 'Keep checked IDs when changing search or status'
+    tracker.ui.checklist -[transitionsTo]-> tracker.ui.fileCards 'Edit the folder and its current members'
+    tracker.ui.fileCards -[communicatesWith]-> tracker.folder 'Apply membership, base order, name and paper color'
+    tracker.ui.fileCards -[transitionsTo]-> tracker.ui.index 'Restore the tray on cancellation'
+    tracker.ui.checklist -[communicatesWith]-> tracker.folder 'Change the paper color independently of viewing order'
+    tracker.folder -[communicatesWith]-> tracker.ui.pocket 'Display a cover in place of the individual rows'
+    tracker.tray -[communicatesWith]-> tracker.ui.pocket 'Fold matching members into one sorted row per folder'
+    tracker.ui.pocket -[communicatesWith]-> tracker.folder 'Select a folder or a member by ID'
+    tracker.folder -[communicatesWith]-> tracker.store 'Validate the saved revision and update only the shared folder file'
+    tracker.settings -[communicatesWith]-> tracker.ui.fileCards 'Apply the local stock default only when starting a new folder'
+    tracker.folder -[communicatesWith]-> tracker.drawer 'Resolve individual records and their watched state'
+    tracker.folder -[communicatesWith]-> tracker.ui.checklist 'Supply the current sequence and next unwatched member'
+    tracker.ui.checklist -[transitionsTo]-> tracker.ui.arrangeOrder 'Start a working copy'
+    tracker.ui.arrangeOrder -[communicatesWith]-> tracker.folder 'Accept a named order'
+    tracker.ui.checklist -[communicatesWith]-> tracker.drawer 'Update one member by ID'
+    tracker.folder -[communicatesWith]-> tracker.clipboard 'Inspect one member in context'
+    tracker.clipboard -[communicatesWith]-> tracker.folder 'Change order or follow the previous or next member'
+
+  tracker.cabinet -[contains]-> tracker.ui.fileCards 'Offer Group existing cards'
+  tracker.ui.fileCards -[implementedBy]-> tracker.folder 'Handle Group existing cards'
+  tracker.cabinet -[contains]-> tracker.ui.pocket 'Offer Paper folder in the tray'
+  tracker.ui.pocket -[implementedBy]-> tracker.tray 'Handle Paper folder in the tray'
+  tracker.cabinet -[contains]-> tracker.ui.checklist 'Offer Watch order on the clipboard'
+  tracker.ui.checklist -[implementedBy]-> tracker.clipboard 'Handle Watch order on the clipboard'
+  tracker.cabinet -[contains]-> tracker.ui.arrangeOrder 'Offer Arrange a personal order'
+  tracker.ui.arrangeOrder -[implementedBy]-> tracker.folder 'Handle Arrange a personal order'
+}
+views {
+    dynamic view trackerPreferences {
+      #perspective-ui #perspective-ux #perspective-runtime
+      variant sequence
+      title 'Tracker • Settings in a separate cabinet'
+      tracker.ui.fascia -> tracker.ui.slips.settings 'Catalogue menu → Settings or Ctrl+, opens one window on Appearance or raises the existing window. Keep the card and draft intact'
+      alt {
+        when 'Appearance or Startup' {
+          tracker.ui.slips.settings -> tracker.settings 'Choose stock and row spacing, or an opening media tab and sort. Start with Manila, standard spacing, All media and Recent'
+          tracker.settings -> tracker.drawer 'Apply local defaults. Leave existing folders and the current tab and sort alone'
+          tracker.drawer -> tracker.tray 'Update row spacing in place'
+        }
+        else 'Provider' {
+          tracker.ui.slips.settings -> tracker.settings 'Save or remove the local TMDB key. Clear the input on close. Each window handles its own Escape and Save'
+          tracker.settings -> tracker.drawer 'Cancel retry when selection or results change. Otherwise resume the same lookup or skip series'
+        }
+      }
+    }
+    dynamic view trackerTabSelection {
+      #perspective-ui #perspective-ux #perspective-runtime
+      variant sequence
+      title 'Tracker • Selection belongs to a tab'
+      tracker.ui.index.select -> tracker.drawer 'Remember explicit picks by stable ID per media tab, including the absence of a selection'
+      tracker.ui.index.filter -> tracker.drawer 'Filter by title or status. Hide a nonmatching pick and restore it when visible again'
+      tracker.ui.index.select -> tracker.ui.sheet.write 'Park changes before switching tabs'
+      tracker.drawer -> tracker.clipboard 'Restore that tab’s card or show blank paper. Never substitute the first row'
+      tracker.ui.index.select -> tracker.ui.fileCards 'Separate temporary checkmarks from the open card'
+      tracker.ui.index.select -> tracker.drawer 'Escape clears the selection after any popup or editor has handled it'
+    }
+    dynamic view trackerMakeFolder {
+      #perspective-ui #perspective-ux #perspective-runtime
+      variant sequence
+      title 'Tracker • Group existing anime cards'
+      alt {
+        when 'New folder' {
+          tracker.ui.index.select -> tracker.ui.fileCards 'Check the initiating card. Replace progress buttons with checkboxes'
+        }
+        else 'Edit folder' {
+          tracker.ui.checklist -> tracker.ui.fileCards 'Start with a copy of the name, color and ordered membership'
+        }
+      }
+      tracker.ui.index.filter -> tracker.ui.fileCards 'Allow range selection and further searches. Keep all picks on the clipboard'
+      alt {
+        when 'Save with a name and at least two cards' {
+          tracker.ui.fileCards -> tracker.folder 'Store the chosen IDs once. Retain the relative order of surviving members in each custom sequence'
+          tracker.folder -> tracker.drawer 'Read progress from individual cards. Removed members return to the tray'
+          tracker.folder -> tracker.ui.pocket 'Reveal the saved cover at its sorted position'
+          tracker.folder -> tracker.ui.checklist 'Open the folder in the chosen sequence'
+        }
+        when 'Ungroup an existing folder' {
+          tracker.ui.fileCards -> tracker.folder 'Confirm removal of the cover and orders. Keep all cards and their progress'
+          tracker.folder -> tracker.store 'Save only the remaining folders'
+        }
+        else 'Cancel or Escape' {
+          tracker.ui.fileCards -> tracker.ui.index 'Discard the working copy and restore the previous tray'
+        }
+      }
+    }
+    dynamic view trackerWatchOrders {
+      #perspective-ui #perspective-ux #perspective-runtime
+      variant sequence
+      title 'Tracker • One folder, multiple watch orders'
+      tracker.tray -> tracker.ui.pocket 'Show the cover. A search for a member reveals its row'
+      tracker.ui.pocket -> tracker.folder 'Select the folder'
+      tracker.folder -> tracker.drawer 'Read watched marks by stable card identity'
+      tracker.folder -> tracker.ui.checklist 'Show the selected sequence. Mark its name in the order menu'
+      alt {
+        when 'Update a member' {
+          tracker.ui.checklist -> tracker.drawer 'Change completion on the card. Hold its cover in place until Recent is reapplied while the same members match'
+          tracker.folder -> tracker.ui.checklist 'Recompute the next suggestion. Disable Open next when complete'
+        }
+        when 'Choose another order' {
+          tracker.ui.checklist -> tracker.folder 'Select Release or a personal order in the menu'
+          tracker.folder -> tracker.store 'Persist this choice without changing card activity or cover rank'
+        }
+        when 'Create a new order' {
+          tracker.ui.checklist -> tracker.ui.arrangeOrder 'Copy the sequence into an editable list'
+          tracker.ui.arrangeOrder -> tracker.folder 'Save a valid name and order or cancel without changes'
+        }
+        else 'Inspect a member' {
+          tracker.folder -> tracker.clipboard 'Open the selected card and expand the folder in the tray'
+          tracker.clipboard -> tracker.folder 'Keep the same card on order change. Resolve its new neighbors'
+          tracker.folder -> tracker.ui.checklist 'Return to the cover with the chosen order intact'
+        }
+      }
+    }
+  }

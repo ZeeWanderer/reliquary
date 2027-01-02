@@ -1,0 +1,51 @@
+// Current on-disk sources and external readers. See proposals/managed.daedalus for the target catalogue.
+model {
+  library = system 'Library on disk' {
+    #observed #perspective-runtime #perspective-data
+    metadata { architectureState 'observed' }
+
+    folders = data 'Sections, shelves and work folders' {
+      #perspective-data
+      metadata { architectureState 'observed' }
+    }
+    shelfNotes = data 'README frontmatter and sidecars' {
+      #perspective-data
+      metadata { architectureState 'observed' }
+    }
+    epubs = data 'EPUB files' {
+      #perspective-data
+      metadata { architectureState 'observed' }
+    }
+    documents = data 'Other reading formats' {
+      #perspective-data
+      metadata { architectureState 'observed' }
+    }
+  }
+  calibre = system 'Calibre E-book viewer' {
+    #observed #perspective-runtime #perspective-data
+    metadata { architectureState 'reference' }
+
+    reader = component 'Paged or flow reader' {
+      #perspective-runtime #perspective-data
+      metadata { architectureState 'reference' }
+    }
+    annotations = data 'Viewer annotations by path' {
+      #perspective-data
+      metadata { architectureState 'reference' }
+    }
+    reader -[communicatesWith]-> annotations 'Saves the current location'
+  }
+  calibre.reader -[communicatesWith]-> library.epubs 'Embeds annotations when enabled and writable'
+  okular = system 'Okular' {
+    #perspective-runtime #perspective-data
+    metadata { architectureState 'reference' }
+  }
+}
+
+views {
+  view storage {
+    #perspective-data
+    title 'Source library and Calibre progress stores'
+    include calibre.*, library.*
+  }
+}

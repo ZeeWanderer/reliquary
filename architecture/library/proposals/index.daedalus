@@ -1,0 +1,66 @@
+diff desktop 'Superseded in-place indexing design' {
+  description 'Historical comparison only. Use managed for the accepted desktop architecture.'
+  add {
+    desktop = system 'Desktop library' {
+      #proposed #perspective-implementation #perspective-runtime #perspective-data
+      metadata { architectureState 'planned' }
+
+      scan = component 'Folder and metadata indexer' {
+        #perspective-implementation #perspective-runtime #perspective-data
+        metadata { architectureState 'planned' }
+      }
+      progress = component 'Calibre location importer' {
+        #perspective-implementation #perspective-runtime #perspective-data
+        metadata { architectureState 'planned' }
+        description 'Read embedded EPUB annotations through libzip and compare them with Calibre viewer records.'
+      }
+      cache = data 'Local SQLite index and thumbnail cache' {
+        #perspective-data
+        metadata { architectureState 'planned' }
+        description 'Use the SQLite driver supplied with Qt SQL.'
+      }
+      model = component 'Collections and book search' {
+        #perspective-implementation #perspective-runtime #perspective-data
+        metadata { architectureState 'planned' }
+        description 'Expose only declared top-level sections as collections. Each section includes its books at every depth. Keep series together in reading order. Search book metadata and ancestor names across the library or within a section.'
+      }
+      shelf = component 'Qt Quick bookshelf' {
+        #perspective-implementation #perspective-ui #perspective-ux
+        metadata { architectureState 'planned' }
+        description 'Use a flat Collections popup and continuous rows of covers. Restore the previous shelf position when search closes. Bind QML to C++ models and prefer Vulkan on Linux.'
+      }
+      launcher = component 'Platform reader adapter' {
+        #perspective-implementation #perspective-runtime #perspective-data
+        metadata { architectureState 'planned' }
+      }
+    }
+    desktop.scan -[dependsOn]-> library.folders 'Enumerates declared sections'
+    desktop.scan -[dependsOn]-> library.shelfNotes 'Reads shelf type, tags and direct books'
+    desktop.scan -[dependsOn]-> library.epubs 'Reads metadata and covers'
+    desktop.scan -[dependsOn]-> library.documents 'Indexes other formats'
+    desktop.scan -[dependsOn]-> desktop.cache 'Indexes works, file variants, top-level sections and ancestor names'
+    desktop.progress -[dependsOn]-> library.epubs 'Reads embedded last-read entries'
+    desktop.progress -[dependsOn]-> calibre.annotations 'Checks for a more recent position'
+    desktop.progress -[dependsOn]-> desktop.cache 'Stores source, timestamp and locator'
+    desktop.model -[dependsOn]-> desktop.cache 'Finds books by section and searches metadata and ancestor names'
+    desktop.shelf -[dependsOn]-> desktop.model 'Binds collections, matching covers and progress'
+    desktop.shelf -[dependsOn]-> desktop.launcher 'Opens the selected format'
+    desktop.launcher -[dependsOn]-> calibre.reader 'Opens the original EPUB'
+    desktop.launcher -[dependsOn]-> okular 'Opens a PDF or CBZ'
+  }
+  views {
+    dynamic view resumeBook {
+      #perspective-runtime #perspective-data #perspective-ux
+      title 'Proposed EPUB reading and progress refresh'
+      desktop.shelf -> desktop.launcher 'Open the selected book'
+      desktop.launcher -> calibre.reader 'Pass its original file path'
+      calibre.reader -> calibre.annotations 'Save progress'
+      calibre.reader -> library.epubs 'Update the EPUB when writable'
+      desktop.progress -> library.epubs 'Reopen after a stable file change'
+      desktop.progress -> calibre.annotations 'Compare timestamps'
+      desktop.progress -> desktop.cache 'Refresh the resolved position'
+      desktop.model -> desktop.cache 'Read the updated book'
+      desktop.shelf -> desktop.model 'Show the saved location'
+    }
+  }
+}

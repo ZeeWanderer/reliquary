@@ -1,0 +1,12 @@
+model {
+  extend multitapLab {
+    probe = component 'Standalone input delivery probe' {
+      #perspective-implementation
+      metadata {
+        architectureState 'observed'
+        source 'apps/multitap/lab/main.cpp' contract 'apps/multitap/lab/direct.cppm'
+        tests 'apps/multitap/lab/tests.cpp'
+      }
+    }
+  }
+}

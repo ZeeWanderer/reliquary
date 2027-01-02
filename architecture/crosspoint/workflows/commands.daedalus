@@ -1,0 +1,312 @@
+model {
+  extend crosspoint {
+    server = component 'Crosspoint CLI and MCP' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/inspectmain.cpp' launcher 'apps/crosspoint/src/main.cpp' tests 'apps/crosspoint/tests/inspection.py'
+        interaction 'inspect-saved-settings' surface 'Terminal and local stdio tools'
+        evidence ['test guard apps/crosspoint/tests/inspection.py@v1.8.5a053ca0e5c039e4.d366faa0c8ec8a67',
+                  'test result apps/crosspoint/tests/inspection.py@v1.9.6f32d0771d2f5f8e.00d09c2917b49252',
+                  'test result apps/crosspoint/tests/inspection.py@v1.7.e0b9ad7f571c8851.6d65ba4d8610ac68']
+        access 'The CLI and writable MCP accept the same inspections and previews as the default read-only MCP. Enabling edits adds explicit apply operations. It leaves observed device status, keyboard bindings and preset contents unchanged.'
+        gesture 'List profiles, devices, editable fields or presets. Select a single panel for its fields. Lighting returns waveDirections in menu order for waveDirection. Voice includes ranges and choice names from the editor. Read a preset or inspect saved overrides. Expand an animation to inspect ordered frames.'
+        guard 'Forward before tray startup. Use the same argument schemas for both transports. MCP saves require --allow-edits. Only list_devices scans sysfs.'
+        batteryOnly 'Report driver-backed charge outside devices for peripherals with no control support. No identifier, grants or profile commands apply to these samples.'
+        identity 'For USB without a serial, list_devices can consult the existing resident once through the session helper. Match only a single saved owner on the current kernel attachment in this configuration. Leave an unknown cable separate on timeout, unplug or ambiguity.'
+        result 'Return JSON or an MCP tool result. No desktop startup, permission change or direct HID commands.'
+        recovery 'Report errors on stderr or the tool result. Request a fresh revision after a stale read.'
+      }
+    }
+    inspection = component 'Stored profile inspection' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/inspection.cpp' fields 'apps/crosspoint/src/inspectfields_p.cppm' settings 'apps/crosspoint/src/profiles.cpp'
+        discovery 'For list_devices, project the supported profile panels and their lockable subset with the same rules as the editor. Omit control paths, input paths and private provider data. These fields describe editable settings only.'
+        interaction 'resolve-profile-fields' surface 'inspect_profile result'
+        gesture 'Compare the current value with its source, edit owner and any hidden local setting.'
+        guard 'Honor panel locks and key paint precedence. Keep macro text, target names, credentials and process paths private.'
+        result 'Separate saved access, keyboard timers and registered game link status from live device presence. Include a revision covering the index, edits and reachable macro definitions.'
+        recovery 'Recheck the files after resolution. Report stale reads, unknown fields and unreadable dependencies without changing the profile.'
+      }
+    }
+    batch = component 'Profile change preview' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/batch_p.cppm' resolver 'apps/crosspoint/src/panels.cpp' tests 'apps/crosspoint/tests/inspection.py'
+        interaction 'batch-profile-changes' surface 'preview_changes and apply_changes'
+        gesture 'Set, keep or clear fields for one device across profiles. Select store_local or clear_local to edit a hidden value. Copy a preset by value or add a custom command label with its lighting keys.'
+        guard 'Resolve owners and reject duplicate destinations or command names. Evaluate Defaults before dependent colors and keys. Validate frame contents and DPI tables. Reject assignments, grants and connection edits.'
+        result 'Show before and after overrides, shared destinations, affected profiles and keys, with a revision bound to this exact request.'
+        recovery 'After a stale preview, read the current sources and preview again. Undo requires the saved result and an unchanged configuration.'
+      }
+    }
+    bindingEdit = component 'Keyboard and mouse assignment review' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/bindings_p.cppm' batch 'apps/crosspoint/src/batch_p.cppm' actions 'apps/crosspoint/src/assignments.cpp'
+        planner 'apps/crosspoint/src/gameplan.cpp' resolver 'apps/crosspoint/src/macrolibrary.cpp' tests 'apps/crosspoint/tests/inspection.py'
+        interaction 'review-device-bindings' surface 'list_bindings, preview_bindings and apply_bindings'
+        gesture 'Choose a keyboard function key or mouse button, layer and action. Move a selector in one batch. Choose cycle separately for all variants of one game.'
+        guard 'Check the device family, sparse overrides, locks, protected actions and linked library revisions. Check shifted dispatch on the source and other receivers. Keep grants and protected actions in the editor.'
+        result 'Show local writes, inherited changes, hidden overrides, selector moves, shifted controls, receivers and possible F-row takeover. Apply under the editor lease after reviewing the exact request.'
+        recovery 'Reject a partial cycle, a stale preview or a protected gesture without writing. Return a checked inverse after saving. Repair unavailable definitions in the editor.'
+      }
+    }
+    archiveEdit = component 'Profile backup tools' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/archive_p.cppm' files 'apps/crosspoint/src/backups.cpp' storage 'apps/crosspoint/src/profilepublish.cpp'
+        copies 'apps/crosspoint/src/lifecycle_p.cppm' tests 'apps/crosspoint/tests/inspection.py' owner 'apps/crosspoint/tests/notifications.cpp'
+        interaction 'manage-profile-backups' surface 'list_backups, preview_backup and apply_backup'
+        gesture 'List dated copies for the current profile or all profiles. Back up explicit overrides, restore to the original profile, copy to a new name or retire one backup permanently.'
+        guard 'Require the backup ID and exact version, a current preview and the editor lease. Match the original identity on restore. Keep protected assignments in the editor. Reject redirected backup storage and concurrent changes.'
+        result 'Show archive metadata without assignment contents. Freeze linked definitions. Preserve device permissions, game matching and shared panel choices. A restore saves a recovery copy and refreshes the tray. A new profile remains inactive.'
+        recovery 'Use the returned undo tool against unchanged settings. A restore can recover original macro links. A deleted profile can still supply an independent copy, even after its name was reused. Deleting a backup is permanent.'
+      }
+    }
+    profileEdit = component 'Profile creation, duplication and rename' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/lifecycle_p.cppm' planner 'apps/crosspoint/src/gameplan.cpp' definitions 'apps/crosspoint/src/macrolibrary.cpp'
+        storage 'apps/crosspoint/src/profiles.cpp' watcher 'apps/crosspoint/src/controller.cpp'
+        tests 'apps/crosspoint/tests/inspection.py' session 'apps/crosspoint/tests/notifications.cpp'
+        interaction 'manage-game-profiles' surface 'list_profiles, preview_profile and apply_profile'
+        gesture 'Create an empty game or sibling, duplicate explicit overrides into a named destination or rename a saved profile.'
+        guard 'Use the editor rules for names, application IDs and variants. Check the exact request, overrides, macro libraries, destination and editor lease. Require the editor for copies of protected actions.'
+        result 'Show matching, selection, pin, scope and override counts. Preserve existing approvals on rename. Reuse macro links within a game and clone each referenced definition once across games. A copy receives no script approval.'
+        recovery 'Reverse staged files on failure. Use the returned undo arguments against unchanged state. A creation receipt distinguishes a new profile from an older one with the same name. Recheck state after concurrent edits.'
+      }
+    }
+    matchEdit = component 'Reviewed game matching' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/matches_p.cppm' rules 'apps/crosspoint/src/gameplan.cpp' writer 'apps/crosspoint/src/inspection.cpp'
+        request 'apps/crosspoint/src/owner_p.cppm' bridge 'apps/crosspoint/src/main.cpp' receiver 'apps/crosspoint/src/matchhandoff.cpp' runtime 'apps/crosspoint/src/controller.cpp'
+        tests 'apps/crosspoint/tests/inspection.py' session 'apps/crosspoint/tests/session.py' focus 'apps/crosspoint/tests/notifications.cpp'
+        interaction 'review-game-matching' surface 'list_profiles, preview_matches and apply_matches'
+        gesture 'Select any variant. Replace its game’s full list of IDs, clear the list for manual use or pause and resume automatic selection.'
+        guard 'Reject new matches to the editor itself. Require one game per normalized ID, preserve pin and fallback, and reject primary changes that would move a saved connection. Check profile edits, linked macros and the complete reviewed request under the writer lease.'
+        result 'Show affected variants, script access, command source and projected selection. Save without editing game files. Notify the resident about this exact revision and one named game. Re-evaluate the focused window even if it did not move.'
+        recovery 'Leave settings intact on stale preview. Return undo with the original normalized IDs. Report an unavailable tray separately from a saved change. Reopen the editor after a handoff conflict. Pausing suspends approved game lighting, and resuming cannot restore revoked access.'
+      }
+    }
+    routingEdit = component 'Saved profile selection and panel sharing' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/routing_p.cppm' choices 'apps/crosspoint/src/variants.cpp' panels 'apps/crosspoint/src/panels.cpp'
+        revision 'apps/crosspoint/src/revision_p.cppm' watcher 'apps/crosspoint/src/controller.cpp'
+        tests 'apps/crosspoint/tests/inspection.py' session 'apps/crosspoint/tests/notifications.cpp'
+        interaction 'route-saved-profiles' surface 'list_profiles, list_devices, preview_routing and apply_routing'
+        gesture 'Pin or unpin a profile, choose a variant on focus, transfer the fallback role, enable or disable a sibling or share a device panel. Unlock before changing its source.'
+        guard 'Preview the complete ordered request. Verify game membership, device family, protected panels, inverse steps and revision under the editor lease. Include hidden overrides and linked macro libraries. Keep permissions and application IDs intact.'
+        result 'Separate the edited profile, pin, automatic choice and fallback. Show the profiles with saved script access and counts of local values behind a lock. Publish the index once and return an undo request.'
+        recovery 'Leave the files unchanged on conflicts. Preview again after other edits. Undo restores selection and pin even when disabling a variant cleared both. Use the editor for assignment locks.'
+      }
+    }
+    publish = component 'Atomic profile publication' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/profilepublish.cpp' watcher 'apps/crosspoint/src/controller.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'publish-profile-changes' surface 'CLI save and opt-in writable MCP'
+        gesture 'Submit the same changes with the revision returned by preview_changes.'
+        guard 'Hold the editor lease. Recheck the index and profile files. Keep all grants, matching rules and session settings intact.'
+        result 'Exchange the prepared profiles directory in one rename. The running owner compares the active layers, lock sources and linked actions. Refresh on change or uncertainty. Preserve active playback when only an inactive profile changed.'
+        recovery 'Close a busy editor before retrying. Unsupported filesystems or unsafe entries fail before publication. Do not fall back to separate writes.'
+      }
+    }
+    presetEdit = component 'Saved preset operations' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/preset_p.cppm' validator 'apps/crosspoint/src/presets.cpp' tests 'apps/crosspoint/tests/inspection.py'
+        interaction 'manage-reusable-settings' surface 'list_presets, read_preset, preview_preset and apply_preset'
+        gesture 'Read a template, preview creation or replacement with complete settings, duplicate, rename or delete a saved preset.'
+        guard 'Only user collections are writable. A built-in animation can only be copied to animations. Include the source and destination in the revision check. Exclude executable macros. Check the complete collection, submitted operation and editor lease. Preserve explicit allows in Game Mode.'
+        result 'Atomically save one collection and return the inverse operation. Editing a preset cannot modify any profile or grant access.'
+        recovery 'Reject duplicate names, stale previews and invalid values. Read the latest source and retry. Undo requires an unchanged collection.'
+      }
+    }
+    keyboardStatus = component 'Keyboard status query' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/power_p.cppm' request 'apps/crosspoint/src/main.cpp' responder 'apps/crosspoint/src/controller.cpp' state 'apps/crosspoint/src/output.cpp' tests 'apps/crosspoint/tests/session.py'
+        interaction 'verify-typing-state' surface 'keyboard_status in CLI and MCP'
+        gesture 'Choose a connection ID from list_devices and compare saved lighting and typing permissions with the current listener.'
+        guard 'Read only that connection. Bound the session query and disable service activation. Never open the input device or expose events, names or raw diagnostics.'
+        result 'Report saved access separately from the last software lighting state, effect and listener. Distinguish absence from a missed read, an unanswered claim or color update and an unconfirmed release. Clear the diagnostic on recovery. LED output requires a visual check.'
+        recovery 'If the tray is offline, unavailable or too old, preserve saved access and leave unknown fields absent. Recheck after sign-in or a tray update.'
+      }
+    }
+    powerEdit = component 'Keyboard power settings' {
+      #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/power_p.cppm' status 'apps/crosspoint/src/standby.cpp' transport 'apps/crosspoint/src/main.cpp' tests 'apps/crosspoint/tests/session.py'
+        interaction 'edit-device-power' surface 'power_status, preview_power and apply_power'
+        gesture 'Review the saved plan and any observed stage. Patch selected fields or replace the entire plan for one keyboard.'
+        guard 'Validate the resulting plan across all profiles. Require a matching revision and editor lease. Never grant access or activate an absent tray.'
+        result 'Atomically replace the index. The owner reloads power plans for authorized keyboards and honors saved revocations. A file event cannot add access. Report the monitored stage separately from stored intent. Include an observed charge even without a low-battery effect. Keep unknown readings absent.'
+        recovery 'Report unreadable power settings in list_devices. Reject status, preview and apply for a malformed plan without changing it. Use Reset power in the editor for a single unreadable entry. Retry a stale preview. Restore exact prior fields with undo. When the owner is unavailable, review the saved plan offline.'
+      }
+    }
+
+    server -[communicatesWith]-> inspection 'Request a fresh projection'
+    server -[communicatesWith]-> batch 'Preview or apply profile changes'
+    server -[communicatesWith]-> bindingEdit 'List controls and review bindings for one device'
+    server -[communicatesWith]-> archiveEdit 'List, review and apply backup operations'
+    server -[communicatesWith]-> profileEdit 'Review or apply a profile operation'
+    server -[communicatesWith]-> routingEdit 'Review or apply saved profile and panel choices'
+    server -[communicatesWith]-> matchEdit 'Review or change game matches'
+    server -[communicatesWith]-> keyboardStatus 'Check software lighting and typing'
+    server -[communicatesWith]-> powerEdit 'Inspect and change a device plan'
+    server -[communicatesWith]-> presetEdit 'Inspect, preview or edit one preset'
+    inspection -[communicatesWith]-> gameSources 'Project panel names and saved link status without credentials'
+    inspection -[communicatesWith]-> ledSetup 'Check the default Proton prefix for the stored primary game'
+    inspection -[communicatesWith]-> connections 'Read saved device associations only'
+    inspection -[communicatesWith]-> names 'Read labels without changing the device identity'
+    inspection -[communicatesWith]-> local 'Read settings and lock sources'
+    inspection -[communicatesWith]-> roster 'Discover supported and lockable panels only for list_devices'
+    inspection -[communicatesWith]-> owner 'Ask once about unidentified USB attachments without activating the tray'
+    batch -[communicatesWith]-> lightingSync 'Preview all linked destinations'
+    batch -[communicatesWith]-> inspection 'Resolve field origins before and after'
+    batch -[communicatesWith]-> publish 'Submit validated sparse edits'
+    bindingEdit -[communicatesWith]-> profileCycle 'Share cycle planning with the editor'
+    bindingEdit -[communicatesWith]-> assignments 'Check primary and shifted dispatch'
+    bindingEdit -[communicatesWith]-> batch 'Resolve edits and guard the inverse'
+    archiveEdit -[communicatesWith]-> backups 'Use the shared backup format, revision and identity checks'
+    archiveEdit -[communicatesWith]-> profileEdit 'Copy a backup to a new manual profile or game variant'
+    archiveEdit -[communicatesWith]-> publish 'Replace only the target overrides'
+    profileEdit -[communicatesWith]-> games 'Plan the same membership and application IDs as the editor'
+    profileEdit -[communicatesWith]-> macroLibrary 'Resolve references and plan independent copies across games'
+    profileEdit -[communicatesWith]-> local 'Stage definitions and overrides before publishing the index'
+    matchEdit -[communicatesWith]-> games 'Resolve siblings, preserve existing IDs and check conflicts'
+    matchEdit -[communicatesWith]-> local 'Write the reviewed index under the editor lease'
+    matchEdit -[communicatesWith]-> owner 'Send the game name and exact revision through the session helper'
+    routingEdit -[communicatesWith]-> variants 'Use the same selection and fallback rules as the editor'
+    routingEdit -[communicatesWith]-> locks 'Check the device family and panel source'
+    routingEdit -[communicatesWith]-> local 'Replace the validated index under the editor lease'
+    publish -[communicatesWith]-> local 'Publish profiles in one rename'
+    presetEdit -[communicatesWith]-> templates 'Generate the selected built-in'
+    presetEdit -[communicatesWith]-> local 'Read or publish one collection'
+    keyboardStatus -[communicatesWith]-> local 'Read saved access for one connection'
+    keyboardStatus -[communicatesWith]-> owner 'Query without activating the tray'
+    powerEdit -[communicatesWith]-> local 'Read or atomically replace the index'
+    powerEdit -[communicatesWith]-> owner 'Query one power stage without activation'
+    powerEdit -[communicatesWith]-> power 'Validate timers and effects'
+  }
+}
+
+views {
+  dynamic view crosspointBatch {
+    #perspective-ux #perspective-data
+    title 'Review, save and reverse a batch of profile changes'
+    crosspoint.server -> crosspoint.batch 'Preview settings for a device'
+    crosspoint.batch -> crosspoint.inspection 'Resolve inherited fields and locks for every affected profile'
+    crosspoint.batch -> crosspoint.server 'Report destinations, changed keys and a request revision'
+    crosspoint.server -> crosspoint.batch 'Apply the same changes after review with the editor closed'
+    crosspoint.batch -> crosspoint.publish 'Check the current snapshot under the editor lease'
+    crosspoint.publish -> crosspoint.local 'Exchange complete profile directories'
+    crosspoint.local -> crosspoint.owner 'Compare active inputs and refresh only affected panels after a directory exchange'
+    crosspoint.batch -> crosspoint.server 'Return inverse edits tied to the saved state'
+  }
+  dynamic view crosspointBindingEdit {
+    #perspective-ux #perspective-data
+    title 'Review a button or function key across profiles and layers'
+    crosspoint.server -> crosspoint.bindingEdit 'List available controls and choose a device, profile and action'
+    crosspoint.bindingEdit -> crosspoint.profileCycle 'For Profile Cycle include every sibling and check each slot'
+    crosspoint.bindingEdit -> crosspoint.batch 'Resolve Defaults, panel sources and hidden edits'
+    crosspoint.bindingEdit -> crosspoint.assignments 'Check reachable actions, shifted fallback and shared receivers'
+    crosspoint.bindingEdit -> crosspoint.server 'Show affected profiles, F-row diversion, selectors and receivers'
+    crosspoint.server -> crosspoint.bindingEdit 'Submit the same request and revision with the editor closed'
+    crosspoint.bindingEdit -> crosspoint.batch 'Recheck the index, definitions, profiles and inverse'
+    crosspoint.batch -> crosspoint.publish 'Exchange sparse edits atomically and return undo arguments'
+    crosspoint.local -> crosspoint.owner 'Compare active inputs without granting access'
+  }
+  dynamic view crosspointArchiveEdit {
+    #perspective-ux #perspective-data
+    title 'Restore a saved profile with a recovery copy'
+    crosspoint.server -> crosspoint.archiveEdit 'Choose a backup by ID and version, then preview the original destination'
+    crosspoint.archiveEdit -> crosspoint.backups 'Resolve profile ownership across renames and validate the archived settings'
+    crosspoint.archiveEdit -> crosspoint.server 'Review changed devices, shared panels and hidden overrides'
+    crosspoint.server -> crosspoint.archiveEdit 'Submit the exact operation and revision after closing the editor'
+    crosspoint.archiveEdit -> crosspoint.backups 'Freeze the current profile into a recovery backup'
+    crosspoint.archiveEdit -> crosspoint.publish 'Recheck the saved sources and replace the explicit overrides'
+    crosspoint.publish -> crosspoint.owner 'Refresh active output under existing permissions'
+    crosspoint.archiveEdit -> crosspoint.server 'Return undo with verified macro links and the recovery version'
+  }
+  dynamic view crosspointProfileEdit {
+    #perspective-ux #perspective-data
+    title 'Duplicate a profile into another game with independent macros'
+    crosspoint.server -> crosspoint.profileEdit 'Choose the source, destination and game'
+    crosspoint.profileEdit -> crosspoint.games 'Validate names, membership and application IDs'
+    crosspoint.profileEdit -> crosspoint.macroLibrary 'Review hidden bindings and deduplicate linked definitions'
+    crosspoint.profileEdit -> crosspoint.server 'Show stored changes and selection without revealing protected content'
+    crosspoint.server -> crosspoint.profileEdit 'Repeat the operation with its revision and the editor closed'
+    crosspoint.profileEdit -> crosspoint.local 'Recheck sources, stage copies and publish the index'
+    crosspoint.local -> crosspoint.owner 'Replay the saved operation against trusted names and permissions'
+    crosspoint.profileEdit -> crosspoint.server 'Return the undo request bound to this creation'
+  }
+  dynamic view crosspointMatchEdit {
+    #perspective-ux #perspective-data
+    title 'Change application matches while the game remains focused'
+    crosspoint.server -> crosspoint.matchEdit 'Choose a game or one of its variants and supply IDs or a pause state'
+    crosspoint.matchEdit -> crosspoint.games 'Check application ownership, built-in commands and existing game connections'
+    crosspoint.matchEdit -> crosspoint.server 'Show affected variants, pin, selection, command source and script access'
+    crosspoint.server -> crosspoint.matchEdit 'Apply the exact reviewed changes after closing the editor'
+    crosspoint.matchEdit -> crosspoint.local 'Recheck sources and save the index once'
+    crosspoint.matchEdit -> crosspoint.owner 'Call the existing owner through the writer’s session helper without launching the tray'
+    crosspoint.owner -> crosspoint.local 'Verify the saved revision and replay one game change against trusted routing'
+    crosspoint.owner -> crosspoint.owner 'Re-evaluate focus and existing permissions and refresh a pinned command palette'
+    crosspoint.matchEdit -> crosspoint.server 'Return the save result, handoff status and undo arguments'
+  }
+  dynamic view crosspointRoutingEdit {
+    #perspective-ux #perspective-data
+    title 'Switch profiles and share settings while the editor is closed'
+    crosspoint.server -> crosspoint.routingEdit 'Preview an ordered set of profile and panel changes'
+    crosspoint.routingEdit -> crosspoint.variants 'Resolve the pin, automatic selection and fallback for each affected game'
+    crosspoint.routingEdit -> crosspoint.locks 'Check permitted panels and count preserved local values'
+    crosspoint.routingEdit -> crosspoint.server 'Show before and after choices, approved profiles and revision'
+    crosspoint.server -> crosspoint.routingEdit 'Submit the same request and revision after review'
+    crosspoint.routingEdit -> crosspoint.local 'Recheck profiles and linked macros and publish the index once'
+    crosspoint.local -> crosspoint.owner 'Check the routing change against trusted identities and current permissions'
+    crosspoint.routingEdit -> crosspoint.server 'Return inverse operations bound to the saved state'
+  }
+  dynamic view crosspointPresetEdit {
+    #perspective-ux #perspective-data
+    title 'Create a saved animation from a built-in template without altering profiles'
+    crosspoint.server -> crosspoint.presetEdit 'Read a built-in by name'
+    crosspoint.presetEdit -> crosspoint.templates 'Generate frames for the keyboard layout'
+    crosspoint.presetEdit -> crosspoint.server 'Return editable pattern fields'
+    crosspoint.server -> crosspoint.presetEdit 'Request a direct duplicate or create an edited pattern'
+    crosspoint.presetEdit -> crosspoint.local 'Validate against the current animation collection'
+    crosspoint.presetEdit -> crosspoint.server 'Review destination, before and after and revision'
+    crosspoint.server -> crosspoint.presetEdit 'Apply only the reviewed operation'
+    crosspoint.presetEdit -> crosspoint.local 'Recheck and save under the editor and collection locks'
+    crosspoint.presetEdit -> crosspoint.server 'Return an undo operation for the new revision'
+  }
+  dynamic view crosspointPowerEdit {
+    #perspective-ux #perspective-data
+    title 'Inspect, edit and undo one keyboard power plan'
+    crosspoint.server -> crosspoint.powerEdit 'Request power_status for a device'
+    crosspoint.powerEdit -> crosspoint.local 'Read the stored preference and lighting access'
+    crosspoint.powerEdit -> crosspoint.owner 'Ask once for the current stage and available readings'
+    crosspoint.server -> crosspoint.powerEdit 'Preview a patch or replacement across all profiles'
+    crosspoint.powerEdit -> crosspoint.power 'Validate the resulting plan'
+    crosspoint.powerEdit -> crosspoint.server 'Compare plans with a revision bound to the request'
+    crosspoint.server -> crosspoint.powerEdit 'Apply the reviewed plan with the editor closed'
+    crosspoint.powerEdit -> crosspoint.local 'Check the revision under lease and replace profiles.json'
+    crosspoint.local -> crosspoint.owner 'Observe the index replacement'
+    crosspoint.owner -> crosspoint.power 'Update existing authorized keyboards only'
+    crosspoint.powerEdit -> crosspoint.server 'Return the prior settings and undo revision'
+  }
+}

@@ -1,0 +1,285 @@
+model {
+  extend crosspoint {
+    assignmentGestures = component 'Assignment list and control options' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/AssignmentSlots.qml' drag 'apps/crosspoint/src/AssignmentDrag.qml' list 'apps/crosspoint/src/ActionList.qml' menu 'apps/crosspoint/src/CommandMenu.qml' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'transfer-binding' surface 'Assignments on the classic keyboard row, nine G502 X buttons and optional scroll directions'
+        gesture 'Select a control and click an action, drag across from the list or drag an existing binding between controls. Right-click a control or use Menu or Shift+F10. Move among available menu options with arrows, Home and End. From search use Up and Down to preview an eligible result and Enter to choose it.'
+        guard 'Reserve vertical list motion for scrolling. Require movement past the drag threshold. Reject the origin, the held selector and pass-through controls on the shifted layer. Check the release location and active layer again before editing. Opening the menu and highlighting a search result leave the binding intact. Resolve eligibility against the current model even before its rows render. Explain repeated modifiers in the row and skip them in keyboard navigation. Require a single result or an explicit cursor.'
+        result 'Show the destination, action and drop feedback. Name the profile receiving locked edits. Explain a blocked layer or an already applied choice on the button and its menu entry. Keep menu entries clear of hover hints. Keep the macro badge separate from the local change lamp even when the saved action is hidden. Assign to the destination only or open its picker. Copy ordinary assignments. Review G-Shift moves and Profile Cycle before saving.'
+        recovery 'Release outside the controls or press Escape. Cancel on a lost grab, window deactivation, resize, layer or profile change. Escape dismisses a suggestion before the panel. Discard the suggestion on a filter, focus or destination change. From the menu edit the binding, keep or inherit it, restore the original action, disable it or return to Primary. Undo a completed change on the assignment panel.'
+      }
+    }
+    assignments = component 'Button and F-row assignments' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Assignments.qml' mapping 'apps/crosspoint/src/assignments.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'edit-assignments' surface 'Keys, Assignments or Buttons, Actions'
+        evidence ['test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::wheelPanel@3a2acf73ddf35630']
+        categories 'Keep the search text and clear chord modifiers on choosing a category. The category only filters. Require a separate action to change the binding. System offers battery status on supported devices. In the macro editor it offers launch shortcuts and omits direct audio switches.'
+        gesture 'Choose F1 through F12 or a programmable mouse button. Search keys, clicks, scrolling, media and system actions by name or button number. Shortcut and Plasma presets show the exact chord. On Primary choose Hold for G-Shift. Confirm moving the selector from its previous control. Switch to G-Shift to edit another action on this device.'
+        guard 'Expose only the classic programmable row on this TKL. G-Shift is a held action and Fn inversion is a separate host setting. The G502 X offers G3 through G9 and left and right wheel tilt. Keep both primary clicks and the mechanical wheel lock outside assignments. The separate Scroll trial allows one key, chord, media control or mouse action per notch. Never accept a macro, script, launch, DPI or layer selector on rotation. Only Primary can select G-Shift. Exclude the selector itself and mouse buttons set to Pass through from shifted edits. A diverted scroll direction can pass through on Primary and use a separate G-Shift action. Keep command lighting independent.'
+        result 'Save sparse bindings to the editing profile or lock source. Show the inherited action on unchanged slots. Unchanged G-Shift slots follow primary actions. Both mouse layers share the Buttons lock. Keep an unavailable secondary assignment saved and inactive.'
+        recovery 'Disable an action, pass a mouse control through, send the original F-key, follow Defaults, keep an equal value or undo. Undo restores both sides of a move. To use a secondary action on a pass-through button, choose its click or Disable on Primary. Stop keyboard assignments independently of lighting.'
+      }
+    }
+    sharedShift = component 'Shared G-Shift' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/AssignmentSlots.qml' review 'apps/crosspoint/src/Assignments.qml' bindings 'apps/crosspoint/src/macrolibrary.cpp'
+        routing 'apps/crosspoint/src/routes_p.cppm' holders 'apps/crosspoint/src/assignments.cppm' reports 'apps/crosspoint/src/output.cpp'
+        tests 'apps/crosspoint/tests/dispatch.cpp' editorTests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'share-g-shift' surface 'Assignments or Actions, layer controls, review and profile inspector'
+        gesture 'On a receiving device choose Shared G-Shift, check which controls override Primary and allow other devices. Hold a Primary selector on an active keyboard or mouse and press a control on the receiver.'
+        guard 'Default to local selection. Resolve each receiving preference through its own Assignments or Buttons lock. Require live input on both devices. Keep native clicks and the selector itself out of the alternate map. Recheck script triggers and Profile Cycle reachability. Ignore stale, repeated and locked input.'
+        result 'Latch the edited preference. Light the G-Shift layer on a confirmed local hold or a confirmed hold from another active route accepted by this receiver. Leave the selected editing layer alone. Only physical local selectors contribute. Sample the aggregate once per report, including DPI. Keep each press bound through release. Lifting or disconnecting one source leaves the others active.'
+        recovery 'Cancel review to leave the saved layer untouched. Toggle off, undo or inherit the setting. Clear selectors on profile change or lock. Release actions and the selector on listener loss. While the keyboard retains permission, remember which F-keys were down through lock, retry or an inactive profile. Suppress only those keys until released. Forget the mask on revocation.'
+      }
+    }
+    audioCycle = component 'Cycle desktop audio devices' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/mixer.cpp' picker 'apps/crosspoint/src/ActionList.qml' routing 'apps/crosspoint/src/routes_p.cppm' tests 'apps/crosspoint/tests/monitor.py'
+        interaction 'cycle-desktop-audio' surface 'Assignments, System, Cycle audio output or Cycle audio input'
+        gesture 'Assign one direction to a control, then press to change the desktop default once. Holding has no additional effect.'
+        guard 'Run pactl only on demand. Serialize requests and verify the active device, profile and assignment before a write. Exclude disabled ports, speaker monitors and temporary Crosspoint sinks and sources. Require a known current default and an alternative.'
+        result 'Advance through the selected device class in server order and wrap. Set one named endpoint and verify the default. The visualizer follows output changes while enabled.'
+        recovery 'Leave volume and mute unchanged. On failure show the affected device class, check the default in Plasma and press again. Discard queued requests on reassignment, lock or disconnect.'
+      }
+    }
+    shortcuts = component 'Shared launch shortcuts' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/LaunchShortcuts.qml' edits 'apps/crosspoint/src/shortcutedits.cpp' storage 'apps/crosspoint/src/shortcuts.cpp' tests 'apps/crosspoint/tests/shortcuts.cpp'
+        interaction 'assign-launch-shortcut' surface 'Assignments, System, Launch shortcuts and the linked control list'
+        filter 'Match the trimmed query against name or target regardless of case. Keep a visible selection or select the first match. With no matches hide the details and disable assignment. Restoring a match does not change a binding or launch anything.'
+        evidence ['source gesture apps/crosspoint/src/LaunchShortcuts.qml#fn LaunchShortcuts.browse@533c373ae11211a2',
+                  'source result apps/crosspoint/src/LaunchShortcuts.qml#fn LaunchShortcuts.save@f0b680df4d02107b',
+                  'source guard apps/crosspoint/src/LaunchShortcuts.qml#fn LaunchShortcuts.cancel@afceaaf53c0830ee',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::editorFileChecks@bb0479a81dd75bb3',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::shortcutPanel@ab6e567f2d36adb2',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::shortcutChooser@e6849b9ab3f78a65']
+        browse 'Choose an application or document in a file dialog and a folder in the directory dialog. Web pages use the address field. Apply the accepted local target to the draft and suggest a name only for a blank title. A canceled dialog leaves the earlier values intact.'
+        activation 'Parent the chooser to the editor or the macro window that owns the shortcut. While it is open, defer to its choice. Ignore close and quit attempts, including with a blank draft. Return focus to Browse on cancellation and to the local target on acceptance.'
+        validation 'Check the launch target on a worker before staging the shortcut. Invalidate the result on draft changes or cancellation. Leave a rejected draft editable with the target error and recheck accepted targets at publication.'
+        review 'Saving a library entry, updating all links, discarding edits and assigning an action are distinct activations. Keep the second action outside the first hit area. A new exit request cannot change the meaning of a held confirmation. Let Escape cancel a review before leaving the edit.'
+        gesture 'Choose a key or button. Find a shortcut by name or target, or select a program, document, folder or web page. Add individual arguments for applications. Save the shortcut and assign it separately.'
+        guard 'Keep targets in the local shortcut library. Capture the assignment and original label before editing. A shortcut can still be saved globally after an assignment closes. Only a live destination can receive a direct link. Confirm changes to linked controls, private macros, shared definitions and templates. Resolve by identity on press and recheck the target. Accept local absolute paths or HTTP and HTTPS addresses without credentials.'
+        result 'One press starts the chosen program with the ordered argument list or opens a target through the desktop. Check and start targets on a worker in report order. Holding the control does not repeat. Locks and profile changes cancel pending dispatch.'
+        recovery 'Keep unsaved fields and the nested editor open if the assignment closes. Save or discard the shortcut separately. Repair missing targets. Deletion restores directly assigned controls and leaves macro steps available for repair. Backups cannot recreate deleted programs.'
+      }
+    }
+    profileCycle = component 'Profile Cycle' {
+      #perspective-ui #perspective-ux #perspective-data
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Assignments.qml' review 'apps/crosspoint/src/profileedits.cpp' planner 'apps/crosspoint/src/gameplan.cpp' selection 'apps/crosspoint/src/variants.cpp' session 'apps/crosspoint/src/controller.cpp' tests 'apps/crosspoint/tests/editor.cpp'
+        interaction 'assign-profile-cycle' surface 'Assignments, Profiles, Profile Cycle and the review list'
+        history 'Expose one Undo for the assignment across profiles. Report the group in the editor, inspector and assignment picker. A panel with narrower scope must check the edit shape, owner and affected keys before offering its own Undo.'
+        onboard 'Cycle onboard slots belongs to the firmware and appears in Slot details. With software control active, choose G9 or another control in Actions to cycle game profiles. G9 starts disabled. Pass through sends a raw button and Disable silences it. Neither selects or rewrites an onboard slot. See mouseCyclePanel, profileCycleMouse and profileButtons.'
+        gesture 'Choose one physical control and layer. Review its previous action in every profile of the game. Confirm the whole set or cancel.'
+        guard 'Require two enabled game profiles, a free panel and a reachable slot in every variant. Preserve G-Shift. Recheck the list before saving. Exclude macros, held repeats, disabled destinations, locked sessions and stale presses.'
+        delivery 'After unlock a fresh physical mouse press can select a game profile while the compositor discovers the virtual devices. Keep virtual output, scripts and shortcuts gated. Discard their early presses, including those in the same report. Recheck the source, profile and lock before applying the selection.'
+        result 'Bind the slot across the group, including disabled profiles. Each press advances from the default through enabled variants in name order. Move an existing pin with the selection. Retain the fallback, editing cursor and other games.'
+        recovery 'Undo the group as one change. On rename, follow the matching index and former title in every undo history. Recheck each target and binding before undo. Deletion retires the histories. Roll back completed writes on failure. The active editor owns index writes. While closed the tray can take the same lock for one update.'
+      }
+    }
+    actions = component 'Programmable input and held actions' {
+      #perspective-ux #perspective-runtime
+      description '''
+        **Setup**
+        Open a separate listener on the worker before reading Fn inversion. Pass that same queue to the inactive watch or active reader. Check the two attachments and discard stale key reports around diversion. Fn changes and selected-slot announcements interrupt setup and require fresh verification. See functionRowSetup in apps/crosspoint/tests/mouse.cpp and functionRowReadback in apps/crosspoint/tests/editor.cpp.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/routes_p.cppm' dispatch 'apps/crosspoint/src/dispatch.cpp' report 'apps/crosspoint/src/assignments.cppm' stages 'apps/crosspoint/src/output.cpp' tests 'apps/crosspoint/tests/dispatch.cpp'
+        composite 'apps/crosspoint/src/assignments.cpp' budget 'apps/crosspoint/src/MacroSteps.js'
+        evidence ['source guard apps/crosspoint/src/Assignments.qml#fn Assignments.saveAccess@4549235da73a5e16',
+                  'source result apps/crosspoint/src/desk.cpp#fn Desk::keyboardMode@dc9426353d63d11a',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::assignmentAccessPanel@8499023477bdfa85',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::offlinePermissionReceipts@d12338677db9edff']
+        interaction 'send-assignments' surface 'Use assignments, confirmation, status and Retry'
+        cancelMacros 'Offer Stop macros while the selected device has a running macro. On release target only that device. Keep the action until the resident reports that playback ended. The tray middle button stops playback across devices.'
+        heldAccess 'A held text permission, retry or stop applies only to the original operation and unit. If access or the offer changes, require a fresh press. Pending and active text access both offer withdrawal.'
+        row 'With inversion enabled a bare F key selects its assignment. The keyboard handles Fn. A mapped G-Shift key selects the alternate assignment. Test the same key before and after each modifier, then check ordinary delivery after Stop. A successful device command alone cannot prove key delivery or release.'
+        inversion 'The runtime listener requires assignment access, a custom map and an unlocked screen. A separate editor observation can inspect the host without assignment access. When inversion is off, keep the state listener without diverting keys or creating virtual input. A state notification prompts a fresh check of unit, host and row eligibility. Never treat an event as a write acknowledgement. Drop the listener on lock or revocation.'
+        gesture 'Use assignments reviews this keyboard across restarts. Put focus on Cancel. Require Enable and remember at a separate position. Escape returns to the requester. Stop forgets the grant even if the keyboard is offline. The mouse has separate session control.'
+        release 'Check physical identity and the twelve-key feature on acquisition and release, including Quit and cleanup after a lost reply. Withhold release on uncertain identity or changed feature index. Keep the row unavailable until control is released or its attachment disappears.'
+        guard 'Discard review on profile, effective map, source, connection or presentation changes. Allow saving mappings without granting access. Before delivery require an unlocked session, the matching device and an active mapping. Verify identity on open and release. Check Fn inversion, twelve programmable slots and virtual input before diversion. Never change the keyboard onboard mode.'
+        setup ['apps/crosspoint/tests/mouse.cpp', 'apps/crosspoint/tests/editor.cpp']
+        handoff 'A receiver notification invalidates the old control stream even if the keyboard stays attached. Keep the virtual pair registered and release held actions. After confirmed release or loss of the old attachment, check the returning keyboard after enumeration settles. If inversion is off or the Fn query times out, recheck once after a delay. When still unavailable, keep ordinary keys and report the reason. A verified On reading may resume only an Fn-related pause. Release the virtual pair when the last source stops, fails or locks.'
+        result 'Distinguish a saved grant from acceptance by the resident, an active mapping and diversion. Keep text access separate. Read dedicated HID notifications. Each mouse report selects one layer for DPI and action dispatch together. Choose at press time even when both controls arrive in one report. Releasing G-Shift first preserves an existing hold. Hold shortcuts until release. Send media actions once. On a button, Double-click sends two left clicks 25 ms apart through the same scheduler as a macro. Count both steps. Fixed delay affects only the gap to the next action. Share modifiers between devices and ignore repeated masks. One timer serves macro steps and held scrolling. Direct wheel presses tick immediately, then every 100 ms until lift. Each macro tick fires once. Stop macros leaves held scrolling alone.'
+        recovery 'Retry assignment delivery only on an accepted, saved grant. Distinguish a failed save, pending release and unconfirmed release. A late report cannot recover a revoked grant. A DPI or script press replaces a toggle still playing on that same control from the other layer. Keep other held controls active. Release on profile switch, lock, disconnection or stop. Disable diversion on exit. The previous owner cannot be inferred. After transport loss cancel text access and recheck a returning keyboard only after release or loss of the old attachment. Malformed reports, output failures and an unconfirmed release require explicit recovery.'
+      }
+    }
+
+    assignmentGestures -[communicatesWith]-> assignments 'Send the reviewed destination or menu choice'
+    assignments -[communicatesWith]-> assignmentGestures 'Present actions and destinations for one layer'
+    assignments -[communicatesWith]-> functionRow 'Check inversion separately'
+    assignments -[communicatesWith]-> sharedShift 'Review the receiving layer'
+    assignments -[communicatesWith]-> shortcuts 'Choose a local shortcut'
+    assignments -[communicatesWith]-> profileCycle 'Inspect the same slot in every variant'
+    assignments -[communicatesWith]-> macroLibrary 'Find macros shared with this profile'
+    assignments -[communicatesWith]-> macros 'Start from the selected control'
+    assignments -[communicatesWith]-> textOutput 'Request or stop keyboard access for this device'
+    assignments -[communicatesWith]-> session 'Change or inherit a binding'
+    assignments -[communicatesWith]-> editor 'Confirm live actions'
+    sharedShift -[communicatesWith]-> session 'Save the choice for this unit and lock owner'
+    audioCycle -[communicatesWith]-> assignments 'Report a missing alternative or unconfirmed switch'
+    shortcuts -[communicatesWith]-> assignments 'Return the selected ID'
+    shortcuts -[communicatesWith]-> local 'Read and update global definitions and uses'
+    shortcuts -[communicatesWith]-> owner 'Report missing programs or launch failures'
+    shortcuts -[communicatesWith]-> macroLaunch 'Return its ID and current label'
+    profileCycle -[communicatesWith]-> local 'Apply or undo the reviewed set'
+    profileCycle -[communicatesWith]-> owner 'Check that the requested profile is still active'
+    profileCycle -[communicatesWith]-> routing 'Select the next enabled variant and follow a pin'
+    actions -[communicatesWith]-> scriptEvents 'Forward only assigned programmable control edges'
+    actions -[communicatesWith]-> output 'Report the set of physical G-Shift holders'
+    actions -[communicatesWith]-> audioCycle 'Request one default device change per press'
+    actions -[communicatesWith]-> shortcuts 'Resolve a target on an authorized press'
+    actions -[communicatesWith]-> profileCycle 'Dispatch one press after completing a device report'
+    actions -[communicatesWith]-> macroLibrary 'Resolve active links after locks and inheritance'
+    actions -[communicatesWith]-> macroLaunch 'Check all targets before running and resolve each step when due'
+    actions -[communicatesWith]-> textOutput 'Pass a complete character at a time'
+    actions -[communicatesWith]-> output 'Return the mouse to DPI only if virtual input cannot start or stops working'
+    actions -[communicatesWith]-> appliedSettings 'Resolve assignment locks and Defaults'
+    actions -[communicatesWith]-> roster 'Verify the requested keyboard endpoint'
+    actions -[communicatesWith]-> assignments 'Show active profile or recovery'
+    actions -[communicatesWith]-> batteryButton 'Forward one requested check for the current device'
+  }
+}
+
+views {
+  dynamic view crosspointMouseActions {
+    #perspective-ux
+    title 'One press selects the Shift speed or sends a double-click'
+    crosspoint.mouse -> crosspoint.assignments 'Choose a button and layer or select a quick action for the primary control'
+    crosspoint.keyboard -> crosspoint.assignments 'The F row also offers Double-click'
+    crosspoint.assignments -> crosspoint.session 'Save the action under the correct profile or lock owner'
+    crosspoint.session -> crosspoint.local 'Keep the DPI table separate from the binding'
+    crosspoint.owner -> crosspoint.output 'Select the active profile and check permissions'
+    crosspoint.software -> crosspoint.output 'On a new press select the Shift stage once or hold it temporarily'
+    crosspoint.output -> crosspoint.actions 'For Double-click schedule a pair of left clicks and ignore repeated held reports'
+    crosspoint.output -> crosspoint.actions 'Cancel pending clicks on profile replacement, lock or device loss'
+  }
+  dynamic view crosspointSharedShift {
+    #perspective-ux #perspective-runtime
+    title 'Use G-Shift across active devices'
+    crosspoint.assignments -> crosspoint.sharedShift 'Review saved actions before enabling this receiver'
+    crosspoint.sharedShift -> crosspoint.session 'Allow other devices or cancel with no change'
+    crosspoint.session -> crosspoint.local 'Save one preference with the panel and profile'
+    crosspoint.owner -> crosspoint.output 'Resolve both units and their active profile'
+    crosspoint.output -> crosspoint.actions 'Accept a new local selector on a live unit'
+    crosspoint.actions -> crosspoint.output 'Report the current physical holders'
+    crosspoint.output -> crosspoint.indicators 'Include confirmed input routes and shared receivers for the active profile'
+    crosspoint.indicators -> crosspoint.sharedShift 'Show the held layer on eligible devices without changing the edit selection'
+    crosspoint.output -> crosspoint.actions 'Choose a layer once at each receiving press'
+    crosspoint.output -> crosspoint.actions 'Remove one holder on lift or loss, keeping existing presses'
+    crosspoint.output -> crosspoint.actions 'Clear all holders on lock or profile change'
+    crosspoint.output -> crosspoint.actions 'Keep virtual input during handoff. Recheck the row once after release or attachment loss'
+    crosspoint.actions -> crosspoint.assignments 'Accept fresh presses. Wait for held keys to lift and show Retry if release is uncertain'
+  }
+  dynamic view crosspointMouseLayers {
+    #perspective-ux
+    title 'Hold G-Shift on the mouse and release the two buttons in either order'
+    crosspoint.mouse -> crosspoint.assignments 'Choose Actions and assign Hold for G-Shift on Primary'
+    crosspoint.assignments -> crosspoint.session 'Confirm moving the selector or cancel without changes'
+    crosspoint.assignments -> crosspoint.session 'Choose another software control on G-Shift or inherit its primary action'
+    crosspoint.session -> crosspoint.local 'Save both layers through the same Buttons lock and undo history'
+    crosspoint.owner -> crosspoint.output 'Resolve only reachable actions for this profile'
+    crosspoint.software -> crosspoint.output 'Identify new presses and held selectors in this report'
+    crosspoint.output -> crosspoint.actions 'Use the same press decision for shortcuts, macros and DPI'
+    crosspoint.software -> crosspoint.output 'Release only the lifted control, keeping other held actions'
+    crosspoint.output -> crosspoint.actions 'Cancel on profile change, screen lock, stop or lost mouse'
+    crosspoint.actions -> crosspoint.assignments 'Report a failed dispatch and allow correction'
+  }
+  dynamic view crosspointAssignmentGestures {
+    #perspective-ux
+    title 'Assign and copy actions on a keyboard or mouse'
+    crosspoint.keyboard -> crosspoint.assignments 'Open the F row'
+    crosspoint.mouse -> crosspoint.assignments 'Or open Actions on a mouse button'
+    crosspoint.assignments -> crosspoint.assignmentGestures 'Choose a layer and show valid destinations'
+    crosspoint.assignmentGestures -> crosspoint.assignments 'Preview a result, then choose it, drop an action or use a control menu. Cancel preserves the profile'
+    crosspoint.assignments -> crosspoint.profileCycle 'For Profile Cycle review all affected profiles'
+    crosspoint.assignments -> crosspoint.session 'Check the action and request any required confirmation before changing a binding'
+    crosspoint.session -> crosspoint.local 'Save the binding or the complete move as one undoable change'
+  }
+  dynamic view crosspointAssignments {
+    #perspective-ux
+    title 'Per-profile actions on the classic F row and G502 X'
+    crosspoint.keyboard -> crosspoint.assignments 'Select a secondary F-key or its G-Shift layer'
+    crosspoint.mouse -> crosspoint.assignments 'Or choose a software button and layer'
+    crosspoint.assignments -> crosspoint.session 'Choose a chord, mouse or system action or clear the override'
+    crosspoint.session -> crosspoint.local 'Save under the source profile'
+    crosspoint.assignments -> crosspoint.editor 'Review the verified keyboard or open mouse control separately'
+    crosspoint.editor -> crosspoint.local 'Remember the keyboard only after explicit activation or remove its grant even when offline'
+    crosspoint.local -> crosspoint.editor 'Confirm the saved decision or surface a conflict before reporting access'
+    crosspoint.editor -> crosspoint.owner 'Activate the chosen control path'
+    crosspoint.owner -> crosspoint.output 'Report profile and screen lock'
+    crosspoint.output -> crosspoint.actions 'Release old actions before switching'
+    crosspoint.actions -> crosspoint.appliedSettings 'Read the approved binding sources and grants'
+    crosspoint.actions -> crosspoint.roster 'Open the keyboard event stream before reading Fn inversion. Keep watching even when inversion is off'
+    crosspoint.roster -> crosspoint.actions 'If Fn or the connection changes around takeover, discard queued keys, release any confirmed control and recheck'
+    crosspoint.output -> crosspoint.actions 'On transport loss release holds and end text access'
+    crosspoint.actions -> crosspoint.roster 'Verify the physical unit and row before takeover and every release, including Quit and rollback. Require Fn inversion only for takeover'
+    crosspoint.actions -> crosspoint.assignments 'Recheck a missing or disabled Fn state once, then explain the pause'
+    crosspoint.actions -> crosspoint.roster 'On an Fn state change verify the current host before restoring authorized actions'
+    crosspoint.software -> crosspoint.actions 'Dispatch mouse button changes'
+    crosspoint.actions -> crosspoint.audioCycle 'For audio controls, request one switch per press'
+    crosspoint.audioCycle -> crosspoint.assignments 'Report failures without dropping input'
+    crosspoint.actions -> crosspoint.assignments 'Report status or offer recovery'
+  }
+  dynamic view crosspointLaunchShortcuts {
+    #perspective-ux #perspective-runtime
+    title 'Create, use and remove a shared shortcut'
+    crosspoint.assignments -> crosspoint.shortcuts 'Choose a program and arguments, file, folder or web page'
+    crosspoint.shortcuts -> crosspoint.local 'Save the reviewed target separately from assignments'
+    crosspoint.shortcuts -> crosspoint.assignments 'Return one ID'
+    crosspoint.assignments -> crosspoint.session 'Assign to the selected control and layer'
+    crosspoint.session -> crosspoint.local 'Save the reference in the source profile'
+    crosspoint.output -> crosspoint.actions 'Receive an authorized input report'
+    crosspoint.actions -> reliquary.jobs.scope 'Queue each report in order, with cancellation tied to its source'
+    reliquary.jobs.scope -> crosspoint.shortcuts 'Check the current targets and start them in order'
+    reliquary.jobs.inbox -> crosspoint.actions 'Resume report actions only for a current source'
+    crosspoint.shortcuts -> crosspoint.owner 'Return launch errors to the editor'
+    crosspoint.shortcuts -> crosspoint.local 'After confirmation reset linked controls before deleting'
+  }
+  dynamic view crosspointProfileCycle {
+    #perspective-ux #perspective-runtime
+    title 'Assign one switch across a game and cycle its active profile'
+    crosspoint.mouse -> crosspoint.assignments 'Choose G9 behind the wheel or another control. Software control suspends onboard slot cycling'
+    crosspoint.assignments -> crosspoint.profileCycle 'Review cycle order, previous actions and skipped profiles'
+    crosspoint.profileCycle -> crosspoint.local 'Confirm the group or leave every profile unchanged'
+    crosspoint.output -> crosspoint.actions 'Use the authorized keyboard or mouse'
+    crosspoint.actions -> crosspoint.profileCycle 'Advance on press without emitting a virtual key'
+    crosspoint.profileCycle -> crosspoint.owner 'Check the profile captured at press time'
+    crosspoint.owner -> crosspoint.code.controller 'Ignore Desktop or a stale active profile'
+    alt {
+      when 'Editor owns the index' {
+        crosspoint.code.controller -> crosspoint.code.gui 'Send CycleProfile asynchronously for the expected profile'
+        crosspoint.code.gui -> crosspoint.code.controller 'Report acceptance. The editor owns save errors. Report a missing reply without replay'
+      }
+      else {
+        crosspoint.code.controller -> reliquary.jobs.scope 'Request a write under the index resource'
+        alt {
+          when 'Accepted' {
+            reliquary.jobs.writes -> crosspoint.code.profiles 'Acquire the lease, recheck routing and discard queued presses on profile, screen or editor changes before saving the next variant'
+            crosspoint.code.profiles -> crosspoint.code.controller 'Refresh on success. Ignore obsolete routing. Report a busy lease or a failed save under the captured profile'
+          }
+          else {
+            reliquary.jobs.scope -> crosspoint.code.controller 'Report a busy queue for the current profile. Require a fresh press'
+          }
+        }
+      }
+    }
+    crosspoint.profileCycle -> crosspoint.routing 'On publication, move selection and any pin without changing the default'
+    crosspoint.owner -> crosspoint.output 'Release old actions and switch devices together after a change'
+    crosspoint.profileCycle -> crosspoint.local 'Undo across the original variants even after an in-place rename'
+  }
+}

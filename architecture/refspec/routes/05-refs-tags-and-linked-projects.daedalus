@@ -1,0 +1,265 @@
+model {
+  extend sourcegitRoutes {
+    g05 = component '05 · Refs, tags and linked projects' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      branchFilter = component 'Show one ref' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.navigation', 'requireIncoming composition']
+          interaction 'branchFilter'
+          surface 'Branch tree'
+          gesture 'Click'
+          result 'Filter visible history'
+          review 'Verified'
+          finding 'Combine one included and one excluded branch. Reset restores the full graph.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml.cs#L141'
+        }
+      }
+      branchPin = component 'Pin a branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.navigation', 'requireIncoming composition']
+          interaction 'branchPin'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Pin ref above the list'
+          review 'Verified'
+          finding 'Pin a local branch and expose the item in the pinned group.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L989'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      treeLayout = component 'Ref display' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.navigation', 'requireIncoming composition']
+          interaction 'treeLayout'
+          surface 'Group header'
+          gesture 'Click'
+          result 'Change hierarchy and sort'
+          review 'Verified'
+          finding 'The group menu changes folder and natural sorting preferences independently.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml#L355'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      compareHead = component 'Compare with HEAD' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.navigation', 'requireIncoming composition']
+          interaction 'compareHead'
+          surface 'Ref menu'
+          gesture 'Click'
+          result 'Compare selected tip to HEAD'
+          review 'Verified'
+          finding 'A remote commit is the comparison target and HEAD is the base.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1314'
+        }
+      }
+      filterRef = component 'Find a ref' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.navigation', 'requireIncoming composition']
+          interaction 'filterRef'
+          surface 'Ref panel'
+          gesture 'Type'
+          result 'Narrow names'
+          review 'Verified'
+          finding 'Filtering reveals matching remote branches and clearing it restores collapsed groups.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Repository.axaml#L312'
+        }
+      }
+      pinMenu = component 'Unpin branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.navigation', 'requireIncoming composition']
+          interaction 'pinMenu'
+          surface 'Pinned branch menu'
+          gesture 'Click'
+          result 'Remove only the pin'
+          review 'Verified'
+          finding 'Unpin the selected item without moving master.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L988'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      compareTwoRefs = component 'Compare two branches' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.navigation', 'requireIncoming composition']
+          interaction 'compareTwoRefs'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Compare selected branch tips'
+          review 'Verified'
+          finding 'Compare the two captured tips and reverse the endpoints after a branch advances.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L540'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g05 = component '05 · Refs, tags and linked projects' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      branchFilter = component 'Show one ref' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'branchFilter'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Filter visible history'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L170-L175@39bde51969e85791', 'test result apps/refspec/tests/interactions.cpp#L1707-L1720@2de857c56e7331ab']
+        }
+      }
+      compareHead = component 'Compare with HEAD' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'compareHead'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Compare selected tip to HEAD'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L66-L66@4004acdb4a8c003a', 'test result apps/refspec/tests/workspace.cpp#L2511-L2513@cdb2b02d4cfea7e1']
+        }
+      }
+      filterRef = component 'Find a ref' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.browser']
+          interaction 'filterRef'
+          surface 'Ref panel'
+          gesture 'Type'
+          result 'Narrow names'
+          implementation 'apps/refspec/src/Navigation.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L263-L267@9b8cd4dbd565abc1', 'test result apps/refspec/tests/browser.cpp#L90-L110@41741698fb12e6cb', 'source surface apps/refspec/src/Navigation.qml#L25-L37@c132f157d507ab14', 'test result apps/refspec/tests/browser.cpp#L62-L76@809252c60a0ae286']
+        }
+      }
+      compareTwoRefs = component 'Compare two branches' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'compareTwoRefs'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Compare two captured commit IDs'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L192-L204@1fd0d142cc574f6e', 'test result apps/refspec/tests/interactions.cpp#L1730-L1746@782dcb2fd71a5071']
+        }
+      }
+      branchPin = component 'Pin a branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'branchPin'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Pin ref above the list'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L173-L173@d99d7ab40971b243', 'test result apps/refspec/tests/workspace.cpp#L1485-L1487@c06fa0aee5a50ea5']
+        }
+      }
+      pinMenu = component 'Unpin branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'pinMenu'
+          surface 'Pinned branch menu'
+          gesture 'Click'
+          result 'Remove only the pin'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L173-L173@d99d7ab40971b243', 'test result apps/refspec/tests/workspace.cpp#L1488-L1490@ffb1033f454b97da']
+        }
+      }
+      treeLayout = component 'Ref display' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'treeLayout'
+          surface 'Group header'
+          gesture 'Click'
+          result 'Change hierarchy and sort'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L169-L170@e96027e0c3b5e3fb', 'test result apps/refspec/tests/workspace.cpp#L1491-L1497@c15b0ede996be7dc']
+        }
+      }
+    }
+  }
+
+  sourcegit.navigation -[contains]-> sourcegitRoutes.g05.branchFilter 'Offer Show one ref'
+  sourcegitRoutes.g05.branchFilter -[implementedBy]-> sourcegit.navigation 'Handle Show one ref'
+  sourcegit.navigation -[contains]-> sourcegitRoutes.g05.branchPin 'Offer Pin a branch'
+  sourcegitRoutes.g05.branchPin -[implementedBy]-> sourcegit.navigation 'Handle Pin a branch'
+  sourcegit.navigation -[contains]-> sourcegitRoutes.g05.treeLayout 'Offer Ref display'
+  sourcegitRoutes.g05.treeLayout -[implementedBy]-> sourcegit.navigation 'Handle Ref display'
+  sourcegit.navigation -[contains]-> sourcegitRoutes.g05.compareHead 'Offer Compare with HEAD'
+  sourcegitRoutes.g05.compareHead -[implementedBy]-> sourcegit.navigation 'Handle Compare with HEAD'
+  sourcegit.navigation -[contains]-> sourcegitRoutes.g05.filterRef 'Offer Find a ref'
+  sourcegitRoutes.g05.filterRef -[implementedBy]-> sourcegit.navigation 'Handle Find a ref'
+  sourcegit.navigation -[contains]-> sourcegitRoutes.g05.pinMenu 'Offer Unpin branch'
+  sourcegitRoutes.g05.pinMenu -[implementedBy]-> sourcegit.navigation 'Handle Unpin branch'
+  sourcegit.navigation -[contains]-> sourcegitRoutes.g05.compareTwoRefs 'Offer Compare two branches'
+  sourcegitRoutes.g05.compareTwoRefs -[implementedBy]-> sourcegit.navigation 'Handle Compare two branches'
+  refspecRoutes.g05.branchFilter -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g05.branchFilter 'Offer Show one ref'
+  refspecRoutes.g05.branchFilter -[implementedBy]-> refspecApp.navigation 'Handle Show one ref'
+  sourcegitRoutes.g05.branchFilter -[correspondsTo]-> refspecRoutes.g05.branchFilter 'Show one ref'
+  refspecRoutes.g05.compareHead -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g05.compareHead 'Offer Compare with HEAD'
+  refspecRoutes.g05.compareHead -[implementedBy]-> refspecApp.dashboard 'Handle Compare with HEAD'
+  sourcegitRoutes.g05.compareHead -[correspondsTo]-> refspecRoutes.g05.compareHead 'Compare with HEAD'
+  refspecRoutes.g05.filterRef -[checkedBy]-> refspecChecks.browser 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g05.filterRef 'Offer Find a ref'
+  refspecRoutes.g05.filterRef -[implementedBy]-> refspecApp.navigation 'Handle Find a ref'
+  sourcegitRoutes.g05.filterRef -[correspondsTo]-> refspecRoutes.g05.filterRef 'Find a ref'
+  refspecRoutes.g05.compareTwoRefs -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g05.compareTwoRefs 'Offer Compare two branches'
+  refspecRoutes.g05.compareTwoRefs -[implementedBy]-> refspecApp.navigation 'Handle Compare two branches'
+  sourcegitRoutes.g05.compareTwoRefs -[correspondsTo]-> refspecRoutes.g05.compareTwoRefs 'Compare two branches'
+  refspecRoutes.g05.branchPin -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g05.branchPin 'Offer Pin a branch'
+  refspecRoutes.g05.branchPin -[implementedBy]-> refspecApp.navigation 'Handle Pin a branch'
+  sourcegitRoutes.g05.branchPin -[correspondsTo]-> refspecRoutes.g05.branchPin 'Pin a branch'
+  refspecRoutes.g05.pinMenu -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g05.pinMenu 'Offer Unpin branch'
+  refspecRoutes.g05.pinMenu -[implementedBy]-> refspecApp.navigation 'Handle Unpin branch'
+  sourcegitRoutes.g05.pinMenu -[correspondsTo]-> refspecRoutes.g05.pinMenu 'Unpin branch'
+  refspecRoutes.g05.treeLayout -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g05.treeLayout 'Offer Ref display'
+  refspecRoutes.g05.treeLayout -[implementedBy]-> refspecApp.navigation 'Handle Ref display'
+  sourcegitRoutes.g05.treeLayout -[correspondsTo]-> refspecRoutes.g05.treeLayout 'Ref display'
+
+  sourcegitRoutes.g05 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g05 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g05 -[correspondsTo]-> refspecRoutes.g05 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes05 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Refs, tags and linked projects'
+    include sourcegit.navigation, sourcegitRoutes.g05.*, refspecApp.dashboard,
+      refspecApp.navigation, refspecRoutes.g05.*
+    autoLayout LeftRight
+  }
+}

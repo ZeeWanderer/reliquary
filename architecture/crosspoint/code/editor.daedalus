@@ -1,0 +1,273 @@
+model {
+  extend crosspoint.code {
+    shell = component 'Window and control components' {
+      #perspective-implementation
+      metadata {
+        source 'apps/crosspoint/src/Main.qml'
+        loading 'Keep device construction asynchronous in the editor. Each loading interval starts an editor-owned single-shot QTimer for the 150 ms loading notice. Cancel on every terminal loader state. A transient placeholder and the actual panel can finish in one frame without starting an animation.'
+        symbol ['fn Main.present', 'fn Main.openProfiles', 'fn Main.openSettings', 'fn Main.confirmDevice',
+                'apps/crosspoint/src/editor.cpp#fn loadEditor',
+                'fn Main.requestQuit', 'fn Main.reviewDraft', 'handler Main.onClosing',
+                'fn Main.resumeExit', 'fn Main.discardForExit',
+                'fn Main.deferLibraryExit', 'fn Main.finishLibraryWrite',
+                'apps/crosspoint/src/Choice.qml#fn Choice.menu.present', 'apps/crosspoint/src/Choice.qml#fn Choice.menu.accept',
+                'apps/crosspoint/src/TitleDrag.qml#handler TitleDrag.onPositionChanged',
+                'apps/crosspoint/src/Fader.qml#fn Fader.finish',
+                'apps/crosspoint/src/MatchField.qml#fn MatchField.browse',
+                'apps/crosspoint/src/OutputStrip.qml#handler OutputStrip.retry.onTriggered',
+                'apps/crosspoint/src/OutputKey.qml#handler OutputKey.onOfferChanged',
+                'apps/crosspoint/src/OutputKey.qml#handler OutputKey.onClicked']
+        part1 'apps/crosspoint/src/Shell.qml'
+        part2 'apps/crosspoint/src/Cap.qml'
+        part3 'apps/crosspoint/src/KeyMount.qml'
+        part4 'apps/crosspoint/src/Fascia.qml'
+        part5 'apps/crosspoint/src/OutputKey.qml'
+        outputKey 'Capture the offered operation and its owner on press. The caller identifies the scope. A changed offer cancels the gesture until another press, even when the old offer returns. Leave ordinary display updates outside that identity.'
+        part6 'apps/crosspoint/src/OutputStrip.qml'
+        part7 'apps/crosspoint/src/SettingsWindow.qml'
+        part8 'apps/crosspoint/src/GuideWindow.qml'
+        part9 'apps/crosspoint/src/Diagnostics.qml'
+        ChoiceView 'apps/crosspoint/src/Choice.qml'
+        EmblemView 'apps/crosspoint/src/Emblem.qml'
+        FaderView 'apps/crosspoint/src/Fader.qml'
+        faderOwnership 'Every Fader supplies an accepted value and a destination. Session identifies the unit, editing profile, lock owner and field for profile edits. An effect or game can narrow that destination. Device settings, system levels and temporary tools use their own unit or draft instead. The control owns the provisional position and invalidates an in-progress adjustment on source changes. The consumer alone writes the setting, submits a device request or updates a draft.'
+        FloatingPanelView 'apps/crosspoint/src/FloatingPanel.qml'
+        HelpView 'apps/crosspoint/src/Help.qml'
+        HelpTipView 'apps/crosspoint/src/HelpTip.qml'
+        InkView 'apps/crosspoint/src/Ink.qml'
+        LampView 'apps/crosspoint/src/Lamp.qml'
+        ListScrollView 'apps/crosspoint/src/ListScroll.qml'
+        input 'ListScroll keeps wheel, native flick, rail and keyboard movement on one view. During a rail drag, block wheel movement. Interrupt the grip and momentum on navigation, a replacement list, loss of the window or a disabled surface. A row reorder owns the pointer and edge scrolling until released.'
+        listReset 'When a new selection or filter needs the first row, call home on the associated ScrollSurface. Stop its wheel animation and cancel the flick before seeking the list origin. A replacement model can have the same height.'
+        MatchFieldView 'apps/crosspoint/src/MatchField.qml'
+        MatchCursorView 'apps/crosspoint/src/MatchCursor.qml'
+        NavigationKeyView 'apps/crosspoint/src/NavigationKey.qml'
+        StateLampsView 'apps/crosspoint/src/StateLamps.qml'
+        TitleDragView 'apps/crosspoint/src/TitleDrag.qml'
+        ToolWindowView 'apps/crosspoint/src/ToolWindow.qml'
+        WellView 'apps/crosspoint/src/Well.qml'
+        WindowEdgesView 'apps/crosspoint/src/WindowEdges.qml'
+        WindowKeysView 'apps/crosspoint/src/WindowKeys.qml'
+      }
+    }
+    navigation = component 'Activity and ownership projection' {
+      #perspective-implementation
+      description 'Editor only. Reduce current device observations and explicit local settings independently. Index by unit, panel, section and field. The caller supplies the panel lookup and voice stage descriptions.'
+      metadata {
+        source 'apps/crosspoint/src/Navigation.js'
+        symbol 'fn currentOutput'
+        reports 'Session and activity use one profile check. A named output belongs to the active profile only while the names agree. Retain compatibility with earlier reports that omit the field.'
+        tests 'apps/crosspoint/tests/editor.cpp'
+      }
+    }
+    profileEditor = component 'Profile editor and picker' {
+      #perspective-implementation
+      description 'Hold the editing context, distinguish stored from effective fields and supply profile summary state. The picker watches cached counts without opening profile files.'
+      metadata {
+        source 'apps/crosspoint/src/Session.qml'
+        symbol ['fn Session.colorsByKey', 'fn Session.selectKeys', 'fn Session.paintKeys',
+                'fn Session.loadPaint', 'apps/crosspoint/src/Presets.qml#fn Presets.store',
+                'apps/crosspoint/src/Presets.qml#fn Presets.applySelected',
+                'fn Session.libraryProfile', 'apps/crosspoint/src/Picker.qml#fn Picker.chooseInstalled',
+                'apps/crosspoint/src/games.cpp#fn Desk::matchOwner', 'apps/crosspoint/src/games.cpp#fn Desk::submitGame',
+                'apps/crosspoint/src/Picker.qml#fn Picker.create', 'apps/crosspoint/src/games.cpp#fn Desk::active',
+                'apps/crosspoint/src/Picker.qml#fn Picker.chooseDestination', 'apps/crosspoint/src/ProfileVariants.qml#fn ProfileVariants.create',
+                'apps/crosspoint/src/games.cpp#fn Desk::writeGame', 'apps/crosspoint/src/games.cpp#fn Desk::removeGame',
+                'fn Session.settingDestination', 'fn Session.feedStatus',
+                'apps/crosspoint/src/profileedits.cpp#fn Desk::syncLighting']
+        duplicate 'Keep the source and destination identities independent of list positions. Both copy directions call Desk::addVariant for an existing game. Only a new game submits new matching IDs. Resolve and copy macro links before scheduling the write.'
+        profile 'apps/crosspoint/src/ProfileState.qml'
+        part1 'apps/crosspoint/src/Picker.qml'
+        part2 'apps/crosspoint/src/profileedits.cpp'
+        part3 'apps/crosspoint/src/games.cpp'
+        part4 'apps/crosspoint/src/ProfilePanel.qml'
+        part5 'apps/crosspoint/src/PanelLocks.qml'
+        part6 'apps/crosspoint/src/ProfileVariants.qml'
+        part7 'apps/crosspoint/src/ProfileBackups.qml'
+        part8 'apps/crosspoint/src/Routing.qml'
+        PresetsView 'apps/crosspoint/src/Presets.qml'
+        SettingSourceView 'apps/crosspoint/src/SettingSource.qml'
+      }
+    }
+    library = component 'Application and command catalog' {
+      #perspective-implementation
+      metadata {
+        source 'apps/crosspoint/src/gamecatalog.cpp'
+        symbol ['fn GameCatalog::open', 'fn GameCatalog::change', 'fn GameCatalog::addProgram',
+                'fn GameCatalog::pickWindow', 'apps/crosspoint/src/GameLibrary.qml#fn GameLibrary.pick']
+        part1 'apps/crosspoint/src/catalogscan.cpp'
+        part2 'apps/crosspoint/src/catalogart.cpp'
+        part3 'apps/crosspoint/src/catalogprogram.cpp'
+        part4 'apps/crosspoint/src/commandbrowser.cpp'
+        part5 'apps/crosspoint/src/commandimport.cpp'
+        part6 'apps/crosspoint/src/ledcheck.cpp'
+        CommandBrowserView 'apps/crosspoint/src/CommandBrowser.qml'
+        GameLibraryView 'apps/crosspoint/src/GameLibrary.qml'
+        LedSetupView 'apps/crosspoint/src/LedSetup.qml'
+        catalogartModule 'apps/crosspoint/src/catalogart.cppm'
+        catalogimageSource 'apps/crosspoint/src/catalogimage.cpp'
+        catalogimageHeader 'apps/crosspoint/src/catalogimage.h'
+        catalogscanModule 'apps/crosspoint/src/catalogscan.cppm'
+        catalogstoreSource 'apps/crosspoint/src/catalogstore.cpp'
+        catalogstoreModule 'apps/crosspoint/src/catalogstore.cppm'
+        commandbrowserHeader 'apps/crosspoint/src/commandbrowser.h'
+        commandimportModule 'apps/crosspoint/src/commandimport.cppm'
+        gamecatalogHeader 'apps/crosspoint/src/gamecatalog.h'
+        ledcheckModule 'apps/crosspoint/src/ledcheck.cppm'
+      }
+    }
+    bindingEditor = component 'Assignments, macros and scripts' {
+      #perspective-implementation
+      metadata {
+        source 'apps/crosspoint/src/Assignments.qml'
+        access 'Assignments snapshots the current device, attachment, profile and mapping owner. Desk checks the selected service capability and reports committed access separately from tray status. Stop needs no attached keyboard.'
+        symbol ['apps/crosspoint/src/Assignments.qml#fn Assignments.saveAccess',
+                'apps/crosspoint/src/ScriptWindow.qml#fn ScriptWindow.ask',
+                'apps/crosspoint/src/ScriptWindow.qml#fn ScriptWindow.perform',
+                'apps/crosspoint/src/ScriptWindow.qml#handler ScriptWindow.importer.onAccepted',
+                'apps/crosspoint/src/ScriptWindow.qml#handler ScriptWindow.exporter.onAccepted',
+                'apps/crosspoint/src/scriptstudio.cpp#fn ScriptStudio::change',
+                'apps/crosspoint/src/scriptworkspace.cpp#fn ScriptStudio::workspace',
+                'apps/crosspoint/src/scriptstudio.cpp#fn ScriptStudio::file',
+                'apps/crosspoint/src/scriptstudio.cpp#fn ScriptStudio::review',
+                'apps/crosspoint/src/shortcutedits.cpp#fn Desk::checkShortcut',
+                'apps/crosspoint/src/shortcutedits.cpp#fn Desk::updateShortcut']
+        part1 'apps/crosspoint/src/AssignmentSlots.qml'
+        part2 'apps/crosspoint/src/MacroEditor.qml'
+        part3 'apps/crosspoint/src/macroedits.cpp'
+        part4 'apps/crosspoint/src/shortcutedits.cpp'
+        part5 'apps/crosspoint/src/scriptstudio.cpp'
+        part6 'apps/crosspoint/src/ScriptWindow.qml'
+        ActionListView 'apps/crosspoint/src/ActionList.qml'
+        AssignmentDragView 'apps/crosspoint/src/AssignmentDrag.qml'
+        CommandMenuView 'apps/crosspoint/src/CommandMenu.qml'
+        LaunchShortcutsView 'apps/crosspoint/src/LaunchShortcuts.qml'
+        MacroLibraryView 'apps/crosspoint/src/MacroLibrary.qml'
+        MacroRecorderView 'apps/crosspoint/src/MacroRecorder.qml'
+        MacroStepsScript 'apps/crosspoint/src/MacroSteps.js'
+        MacroTextView 'apps/crosspoint/src/MacroText.qml'
+        MacroTrackView 'apps/crosspoint/src/MacroTrack.qml'
+        RecordingPadView 'apps/crosspoint/src/RecordingPad.qml'
+        ScriptAccessView 'apps/crosspoint/src/ScriptAccess.qml'
+        luaWorkspace 'apps/crosspoint/src/scriptworkspace.cpp'
+        scriptstudioHeader 'apps/crosspoint/src/scriptstudio.h'
+      }
+    }
+    lightEditor = component 'Keyboard and effect editors' {
+      #perspective-implementation
+      metadata {
+        source 'apps/crosspoint/src/Keyboard.qml'
+        symbol ['fn Keyboard.paint', 'apps/crosspoint/src/KeyColors.qml#fn KeyColors.rows.PaintKey.choose',
+                'apps/crosspoint/src/HexField.qml#fn HexField.submit', 'apps/crosspoint/src/ColorMixer.qml#fn ColorMixer.applyColor',
+                'apps/crosspoint/src/ColorBank.qml#fn ColorBank.grid.choose', 'apps/crosspoint/src/desk.cpp#fn Desk::setSwatch',
+                'apps/crosspoint/src/desk.cpp#fn Desk::effectTiming',
+                'apps/crosspoint/src/LightingSync.qml#fn LightingSync.updateTargets', 'apps/crosspoint/src/LightingSync.qml#fn LightingSync.apply',
+                'apps/crosspoint/src/SampleArea.qml#fn SampleArea.pointer.regionAt',
+                'apps/crosspoint/src/AnimationEditor.qml#fn AnimationEditor.commit',
+                'apps/crosspoint/src/AnimationEditor.qml#fn AnimationEditor.play', 'apps/crosspoint/src/AnimationTimeline.qml#fn AnimationTimeline.aim']
+        timeline 'apps/crosspoint/src/AnimationTimeline.qml'
+        undo 'Store content and the prior frame index together. A change to just the index updates the visible selection while preserving undo and redo history.'
+        scrolling 'Use ScrollSurface for an ordinary wheel or horizontal finger motion. Stop inertia at drag onset and let EdgeScroll move the film while a frame is held near either end.'
+        paletteState 'The preset choice and saved swatches belong to the settings index. A swatch command states whether to keep the color. No profile writes, device control or history entries on a palette edit.'
+        EffectTimeView 'apps/crosspoint/src/EffectTime.qml'
+        ColorBankView 'apps/crosspoint/src/ColorBank.qml'
+        HexFieldView 'apps/crosspoint/src/HexField.qml'
+        part1 'apps/crosspoint/src/Board.qml'
+        preview 'Start the main keyboard preview once after construction. Stop the prior preview immediately on device or profile change. Coalesce related binding changes in the event loop and sample the final state once. PreviewClock schedules subsequent frames. The game, block and animation boards do not own the main preview.'
+        part2 'apps/crosspoint/src/Typing.qml'
+        part3 'apps/crosspoint/src/Patterns.qml'
+        part4 'apps/crosspoint/src/GameMode.qml'
+        gameModeTask 'Main keeps the keyboard selection and original instrument behind a temporary workspace loader. Release observation on hide and dismiss the task when the selected device or profile changes. Named sets are independent copies. Revert restores the local key overrides as one edit.'
+        part5 'apps/crosspoint/src/ColorMixer.qml'
+        part6 'apps/crosspoint/src/GameLighting.qml'
+        part7 'apps/crosspoint/src/Visualizer.qml'
+        part8 'apps/crosspoint/src/AnimationEditor.qml'
+        part9 'apps/crosspoint/src/LightingSync.qml'
+        part10 'apps/crosspoint/src/Commands.qml'
+        commandTask 'Keyboard loads Commands beside the existing Board. The board keeps the same preview clock and selection. While picking a shortcut, omit the paint palette and ignore sampling, paint reset and round lighting controls. Use the current session for candidate keys. Keep the category, filter and search cursor in the disposable task. Release it on profile, device or task change.'
+        AnimationTimelineView 'apps/crosspoint/src/AnimationTimeline.qml'
+        CommandColorsView 'apps/crosspoint/src/CommandColors.qml'
+        KeyboardControlsView 'apps/crosspoint/src/KeyboardControls.qml'
+        KeyboardKeyView 'apps/crosspoint/src/KeyboardKey.qml'
+        KeyboardPowerView 'apps/crosspoint/src/KeyboardPower.qml'
+        KeyColorsView 'apps/crosspoint/src/KeyColors.qml'
+        KeysScript 'apps/crosspoint/src/Keys.js'
+        LightingWindowView 'apps/crosspoint/src/LightingWindow.qml'
+        PreviewClockView 'apps/crosspoint/src/PreviewClock.qml'
+        SampleAreaView 'apps/crosspoint/src/SampleArea.qml'
+        SamplerEditorView 'apps/crosspoint/src/SamplerEditor.qml'
+      }
+    }
+    equipment = component 'Device settings and sensitivity editors' {
+      #perspective-implementation
+      metadata {
+        source 'apps/crosspoint/src/DeviceStatus.qml'
+        part1 'apps/crosspoint/src/DpiTable.qml'
+        part2 'apps/crosspoint/src/Pointer.qml'
+        part3 'apps/crosspoint/src/DpiTest.qml'
+        part4 'apps/crosspoint/src/FunctionRow.qml'
+        hostSetting 'Main shares one host reading between FunctionRow and keyboard Assignments. The preview belongs to the displayed revision. Apply submits that revision for inversion. Discard the preview on invalidation. Escape and Done restore focus to the invoking key. DeviceStatus retains only its timestamped inspection.'
+        part5 'apps/crosspoint/src/SlotDetails.qml'
+        part6 'apps/crosspoint/src/Receivers.qml'
+        DpiIndicatorView 'apps/crosspoint/src/DpiIndicator.qml'
+        DpiRailView 'apps/crosspoint/src/DpiRail.qml'
+        symbol ['apps/crosspoint/src/DpiRail.qml#fn DpiRail.adjust',
+                'apps/crosspoint/src/Pointer.qml#fn Pointer.move',
+                'apps/crosspoint/src/Pointer.qml#fn Pointer.softwareTarget']
+        softwareControl 'Pointer resolves the edited values, lock sources and device reading for Main. The review ends on dismissal or loss of that context. A battery-only update keeps the same context.'
+        sensitivity 'DpiRail owns pointer tracking, the focused speed and the next unused increment. Pointer moves one level in the table and carries both roles through that edit. Keep the keyboard cursor out of stored and applied settings.'
+        MouseShellView 'apps/crosspoint/src/MouseShell.qml'
+        StoredLightingView 'apps/crosspoint/src/StoredLighting.qml'
+        aimSource 'apps/crosspoint/src/aim.cpp'
+        aimModule 'apps/crosspoint/src/aim.cppm'
+        trialsSource 'apps/crosspoint/src/trials.cpp'
+      }
+    }
+    soundEditor = component 'Audio settings and audition' {
+      #perspective-implementation
+      metadata {
+        source 'apps/crosspoint/src/Headphones.qml'
+        symbol ['fn Headphones.hit', 'apps/crosspoint/src/audition.cpp#fn Audition::play',
+                'apps/crosspoint/src/OutputStrip.qml#fn OutputStrip.message']
+        routing 'Bind tests and Bypass to the confirmed output. The strip uses the same profile check before opening a live route. Main owns the pending voice request and invalidates it on loss of the target. Stop follows the existing route owner. The local microphone test resolves the physical receiver separately.'
+        part1 'apps/crosspoint/src/HeadsetMix.qml'
+        part2 'apps/crosspoint/src/HeadsetEq.qml'
+        part3 'apps/crosspoint/src/VoiceTest.qml'
+        part4 'apps/crosspoint/src/mictest.cpp'
+        part5 'apps/crosspoint/src/micstream.cpp'
+        part6 'apps/crosspoint/src/audition.cpp'
+        EqualizerView 'apps/crosspoint/src/Equalizer.qml'
+        HeadsetPowerView 'apps/crosspoint/src/HeadsetPower.qml'
+        ListeningModesView 'apps/crosspoint/src/ListeningModes.qml'
+        SpeakerLevelsView 'apps/crosspoint/src/SpeakerLevels.qml'
+        TrimView 'apps/crosspoint/src/Trim.qml'
+        VoiceScopeView 'apps/crosspoint/src/VoiceScope.qml'
+        auditionHeader 'apps/crosspoint/src/audition.h'
+        micstreamModule 'apps/crosspoint/src/micstream.cppm'
+        mictestHeader 'apps/crosspoint/src/mictest.h'
+      }
+    }
+
+    shell -[dependsOn]-> profileEditor 'Bind the current editor session'
+    shell -[dependsOn]-> equipment 'Load the matching peripheral editor'
+    shell -[dependsOn]-> soundEditor 'Load headset settings and tests'
+    shell -[dependsOn]-> lightEditor 'Load keyboard and lighting settings'
+    shell -[dependsOn]-> bindingEditor 'Instantiate assignment tools on demand'
+    profileEditor -[dependsOn]-> navigation 'Index stored values separately from the effective values supplied by locks'
+    profileEditor -[dependsOn]-> profiles 'Resolve sparse values and owners'
+    profileEditor -[dependsOn]-> storage 'Save edits asynchronously'
+    profileEditor -[dependsOn]-> rules 'Read shortcut groups and control defaults. Check the action against the selected field and layer'
+    library -[dependsOn]-> launchBook 'Check discovered executable paths'
+    library -[dependsOn]-> profiles 'Use application and command identities'
+    bindingEditor -[dependsOn]-> profileEditor 'Read assignment and sharing state and check action eligibility through Desk'
+    bindingEditor -[dependsOn]-> rules 'Check macro input cost and hold time, shortcut identities and script bindings'
+    bindingEditor -[dependsOn]-> scriptBook 'Import or export a draft and validate source for simulation'
+    bindingEditor -[dependsOn]-> launchBook 'Validate the shortcut and check availability before assignment'
+    bindingEditor -[dependsOn]-> storage 'Submit script changes and access decisions against the original revision'
+    lightEditor -[dependsOn]-> profileEditor 'Read device, command, game and field branches'
+    lightEditor -[dependsOn]-> rules 'Preview the selected effect'
+    equipment -[dependsOn]-> profileEditor 'Read assignment layers and applied mouse settings'
+    soundEditor -[dependsOn]-> profileEditor 'Separate local controls and confirmed graph stages'
+    soundEditor -[dependsOn]-> receiver 'Read and change matched headset settings'
+  }
+}

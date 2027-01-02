@@ -1,0 +1,1106 @@
+model {
+  extend sourcegitRoutes {
+    g06 = component '06 · Commit graph and search' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      reviewCommit = component 'Select commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'reviewCommit'
+          surface 'History'
+          gesture 'Click'
+          result 'Open commit inspector'
+          review 'Verified'
+          finding 'Click a history row and inspect its exact revision and changed paths in Dashboard.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L149'
+        }
+      }
+      pair = component 'Select two commits' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'pair'
+          surface 'History'
+          gesture 'Ctrl+click'
+          result 'Compare revisions'
+          review 'Verified'
+          finding 'The selected revision stays the base and the pointed revision becomes the target.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L180'
+        }
+      }
+      many = component 'Range selection' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'many'
+          surface 'History'
+          gesture 'Shift+click'
+          result 'Select an ordered range'
+          review 'Verified'
+          finding 'Select the adjacent row and copy the IDs in display order while retaining the reviewed file.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L167'
+          inspected 'apps/refspec/src/HistoryActions.js'
+        }
+      }
+      graphHighlights = component 'Persistent ancestry highlighting' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'graphHighlights'
+          surface 'History options'
+          gesture 'Choose a highlighting mode'
+          choice 'All, current branch, selection, selection through first parents or current branch with selection'
+          result 'Keep unrelated rows visible with gray paths'
+          recovery 'Select All to restore every path'
+          review 'Missing'
+          finding 'Refspec can filter the walk or trace one path temporarily. Neither keeps a selected ancestry highlighted across the full graph.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L630'
+          inspected 'apps/refspec/src/History.qml'
+        }
+      }
+      graphOrder = component 'History ordering' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'graphOrder'
+          surface 'History options'
+          gesture 'Click'
+          result 'Change order'
+          review 'Verified'
+          finding 'Compare every visible ID to a topological first-parent walk and restore defaults.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L608'
+          inspected 'apps/refspec/src/History.qml'
+        }
+      }
+      firstParent = component 'First parent' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'firstParent'
+          surface 'History options'
+          gesture 'Click'
+          result 'Hide merged side histories'
+          review 'Verified'
+          finding 'Check the full order against Git after changing traversal independently of scope.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L582'
+          inspected 'apps/refspec/src/History.qml'
+        }
+      }
+      messageSearch = component 'Search subjects and messages' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'messageSearch'
+          surface 'History search'
+          gesture 'Type'
+          result 'Find messages'
+          review 'Verified'
+          finding 'The fixed message query selected the expected commit. Case, regex and scope overrides are outside this check.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitSearchView.axaml#L173'
+        }
+      }
+      authorSearch = component 'Search author' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'authorSearch'
+          surface 'History search'
+          gesture 'Type'
+          result 'Find by author'
+          review 'Verified'
+          finding 'Author matching includes commits by the named contributor.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitSearchView.axaml#L172'
+        }
+      }
+      pathSearch = component 'Search by path' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'pathSearch'
+          surface 'History search'
+          gesture 'Type'
+          result 'Find path changes'
+          review 'Verified'
+          finding 'The repository-relative path returned the three revisions affecting that file.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitSearchView.axaml#L174'
+        }
+      }
+      idSearch = component 'Search object ID' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'idSearch'
+          surface 'History search'
+          gesture 'Type'
+          result 'Find revision by hash'
+          review 'Verified'
+          finding 'The twelve-digit prefix returned exactly the selected revision.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitSearchView.axaml#L171'
+        }
+      }
+      contentSearch = component 'Search changed content' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'contentSearch'
+          surface 'History search'
+          gesture 'Type'
+          result 'Find commits by changed text'
+          review 'Verified'
+          finding 'The literal content query found the same number of revisions as Git pickaxe across the selected roots.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitSearchView.axaml#L175'
+          inspected 'apps/refspec/src/history.cpp'
+        }
+      }
+      scopeSearch = component 'Search current branch only' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'scopeSearch'
+          surface 'Search controls'
+          gesture 'Click'
+          result 'Limit this search to HEAD'
+          review 'Verified'
+          finding 'Search all refs from a filtered graph, then restore its filter and selected commit.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitSearchView.axaml#L178'
+        }
+      }
+      rowMenu = component 'Commit commands' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'rowMenu'
+          surface 'History row'
+          gesture 'Right click'
+          result 'Act on pointed revision'
+          review 'Verified'
+          finding 'A point inside the selection addresses the whole range. Outside it only the pointed revision is available.'
+          guard 'Selection cardinality'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml#L37'
+        }
+      }
+      commitChildren = component 'Nested commit commands' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'commitChildren'
+          surface 'Commit menu'
+          gesture 'Arrow keys'
+          result 'Open and dismiss one level'
+          review 'Verified'
+          finding 'End and Right enter the last group. Left and Escape return focus to its parent before closing the menu.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1543'
+        }
+      }
+      commitMenuRef = component 'Select a pointed reference' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'commitMenuRef'
+          surface 'References'
+          gesture 'Click'
+          result 'Open the selected reference actions'
+          review 'Verified'
+          finding 'A compact upstream and sibling remote open distinct menus. Near the right edge subsequent panels open left.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1825'
+        }
+      }
+      commitTagName = component 'Copy tag name' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'commitTagName'
+          surface 'Commit tag'
+          gesture 'Click'
+          result 'Copy the pointed tag name'
+          review 'Verified'
+          finding 'A single tag opens directly. Check the copied name against the fixture.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1963'
+        }
+      }
+      commitBody = component 'Copy full message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'commitBody'
+          surface 'Commit menu'
+          gesture 'Hover then click'
+          result 'Copy the pointed message including its body'
+          review 'Verified'
+          finding 'Cross a sibling on the way into a submenu and sweep vertically without a selection delay. Hover to expand Copy. Check subject and body on a different row from the original selection.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1481'
+        }
+      }
+      commitIdentity = component 'Copy committer' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'commitIdentity'
+          surface 'Copy'
+          gesture 'Click'
+          result 'Copy committer name and email'
+          review 'Verified'
+          finding 'Read the identity of the pointed commit without opening its details.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1500'
+        }
+      }
+      rangeSubjects = component 'Copy selected subjects' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'rangeSubjects'
+          surface 'Range menu'
+          gesture 'Click'
+          result 'Copy subjects in graph order'
+          review 'Verified'
+          finding 'Two adjacent rows copy in displayed order.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1013'
+        }
+      }
+      rangeExport = component 'Export selected patches' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'rangeExport'
+          surface 'Range menu'
+          gesture 'Click'
+          result 'Save a patch series'
+          review 'Verified'
+          finding 'Save one oldest-first mailbox. Applying it with Git am in another checkout reconstructs the selected tip tree.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L949'
+        }
+      }
+      commitPatch = component 'Save commit patch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'commitPatch'
+          surface 'Export'
+          gesture 'Click'
+          result 'Save the pointed patch'
+          review 'Verified'
+          finding 'An explicit merge export includes both file changes against its first parent.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1386'
+        }
+      }
+      mergeTips = component 'Merge selected tips' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'mergeTips'
+          surface 'Range menu'
+          gesture 'Click'
+          result 'Merge multiple heads'
+          review 'Verified'
+          finding 'Two independent tips produce a merge with the previous HEAD and both selected parents. Check both paths.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L932'
+        }
+      }
+      planEdit = component 'Edit commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'planEdit'
+          surface 'Rewrite history'
+          gesture 'Click'
+          result 'Prefill the pointed replay step'
+          review 'Verified'
+          finding 'Check the proposed verb and object ID. Cancel without rewriting the fixture.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1275'
+        }
+      }
+      planSquash = component 'Squash into parent' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'planSquash'
+          surface 'Rewrite history'
+          gesture 'Click'
+          result 'Prefill the pointed replay step'
+          review 'Verified'
+          finding 'Check the proposed verb and object ID. Cancel without rewriting the fixture.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1284'
+        }
+      }
+      planFixup = component 'Fix up parent' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'planFixup'
+          surface 'Rewrite history'
+          gesture 'Click'
+          result 'Prefill the pointed replay step'
+          review 'Verified'
+          finding 'Check the proposed verb and object ID. Cancel without rewriting the fixture.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1293'
+        }
+      }
+      commitRemoteTrack = component 'Track remote branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'commitRemoteTrack'
+          surface 'Remote branch'
+          gesture 'Click'
+          result 'Create a tracking branch'
+          review 'Verified'
+          finding 'Keep the current checkout and verify the new branch upstream.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1843'
+        }
+      }
+      commitRemoteDelete = component 'Delete remote branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'commitRemoteDelete'
+          surface 'Remote branch'
+          gesture 'Click'
+          result 'Delete only the reviewed tip'
+          review 'Verified'
+          finding 'Reject a moved server tip. Confirm against the expected tip and preserve the local branch.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1877'
+        }
+      }
+      commitFlowFinish = component 'Finish a configured flow branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'commitFlowFinish'
+          surface 'Local branch'
+          gesture 'Click'
+          result 'Run the configured finish command'
+          review 'Partial'
+          finding 'An isolated helper verifies the argument vector and refusal after a base moves. External Git Flow implementations own their merge and tag effects.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1630'
+        }
+      }
+      compareWorking = component 'Compare with worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'compareWorking'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Compare historical tree to working files'
+          review 'Verified'
+          finding 'Inspect tracked files at a fixed base and verify the file count against Git without changing the main selection.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1371'
+          inspected 'apps/refspec/src/HistoryActions.js'
+        }
+      }
+      authorTime = component 'Copy author date' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'authorTime'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Copy author timestamp'
+          review 'Verified'
+          finding 'Compare the copied ISO timestamp and original offset to Git for the pointed revision.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1509'
+          inspected 'apps/refspec/src/HistoryActions.js'
+        }
+      }
+      committerTime = component 'Copy committer date' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.history', 'requireIncoming composition']
+          interaction 'committerTime'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Copy committer timestamp'
+          review 'Verified'
+          finding 'Compare the copied ISO timestamp and original offset to Git for the pointed revision.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1518'
+          inspected 'apps/refspec/src/HistoryActions.js'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g06 = component '06 · Commit graph and search' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      reviewCommit = component 'Select commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'reviewCommit'
+          surface 'History'
+          gesture 'Click'
+          result 'Open commit inspector'
+          implementation 'apps/refspec/src/HistoryRow.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['source surface apps/refspec/src/HistoryRow.qml#L61-L61@4f77904d4874466c', 'test result apps/refspec/tests/workspace.cpp#L1326-L1329@3a6028437fc458ba']
+        }
+      }
+      pair = component 'Select two commits' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'pair'
+          surface 'History rows'
+          gesture 'Ctrl+click'
+          result 'Compare revisions'
+          implementation 'apps/refspec/src/History.qml'
+          evidence ['source surface apps/refspec/src/HistoryRow.qml#L61-L61@4f77904d4874466c', 'test result apps/refspec/tests/workspace.cpp#L2516-L2518@3cb991daed4b2db2']
+        }
+      }
+      messageSearch = component 'Search subjects and messages' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'messageSearch'
+          surface 'History search'
+          gesture 'Ctrl+Shift+F then type'
+          result 'Find messages'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L252-L257@1f438c0a5bdad044', 'source surface apps/refspec/src/ActionSheet.qml#L552-L553@10ff912ee48cb0e6', 'source surface apps/refspec/src/ActionSheet.qml#L725-L730@584b0f89d443737f', 'source surface apps/refspec/src/ActionSheet.qml#L821-L821@54482f848338e6a8', 'test result apps/refspec/tests/workspace.cpp#L1289-L1307@8b2b19ec79beab3c']
+        }
+      }
+      authorSearch = component 'Search author' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'authorSearch'
+          surface 'History search'
+          gesture 'Ctrl+Shift+F then choose and type'
+          result 'Find by author'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L252-L257@1f438c0a5bdad044', 'source surface apps/refspec/src/ActionSheet.qml#L552-L553@10ff912ee48cb0e6', 'source surface apps/refspec/src/ActionSheet.qml#L725-L730@584b0f89d443737f', 'source surface apps/refspec/src/ActionSheet.qml#L821-L821@54482f848338e6a8', 'test result apps/refspec/tests/workspace.cpp#L1289-L1305@2127df57d39eb1aa']
+        }
+      }
+      pathSearch = component 'Search by path' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'pathSearch'
+          surface 'History search'
+          gesture 'Ctrl+Shift+F then choose and type'
+          result 'Find path changes'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L252-L257@1f438c0a5bdad044', 'source surface apps/refspec/src/ActionSheet.qml#L552-L553@10ff912ee48cb0e6', 'source surface apps/refspec/src/ActionSheet.qml#L725-L730@584b0f89d443737f', 'source surface apps/refspec/src/ActionSheet.qml#L821-L821@54482f848338e6a8', 'test result apps/refspec/tests/workspace.cpp#L1289-L1311@ab899c9d90f3d640']
+        }
+      }
+      idSearch = component 'Search object ID' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'idSearch'
+          surface 'History search'
+          gesture 'Ctrl+Shift+F then choose and type'
+          result 'Find revision by hash'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L252-L257@1f438c0a5bdad044', 'source surface apps/refspec/src/ActionSheet.qml#L552-L553@10ff912ee48cb0e6', 'source surface apps/refspec/src/ActionSheet.qml#L725-L730@584b0f89d443737f', 'source surface apps/refspec/src/ActionSheet.qml#L821-L821@54482f848338e6a8', 'test result apps/refspec/tests/workspace.cpp#L1312-L1313@9534f7ebcedaf0df', 'test result apps/refspec/tests/workspace.cpp#L1289-L1312@dd457155c1f047ef']
+        }
+      }
+      scopeSearch = component 'Search current branch only' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'scopeSearch'
+          surface 'History scope'
+          gesture 'Click'
+          result 'Search the filtered history or all refs and restore the previous scope on clear'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L251-L256@df2d9bd3099cca1d', 'test result apps/refspec/tests/interactions.cpp#L1709-L1720@c476be72057a8f88']
+        }
+      }
+      rowMenu = component 'Commit commands' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'rowMenu'
+          surface 'History row'
+          gesture 'Right click'
+          result 'Act on the pointed revision or a selected range'
+          implementation 'apps/refspec/src/History.qml'
+          evidence ['source surface apps/refspec/src/History.qml#L90-L101@28025849c9ee86e0', 'test result apps/refspec/tests/interactions.cpp#L1115-L1122@d60dbfa5a21f56cf', 'source surface apps/refspec/src/History.qml#L93-L100@c73d980d53be6192', 'test result apps/refspec/tests/interactions.cpp#L1871-L1883@9d933d3bd8e594b5']
+        }
+      }
+      commitChildren = component 'Nested commit commands' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.menus', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commitChildren'
+          surface 'Commit menu'
+          gesture 'Arrow keys'
+          result 'Open and dismiss one level'
+          implementation 'apps/refspec/src/MenuPanel.qml'
+          evidence ['source surface apps/refspec/src/MenuPanel.qml#L86-L103@37554cee580efcd5', 'test result apps/refspec/tests/interactions.cpp#L1050-L1058@d76ee7bcdf6f0698']
+        }
+      }
+      commitMenuRef = component 'Select a pointed reference' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commitMenuRef'
+          surface 'References'
+          gesture 'Click'
+          result 'Open the selected reference actions'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L34-L43@1974cc29c3caaa80', 'test result apps/refspec/tests/interactions.cpp#L1095-L1102@5c7065cd6659ba70']
+        }
+      }
+      commitTagName = component 'Copy tag name' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commitTagName'
+          surface 'Commit tag'
+          gesture 'Click'
+          result 'Copy the pointed tag name'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L236-L236@db1e788ca3070022', 'test result apps/refspec/tests/interactions.cpp#L1103-L1104@07ecc0a4f6b65bce']
+        }
+      }
+      commitBody = component 'Copy full message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commitBody'
+          surface 'Commit menu'
+          gesture 'Hover then click'
+          result 'Copy the pointed message including its body'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L109-L111@711d478ddd30afeb', 'source surface apps/refspec/src/ActionMenu.qml#L72-L114@515638e8117166a1', 'test result apps/refspec/tests/interactions.cpp#L1059-L1092@e9fbd60206729613']
+        }
+      }
+      commitIdentity = component 'Copy committer' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commitIdentity'
+          surface 'Copy'
+          gesture 'Click'
+          result 'Copy committer name and email'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L114-L114@c3facdfb706d6607', 'test result apps/refspec/tests/interactions.cpp#L1093-L1094@8fba99327acfde9f']
+        }
+      }
+      rangeSubjects = component 'Copy selected subjects' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'rangeSubjects'
+          surface 'Range menu'
+          gesture 'Click'
+          result 'Copy subjects in graph order'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L28-L30@b7d36aac4715ea91', 'test result apps/refspec/tests/interactions.cpp#L1121-L1125@28e6de822805b8de']
+        }
+      }
+      rangeExport = component 'Export selected patches' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'rangeExport'
+          surface 'Range menu'
+          gesture 'Click'
+          result 'Save a patch series'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L26-L26@67d651c4ffa5fb54', 'test result apps/refspec/tests/interactions.cpp#L1126-L1133@f02d69362398ee2d']
+        }
+      }
+      commitPatch = component 'Save commit patch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commitPatch'
+          surface 'Export'
+          gesture 'Click'
+          result 'Save the pointed patch'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L101-L103@bd84dd92d33391e9', 'test result apps/refspec/tests/interactions.cpp#L1168-L1172@315672e6e74010b6']
+        }
+      }
+      mergeTips = component 'Merge selected tips' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'mergeTips'
+          surface 'Range menu'
+          gesture 'Click'
+          result 'Merge multiple heads'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L24-L24@8a97f574730c4dc8', 'test result apps/refspec/tests/interactions.cpp#L1152-L1167@93df96c125cdccec']
+        }
+      }
+      planEdit = component 'Edit commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'planEdit'
+          surface 'Rewrite history'
+          gesture 'Click'
+          result 'Prefill the pointed replay step'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L93-L93@658355432d85766b', 'test result apps/refspec/tests/interactions.cpp#L1105-L1112@887f7f25608799f6']
+        }
+      }
+      planSquash = component 'Squash into parent' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'planSquash'
+          surface 'Rewrite history'
+          gesture 'Click'
+          result 'Prefill the pointed replay step'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L95-L95@247a85c1042721f7', 'test result apps/refspec/tests/interactions.cpp#L1105-L1112@887f7f25608799f6']
+        }
+      }
+      planFixup = component 'Fix up parent' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'planFixup'
+          surface 'Rewrite history'
+          gesture 'Click'
+          result 'Prefill the pointed replay step'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L96-L96@084f7a39d61e863b', 'test result apps/refspec/tests/interactions.cpp#L1105-L1112@887f7f25608799f6']
+        }
+      }
+      commitRemoteTrack = component 'Track remote branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commitRemoteTrack'
+          surface 'Remote branch'
+          gesture 'Click'
+          result 'Create a tracking branch'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L197-L197@0a2a843f6a51cb5a', 'test result apps/refspec/tests/interactions.cpp#L1135-L1141@fc31f11564b70e53']
+        }
+      }
+      commitRemoteDelete = component 'Delete remote branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commitRemoteDelete'
+          surface 'Remote branch'
+          gesture 'Click'
+          result 'Delete only the reviewed tip'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L230-L231@b616c4ab5c18a71e', 'test result apps/refspec/tests/interactions.cpp#L1142-L1150@0a55bbed7a3afacf']
+        }
+      }
+      commitFlowFinish = component 'Finish a configured flow branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'commitFlowFinish'
+          surface 'Local branch'
+          gesture 'Click'
+          result 'Run the configured finish command'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L225-L225@f8eac6045fa28528', 'test result apps/refspec/tests/interactions.cpp#L1174-L1195@b2de97c71c35eefa']
+        }
+      }
+      tracePath = component 'Trace a history path' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.graph']
+          interaction 'tracePath'
+          surface 'History dot, dotted guide or reference label'
+          gesture 'Hover'
+          guard 'A visible path in an unfiltered revision walk'
+          result 'Trace the path through column changes without selecting a different commit. Show the local or remote target of the pointer. Reveal shortened names and list extra refs on hover.'
+          recovery 'Move away to restore all lines'
+          review 'Different'
+          finding 'A transient path trace works with repeated palette entries and leaves the revision walk intact.'
+          implementation 'apps/refspec/src/HistoryRow.qml'
+          evidence ['source surface apps/refspec/src/HistoryRow.qml#L23-L31@248310bdd5020370', 'test gesture apps/refspec/tests/graph.cpp#L198-L206@6ac28a3d9b1ed6f5', 'test guard apps/refspec/tests/graph.cpp#L118-L121@fc5c77d54068e87f', 'source result apps/refspec/src/HistoryRow.qml#L128-L145@4041201ddd566050', 'source result apps/refspec/src/RefBadge.qml#L10-L27@eb1278c727ed98f2', 'source result apps/refspec/src/HistoryRow.qml#L188-L213@4cd9fc37d0f54c95', 'test result apps/refspec/tests/graph.cpp#L89-L117@f0fbb1c8d2ec8d48', 'test result apps/refspec/tests/graph.cpp#L179-L185@ffdb2df13f5e44ec', 'test result apps/refspec/tests/graph.cpp#L212-L235@c07c3e69dc990577', 'test recovery apps/refspec/tests/graph.cpp#L207-L208@ca1c1bee524131b3']
+        }
+      }
+      graphOrder = component 'History ordering' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'graphOrder'
+          surface 'History column menu'
+          gesture 'Click'
+          result 'Change order'
+          implementation 'apps/refspec/src/History.qml'
+          evidence ['source surface apps/refspec/src/History.qml#L344-L345@cf871ab4e4294b1a', 'test result apps/refspec/tests/workspace.cpp#L2650-L2658@16839524e0d9453a']
+        }
+      }
+      firstParent = component 'First parent' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'firstParent'
+          surface 'History column menu'
+          gesture 'Click'
+          result 'Hide merged side histories'
+          implementation 'apps/refspec/src/History.qml'
+          evidence ['source surface apps/refspec/src/History.qml#L342-L343@567a4ece239f63ff', 'test result apps/refspec/tests/workspace.cpp#L2652-L2658@6d09cc109febe4f2']
+        }
+      }
+      authorTime = component 'Copy author date' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'authorTime'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Copy author timestamp'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L112-L113@9297885ce8fe1e86', 'test result apps/refspec/tests/workspace.cpp#L2498-L2500@564ac3a4bd2d5246']
+        }
+      }
+      committerTime = component 'Copy committer date' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'committerTime'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Copy committer timestamp'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L114-L114@c3facdfb706d6607', 'test result apps/refspec/tests/workspace.cpp#L2501-L2503@886d15e170b640c6']
+        }
+      }
+      contentSearch = component 'Search changed content' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'contentSearch'
+          surface 'History search'
+          gesture 'Ctrl+Shift+F then choose and type'
+          result 'Find commits by changed text'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L252-L257@1f438c0a5bdad044', 'source surface apps/refspec/src/ActionSheet.qml#L552-L553@10ff912ee48cb0e6', 'source surface apps/refspec/src/ActionSheet.qml#L725-L730@584b0f89d443737f', 'source surface apps/refspec/src/ActionSheet.qml#L821-L821@54482f848338e6a8', 'test result apps/refspec/tests/workspace.cpp#L1289-L1309@ed0cb34d757595af']
+        }
+      }
+      many = component 'Range selection' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'many'
+          surface 'History'
+          gesture 'Shift+click'
+          result 'Select an ordered range'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L19-L30@773f5c346dc5b0d6', 'source surface apps/refspec/src/HistoryRow.qml#L61-L61@4f77904d4874466c', 'test result apps/refspec/tests/workspace.cpp#L1359-L1364@c38eaac8d1c33a6d']
+        }
+      }
+      compareWorking = component 'Compare with worktree' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'compareWorking'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Compare historical tree to working files'
+          implementation 'apps/refspec/src/InspectorWindow.qml'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L68-L68@975eb5b0faf1e688', 'test result apps/refspec/tests/workspace.cpp#L1333-L1358@a301039bd244d349']
+        }
+      }
+    }
+  }
+
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.reviewCommit 'Offer Select commit'
+  sourcegitRoutes.g06.reviewCommit -[implementedBy]-> sourcegit.history 'Handle Select commit'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.pair 'Offer Select two commits'
+  sourcegitRoutes.g06.pair -[implementedBy]-> sourcegit.history 'Handle Select two commits'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.many 'Offer Range selection'
+  sourcegitRoutes.g06.many -[implementedBy]-> sourcegit.history 'Handle Range selection'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.graphHighlights 'Offer persistent highlighting'
+  sourcegitRoutes.g06.graphHighlights -[implementedBy]-> sourcegit.history 'Set ancestry highlighting'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.graphOrder 'Offer History ordering'
+  sourcegitRoutes.g06.graphOrder -[implementedBy]-> sourcegit.history 'Handle History ordering'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.firstParent 'Offer First parent'
+  sourcegitRoutes.g06.firstParent -[implementedBy]-> sourcegit.history 'Handle First parent'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.messageSearch 'Offer Search subjects and messages'
+  sourcegitRoutes.g06.messageSearch -[implementedBy]-> sourcegit.history 'Handle Search subjects and messages'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.authorSearch 'Offer Search author'
+  sourcegitRoutes.g06.authorSearch -[implementedBy]-> sourcegit.history 'Handle Search author'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.pathSearch 'Offer Search by path'
+  sourcegitRoutes.g06.pathSearch -[implementedBy]-> sourcegit.history 'Handle Search by path'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.idSearch 'Offer Search object ID'
+  sourcegitRoutes.g06.idSearch -[implementedBy]-> sourcegit.history 'Handle Search object ID'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.contentSearch 'Offer Search changed content'
+  sourcegitRoutes.g06.contentSearch -[implementedBy]-> sourcegit.history 'Handle Search changed content'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.scopeSearch 'Offer Search current branch only'
+  sourcegitRoutes.g06.scopeSearch -[implementedBy]-> sourcegit.history 'Handle Search current branch only'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.rowMenu 'Offer Commit commands'
+  sourcegitRoutes.g06.rowMenu -[implementedBy]-> sourcegit.history 'Handle Commit commands'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.commitChildren 'Offer Nested commit commands'
+  sourcegitRoutes.g06.commitChildren -[implementedBy]-> sourcegit.history 'Handle Nested commit commands'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.commitMenuRef 'Offer Select a pointed reference'
+  sourcegitRoutes.g06.commitMenuRef -[implementedBy]-> sourcegit.history 'Handle Select a pointed reference'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.commitTagName 'Offer Copy tag name'
+  sourcegitRoutes.g06.commitTagName -[implementedBy]-> sourcegit.history 'Handle Copy tag name'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.commitBody 'Offer Copy full message'
+  sourcegitRoutes.g06.commitBody -[implementedBy]-> sourcegit.history 'Handle Copy full message'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.commitIdentity 'Offer Copy committer'
+  sourcegitRoutes.g06.commitIdentity -[implementedBy]-> sourcegit.history 'Handle Copy committer'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.rangeSubjects 'Offer Copy selected subjects'
+  sourcegitRoutes.g06.rangeSubjects -[implementedBy]-> sourcegit.history 'Handle Copy selected subjects'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.rangeExport 'Offer Export selected patches'
+  sourcegitRoutes.g06.rangeExport -[implementedBy]-> sourcegit.history 'Handle Export selected patches'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.commitPatch 'Offer Save commit patch'
+  sourcegitRoutes.g06.commitPatch -[implementedBy]-> sourcegit.history 'Handle Save commit patch'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.mergeTips 'Offer Merge selected tips'
+  sourcegitRoutes.g06.mergeTips -[implementedBy]-> sourcegit.history 'Handle Merge selected tips'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.planEdit 'Offer Edit commit'
+  sourcegitRoutes.g06.planEdit -[implementedBy]-> sourcegit.history 'Handle Edit commit'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.planSquash 'Offer Squash into parent'
+  sourcegitRoutes.g06.planSquash -[implementedBy]-> sourcegit.history 'Handle Squash into parent'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.planFixup 'Offer Fix up parent'
+  sourcegitRoutes.g06.planFixup -[implementedBy]-> sourcegit.history 'Handle Fix up parent'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.commitRemoteTrack 'Offer Track remote branch'
+  sourcegitRoutes.g06.commitRemoteTrack -[implementedBy]-> sourcegit.history 'Handle Track remote branch'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.commitRemoteDelete 'Offer Delete remote branch'
+  sourcegitRoutes.g06.commitRemoteDelete -[implementedBy]-> sourcegit.history 'Handle Delete remote branch'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.commitFlowFinish 'Offer Finish a configured flow branch'
+  sourcegitRoutes.g06.commitFlowFinish -[implementedBy]-> sourcegit.history 'Handle Finish a configured flow branch'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.compareWorking 'Offer Compare with worktree'
+  sourcegitRoutes.g06.compareWorking -[implementedBy]-> sourcegit.history 'Handle Compare with worktree'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.authorTime 'Offer Copy author date'
+  sourcegitRoutes.g06.authorTime -[implementedBy]-> sourcegit.history 'Handle Copy author date'
+  sourcegit.history -[contains]-> sourcegitRoutes.g06.committerTime 'Offer Copy committer date'
+  sourcegitRoutes.g06.committerTime -[implementedBy]-> sourcegit.history 'Handle Copy committer date'
+  refspecRoutes.g06.reviewCommit -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.reviewCommit 'Offer Select commit'
+  refspecRoutes.g06.reviewCommit -[implementedBy]-> refspecApp.dashboard 'Handle Select commit'
+  sourcegitRoutes.g06.reviewCommit -[correspondsTo]-> refspecRoutes.g06.reviewCommit 'Select commit'
+  refspecRoutes.g06.pair -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.pair 'Offer Select two commits'
+  refspecRoutes.g06.pair -[implementedBy]-> refspecApp.dashboard 'Handle Select two commits'
+  sourcegitRoutes.g06.pair -[correspondsTo]-> refspecRoutes.g06.pair 'Select two commits'
+  refspecRoutes.g06.messageSearch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g06.messageSearch 'Offer Search subjects and messages'
+  refspecRoutes.g06.messageSearch -[implementedBy]-> refspecApp.commands 'Handle Search subjects and messages'
+  sourcegitRoutes.g06.messageSearch -[correspondsTo]-> refspecRoutes.g06.messageSearch 'Search subjects and messages'
+  refspecRoutes.g06.authorSearch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g06.authorSearch 'Offer Search author'
+  refspecRoutes.g06.authorSearch -[implementedBy]-> refspecApp.commands 'Handle Search author'
+  sourcegitRoutes.g06.authorSearch -[correspondsTo]-> refspecRoutes.g06.authorSearch 'Search author'
+  refspecRoutes.g06.pathSearch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g06.pathSearch 'Offer Search by path'
+  refspecRoutes.g06.pathSearch -[implementedBy]-> refspecApp.commands 'Handle Search by path'
+  sourcegitRoutes.g06.pathSearch -[correspondsTo]-> refspecRoutes.g06.pathSearch 'Search by path'
+  refspecRoutes.g06.idSearch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g06.idSearch 'Offer Search object ID'
+  refspecRoutes.g06.idSearch -[implementedBy]-> refspecApp.commands 'Handle Search object ID'
+  sourcegitRoutes.g06.idSearch -[correspondsTo]-> refspecRoutes.g06.idSearch 'Search object ID'
+  refspecRoutes.g06.scopeSearch -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g06.scopeSearch 'Offer Search current branch only'
+  refspecRoutes.g06.scopeSearch -[implementedBy]-> refspecApp.commands 'Handle Search current branch only'
+  sourcegitRoutes.g06.scopeSearch -[correspondsTo]-> refspecRoutes.g06.scopeSearch 'Search current branch only'
+  refspecRoutes.g06.rowMenu -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.rowMenu 'Offer Commit commands'
+  refspecRoutes.g06.rowMenu -[implementedBy]-> refspecApp.dashboard 'Handle Commit commands'
+  sourcegitRoutes.g06.rowMenu -[correspondsTo]-> refspecRoutes.g06.rowMenu 'Commit commands'
+  refspecRoutes.g06.commitChildren -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.menus -[contains]-> refspecRoutes.g06.commitChildren 'Offer Nested commit commands'
+  refspecRoutes.g06.commitChildren -[implementedBy]-> refspecApp.menus 'Handle Nested commit commands'
+  sourcegitRoutes.g06.commitChildren -[correspondsTo]-> refspecRoutes.g06.commitChildren 'Nested commit commands'
+  refspecRoutes.g06.commitMenuRef -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.commitMenuRef 'Offer Select a pointed reference'
+  refspecRoutes.g06.commitMenuRef -[implementedBy]-> refspecApp.dashboard 'Handle Select a pointed reference'
+  sourcegitRoutes.g06.commitMenuRef -[correspondsTo]-> refspecRoutes.g06.commitMenuRef 'Select a pointed reference'
+  refspecRoutes.g06.commitTagName -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g06.commitTagName 'Offer Copy tag name'
+  refspecRoutes.g06.commitTagName -[implementedBy]-> refspecApp.navigation 'Handle Copy tag name'
+  sourcegitRoutes.g06.commitTagName -[correspondsTo]-> refspecRoutes.g06.commitTagName 'Copy tag name'
+  refspecRoutes.g06.commitBody -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.commitBody 'Offer Copy full message'
+  refspecRoutes.g06.commitBody -[implementedBy]-> refspecApp.dashboard 'Handle Copy full message'
+  sourcegitRoutes.g06.commitBody -[correspondsTo]-> refspecRoutes.g06.commitBody 'Copy full message'
+  refspecRoutes.g06.commitIdentity -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.commitIdentity 'Offer Copy committer'
+  refspecRoutes.g06.commitIdentity -[implementedBy]-> refspecApp.dashboard 'Handle Copy committer'
+  sourcegitRoutes.g06.commitIdentity -[correspondsTo]-> refspecRoutes.g06.commitIdentity 'Copy committer'
+  refspecRoutes.g06.rangeSubjects -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.rangeSubjects 'Offer Copy selected subjects'
+  refspecRoutes.g06.rangeSubjects -[implementedBy]-> refspecApp.dashboard 'Handle Copy selected subjects'
+  sourcegitRoutes.g06.rangeSubjects -[correspondsTo]-> refspecRoutes.g06.rangeSubjects 'Copy selected subjects'
+  refspecRoutes.g06.rangeExport -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.rangeExport 'Offer Export selected patches'
+  refspecRoutes.g06.rangeExport -[implementedBy]-> refspecApp.dashboard 'Handle Export selected patches'
+  sourcegitRoutes.g06.rangeExport -[correspondsTo]-> refspecRoutes.g06.rangeExport 'Export selected patches'
+  refspecRoutes.g06.commitPatch -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.commitPatch 'Offer Save commit patch'
+  refspecRoutes.g06.commitPatch -[implementedBy]-> refspecApp.dashboard 'Handle Save commit patch'
+  sourcegitRoutes.g06.commitPatch -[correspondsTo]-> refspecRoutes.g06.commitPatch 'Save commit patch'
+  refspecRoutes.g06.mergeTips -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.mergeTips 'Offer Merge selected tips'
+  refspecRoutes.g06.mergeTips -[implementedBy]-> refspecApp.dashboard 'Handle Merge selected tips'
+  sourcegitRoutes.g06.mergeTips -[correspondsTo]-> refspecRoutes.g06.mergeTips 'Merge selected tips'
+  refspecRoutes.g06.planEdit -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.planEdit 'Offer Edit commit'
+  refspecRoutes.g06.planEdit -[implementedBy]-> refspecApp.dashboard 'Handle Edit commit'
+  sourcegitRoutes.g06.planEdit -[correspondsTo]-> refspecRoutes.g06.planEdit 'Edit commit'
+  refspecRoutes.g06.planSquash -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.planSquash 'Offer Squash into parent'
+  refspecRoutes.g06.planSquash -[implementedBy]-> refspecApp.dashboard 'Handle Squash into parent'
+  sourcegitRoutes.g06.planSquash -[correspondsTo]-> refspecRoutes.g06.planSquash 'Squash into parent'
+  refspecRoutes.g06.planFixup -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.planFixup 'Offer Fix up parent'
+  refspecRoutes.g06.planFixup -[implementedBy]-> refspecApp.dashboard 'Handle Fix up parent'
+  sourcegitRoutes.g06.planFixup -[correspondsTo]-> refspecRoutes.g06.planFixup 'Fix up parent'
+  refspecRoutes.g06.commitRemoteTrack -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g06.commitRemoteTrack 'Offer Track remote branch'
+  refspecRoutes.g06.commitRemoteTrack -[implementedBy]-> refspecApp.navigation 'Handle Track remote branch'
+  sourcegitRoutes.g06.commitRemoteTrack -[correspondsTo]-> refspecRoutes.g06.commitRemoteTrack 'Track remote branch'
+  refspecRoutes.g06.commitRemoteDelete -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g06.commitRemoteDelete 'Offer Delete remote branch'
+  refspecRoutes.g06.commitRemoteDelete -[implementedBy]-> refspecApp.navigation 'Handle Delete remote branch'
+  sourcegitRoutes.g06.commitRemoteDelete -[correspondsTo]-> refspecRoutes.g06.commitRemoteDelete 'Delete remote branch'
+  refspecRoutes.g06.commitFlowFinish -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g06.commitFlowFinish 'Offer Finish a configured flow branch'
+  refspecRoutes.g06.commitFlowFinish -[implementedBy]-> refspecApp.navigation 'Handle Finish a configured flow branch'
+  sourcegitRoutes.g06.commitFlowFinish -[correspondsTo]-> refspecRoutes.g06.commitFlowFinish 'Finish a configured flow branch'
+  refspecRoutes.g06.tracePath -[checkedBy]-> refspecChecks.graph 'Compare page reads, dot and label hover, and release'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.tracePath 'Trace one path'
+  refspecRoutes.g06.tracePath -[implementedBy]-> refspecApp.dashboard 'Emphasize matching edges'
+  refspecRoutes.g06.graphOrder -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.graphOrder 'Offer History ordering'
+  refspecRoutes.g06.graphOrder -[implementedBy]-> refspecApp.dashboard 'Handle History ordering'
+  sourcegitRoutes.g06.graphOrder -[correspondsTo]-> refspecRoutes.g06.graphOrder 'History ordering'
+  refspecRoutes.g06.firstParent -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.firstParent 'Offer First parent'
+  refspecRoutes.g06.firstParent -[implementedBy]-> refspecApp.dashboard 'Handle First parent'
+  sourcegitRoutes.g06.firstParent -[correspondsTo]-> refspecRoutes.g06.firstParent 'First parent'
+  refspecRoutes.g06.authorTime -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.authorTime 'Offer Copy author date'
+  refspecRoutes.g06.authorTime -[implementedBy]-> refspecApp.dashboard 'Handle Copy author date'
+  sourcegitRoutes.g06.authorTime -[correspondsTo]-> refspecRoutes.g06.authorTime 'Copy author date'
+  refspecRoutes.g06.committerTime -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.committerTime 'Offer Copy committer date'
+  refspecRoutes.g06.committerTime -[implementedBy]-> refspecApp.dashboard 'Handle Copy committer date'
+  sourcegitRoutes.g06.committerTime -[correspondsTo]-> refspecRoutes.g06.committerTime 'Copy committer date'
+  refspecRoutes.g06.contentSearch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g06.contentSearch 'Offer Search changed content'
+  refspecRoutes.g06.contentSearch -[implementedBy]-> refspecApp.commands 'Handle Search changed content'
+  sourcegitRoutes.g06.contentSearch -[correspondsTo]-> refspecRoutes.g06.contentSearch 'Search changed content'
+  refspecRoutes.g06.many -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.many 'Offer Range selection'
+  refspecRoutes.g06.many -[implementedBy]-> refspecApp.dashboard 'Handle Range selection'
+  sourcegitRoutes.g06.many -[correspondsTo]-> refspecRoutes.g06.many 'Range selection'
+  refspecRoutes.g06.compareWorking -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g06.compareWorking 'Offer Compare with worktree'
+  refspecRoutes.g06.compareWorking -[implementedBy]-> refspecApp.dashboard 'Handle Compare with worktree'
+  sourcegitRoutes.g06.compareWorking -[correspondsTo]-> refspecRoutes.g06.compareWorking 'Compare with worktree'
+
+  sourcegitRoutes.g06 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g06 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g06 -[correspondsTo]-> refspecRoutes.g06 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes06HistorySelectionAndDisplay {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · History selection and display'
+    include sourcegit.history, sourcegitRoutes.g06.reviewCommit, sourcegitRoutes.g06.pair,
+      sourcegitRoutes.g06.graphHighlights, refspecRoutes.g06.tracePath,
+      sourcegitRoutes.g06.many, sourcegitRoutes.g06.graphOrder, sourcegitRoutes.g06.firstParent,
+      sourcegitRoutes.g06.authorTime, sourcegitRoutes.g06.committerTime, refspecApp.dashboard,
+      refspecRoutes.g06.reviewCommit, refspecRoutes.g06.pair, refspecRoutes.g06.many,
+      refspecRoutes.g06.graphOrder, refspecRoutes.g06.firstParent, refspecRoutes.g06.authorTime,
+      refspecRoutes.g06.committerTime
+    autoLayout LeftRight
+  }
+  view refspecRoutes06SearchHistory {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Search history'
+    include sourcegit.history, sourcegitRoutes.g06.messageSearch, sourcegitRoutes.g06.authorSearch,
+      sourcegitRoutes.g06.pathSearch, sourcegitRoutes.g06.idSearch, sourcegitRoutes.g06.contentSearch,
+      sourcegitRoutes.g06.scopeSearch, refspecApp.commands, refspecRoutes.g06.messageSearch,
+      refspecRoutes.g06.authorSearch, refspecRoutes.g06.pathSearch, refspecRoutes.g06.idSearch,
+      refspecRoutes.g06.contentSearch, refspecRoutes.g06.scopeSearch
+    autoLayout LeftRight
+  }
+  view refspecRoutes06RevisionCommands {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Revision commands'
+    include sourcegit.history, sourcegitRoutes.g06.rowMenu, sourcegitRoutes.g06.commitChildren,
+      sourcegitRoutes.g06.commitMenuRef, sourcegitRoutes.g06.commitTagName, sourcegitRoutes.g06.commitBody,
+      sourcegitRoutes.g06.commitIdentity, sourcegitRoutes.g06.commitRemoteTrack, sourcegitRoutes.g06.commitRemoteDelete,
+      sourcegitRoutes.g06.commitFlowFinish, refspecApp.dashboard, refspecApp.menus,
+      refspecApp.navigation, refspecRoutes.g06.rowMenu, refspecRoutes.g06.commitChildren,
+      refspecRoutes.g06.commitMenuRef, refspecRoutes.g06.commitTagName, refspecRoutes.g06.commitBody,
+      refspecRoutes.g06.commitIdentity, refspecRoutes.g06.commitRemoteTrack, refspecRoutes.g06.commitRemoteDelete,
+      refspecRoutes.g06.commitFlowFinish
+    autoLayout LeftRight
+  }
+  view refspecRoutes06RangesAndHistoryEdits {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Ranges and history edits'
+    include sourcegit.history, sourcegitRoutes.g06.rangeSubjects, sourcegitRoutes.g06.rangeExport,
+      sourcegitRoutes.g06.commitPatch, sourcegitRoutes.g06.mergeTips, sourcegitRoutes.g06.planEdit,
+      sourcegitRoutes.g06.planSquash, sourcegitRoutes.g06.planFixup, sourcegitRoutes.g06.compareWorking,
+      refspecApp.dashboard, refspecRoutes.g06.rangeSubjects, refspecRoutes.g06.rangeExport,
+      refspecRoutes.g06.commitPatch, refspecRoutes.g06.mergeTips, refspecRoutes.g06.planEdit,
+      refspecRoutes.g06.planSquash, refspecRoutes.g06.planFixup, refspecRoutes.g06.compareWorking
+    autoLayout LeftRight
+  }
+}

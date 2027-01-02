@@ -1,0 +1,20 @@
+model {
+  extend multitap {
+    console = component 'Console window' {
+      #perspective-ui #perspective-implementation
+      metadata { architectureState 'observed' source 'apps/multitap/src/Main.qml' }
+    }
+    configSurface = component 'Console settings' {
+      #perspective-ui #perspective-implementation
+      metadata { architectureState 'observed' source 'apps/multitap/src/SettingsWindow.qml' }
+    }
+    console -[dependsOn]-> panel 'Observe the current session and place requests'
+    console -[transitionsTo]-> configSurface 'Open settings on demand'
+    readout = component 'Phosphor display' {
+      #perspective-implementation
+      metadata { architectureState 'observed' source 'apps/multitap/src/ConsoleDisplay.qml' }
+    }
+    console -[contains]-> ui.fascia.glass 'Seat the glass in the fascia'
+    ui.fascia.glass -[implementedBy]-> readout 'Render the current session and its controller count'
+  }
+}

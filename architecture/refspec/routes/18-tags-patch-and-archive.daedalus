@@ -1,0 +1,197 @@
+model {
+  extend sourcegitRoutes {
+    g18 = component '18 · Tags, patch and archive' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      createTag = component 'Create tag' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.exchange', 'requireIncoming composition']
+          interaction 'createTag'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Create tag on revision'
+          review 'Verified'
+          finding 'Inspect the annotated tag object and peeled commit. The lightweight tag points directly to a commit. Signing is optional.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1117'
+        }
+      }
+      deleteTag = component 'Delete tag' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.exchange', 'requireIncoming composition']
+          interaction 'deleteTag'
+          surface 'Tag menu'
+          gesture 'Click'
+          result 'Delete selected tags'
+          review 'Verified'
+          finding 'The selected local tag disappears. Its remote counterpart remains intact.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/TagsView.axaml.cs#L421'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      archive = component 'Archive snapshot' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.exchange', 'requireIncoming composition']
+          interaction 'archive'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Export revision'
+          review 'Verified'
+          finding 'Save zip, tar and compressed tar from tag and History menus and compare the output to Git.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1418'
+          inspected 'apps/refspec/src/HistoryRow.qml'
+        }
+      }
+      applyPatch = component 'Apply patch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.exchange', 'requireIncoming composition']
+          interaction 'applyPatch'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Apply checked patch'
+          review 'Verified'
+          finding 'Review index-only application. Replacing the patch after review prevents a write. A fresh review updates only the index.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L83'
+        }
+      }
+      compareTags = component 'Compare tags' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.exchange', 'requireIncoming composition']
+          interaction 'compareTags'
+          surface 'Tag menu'
+          gesture 'Click'
+          result 'Compare two tag targets'
+          review 'Verified'
+          finding 'Use the peeled commit of an annotated tag as the comparison base. Reject a blob without moving the selection.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/TagsView.axaml.cs#L406'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g18 = component '18 · Tags, patch and archive' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      createTag = component 'Create tag' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'createTag'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Create tag on revision'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L275-L281@89f830a39cd63293', 'test result apps/refspec/tests/interactions.cpp#L1855-L1860@65e21708ed127d7c']
+        }
+      }
+      applyPatch = component 'Apply patch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'applyPatch'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Apply checked patch'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L350-L355@2a34f364f18afe59', 'test result apps/refspec/tests/interactions.cpp#L1798-L1815@287eaf2a925c1d80']
+        }
+      }
+      compareTags = component 'Compare tags' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'compareTags'
+          surface 'Repository sidebar menu'
+          gesture 'Click'
+          result 'Compare two captured commit IDs'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L190-L195@0aaa37bd66c835e6', 'test result apps/refspec/tests/interactions.cpp#L2333-L2341@3489180f5e7de0d0', 'test result apps/refspec/tests/interactions.cpp#L2355-L2358@926cc82a1a03a0a7']
+        }
+      }
+      deleteTag = component 'Delete tag' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'deleteTag'
+          surface 'Local tag menu'
+          gesture 'Click'
+          result 'Delete local tag'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L232-L232@b1862e9302ecde8f', 'test result apps/refspec/tests/workspace.cpp#L2772-L2775@ae52a119ab7f67f9']
+        }
+      }
+      archive = component 'Archive snapshot' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'archive'
+          surface 'Tag and commit menus'
+          gesture 'Click'
+          result 'Export revision'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L115-L120@10e529037c9762e8', 'test result apps/refspec/tests/interactions.cpp#L2201-L2216@81e468c86937ee75']
+        }
+      }
+    }
+  }
+
+  sourcegit.exchange -[contains]-> sourcegitRoutes.g18.createTag 'Offer Create tag'
+  sourcegitRoutes.g18.createTag -[implementedBy]-> sourcegit.exchange 'Handle Create tag'
+  sourcegit.exchange -[contains]-> sourcegitRoutes.g18.deleteTag 'Offer Delete tag'
+  sourcegitRoutes.g18.deleteTag -[implementedBy]-> sourcegit.exchange 'Handle Delete tag'
+  sourcegit.exchange -[contains]-> sourcegitRoutes.g18.archive 'Offer Archive snapshot'
+  sourcegitRoutes.g18.archive -[implementedBy]-> sourcegit.exchange 'Handle Archive snapshot'
+  sourcegit.exchange -[contains]-> sourcegitRoutes.g18.applyPatch 'Offer Apply patch'
+  sourcegitRoutes.g18.applyPatch -[implementedBy]-> sourcegit.exchange 'Handle Apply patch'
+  sourcegit.exchange -[contains]-> sourcegitRoutes.g18.compareTags 'Offer Compare tags'
+  sourcegitRoutes.g18.compareTags -[implementedBy]-> sourcegit.exchange 'Handle Compare tags'
+  refspecRoutes.g18.createTag -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g18.createTag 'Offer Create tag'
+  refspecRoutes.g18.createTag -[implementedBy]-> refspecApp.commands 'Handle Create tag'
+  sourcegitRoutes.g18.createTag -[correspondsTo]-> refspecRoutes.g18.createTag 'Create tag'
+  refspecRoutes.g18.applyPatch -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g18.applyPatch 'Offer Apply patch'
+  refspecRoutes.g18.applyPatch -[implementedBy]-> refspecApp.commands 'Handle Apply patch'
+  sourcegitRoutes.g18.applyPatch -[correspondsTo]-> refspecRoutes.g18.applyPatch 'Apply patch'
+  refspecRoutes.g18.compareTags -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g18.compareTags 'Offer Compare tags'
+  refspecRoutes.g18.compareTags -[implementedBy]-> refspecApp.navigation 'Handle Compare tags'
+  sourcegitRoutes.g18.compareTags -[correspondsTo]-> refspecRoutes.g18.compareTags 'Compare tags'
+  refspecRoutes.g18.deleteTag -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g18.deleteTag 'Offer Delete tag'
+  refspecRoutes.g18.deleteTag -[implementedBy]-> refspecApp.navigation 'Handle Delete tag'
+  sourcegitRoutes.g18.deleteTag -[correspondsTo]-> refspecRoutes.g18.deleteTag 'Delete tag'
+  refspecRoutes.g18.archive -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g18.archive 'Offer Archive snapshot'
+  refspecRoutes.g18.archive -[implementedBy]-> refspecApp.window 'Handle Archive snapshot'
+  sourcegitRoutes.g18.archive -[correspondsTo]-> refspecRoutes.g18.archive 'Archive snapshot'
+
+  sourcegitRoutes.g18 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g18 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g18 -[correspondsTo]-> refspecRoutes.g18 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes18 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Tags, patch and archive'
+    include sourcegit.exchange, sourcegitRoutes.g18.*, refspecApp.commands,
+      refspecApp.navigation, refspecApp.window, refspecRoutes.g18.*
+    autoLayout LeftRight
+  }
+}

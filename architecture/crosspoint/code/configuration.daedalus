@@ -1,0 +1,102 @@
+model {
+  extend crosspoint.code {
+    storage = component 'Editor storage and publication' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      description 'Tracks a committed snapshot and pending edits. Serializes file jobs and emits a receipt for the committed index. Refreshes saved device permissions from that snapshot only after a successful write. Commands have a separate publication path.'
+      metadata {
+        source 'apps/crosspoint/src/storage.cpp'
+        symbol ['fn Desk::retainCopySource', 'fn Desk::submitChanges', 'fn Desk::queryLogin', 'fn Desk::closeResult',
+                'fn Desk::canDiscard', 'fn Desk::finishEditor',
+                'fn Desk::requestCollection', 'fn Desk::editPreset',
+                'apps/crosspoint/src/profilebackups.cpp#fn Desk::requestBackups',
+                'apps/crosspoint/src/profilebackups.cpp#fn Desk::reviewBackup',
+                'apps/crosspoint/src/profilebackups.cpp#fn Desk::releaseBackups']
+        backupLifetime 'A cancellable file job reads one backup at a time and returns row metadata. Review reads the selected revision again. Closing drops the browser cache. A pending save retains its own exact bytes for revalidation, rollback and retry.'
+        exit 'Report persistence separately from exit. Refuse to abandon edits while another writer is active. Only a failed profile write can be discarded.'
+        collections 'Coalesce reads until delivery. Install the validated collection and its baseline together. Only the editor stages new values. Compare with the original at publication and keep the pending snapshot on a failed write.'
+        copy 'Retain source dependencies across a failed publication. Verify copied overrides and their linked macro definitions before staging and again at publication. Roll back only files that still match the staged data.'
+        editor 'apps/crosspoint/src/desk.h'
+        profilebackupsSource 'apps/crosspoint/src/profilebackups.cpp'
+      }
+    }
+    profiles = component 'crosspoint_profiles' {
+      #perspective-implementation #perspective-data
+      description 'Index and layer I/O, validation, profile graph and matching, locks, backup and publication helpers, macro references and preset formats.'
+      metadata {
+        interface 'apps/crosspoint/src/profiles.cppm'
+        locks 'apps/crosspoint/src/panels.cpp'
+        graph 'apps/crosspoint/src/gameplan.cpp'
+        symbol ['apps/crosspoint/src/gameplan.cpp#fn crosspoint::planGame',
+                'fn crosspoint::normalize', 'fn crosspoint::keyPalette']
+        validation 'Share the editor window IDs with discovery, the chooser, the observer and both editing transports. Return the rejected input position before collapsing blanks or promoting a built-in source. Report the owner from the same match table. Reuse retained IDs exactly as stored.'
+        exchange 'apps/crosspoint/src/profilepublish.cpp'
+        source 'apps/crosspoint/src/profiles.cpp'
+        presetsSource 'apps/crosspoint/src/presets.cpp'
+        variantsSource 'apps/crosspoint/src/variants.cpp'
+        backupsSource 'apps/crosspoint/src/backups.cpp'
+        macrolibrarySource 'apps/crosspoint/src/macrolibrary.cpp'
+        commandbookSource 'apps/crosspoint/src/commandbook.cpp'
+        lightsyncModule 'apps/crosspoint/src/lightsync.cppm'
+        paletteVersion 'Normalize legacy audio palettes at the profile and backup read boundaries. Version four splits an explicit low color into independent Fixed and Reactive fields. Preserve absent values, the earlier typing split and byte-compatible revisions for unrelated batch edits.'
+        alertsModule 'apps/crosspoint/src/alerts.cppm'
+      }
+    }
+    files = data 'Local configuration' {
+      #perspective-implementation #perspective-data
+      metadata { source 'apps/crosspoint/src/profilepublish.cpp' }
+      description 'Index, sparse profile overrides, definition libraries, game registrations, scripts and backups. Readers can observe different revisions between file operations.'
+    }
+    paths = component 'crosspoint_paths' {
+      #perspective-implementation #perspective-data
+      metadata { source 'apps/crosspoint/src/paths.cppm' }
+    }
+    receipts = component 'crosspoint.publication' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      description 'The editor identifies the committed index and changed fields. The resident checks the matching file and accepts explicit access changes. A file event alone may revoke access.'
+      metadata { source 'apps/crosspoint/src/publication.cpp' interface 'apps/crosspoint/src/publication.cppm' transport 'apps/crosspoint/src/ui.cpp' tests 'apps/crosspoint/tests/notifications.cpp' }
+    }
+    snapshot = component 'ProfileSnapshot' {
+      #perspective-implementation #perspective-data
+      description 'One selected profile and approved index per update. The first worker reads Defaults, the active profile and shared panel owners. Copies share the same layers. Retry a directory exchange and preserve independent failures for unrelated owners.'
+      metadata { source 'apps/crosspoint/src/panels.cpp' interface 'apps/crosspoint/src/profiles.cppm' }
+    }
+    scriptBook = component 'crosspoint_scripts' {
+      #perspective-implementation #perspective-data
+      description 'Read and validate shared source, profile links and access by unit. Publish reviewed revisions. Resolve a saved program against the active controls and selected macros. No interpreter or live input.'
+      metadata {
+        source 'apps/crosspoint/src/scripts.cpp'
+        symbol ['fn crosspoint::scripts::edit', 'fn crosspoint::scripts::publish',
+                'fn crosspoint::scripts::authorize', 'fn crosspoint::scripts::approved',
+                'fn crosspoint::scripts::program']
+        interface 'apps/crosspoint/src/scripts.cppm'
+        tests 'apps/crosspoint/tests/scripts.cpp'
+      }
+    }
+    launchBook = component 'crosspoint_shortcuts' {
+      #perspective-implementation #perspective-data
+      description 'Validate and save independent targets. Check the current target again before dispatch. The application catalog also uses executable checks.'
+      metadata {
+        source 'apps/crosspoint/src/shortcuts.cpp'
+        interface 'apps/crosspoint/src/shortcuts.cppm'
+        tests 'apps/crosspoint/tests/shortcuts.cpp'
+      }
+    }
+
+    storage -[dependsOn]-> profiles 'Use index and layer helpers'
+    storage -[dependsOn]-> files 'Publish dependent files and prune retired definitions'
+    storage -[dependsOn]-> scriptBook 'Read, edit and publish script links and access'
+    storage -[dependsOn]-> launchBook 'Read and save launch targets with rollback'
+    storage -[dependsOn]-> receipts 'Describe only a successful commit'
+    profiles -[dependsOn]-> paths 'Locate index and per-profile files'
+    profiles -[dependsOn]-> files 'Read and publish'
+    profiles -[dependsOn]-> rules 'Use feature validators and definitions'
+    profiles -[dependsOn]-> game 'Resolve game options and catalogs'
+    receipts -[dependsOn]-> catalog 'Project valid integration grants'
+    receipts -[dependsOn]-> profiles 'Resolve profile ownership'
+    snapshot -[dependsOn]-> profiles 'Read sparse overrides and resolve each shared panel'
+    scriptBook -[dependsOn]-> profiles 'Check the base index and resolve linked definitions'
+    scriptBook -[dependsOn]-> rules 'Validate script controls and permitted macros'
+    scriptBook -[dependsOn]-> files 'Read or publish source revisions and index entries'
+    launchBook -[dependsOn]-> files 'Read and save independent launch targets'
+  }
+}

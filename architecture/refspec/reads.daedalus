@@ -1,0 +1,237 @@
+model {
+  extend refspecApp {
+    reads = component 'Repository queries · refspec.git' {
+      #observed #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed' source 'apps/refspec/src/git.cppm' constraint 'require dependency reliquary.gitQueries'
+        api 'apps/refspec/src/git.cppm'
+        discovery 'apps/refspec/src/history.cpp'
+        sections 'apps/refspec/src/navigation.cpp'
+        status 'apps/refspec/src/status.cpp'
+        pages 'apps/refspec/src/git.cpp'
+        tests 'apps/refspec/tests/repository.py'
+      }
+      description 'Expose named, typed requests for location, project summary, Dashboard snapshot, section count or rows, status totals or changes, and observation. Bind the target, required detail and stop token. Explicit refresh retires cached inputs. Return data tied to the resolved checkout. Distinguish exact values, lower bounds and unavailable results. Keep provider choice and watch maintenance private. Run on the calling worker.'
+    }
+    metadataReads = component 'Private filesystem reads' {
+      #observed #perspective-implementation #perspective-runtime #perspective-data
+      metadata {
+        architectureState 'observed' source 'apps/refspec/src/navigation.cpp'
+        markers 'apps/refspec/src/navigation.cpp' stamps 'shared/git/metadata.cpp' }
+      description 'Use only Git-validated roots. Bound directory walks and inspect local file types without following links. Distinguish absence from access failure. Read registration markers, operation markers and file identities. Keep ref resolution, config syntax, index contents and ignore rules with Git.'
+    }
+    readCache = data 'Reusable declarations and tracked directory names' {
+      #observed #perspective-implementation #perspective-data
+      metadata {
+        architectureState 'observed'
+        source 'apps/refspec/src/cache_p.cppm' tests 'apps/refspec/tests/interactions.cpp' }
+      description 'Use a 2 MiB budget each for declarations and tracked parent names across open tabs. Key immutable entries by canonical root, private and common Git directories, effective Git and source file identity. Validate before reuse and publication. Reject changed inputs, cancellation and obsolete generations. Release entries on eviction or close. Keep I/O outside the lock. Never retain watch descriptors, status, checkout availability or proof for a write.'
+    }
+  }
+
+  refspecApp.repositories -[dependsOn]-> refspecApp.reads 'Scan candidates on request or refresh a single project summary'
+  refspecApp.browser -[dependsOn]-> refspecApp.reads 'Locate a drop, open the Dashboard or request a visible section at the required detail'
+  refspecApp.browser -[dependsOn]-> refspecApp.history 'Inspect immutable revisions from the selected snapshot'
+  refspecApp.workspace -[dependsOn]-> refspecApp.reads 'Bind one visible checkout. Schedule totals or a page and cancel superseded work'
+  refspecApp.reads -[communicatesWith]-> refspecApp.workspace 'Return invalidations and results. The workspace measures read time and schedules reconciliation'
+  refspecApp.workspace -[communicatesWith]-> refspecApp.browser 'Forward only affected browser requests. Preserve simultaneous invalidations'
+  refspecApp.reads -[dependsOn]-> refspecApp.git 'Use the private index for discovery, refs, config and worktree listings'
+  refspecApp.reads -[dependsOn]-> refspecApp.metadataReads 'Inspect bounded metadata and validate cache inputs'
+  refspecApp.reads -[dependsOn]-> refspecApp.readCache 'Reuse complete inputs only within their dependency scopes'
+  refspecApp.reads -[dependsOn]-> reliquary.gitQueries 'Request checkout identity or live status with stash totals and selected paths'
+  refspecApp.metadataReads -[dependsOn]-> reliquary.gitMetadata 'Check file kind and identity for declaration reuse'
+  refspecApp.workingGit -[dependsOn]-> reliquary.gitMetadata 'Identify files, the index and operation markers again before writes'
+  refspecApp.observation -[dependsOn]-> reliquary.gitMetadata 'Validate private index identity around Linux watch installation'
+  refspecApp.observation -[dependsOn]-> refspecApp.workingGit 'Enumerate tracked paths on a Linux cache miss'
+  refspecApp.reads -[dependsOn]-> refspecApp.workingGit 'Read live page inputs and verify the checkout around a scan'
+  refspecApp.reads -[dependsOn]-> refspecApp.observation 'Install, drain, repair and retire the active native subscription'
+  refspecApp.observation -[communicatesWith]-> refspecApp.reads 'Report changed inputs or lost coverage before results are reused'
+}
+
+views {
+  dynamic view refspecReadReplacement {
+    #perspective-ux #perspective-runtime
+    title 'Refspec · switch tabs during a repository read'
+    refspecApp.window -> refspecApp.browser 'Activate a worktree whose history is not loaded'
+    refspecApp.browser -> refspecApp.reads 'Request cooperative stop of the previous read'
+    refspecApp.browser -> refspecApp.workspace 'Attach the selected worktree'
+    refspecApp.browser -> reliquary.jobs.scope 'Withdraw the old generation. Submit the latest lookup immediately'
+    reliquary.jobs.scope -> reliquary.jobs.ready 'Coalesce the active selection. Preserve per-checkout status and event ordering'
+    reliquary.jobs.ready -> refspecApp.reads 'Use available capacity for the new checkout even while the old read retires'
+    refspecApp.reads -> reliquary.jobs.inbox 'Return the captured worktree and its result'
+    alt {
+      when 'Obsolete or detached' {
+        reliquary.jobs.inbox -> reliquary.jobs.ready 'Discard the old result without clearing the active request'
+      }
+      else {
+        reliquary.jobs.inbox -> refspecApp.browser 'Publish the current history or read error'
+        opt 'Late settings' {
+          reliquary.settingsIO -> refspecApp.browser 'Merge untouched projects and preferences. Honor tabs closed or replaced while loading and keep the active worktree and draft'
+        }
+      }
+    }
+  }
+  dynamic view refspecDiscovery {
+    #perspective-implementation #perspective-runtime
+    variant sequence
+    title 'Request only the repository facts needed by the caller'
+    alt {
+      when 'Refresh one saved project' {
+        refspecApp.repositories -> refspecApp.reads 'Request its branch, HEAD and divergence'
+      }
+      else 'Open, drop or reactivate' {
+        refspecApp.browser -> refspecApp.reads 'Locate dropped paths. Request a Dashboard snapshot only for the active tab'
+      }
+    }
+    refspecApp.reads -> reliquary.gitQueries 'Resolve the checkout and storage paths'
+    reliquary.gitQueries -> reliquary.gitCommand 'Ask Git to verify ownership and return the identity in one invocation'
+    alt {
+      when 'Ownership refused or access failed' {
+        reliquary.gitCommand -> reliquary.gitQueries 'Stop. Preserve ownership errors for trust review. Report other failures to the requester for retry'
+      }
+      when 'Bare checkout or ambiguous path boundaries' {
+        reliquary.gitQueries -> reliquary.gitCommand 'Use separate path queries. Skip the worktree root for a bare repository'
+      }
+      else 'Complete identity' {
+        reliquary.gitQueries -> refspecApp.reads 'Return the root, private Git directory, common directory and bare flag'
+      }
+    }
+    opt 'Identity verified and request still current' {
+      alt {
+        when 'Location only' {
+          refspecApp.reads -> refspecApp.browser 'Return paths and any owner label for deduplication. Query parentage only for a separate Git directory or a known child'
+        }
+        when 'Saved project summary' {
+          refspecApp.reads -> refspecApp.git 'Resolve HEAD and its own upstream. Compare distinct tips only'
+          refspecApp.reads -> refspecApp.repositories 'Report the summary or error without opening the tab, enumerating tags or installing watches'
+        }
+        else 'Dashboard' {
+          refspecApp.reads -> refspecApp.metadataReads 'Inspect private operation markers'
+          refspecApp.reads -> refspecApp.git 'Resolve HEAD, refs, remotes and upstreams. Freeze all walk roots before limiting display rows'
+          refspecApp.reads -> refspecApp.browser 'Deliver one snapshot to the requesting tab. Reuse unchanged automatic history and preserve the review'
+        }
+      }
+    }
+  }
+
+  dynamic view refspecSectionReads {
+    #perspective-implementation #perspective-runtime
+    variant sequence
+    title 'Show counts immediately and resolve availability on demand'
+    refspecApp.navigation -> refspecApp.browser 'Show a section, expand it or filter the directory'
+    refspecApp.browser -> refspecApp.reads 'Request the section and detail level for the current checkout'
+    alt {
+      when 'Worktree count' {
+        refspecApp.reads -> refspecApp.metadataReads 'Count the primary record and nonempty gitdir markers in common storage. Never visit the linked targets'
+      }
+      when 'Worktree rows' {
+        refspecApp.reads -> refspecApp.git 'List registered worktrees including detached, locked and prunable entries'
+        refspecApp.reads -> refspecApp.metadataReads 'Check availability for requested rows'
+      }
+      when 'Submodules in a working tree' {
+        refspecApp.reads -> refspecApp.metadataReads 'Check the root .gitmodules. Absence means zero. Reject unsafe or unreadable inputs'
+        opt 'Readable regular file within budget' {
+          refspecApp.reads -> refspecApp.readCache 'Look up declared path bytes for this worktree and file stamp'
+          opt 'Missing, invalidated or explicitly refreshed' {
+            refspecApp.reads -> refspecApp.git 'Parse the local file once with includes disabled. Keep raw paths and the truncation flag'
+            refspecApp.reads -> refspecApp.metadataReads 'Recheck the source stamp. Discard a raced result'
+            refspecApp.reads -> refspecApp.readCache 'Publish only a stable successful parse in the same generation'
+          }
+          opt 'Rows requested and declarations current' {
+            refspecApp.reads -> refspecApp.git 'Resolve eligible child repositories without initializing them'
+          }
+        }
+      }
+      else 'Submodules in a bare repository' {
+        refspecApp.reads -> refspecApp.reads 'Mark this section unavailable without a working tree'
+      }
+    }
+    refspecApp.reads -> refspecApp.browser 'Return an exact count, a bounded result, rows or an error. Discard a superseded response'
+    refspecApp.browser -> refspecApp.navigation 'Light zero and 512+ distinctly. Leave unknown totals blank. Keep other sections stable and retry on refresh'
+  }
+
+  dynamic view refspecWatchCoverage {
+    #perspective-implementation #perspective-runtime
+    variant sequence
+    title 'Restore observation on tab return without keeping hidden worktrees active'
+    refspecApp.workspace -> refspecApp.reads 'Detach the previous subscription and activate the verified checkout'
+    refspecApp.reads -> refspecApp.observation 'Attach fresh native watches to Git storage and any worktree root'
+    opt 'Linux worktree with inotify' {
+      refspecApp.observation -> reliquary.gitMetadata 'Check the private index identity before choosing a directory source'
+      refspecApp.reads -> refspecApp.readCache 'Look up a complete bounded list of tracked parents. Exclude parents learned from untracked files'
+      opt 'Reusable list' {
+        refspecApp.reads -> refspecApp.observation 'Reinstall and verify coverage from relative directory names'
+      }
+      opt 'Cold, changed, uncertain or replay failed' {
+        refspecApp.observation -> refspecApp.workingGit 'Enumerate tracked paths once with ls-files --cached -z. Keep only bounded unique parents'
+        refspecApp.reads -> refspecApp.observation 'Install tracked parents and retain root coverage on failure'
+      }
+      refspecApp.observation -> reliquary.gitMetadata 'Recheck the index after installation'
+      alt {
+        when 'Stable and complete' {
+          refspecApp.reads -> refspecApp.readCache 'Retain directory names subject to eviction'
+        }
+        else 'Race, overflow, cap or failed installation' {
+          refspecApp.reads -> refspecApp.readCache 'Drop the entry. Avoid retry loops'
+          refspecApp.reads -> refspecApp.workspace 'Keep root coverage and recheck on focus or explicit refresh'
+        }
+      }
+    }
+    refspecApp.reads -> refspecApp.workspace 'Recheck visible state on return even after successful reuse. Bare repositories skip worktree status'
+  }
+
+  dynamic view refspecPreview {
+    #perspective-runtime #perspective-ux
+    variant sequence
+    title 'Select a file while a previous review is still loading'
+    refspecApp.workPage -> refspecApp.workspace 'Choose a visible path and side. Unresolved and Staged remain navigable during conflict resolution. Hold the last comparison and block writes to it'
+    refspecApp.workspace -> refspecApp.workingGit 'Cancel the old read. Verify the file and index before and after the new read'
+    refspecApp.workingGit -> refspecApp.patch 'Build a bounded preview. A small diff can still fit when its full file does not'
+    refspecApp.patch -> refspecApp.workspace 'Return rich rows, bounded media, a paged source or an encoding warning. Drop cancelled results'
+    alt {
+      when 'Binary snapshots available' {
+        refspecApp.workspace -> refspecApp.workPage 'Publish the available sides, sizes and first difference. If only the row moved, update selection without replacing the comparison. Stage and discard the whole file only'
+        refspecApp.workPage -> refspecApp.diffSurface 'Show present sides at the first difference. Share the address on narrow splits. Scroll offsets together and format visible bytes without another Git read'
+      }
+      when 'Paged source' {
+        refspecApp.workspace -> refspecApp.workPage 'Show the file, a unified patch or switchable versions. Keep only valid whole-file actions'
+        refspecApp.workPage -> refspecApp.pages 'Scroll, drag the rail, jump to a text line or choose a side. Cancel prior demand'
+        refspecApp.pages -> refspecApp.workPage 'Anchor the next window at the visible character. Show a local error and request refresh if the file changed'
+        refspecApp.workPage -> refspecApp.tools 'Open the actual working copy in the editor on request'
+      }
+      when 'File changed or read failed' {
+        refspecApp.workspace -> refspecApp.workPage 'Keep the new path without a patch. Show the read failure until another selection or successful retry'
+      }
+      else 'Ready' {
+        refspecApp.workspace -> refspecApp.workPage 'Publish the patch and matching controls together. Clear only the preview failure'
+      }
+    }
+    refspecApp.workspace -> refspecApp.window 'Keep any failed command visible independently of the selected file'
+  }
+
+  dynamic view refspecReadInvalidation {
+    #perspective-implementation #perspective-runtime
+    variant sequence
+    title 'Reconcile concurrent changes without treating the cache as current Git state'
+    refspecApp.observation -> refspecApp.reads 'Classify file, index, declaration, registration, stash and ref changes. Lost events invalidate every scope'
+    refspecApp.reads -> refspecApp.readCache 'Invalidate affected dependencies immediately, even during a held review'
+    refspecApp.reads -> refspecApp.workspace 'Report all affected scopes together'
+    refspecApp.workspace -> refspecApp.workspace 'Coalesce by observed cost. Preserve drafts, yield to foreground work and keep a trailing refresh'
+    opt 'Visible repository or section affected' {
+      refspecApp.workspace -> refspecApp.browser 'Recheck affected snapshots and sections. A file edit alone leaves history alone'
+      refspecApp.browser -> refspecApp.reads 'Request current visible results. Explicit refresh bypasses reuse'
+    }
+    opt 'Visible worktree needs status' {
+      refspecApp.workspace -> refspecApp.reads 'Request totals or Local Changes. The detailed request satisfies both'
+      refspecApp.reads -> reliquary.gitQueries 'Run porcelain v2 once with the stash header. Only materialize file stamps and sides for Local Changes'
+      refspecApp.reads -> refspecApp.observation 'Add parents of newly reported paths and repair changed coverage on the serial worker'
+      refspecApp.reads -> refspecApp.workspace 'Sort detailed rows by visible group and natural full path on the worker. Totals skip sorting. A capped stash page cannot supply an exact total'
+      refspecApp.workspace -> refspecApp.window 'Publish only the current review. Keep the last complete page on a background failure and offer retry'
+    }
+    opt 'A reviewed write is submitted' {
+      refspecApp.workspace -> refspecApp.operations 'Send the originally reviewed identities'
+      refspecApp.operations -> refspecApp.workingGit 'Verify live inputs again. Reject stale targets before any mutation'
+      refspecApp.workspace -> refspecApp.reads 'Invalidate affected scopes after success, cancellation or partial failure'
+    }
+  }
+}

@@ -1,0 +1,27 @@
+model {
+  original = system 'iBooks 1.3.1 and 3.1.3' {
+    #observed #perspective-runtime #perspective-data
+    metadata { architectureState 'reference' }
+
+    collection = data 'BKCollection' {
+      #perspective-data
+      metadata { architectureState 'reference' }
+      description 'A named, ordered collection. Neither active model declares a parent or children.'
+    }
+    member = data 'BKCollectionMember' {
+      #perspective-data
+      metadata { architectureState 'reference' }
+      description 'Each membership references one collection at most. The later schema adds a member sort key.'
+    }
+    collection -[contains]-> member 'Ordered memberships'
+    member -[dependsOn]-> collection 'Optional collection reference'
+  }
+}
+
+views {
+  view originalCollections of original {
+    #perspective-data
+    title 'Observed iBooks collection relationships'
+    include original.*
+  }
+}

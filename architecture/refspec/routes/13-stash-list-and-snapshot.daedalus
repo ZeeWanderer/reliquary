@@ -1,0 +1,373 @@
+model {
+  extend sourcegitRoutes {
+    g13 = component '13 · Stash list and snapshot' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      saveStash = component 'Stash changes' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'saveStash'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Save changes'
+          review 'Verified'
+          finding 'Keep staged edits when stashing both versions of a tracked file.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L72'
+        }
+      }
+      stashCopy = component 'Copy stash message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'stashCopy'
+          surface 'Stash menu'
+          gesture 'Right click'
+          result 'Copy message'
+          review 'Verified'
+          finding 'The context menu copies the selected stash message to the clipboard.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/StashesPage.axaml.cs#L109'
+          guard 'Stash row focused'
+        }
+      }
+      stashCopyKey = component 'Copy stash message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'stashCopyKey'
+          surface 'Stash list'
+          gesture 'Ctrl+C'
+          result 'Copy selected message'
+          review 'Verified'
+          finding 'The focused list copies the selected message.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/StashesPage.axaml.cs#L40'
+          guard 'Stash row focused'
+          inspected 'apps/refspec/src/WorkPage.qml'
+          check 'Declared shortcut. Clipboard effect unconfirmed'
+        }
+      }
+      dropKey = component 'Drop stash' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'dropKey'
+          surface 'Stash list'
+          gesture 'Delete'
+          result 'Review dropping selected stash'
+          review 'Verified'
+          finding 'Delete opens a review and leaves the saved entry intact.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/StashesPage.axaml.cs#L35'
+          guard 'Stash row focused'
+          inspected 'apps/refspec/src/WorkPage.qml'
+        }
+      }
+      applyStash = component 'Apply stash' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'applyStash'
+          surface 'Stash menu'
+          gesture 'Click'
+          result 'Apply saved edits'
+          review 'Verified'
+          finding 'Apply and Pop both restore distinct index and working file contents.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/StashesPage.axaml.cs#L53'
+        }
+      }
+      fromStash = component 'Branch from stash' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'fromStash'
+          surface 'Stash menu'
+          gesture 'Click'
+          result 'Create branch from stash base'
+          review 'Verified'
+          finding 'Save the stash with untracked contents, then branch from its base and check the restored files.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/StashesPage.axaml.cs#L62'
+          inspected 'apps/refspec/src/WorkPage.qml'
+        }
+      }
+      stashExport = component 'Export stash' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'stashExport'
+          surface 'Stash menu'
+          gesture 'Click'
+          result 'Save patch'
+          review 'Verified'
+          finding 'Save the stash with untracked contents, then branch from its base and check the restored files.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/StashesPage.axaml.cs#L81'
+          inspected 'apps/refspec/src/WorkPage.qml'
+        }
+      }
+      clearStash = component 'Clear all stashes' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'clearStash'
+          surface 'Stash header'
+          gesture 'Click'
+          result 'Remove reviewed stashes'
+          review 'Verified'
+          finding 'Explicit review removes the listed stash while leaving working files alone.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/StashesPage.axaml#L28'
+          inspected 'apps/refspec/src/WorkPage.qml'
+        }
+      }
+      stashFileApply = component 'Apply one stashed change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'stashFileApply'
+          surface 'Stashed path menu'
+          gesture 'Click'
+          result 'Apply patch for that path'
+          review 'Verified'
+          finding 'Applying the saved addition restores the file without staging it.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/StashesPage.axaml.cs#L189'
+          inspected 'apps/refspec/src/WorkPage.qml'
+        }
+      }
+      stashFileCheckout = component 'Restore a stashed file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.stashes', 'requireIncoming composition']
+          interaction 'stashFileCheckout'
+          surface 'Stashed path menu'
+          gesture 'Click'
+          result 'Replace file with saved bytes'
+          review 'Verified'
+          finding 'Restore writes the untracked parent blob and preserves the stash.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/StashesPage.axaml.cs#L198'
+          inspected 'apps/refspec/src/WorkPage.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g13 = component '13 · Stash list and snapshot' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      saveStash = component 'Stash changes' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'saveStash'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Save changes'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L292-L297@dd4266c81a19c4c2', 'test result apps/refspec/tests/interactions.cpp#L1784-L1789@b9af316f7cded94f']
+        }
+      }
+      stashCopy = component 'Copy stash message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'stashCopy'
+          surface 'Stash menu'
+          gesture 'Right click'
+          result 'Copy message'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L1172-L1174@29f5d96a35580e52', 'source surface apps/refspec/src/WorkPage.qml#L112-L120@fc2d37383e7daede']
+        }
+      }
+      applyStash = component 'Apply stash' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'applyStash'
+          surface 'Stash menu'
+          gesture 'Click'
+          result 'Apply saved edits'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L344-L349@7328ebe553ef6303', 'test result apps/refspec/tests/interactions.cpp#L1789-L1798@4d07a78e40ab807d']
+        }
+      }
+      stashCopyKey = component 'Copy stash message' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'stashCopyKey'
+          surface 'Stash list'
+          gesture 'Ctrl+C'
+          result 'Copy selected message'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L87-L90@03ad83881d9cbde4', 'test result apps/refspec/tests/workspace.cpp#L1171-L1174@f7c555a50b8b173a']
+        }
+      }
+      dropKey = component 'Drop stash' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'dropKey'
+          surface 'Stash list'
+          gesture 'Delete'
+          result 'Review dropping selected stash'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L87-L90@03ad83881d9cbde4', 'test result apps/refspec/tests/workspace.cpp#L1171-L1179@ea07d5cd7dcd0f4d']
+        }
+      }
+      stashFileApply = component 'Apply one stashed change' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'stashFileApply'
+          surface 'Stashed path menu'
+          gesture 'Click'
+          result 'Apply patch for that path'
+          implementation 'apps/refspec/src/PathRow.qml'
+          evidence ['source surface apps/refspec/src/PathRow.qml#L47-L47@553dcd168abae50d', 'test result apps/refspec/tests/workspace.cpp#L2914-L2916@5737130141bea22b']
+        }
+      }
+      stashFileCheckout = component 'Restore a stashed file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'stashFileCheckout'
+          surface 'Stashed path menu'
+          gesture 'Click'
+          result 'Replace file with saved bytes'
+          implementation 'apps/refspec/src/PathRow.qml'
+          evidence ['source surface apps/refspec/src/PathRow.qml#L48-L48@ee99df02eb88c12a', 'test result apps/refspec/tests/workspace.cpp#L2918-L2920@6722d0471767b595']
+        }
+      }
+      clearStash = component 'Clear all stashes' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'clearStash'
+          surface 'Stash header'
+          gesture 'Click'
+          result 'Remove reviewed stashes'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L66-L70@5c55e4b0475d0efc', 'test result apps/refspec/tests/workspace.cpp#L2921-L2922@6c38115d6c7db13f']
+        }
+      }
+      stashExport = component 'Export stash' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'stashExport'
+          surface 'Stash menu'
+          gesture 'Click'
+          result 'Save patch'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L116-L121@b3775261b7443af2', 'test result apps/refspec/tests/interactions.cpp#L2302-L2310@55a105d3f8a28f8a', 'test result apps/refspec/tests/workspace.cpp#L1181-L1193@e4e032b94ec63f0f']
+        }
+      }
+      fromStash = component 'Branch from stash' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'fromStash'
+          surface 'Stash menu'
+          gesture 'Click'
+          result 'Create branch from stash base'
+          implementation 'apps/refspec/src/WorkPage.qml'
+          evidence ['source surface apps/refspec/src/WorkPage.qml#L116-L121@b3775261b7443af2', 'test result apps/refspec/tests/interactions.cpp#L2302-L2310@55a105d3f8a28f8a', 'test result apps/refspec/tests/workspace.cpp#L1181-L1193@e4e032b94ec63f0f']
+        }
+      }
+    }
+  }
+
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.saveStash 'Offer Stash changes'
+  sourcegitRoutes.g13.saveStash -[implementedBy]-> sourcegit.stashes 'Handle Stash changes'
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.stashCopy 'Offer Copy stash message'
+  sourcegitRoutes.g13.stashCopy -[implementedBy]-> sourcegit.stashes 'Handle Copy stash message'
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.stashCopyKey 'Offer Copy stash message'
+  sourcegitRoutes.g13.stashCopyKey -[implementedBy]-> sourcegit.stashes 'Handle Copy stash message'
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.dropKey 'Offer Drop stash'
+  sourcegitRoutes.g13.dropKey -[implementedBy]-> sourcegit.stashes 'Handle Drop stash'
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.applyStash 'Offer Apply stash'
+  sourcegitRoutes.g13.applyStash -[implementedBy]-> sourcegit.stashes 'Handle Apply stash'
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.fromStash 'Offer Branch from stash'
+  sourcegitRoutes.g13.fromStash -[implementedBy]-> sourcegit.stashes 'Handle Branch from stash'
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.stashExport 'Offer Export stash'
+  sourcegitRoutes.g13.stashExport -[implementedBy]-> sourcegit.stashes 'Handle Export stash'
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.clearStash 'Offer Clear all stashes'
+  sourcegitRoutes.g13.clearStash -[implementedBy]-> sourcegit.stashes 'Handle Clear all stashes'
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.stashFileApply 'Offer Apply one stashed change'
+  sourcegitRoutes.g13.stashFileApply -[implementedBy]-> sourcegit.stashes 'Handle Apply one stashed change'
+  sourcegit.stashes -[contains]-> sourcegitRoutes.g13.stashFileCheckout 'Offer Restore a stashed file'
+  sourcegitRoutes.g13.stashFileCheckout -[implementedBy]-> sourcegit.stashes 'Handle Restore a stashed file'
+  refspecRoutes.g13.saveStash -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g13.saveStash 'Offer Stash changes'
+  refspecRoutes.g13.saveStash -[implementedBy]-> refspecApp.commands 'Handle Stash changes'
+  sourcegitRoutes.g13.saveStash -[correspondsTo]-> refspecRoutes.g13.saveStash 'Stash changes'
+  refspecRoutes.g13.stashCopy -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g13.stashCopy 'Offer Copy stash message'
+  refspecRoutes.g13.stashCopy -[implementedBy]-> refspecApp.workPage 'Handle Copy stash message'
+  sourcegitRoutes.g13.stashCopy -[correspondsTo]-> refspecRoutes.g13.stashCopy 'Copy stash message'
+  refspecRoutes.g13.applyStash -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g13.applyStash 'Offer Apply stash'
+  refspecRoutes.g13.applyStash -[implementedBy]-> refspecApp.commands 'Handle Apply stash'
+  sourcegitRoutes.g13.applyStash -[correspondsTo]-> refspecRoutes.g13.applyStash 'Apply stash'
+  refspecRoutes.g13.stashCopyKey -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g13.stashCopyKey 'Offer Copy stash message'
+  refspecRoutes.g13.stashCopyKey -[implementedBy]-> refspecApp.workPage 'Handle Copy stash message'
+  sourcegitRoutes.g13.stashCopyKey -[correspondsTo]-> refspecRoutes.g13.stashCopyKey 'Copy stash message'
+  refspecRoutes.g13.dropKey -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g13.dropKey 'Offer Drop stash'
+  refspecRoutes.g13.dropKey -[implementedBy]-> refspecApp.workPage 'Handle Drop stash'
+  sourcegitRoutes.g13.dropKey -[correspondsTo]-> refspecRoutes.g13.dropKey 'Drop stash'
+  refspecRoutes.g13.stashFileApply -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g13.stashFileApply 'Offer Apply one stashed change'
+  refspecRoutes.g13.stashFileApply -[implementedBy]-> refspecApp.workPage 'Handle Apply one stashed change'
+  sourcegitRoutes.g13.stashFileApply -[correspondsTo]-> refspecRoutes.g13.stashFileApply 'Apply one stashed change'
+  refspecRoutes.g13.stashFileCheckout -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g13.stashFileCheckout 'Offer Restore a stashed file'
+  refspecRoutes.g13.stashFileCheckout -[implementedBy]-> refspecApp.workPage 'Handle Restore a stashed file'
+  sourcegitRoutes.g13.stashFileCheckout -[correspondsTo]-> refspecRoutes.g13.stashFileCheckout 'Restore a stashed file'
+  refspecRoutes.g13.clearStash -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g13.clearStash 'Offer Clear all stashes'
+  refspecRoutes.g13.clearStash -[implementedBy]-> refspecApp.workPage 'Handle Clear all stashes'
+  sourcegitRoutes.g13.clearStash -[correspondsTo]-> refspecRoutes.g13.clearStash 'Clear all stashes'
+  refspecRoutes.g13.stashExport -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g13.stashExport -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g13.stashExport 'Offer Export stash'
+  refspecRoutes.g13.stashExport -[implementedBy]-> refspecApp.workPage 'Handle Export stash'
+  sourcegitRoutes.g13.stashExport -[correspondsTo]-> refspecRoutes.g13.stashExport 'Export stash'
+  refspecRoutes.g13.fromStash -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g13.fromStash -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g13.fromStash 'Offer Branch from stash'
+  refspecRoutes.g13.fromStash -[implementedBy]-> refspecApp.workPage 'Handle Branch from stash'
+  sourcegitRoutes.g13.fromStash -[correspondsTo]-> refspecRoutes.g13.fromStash 'Branch from stash'
+
+  sourcegitRoutes.g13 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g13 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g13 -[correspondsTo]-> refspecRoutes.g13 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes13 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Stash list and snapshot'
+    include sourcegit.stashes, sourcegitRoutes.g13.*, refspecApp.commands,
+      refspecApp.workPage, refspecRoutes.g13.*
+    autoLayout LeftRight
+  }
+}

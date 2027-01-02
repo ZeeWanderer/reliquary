@@ -1,0 +1,19 @@
+model {
+  extend reliquary {
+    stdio = component 'MCP stdio session' {
+      #perspective-implementation #perspective-runtime
+      metadata { entry 'shared/mcp/entry.cpp' options 'shared/mcp/entry.cppm' source 'shared/mcp/stdio.cpp' api 'shared/mcp/stdio.cppm' protocol 'shared/mcp/protocol_p.cppm' tests 'tests/stdio.py' }
+      description 'Library and Tracker accept a catalogue directory. Crosspoint reads the current XDG configuration on demand. Handle versioned requests directly or negotiate one legacy handshake per pipe. Bound input, drain oversized messages, negotiate structured output, release free heap pages after bursts on glibc and exit on EOF.'
+    }
+    schema = component 'Tool argument validation' {
+      #perspective-implementation #perspective-runtime
+      metadata { source 'shared/mcp/schema.cpp' api 'shared/mcp/schema.cppm' }
+      description 'Check named fields and recursively enforce the subset of JSON Schema published by the apps. Each app supplies its own schemas and text rules.'
+    }
+    loader = component 'Optional module loader' {
+      #perspective-implementation #perspective-runtime
+      metadata { source 'shared/mcp/sibling.cpp' api 'shared/mcp/sibling.cppm' }
+      description 'Resolve a versioned factory beside the executable on first use. Keep the resolved implementation loaded for the process lifetime.'
+    }
+  }
+}

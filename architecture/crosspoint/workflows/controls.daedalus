@@ -1,0 +1,294 @@
+model {
+  extend crosspoint {
+    keyboard = component 'Keyboard lighting' {
+      #perspective-ui #perspective-ux
+      description '''
+        **Regional tests**
+        internationalKeyboard in apps/crosspoint/tests/editor.cpp, regionalLamps in apps/crosspoint/tests/zone.cpp and regionalBitmap in apps/crosspoint/tests/led.cpp
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        topRow 'Center small round caps above the function keys. Keep a visible gap at both edges and center each glyph within the face. Identify the three firmware status buttons and volume roller on hover. Show last verified Game Mode and Fn lock states. The other five round controls share lighting gestures with the keys. Include brightness and transport lamps in painting, undo, sampling, animation frames and stored designs. Keep command bindings and function assignments separate. See KeyboardControls.qml, KeyboardKey.qml, Board.qml and controlLamps in effects.cpp.'
+        board 'apps/crosspoint/src/Board.qml' indicators 'apps/crosspoint/src/KeyboardControls.qml' key 'apps/crosspoint/src/KeyboardKey.qml'
+        keyShape 'Draw a single stepped Enter for International. The key beside Quote fills the lower cutout and left Shift meets Z. Use the same bounds for pointing, dragging and painting. A changed attachment refreshes the editor without changing the saved logical keys.'
+        regionalTests ['apps/crosspoint/tests/editor.cpp', 'apps/crosspoint/tests/zone.cpp', 'apps/crosspoint/tests/led.cpp']
+        source 'apps/crosspoint/src/Keyboard.qml' layout 'apps/crosspoint/src/effects.cpp'
+        targets 'apps/crosspoint/src/KeyColors.qml' palette 'apps/crosspoint/src/profiles.cpp'
+        evidence ['source guard apps/crosspoint/src/Session.qml@v1.10.7ff7995fa3255733.20c178e52e9e9bd1',
+                  'source guard apps/crosspoint/src/Board.qml@v1.10.0bf0a088a649c22d.2d3fb9c053bc9324',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::keyColors@ab12f55aac928d68',
+                  'source gesture apps/crosspoint/src/KeyColors.qml@v1.15.373f1bfa0e5a1dfb.e2dd984fb359cfe2',
+                  'source result apps/crosspoint/src/Session.qml@v1.21.8fd8382d99f261bd.b0fd67593b27ff91',
+                  'test result apps/crosspoint/tests/editor.cpp@v1.23.455ed4a0c1b9106c.97aa18e08c1efe54',
+                  'test recovery apps/crosspoint/tests/editor.cpp@v1.20.b6e5a4ce54cb6e07.95a5faf7d7582de5']
+        interaction 'choose-lighting' surface 'Keys, Groups, By color, Quick select, palettes and brightness'
+        modifiers 'Read selection modifiers only on selectable keys. Game Mode owns block toggles. Animation and sampling tools own draft strokes. The game preview owns binding selection. Disabling color selection clears a pending modifier.'
+        gesture 'Click or drag on the keyboard. Shift adds keys and Ctrl+click toggles one. Choose a named group or a quick selection. By color orders the design colors by number of lamps. Hover or use the arrow keys to preview. Click, Enter or Space selects all matches.'
+        guard 'Drag only on the unobstructed Keys page of the active window. Defer to open menus, assignments and overlays. Commit the selection at release. Group addressable lamps by the edited profile and its lighting owner using the same resolved colors as the mixer. Ignore power, transient effects and brightness. Preview and selection cannot change the profile or grant output.'
+        result 'Show Mixed for unlike keys. Mark stored edits for the profile in view, including edits hidden by a lock. Press a swatch, enter hex or apply the mixer to recolor the selection in one edit on the lighting owner. Changing a key back to its inherited color removes the override. Repainting an unchanged key preserves an explicit Keep. Only the shared effect follows a lighting link. Simulate damage also flashes an eligible live unit.'
+        recovery 'Leave a hovered row or press Escape during keyboard preview to return to the previous selection. A canceled drag or changed target discards the tentative range. Right-click clears one key. The reset beside the palette removes only the selected overrides, preserving the selection and other keys. Quick select can clear the selection without repainting. On Keys, disable Clear all paint until no individual keys are selected. It removes local key and group colors together. Undo restores each batch.'
+      }
+    }
+    functionRow = component 'Function row' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/FunctionRow.qml' query 'apps/crosspoint/src/fnrow.cpp' hardware 'apps/crosspoint/src/keycontrols_p.cppm'
+        evidence ['source guard apps/crosspoint/src/fnrow.cpp#fn crosspoint::fnRow::transfer@a30b481c6df676c1',
+                  'source guard apps/crosspoint/src/fnrow.cpp#fn crosspoint::fnRow::invalidates@8eaec1eb89e5bf48',
+                  'source result apps/crosspoint/src/output.cpp#fn crosspoint::Output::Impl::functionRow@61d9518a2c128eb7',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::functionRowPanel@037df0101fa59c00',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::functionRowReadback@d2d27f94adb1b1a5',
+                  'test recovery apps/crosspoint/tests/zone.cpp#fn ZoneTest::fnObservationLifetime@471b6e84fcfdcd5d']
+        interaction 'invert-function-row' surface 'Keyboard, Keys, Fn row or Assignments, Fn row'
+        gesture 'Read this host. Compare Press alone and With Fn with the confirmed setting and time. Preview an inversion or Use default, then choose Apply. Return focus to the entry key and retain the selected assignment slot and layer.'
+        guard 'Require a supported identified keyboard, an unlocked session and the exact revision reviewed on this attachment. Only the current task can request a change. Assignment access, profile overrides and lighting remain independent. Device shows a separate snapshot from its last check.'
+        observation 'Share the observation between Assignments and its nested Fn task. Check the attachment and subscribe before GET. A matching current-host change invalidates the preview and requests a fresh read. Discard messages for other hosts and slots. Use manual Refresh if event delivery is unavailable.'
+        result 'Check the attachment, keyboard identity, current host, setting, factory default and capabilities against the preview. Send one change. After acknowledgement, a receiver interruption or timeout during readback permits one fresh read on a new handle. Match the same endpoint, route, slot, physical unit and expected host state. Never repeat the write.'
+        recovery 'Cancel or refresh to discard a preview. Retire the reading on hide, lock, editor loss, suspend or attachment change. Expire on a missing or saturated queue. Accept a fresh reading or error even if no busy update arrived. Refresh after an ambiguous write. Never replay a setting at startup or on profile change.'
+      }
+    }
+    mouse = component 'Sensitivity rail and G502 X controls' {
+      #perspective-ui #perspective-ux
+      description '''
+        **Rates**
+        When editing the effective profile under software control, dim unsupported choices and mark a saved unavailable choice. Show the confirmed rate in the live status. Other profiles stay editable. Forget the previous connection’s choices on interruption and refresh them after handoff. See mouseRatePanel in apps/crosspoint/tests/editor.cpp.
+      '''
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/Pointer.qml' rail 'apps/crosspoint/src/DpiRail.qml' drawing 'apps/crosspoint/src/MouseShell.qml' table 'apps/crosspoint/src/DpiTable.qml' legend 'apps/crosspoint/src/DpiIndicator.qml'
+        evidence ['source gesture apps/crosspoint/src/DpiRail.qml#fn DpiRail.adjust@b3f32030b9f5ed88',
+                  'source guard apps/crosspoint/src/Pointer.qml#fn Pointer.move@7b806a2c2fe9188b',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::mouseRailKeys@899138958d773e48',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::sensitivitySets@e68a94d6d51fef07',
+                  'test recovery apps/crosspoint/tests/editor.cpp#fn EditorTest::moveDpiStages@a2989727816f7759']
+        interaction 'configure-dpi' surface 'DPI points, precise entry, default, Shift and report rate'
+        availability 'Explain the five-stage limit, invalid input, unmodified table or changed owner on the affected control. A stale table needs a reload. The old draft never follows a new owner.'
+        rates 'apps/crosspoint/tests/editor.cpp'
+        gesture 'Click a gap to add, drag to move, pull down to remove. Tab to the rail. Use Left or Right to move the focused point, or Delete or Backspace to remove it. Click a numbered marker to cycle overlapping speeds or drag the selected one. Use Edit table to stage changes and set Default and Shift per row. Buttons offers three groups of three controls and an optional Scroll trial for two directions. Choose a DPI action, Disabled, Pass through or open Actions for the full list. Each control can independently follow Defaults. Test steps or hold Shift from the diagram.'
+        guard 'Validate one to five different speeds in 50 DPI steps from 100 to 25600. Block removal of the Shift row. Do not let a held key remove several speeds. Skip occupied speeds on incremental edits. Show the model’s stage colors by sorted position while keeping draft rows in place until Apply. Blank the legend for an invalid draft. These marks never command or report the physical LED.'
+        result 'Click a point to set Default. Show a focus ring and a numeric readout. Keep the edited point under keyboard control when a trial ends. Dragging preserves the roles of all stages through a reorder. Resolve any held paddle and the current selection against the active table before applying a profile edit. Try a speed under the mouse, then choose Set as Shift to change only Shift. A held paddle temporarily replaces current speed. Go to Shift DPI stays selected after release on either layer.'
+        recovery 'Release Shift to restore the current stage. Escape cancels a rail gesture or draft. Discard numeric input when the target changes and ignore releases from cancelled rail gestures. Verify an unlocked session before applying a live trial. Cancel on focus loss, screen lock, profile or endpoint change and editor exit. Undo or inherit the table independently of rate and bindings.'
+      }
+    }
+    tester = component 'DPI test' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/DpiTest.qml' input 'apps/crosspoint/src/trials.cpp' engine 'apps/crosspoint/src/aim.cpp' tests 'apps/crosspoint/tests/aim.cpp'
+        interaction 'compare-sensitivity' surface 'Mouse, Test DPI, target and Edit table'
+        gesture 'Start the test and click the lit target. Open Edit table to change sensitivity explicitly.'
+        guard 'Use only focused pointer events inside the test. Label the last applied DPI only when the output owner reports one. Otherwise identify the desktop pointer. Stop on loss of focus, scale changes, device loss, replacement of the same mouse endpoint or a change in applied speed.'
+        result 'Advance on a hit and hold the target after a miss. Show the last horizontal and vertical offsets beside the current pointer, Default and Shift.'
+        recovery 'Stop or press Escape to clear the test. Discard feedback on focus or device change. Profile edits keep their normal Undo.'
+      }
+    }
+    gameMode = component 'Game Mode key map' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/GameMode.qml' keyboard 'apps/crosspoint/src/Board.qml' fields 'apps/crosspoint/src/Session.qml'
+        interaction 'edit-blocks' surface 'Keys, Game Mode, Presets and profile locks'
+        history 'Game Mode Undo accepts only a nonempty change to block fields for the displayed keyboard and current block owner. Never skip over an unrelated edit or reverse a group of assignments. Keep profile Undo available separately. Revert still restores the opening overrides. Explain when only fixed keys remain or there are no local changes. Suppress editing hints under the keyboard sync review.'
+        evidence ['source gesture apps/crosspoint/src/GameMode.qml#fn GameMode.navigate@b92caff7c9480226',
+                  'source guard apps/crosspoint/src/Session.qml#fn Session.canUndoPanel@584248e39d6a4ecb',
+                  'test guard apps/crosspoint/tests/editor.cpp#fn EditorTest::cyclePanel@a976b8a769d771ba',
+                  'source recovery apps/crosspoint/src/GameMode.qml#fn GameMode.restore@b910b0fdda7690b8',
+                  'test result apps/crosspoint/tests/editor.cpp#fn EditorTest::gameModePanel@89b42824627be230']
+        gesture 'Open the map in the keyboard workspace. Select extra keys or media buttons. Use one tab stop and the arrow keys to move between editable controls, Space to toggle and Delete or right-click to inherit. Select a named preset to copy its blocks. Return focus to Presets on close.'
+        guard 'Identify fixed keys with stripes. Reserve Fn for the switch lock. Exclude missing controls and allow removal of old blocks. Do not affect lighting or command assignments.'
+        result 'Inherit each control independently. Save an explicit allow over a shared block. Route a locked Game Mode panel to its source. The editor, CLI and MCP use the same set of editable controls for presets.'
+        controls 'The PRO X TKL uses independent control IDs for Previous, Play or pause, Next and Mute. Keep Brightness fixed. Reject a missing or ambiguous selected ID before sending anything. Neither the LED addresses nor the Linux input codes define these bits.'
+        layout 'The board follows the space above its legend and action row. When the inspector leaves enough room, show extra blocks and explicit allows alongside the board. Restore one local change or allow an inherited block there.'
+        recovery 'Undo the last change. Revert restores the opening overrides for this owner. Use Defaults clears local blocks and allows. Fixed only overrides inherited blocks. Offline keyboards can be forgotten.'
+      }
+    }
+    switchMap = component 'Physical Game Mode switch and blocks' {
+      #perspective-ui #perspective-ux
+      metadata {
+        constraint ['require realization crosspoint.code']
+        source 'apps/crosspoint/src/gamemode.cpp' worker 'apps/crosspoint/src/keycontrols_p.cppm' scheduler 'apps/crosspoint/src/output.cpp'
+        evidence ['source guard apps/crosspoint/src/gamemode.cpp#fn crosspoint::gameMode::Transfer::run@3b6da25a3cbb7f24',
+                  'source result apps/crosspoint/src/gamemode.cpp#fn crosspoint::gameMode::switchEvent@0dbcb9d26842ab63',
+                  'test gesture apps/crosspoint/tests/editor.cpp#fn EditorTest::gameModeAccess@c12bc3c7134c5347',
+                  'test result apps/crosspoint/tests/zone.cpp#fn ZoneTest::gameModeNotifications@723bdeff618f00f7',
+                  'test recovery apps/crosspoint/tests/zone.cpp#fn ZoneTest::gameModeWatchLifecycle@4d19949b1196e3cf']
+        interaction 'sync-blocks' surface 'Switch reading, Refresh, Sync keyboard, replacement review and Retry'
+        gesture 'Read the switch and lock on entry or Refresh. Display the last observation time. Review the irreversible replacement and future sync at a second, spatially separate action. Escape or Cancel returns to the map without granting access.'
+        guard 'Resolve the physical layout before checking keys or writing. Verify the keyboard and active profile. Require both version-zero features, 128 control slots, all five mandatory blocks and a unique slot for every selected key. Recheck the attachment before replacement and after acknowledgement. Never switch modes or write onboard memory.'
+        result 'Serialize with other HID output. Skip unchanged maps. Cancel a superseded write before dispatch. Cache an acknowledged replacement for the same grant without labeling an old profile as current. The physical switch controls activation. Fn plus Game Mode locks it.'
+        check 'Observe while the keyboard task is visible and Plasma is unlocked. Only matching events can update the last switch reading. Refresh is available even without event delivery. Neither reading nor notification grants replacement, unpauses an ambiguous write or acknowledges a profile.'
+        review 'Require a checked keyboard and the active map or its shared owner. Discard a review on loss of the target, attachment, profile, effective selection or check. Close the observer on task exit, minimization, editor loss, lock, suspend or handoff. Reacquire on fresh visible demand.'
+        recovery 'Missing, unsupported or ambiguous mappings stop before replacement. On a verified disconnect before dispatch or after acknowledgement, recheck once with a fresh attachment, grant, profile and control table. A second loss waits for a device event or Retry. A lost acknowledgement always requires Retry, even across a profile change. Revoke sync even while offline. A previous list can remain active and cannot be read back.'
+      }
+    }
+
+    keyboard -[communicatesWith]-> commandKeys 'Search by key or action'
+    keyboard -[transitionsTo]-> gameLights 'Open game lighting'
+    keyboard -[communicatesWith]-> editor 'Request damage on the selected live unit'
+    keyboard -[communicatesWith]-> session 'Edit group, key or brightness'
+    keyboard -[contains]-> typing 'Preview a press'
+    keyboard -[communicatesWith]-> mixer 'Edit a color'
+    keyboard -[contains]-> functionRow 'Inspect the current host'
+    keyboard -[contains]-> assignments 'Choose F1–F12 or G-Shift'
+    keyboard -[contains]-> gameMode 'Configure physical switch blocks'
+    keyboard -[communicatesWith]-> designs 'Manage saved key sets'
+    keyboard -[communicatesWith]-> patterns 'Configure a background'
+    keyboard -[communicatesWith]-> lightingSync 'Review profile lighting links'
+    keyboard -[communicatesWith]-> power 'Set timers and preview each phase'
+    functionRow -[communicatesWith]-> editor 'Read or explicitly apply Fn inversion'
+    mouse -[communicatesWith]-> editor 'Try a stage or confirm software control'
+    mouse -[contains]-> assignments 'Choose a button, wheel tilt or scroll trial action'
+    mouse -[communicatesWith]-> designs 'Manage saved DPI sets'
+    mouse -[contains]-> tester 'Start a local pointer exercise'
+    mouse -[communicatesWith]-> session 'Edit stages or report rate'
+    tester -[communicatesWith]-> mouse 'Open the usual sensitivity table'
+    gameMode -[communicatesWith]-> designs 'Save or apply a block list'
+    gameMode -[communicatesWith]-> session 'Edit each blocked or allowed key'
+    gameMode -[communicatesWith]-> editor 'Check the switch or confirm sync'
+    switchMap -[communicatesWith]-> gameMode 'Return the switch sample or an update error'
+  }
+}
+
+views {
+  dynamic view crosspointSensitivity {
+    #perspective-ux
+    title 'Edit and reuse a sensitivity table'
+    crosspoint.console -> crosspoint.mouse 'Adjust a speed with the focused rail, choose a stage or open Edit table for a complete draft'
+    crosspoint.mouse -> crosspoint.session 'Apply sorted speeds and both roles in one edit'
+    crosspoint.session -> crosspoint.local 'Save to the profile that owns sensitivity'
+    crosspoint.mouse -> crosspoint.designs 'Choose DPI sets'
+    crosspoint.designs -> crosspoint.local 'Read or save the independent collection'
+    crosspoint.designs -> crosspoint.session 'Apply only sensitivity and leave polling and bindings intact'
+    crosspoint.session -> crosspoint.local 'Undo the entire change or resume inheritance'
+  }
+  dynamic view crosspointMouseControl {
+    #perspective-ux #perspective-runtime
+    title 'Use a G502 X on USB or LIGHTSPEED'
+    crosspoint.console -> crosspoint.roster 'Select the mouse. Resolve its current connection automatically'
+    crosspoint.mouse -> crosspoint.editor 'Apply edited DPI immediately or save it for activation'
+    crosspoint.owner -> crosspoint.output 'Open a session for this unit'
+    crosspoint.output -> crosspoint.roster 'Locate the HID interface or paired child'
+    crosspoint.output -> crosspoint.owner 'When absent on startup, retain a waiting DPI request without a software grant'
+    crosspoint.owner -> crosspoint.output 'On attach, wake or Retry recheck the waiting unit unless revoked'
+    crosspoint.output -> crosspoint.software 'Verify identity and sensor before applying DPI'
+    crosspoint.software -> crosspoint.output 'Confirm the active stage'
+    crosspoint.output -> crosspoint.mouse 'Distinguish current speed and rate from the edited stages, saved rate and temporary test'
+    crosspoint.owner -> crosspoint.editor 'Identify the current confirmed DPI session'
+    crosspoint.mouse -> crosspoint.editor 'Review this device and the active profile for buttons and rate. Focus Cancel'
+    crosspoint.editor -> crosspoint.owner 'Observe the screen during review. Release this watch on cancellation'
+    crosspoint.editor -> crosspoint.owner 'On approval return the revision once. Reject after profile change, lock, reading loss or reattachment'
+    crosspoint.owner -> crosspoint.output 'Start the session for this mouse. Approved control can follow the active profile'
+    crosspoint.output -> crosspoint.software 'Save the previous mode, slot, map and rate before switching'
+    crosspoint.software -> crosspoint.output 'Check the interval list and confirm the requested rate or the starting rate if unavailable'
+    crosspoint.output -> crosspoint.mouse 'Show available choices and preserve the saved profile rate across connections'
+    crosspoint.software -> crosspoint.actions 'Route dedicated events from this connection only'
+    crosspoint.software -> crosspoint.output 'On a mode write or onboard reply, verify mode, map and rate. Yield without restoring on an unexpected software change'
+    crosspoint.output -> crosspoint.console 'If a wireless read stalls before any change, show the waiting state. Stop cancels the checks and watch. Verify unchanged settings before restoring or report if the mouse still cannot answer'
+    crosspoint.output -> crosspoint.software 'After silence, require unchanged ownership and sensor state before applying the latest profile. A lost write reply needs readback instead'
+    crosspoint.owner -> crosspoint.output 'Resume an existing session on wake. Stop also cancels a detached session'
+    crosspoint.output -> crosspoint.actions 'Release held actions on loss. Retain existing virtual devices for a resumable mouse until the current bindings are known'
+    crosspoint.output -> crosspoint.software 'On wake verify the unit, read the sensor, recheck the report interval and map and rearm notifications'
+    crosspoint.output -> crosspoint.software 'On Stop or Quit restore the original mode and slot. Check the observed slot before one retry on the same mouse'
+    crosspoint.software -> crosspoint.output 'Confirm slot, rate and map before restoring DPI. Preserve a different profile or a newer manual speed'
+    crosspoint.output -> crosspoint.editor 'Distinguish a stop that needed a retry from changed settings and an unverified restore'
+    crosspoint.output -> crosspoint.owner 'Report confirmed values or recovery failure'
+  }
+  dynamic view crosspointMouseButtons {
+    #perspective-ux #perspective-runtime
+    title 'Assign a G502 X control and restore its original behavior'
+    crosspoint.console -> crosspoint.mouse 'Find a button by diagram and position. G4 stays Rear thumb when its assignment changes'
+    crosspoint.mouse -> crosspoint.assignments 'Choose the usual action, raw Pass through or Actions for a custom binding'
+    crosspoint.assignments -> crosspoint.session 'Assign, disable, pass through or clear just this override'
+    crosspoint.session -> crosspoint.local 'Save to the edited profile or lock source'
+    crosspoint.mouse -> crosspoint.editor 'Edit DPI and confirm software control separately'
+    crosspoint.editor -> crosspoint.owner 'Keep the grant for this verified mouse until Stop or Quit'
+    crosspoint.owner -> crosspoint.output 'Resolve the active profile and locks. Default G5 to Forward even though it reports position 6'
+    crosspoint.output -> crosspoint.software 'Verify the original map and suppress only assigned or disabled slots'
+    crosspoint.software -> crosspoint.actions 'Dispatch each changed physical bit once. Handoff releases held actions and keeps their bits suppressed until lift'
+    crosspoint.actions -> crosspoint.output 'On virtual input failure retire held actions and cancel software control'
+    crosspoint.output -> crosspoint.software 'Restore the map, rate and wheel. Keep DPI only if the active owner requests it. Surface listener loss before wheel guidance'
+    crosspoint.mouse -> crosspoint.session 'Choose Pass through or inherit an updated binding'
+    crosspoint.output -> crosspoint.software 'Rebuild from the saved map even if DPI and rate are unchanged'
+    crosspoint.software -> crosspoint.output 'Restore on stop, release held actions on loss and report errors'
+  }
+  dynamic view crosspointDpiTest {
+    #perspective-ux
+    title 'Compare sensitivity without automatically changing DPI'
+    crosspoint.console -> crosspoint.mouse 'Select a mouse'
+    crosspoint.mouse -> crosspoint.tester 'Open Test DPI for a ready mouse. Block a new trial while applying or waiting'
+    crosspoint.tester -> crosspoint.mouse 'Show the last offset and advance only on a hit'
+    crosspoint.tester -> crosspoint.mouse 'Choose Edit table to change sensitivity'
+    crosspoint.mouse -> crosspoint.session 'Apply explicit settings through the usual editor'
+    crosspoint.mouse -> crosspoint.tester 'Stop on Escape, focus loss, active profile change, wait or apply. Reject a table draft after the source changes'
+  }
+  dynamic view crosspointKeyboard {
+    #perspective-ux #perspective-runtime
+    title 'Keyboard access across launches and screen lock'
+    crosspoint.typing -> crosspoint.session 'Select Echo or Ripple and resolve its own press color, resting color and duration'
+    crosspoint.session -> crosspoint.local 'Save the effect on the edited profile or its lighting owner'
+    crosspoint.typing -> crosspoint.console 'Show Off, Echo or Ripple and the actual reaction status'
+    crosspoint.console -> crosspoint.editor 'Only a deliberate Echo or Ripple choice requests input'
+    crosspoint.editor -> crosspoint.local 'Remember the identified keyboard and owning profile together'
+    crosspoint.editor -> crosspoint.owner 'Publish after the save succeeds'
+    crosspoint.owner -> crosspoint.output 'Resolve active choices on launch, profile changes and lighting locks'
+    crosspoint.owner -> crosspoint.editor 'A saved request on an inactive profile remains revocable. A shared source can apply while a sibling is active'
+    crosspoint.output -> crosspoint.roster 'Require the same identified keyboard'
+    crosspoint.output -> crosspoint.effects 'Listen only when an effect is active and Plasma is unlocked'
+    crosspoint.effects -> crosspoint.output 'Keep held lamps steady and fade on release'
+    crosspoint.output -> crosspoint.keyboardZone 'On a missed color update during a profile switch, verify release before retrying with the latest profile'
+    crosspoint.output -> crosspoint.effects 'Clear lost input and wait for a complete report'
+    crosspoint.owner -> crosspoint.output 'Suspend at lock and recheck after unlock'
+    crosspoint.output -> crosspoint.keyboardZone 'On wake verify lighting separately from Game Mode. Restart typing only after redraw and unlock'
+    crosspoint.server -> crosspoint.keyboardStatus 'Check keyboard_status for the same connection'
+    crosspoint.console -> crosspoint.editor 'Forget typing for all profiles or use hardware to release this device'
+    crosspoint.keyboardStatus -> crosspoint.local 'Read the saved grants'
+    crosspoint.keyboardStatus -> crosspoint.owner 'Check lighting and listener state without starting the tray'
+    crosspoint.console -> crosspoint.roster 'Choose Offline to review USB, LIGHTSPEED or unknown connections and revoke saved access'
+    crosspoint.console -> crosspoint.editor 'Stop typing and keep colors or stop lighting to revoke all three grants'
+    crosspoint.editor -> crosspoint.local 'Remove the connection label with the final permission for that device'
+    crosspoint.owner -> crosspoint.local 'Check for revocations even when the editor exits before notifying the tray'
+    crosspoint.owner -> crosspoint.output 'Drop revoked grants without starting any new output'
+  }
+  dynamic view crosspointFunctionRow {
+    #perspective-ux #perspective-runtime
+    title 'Compare and change Fn inversion for the current keyboard host'
+    crosspoint.keyboard -> crosspoint.functionRow 'Open Fn row'
+    crosspoint.assignments -> crosspoint.functionRow 'Alternatively inspect from a selected F key'
+    crosspoint.functionRow -> crosspoint.editor 'Share one observation while the task or keyboard assignments are visible'
+    crosspoint.editor -> crosspoint.owner 'Identify the attached editor'
+    crosspoint.owner -> crosspoint.output 'Check the unlocked session and queue a read'
+    crosspoint.output -> crosspoint.roster 'Verify keyboard and connection before observing the current host'
+    crosspoint.output -> crosspoint.functionRow 'Publish a revision and default. Invalidate on a matching notification'
+    crosspoint.functionRow -> crosspoint.editor 'Apply the preview explicitly'
+    crosspoint.editor -> crosspoint.owner 'Submit the reviewed revision once'
+    crosspoint.owner -> crosspoint.output 'Recheck host, attachment and previous value before writing'
+    crosspoint.output -> crosspoint.roster 'If acknowledged readback is interrupted, verify the same unit before one fresh read'
+    crosspoint.output -> crosspoint.functionRow 'Confirm with a new read on the same attachment or offer refresh'
+    crosspoint.functionRow -> crosspoint.assignments 'Return to the same layer and slot if invoked there'
+    crosspoint.owner -> crosspoint.output 'Retire the reading on hide, lock, suspend, attachment change or editor loss'
+  }
+  dynamic view crosspointGameMode {
+    #perspective-ux #perspective-runtime
+    title 'Per-key Game Mode inheritance and physical switch control'
+    crosspoint.keyboard -> crosspoint.gameMode 'Open Game Mode'
+    crosspoint.gameMode -> crosspoint.editor 'Request observation only for this visible keyboard task'
+    crosspoint.editor -> crosspoint.owner 'Hold a screen lock watch for the editor'
+    crosspoint.owner -> crosspoint.output 'On unlock, read the control table and subscribe on this attachment'
+    crosspoint.output -> crosspoint.switchMap 'Observe the two indicators without replacing any blocks'
+    crosspoint.switchMap -> crosspoint.gameMode 'Show the latest timestamp and lock state independently of sync'
+    crosspoint.gameMode -> crosspoint.designs 'Optionally load a saved set'
+    crosspoint.gameMode -> crosspoint.session 'Change individual keys or media buttons'
+    crosspoint.session -> crosspoint.locks 'Resolve the owner of this map'
+    crosspoint.session -> crosspoint.local 'Save only differences from Defaults'
+    crosspoint.gameMode -> crosspoint.editor 'Only after a separate confirmation, authorize replacement'
+    crosspoint.editor -> crosspoint.owner 'Pass the separate device choice'
+    crosspoint.owner -> crosspoint.output 'Track the active profile while enabled'
+    crosspoint.owner -> crosspoint.output 'Invalidate the previous map on wake even if the HID path is unchanged'
+    crosspoint.output -> crosspoint.roster 'Require an identified keyboard and its physical layout'
+    crosspoint.output -> crosspoint.switchMap 'Map selected control IDs to unique live positions. Recheck the attachment before sending an authorized replacement'
+    crosspoint.switchMap -> crosspoint.output 'Clear stale switch, lock and key restrictions on read failure, suspend or attachment change'
+    crosspoint.switchMap -> crosspoint.output 'Discard stale readings and recheck an authorized sync once after connection loss. Keep an unconfirmed write paused until Retry'
+    crosspoint.switchMap -> crosspoint.gameMode 'Show sample time, acknowledgement or retry'
+  }
+}

@@ -1,0 +1,334 @@
+model {
+  extend sourcegitRoutes {
+    g07 = component '07 · Commit details and comparisons' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      detail = component 'Return from file review' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.inspect', 'requireIncoming composition']
+          interaction 'detail'
+          surface 'Inspector'
+          gesture 'Click'
+          result 'Show commit information'
+          review 'Different'
+          finding 'Details restores the commit beside the path list without replacing the page.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitDetail.axaml#L14'
+        }
+      }
+      files = component 'Revision files' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.inspect', 'requireIncoming composition']
+          interaction 'files'
+          surface 'Inspector tab'
+          gesture 'Click'
+          result 'Browse snapshot tree'
+          review 'Verified'
+          finding 'Browse the selected tree or inspect a path in place, retaining the history selection.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitDetail.axaml#L104'
+        }
+      }
+      standalone = component 'Standalone commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.inspect', 'requireIncoming composition']
+          interaction 'standalone'
+          surface 'Inspector corner'
+          gesture 'Click'
+          result 'Detach inspector'
+          review 'Verified'
+          finding 'The second window owns a separate model at the selected revision and file selection stays independent.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L872'
+          inspected 'apps/refspec/src/Dashboard.qml'
+        }
+      }
+      fileReview = component 'Inspect changed file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.inspect', 'requireIncoming composition']
+          interaction 'fileReview'
+          surface 'Changed files'
+          gesture 'Click'
+          result 'Show patch for this revision'
+          review 'Verified'
+          finding 'Clicking Mixer.cpp kept History and review visible with that file selected.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitDetail.axaml#L94'
+        }
+      }
+      contained = component 'Containing refs' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.inspect', 'requireIncoming composition']
+          interaction 'contained'
+          surface 'Commit information'
+          gesture 'Click'
+          result 'Show containing branches'
+          review 'Verified'
+          finding 'Compare the displayed refs against Git for a commit with a branch and an annotated tag.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitBaseInfo.axaml#L70'
+          inspected 'apps/refspec/src/Dashboard.qml'
+        }
+      }
+      swap = component 'Reverse comparison' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.inspect', 'requireIncoming composition']
+          interaction 'swap'
+          surface 'Comparison'
+          gesture 'Click'
+          result 'Swap endpoints'
+          review 'Verified'
+          finding 'Click Swap to reverse the comparison endpoints and display the previous base.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Compare.axaml#L76'
+        }
+      }
+      compareGraph = component 'Exclusive commits' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.inspect', 'requireIncoming composition']
+          interaction 'compareGraph'
+          surface 'Comparison'
+          gesture 'Click'
+          result 'Show commits unique to each side'
+          review 'Verified'
+          finding 'Show the merge base and each side of the symmetric difference independently of the file diff.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Compare.axaml#L241'
+          inspected 'apps/refspec/src/Dashboard.qml'
+        }
+      }
+      restoreParent = component 'Restore parent file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.inspect', 'requireIncoming composition']
+          interaction 'restoreParent'
+          surface 'Changed file menu'
+          gesture 'Click'
+          result 'Use the first parent version'
+          review 'Verified'
+          finding 'Restore the working file from the shown parent or commit. Check that the staged copy survives and refuse a concurrent edit.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitChanges.axaml.cs#L281'
+          inspected 'apps/refspec/src/Dashboard.qml'
+        }
+      }
+      restoreCommit = component 'Restore file from commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.inspect', 'requireIncoming composition']
+          interaction 'restoreCommit'
+          surface 'Changed file menu'
+          gesture 'Click'
+          result 'Use the selected revision'
+          review 'Verified'
+          finding 'Restore the working file from the shown parent or commit. Check that the staged copy survives and refuse a concurrent edit.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/CommitChanges.axaml.cs#L271'
+          inspected 'apps/refspec/src/Dashboard.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g07 = component '07 · Commit details and comparisons' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      detail = component 'Return from file review' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition']
+          interaction 'detail'
+          surface 'Inspector'
+          gesture 'Click'
+          result 'Show commit information'
+          implementation 'apps/refspec/src/Dashboard.qml'
+        }
+      }
+      files = component 'Revision files' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'files'
+          surface 'Revision browser'
+          gesture 'Click'
+          result 'Browse snapshot tree'
+          implementation 'apps/refspec/src/Dashboard.qml'
+          evidence ['source surface apps/refspec/src/Dashboard.qml#L105-L114@28d3e60664ff51b5', 'test result apps/refspec/tests/interactions.cpp#L1721-L1729@001f5666813e7cf1', 'test result apps/refspec/tests/workspace.cpp#L1326-L1332@d581b97fd992ad12']
+        }
+      }
+      fileReview = component 'Inspect changed file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.browser', 'require verification refspecChecks.workspace']
+          interaction 'fileReview'
+          surface 'Changed files'
+          gesture 'Click'
+          result 'Show patch for this revision'
+          implementation 'apps/refspec/src/Dashboard.qml'
+          check 'Refspec fixture only'
+          evidence ['source surface apps/refspec/src/Changes.qml#L45-L45@5f0683497daf1510', 'test result apps/refspec/tests/workspace.cpp#L1323-L1332@dce4cc99a5d5f130', 'test result apps/refspec/tests/browser.cpp#L147-L158@129beaaa6ba3326b']
+        }
+      }
+      swap = component 'Reverse comparison' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'swap'
+          surface 'Comparison'
+          gesture 'Click'
+          result 'Swap endpoints'
+          implementation 'apps/refspec/src/Dashboard.qml'
+          evidence ['source surface apps/refspec/src/Dashboard.qml#L133-L135@834da2665a62bdd8', 'test result apps/refspec/tests/workspace.cpp#L1315-L1318@815bddeb971c5202']
+        }
+      }
+      compareGraph = component 'Exclusive commits' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'compareGraph'
+          surface 'Ref menu'
+          gesture 'Click'
+          result 'Review both sides from the common base'
+          implementation 'apps/refspec/src/Dashboard.qml'
+          evidence ['source surface apps/refspec/src/Dashboard.qml#L173-L178@422877f8d92572ec', 'test result apps/refspec/tests/interactions.cpp#L1730-L1746@782dcb2fd71a5071']
+        }
+      }
+      restoreParent = component 'Restore parent file' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'restoreParent'
+          surface 'Changed file menu'
+          gesture 'Click'
+          result 'Use the selected parent version'
+          implementation 'apps/refspec/src/PathRow.qml'
+          evidence ['source surface apps/refspec/src/PathRow.qml#L50-L56@70643776abb7c8d0', 'test result apps/refspec/tests/interactions.cpp#L2268-L2274@7099e6b807b37992', 'test result apps/refspec/tests/workspace.cpp#L1766-L1777@88bd95b2c20b394a']
+        }
+      }
+      restoreCommit = component 'Restore file from commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'restoreCommit'
+          surface 'Changed file menu'
+          gesture 'Click'
+          result 'Use the selected revision'
+          implementation 'apps/refspec/src/PathRow.qml'
+          evidence ['source surface apps/refspec/src/PathRow.qml#L50-L56@70643776abb7c8d0', 'test result apps/refspec/tests/interactions.cpp#L2268-L2274@7099e6b807b37992', 'test result apps/refspec/tests/workspace.cpp#L1766-L1777@88bd95b2c20b394a']
+        }
+      }
+      contained = component 'Containing refs' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'contained'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Show branches and tags containing a commit'
+          implementation 'apps/refspec/src/HistoryActions.js'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L76-L77@9e76fddd8a0b6313', 'test result apps/refspec/tests/interactions.cpp#L2248-L2256@ae6f75a28e519f41']
+        }
+      }
+      standalone = component 'Standalone commit' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'standalone'
+          surface 'Inspector corner'
+          gesture 'Click'
+          result 'Detach inspector'
+          implementation 'apps/refspec/src/InspectorWindow.qml'
+          evidence ['source surface apps/refspec/src/Dashboard.qml#L101-L103@55adf348c11a7c63', 'test result apps/refspec/tests/workspace.cpp#L1333-L1358@a301039bd244d349']
+        }
+      }
+    }
+  }
+
+  sourcegit.inspect -[contains]-> sourcegitRoutes.g07.detail 'Offer Return from file review'
+  sourcegitRoutes.g07.detail -[implementedBy]-> sourcegit.inspect 'Handle Return from file review'
+  sourcegit.inspect -[contains]-> sourcegitRoutes.g07.files 'Offer Revision files'
+  sourcegitRoutes.g07.files -[implementedBy]-> sourcegit.inspect 'Handle Revision files'
+  sourcegit.inspect -[contains]-> sourcegitRoutes.g07.standalone 'Offer Standalone commit'
+  sourcegitRoutes.g07.standalone -[implementedBy]-> sourcegit.inspect 'Handle Standalone commit'
+  sourcegit.inspect -[contains]-> sourcegitRoutes.g07.fileReview 'Offer Inspect changed file'
+  sourcegitRoutes.g07.fileReview -[implementedBy]-> sourcegit.inspect 'Handle Inspect changed file'
+  sourcegit.inspect -[contains]-> sourcegitRoutes.g07.contained 'Offer Containing refs'
+  sourcegitRoutes.g07.contained -[implementedBy]-> sourcegit.inspect 'Handle Containing refs'
+  sourcegit.inspect -[contains]-> sourcegitRoutes.g07.swap 'Offer Reverse comparison'
+  sourcegitRoutes.g07.swap -[implementedBy]-> sourcegit.inspect 'Handle Reverse comparison'
+  sourcegit.inspect -[contains]-> sourcegitRoutes.g07.compareGraph 'Offer Exclusive commits'
+  sourcegitRoutes.g07.compareGraph -[implementedBy]-> sourcegit.inspect 'Handle Exclusive commits'
+  sourcegit.inspect -[contains]-> sourcegitRoutes.g07.restoreParent 'Offer Restore parent file'
+  sourcegitRoutes.g07.restoreParent -[implementedBy]-> sourcegit.inspect 'Handle Restore parent file'
+  sourcegit.inspect -[contains]-> sourcegitRoutes.g07.restoreCommit 'Offer Restore file from commit'
+  sourcegitRoutes.g07.restoreCommit -[implementedBy]-> sourcegit.inspect 'Handle Restore file from commit'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g07.detail 'Offer Return from file review'
+  refspecRoutes.g07.detail -[implementedBy]-> refspecApp.dashboard 'Handle Return from file review'
+  sourcegitRoutes.g07.detail -[correspondsTo]-> refspecRoutes.g07.detail 'Return from file review'
+  refspecRoutes.g07.files -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g07.files -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g07.files 'Offer Revision files'
+  refspecRoutes.g07.files -[implementedBy]-> refspecApp.dashboard 'Handle Revision files'
+  sourcegitRoutes.g07.files -[correspondsTo]-> refspecRoutes.g07.files 'Revision files'
+  refspecRoutes.g07.fileReview -[checkedBy]-> refspecChecks.browser 'Exercise the cited behavior'
+  refspecRoutes.g07.fileReview -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g07.fileReview 'Offer Inspect changed file'
+  refspecRoutes.g07.fileReview -[implementedBy]-> refspecApp.dashboard 'Handle Inspect changed file'
+  sourcegitRoutes.g07.fileReview -[correspondsTo]-> refspecRoutes.g07.fileReview 'Inspect changed file'
+  refspecRoutes.g07.swap -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g07.swap 'Offer Reverse comparison'
+  refspecRoutes.g07.swap -[implementedBy]-> refspecApp.dashboard 'Handle Reverse comparison'
+  sourcegitRoutes.g07.swap -[correspondsTo]-> refspecRoutes.g07.swap 'Reverse comparison'
+  refspecRoutes.g07.compareGraph -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g07.compareGraph 'Offer Exclusive commits'
+  refspecRoutes.g07.compareGraph -[implementedBy]-> refspecApp.dashboard 'Handle Exclusive commits'
+  sourcegitRoutes.g07.compareGraph -[correspondsTo]-> refspecRoutes.g07.compareGraph 'Exclusive commits'
+  refspecRoutes.g07.restoreParent -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g07.restoreParent -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g07.restoreParent 'Offer Restore parent file'
+  refspecRoutes.g07.restoreParent -[implementedBy]-> refspecApp.workPage 'Handle Restore parent file'
+  sourcegitRoutes.g07.restoreParent -[correspondsTo]-> refspecRoutes.g07.restoreParent 'Restore parent file'
+  refspecRoutes.g07.restoreCommit -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g07.restoreCommit -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g07.restoreCommit 'Offer Restore file from commit'
+  refspecRoutes.g07.restoreCommit -[implementedBy]-> refspecApp.workPage 'Handle Restore file from commit'
+  sourcegitRoutes.g07.restoreCommit -[correspondsTo]-> refspecRoutes.g07.restoreCommit 'Restore file from commit'
+  refspecRoutes.g07.contained -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g07.contained 'Offer Containing refs'
+  refspecRoutes.g07.contained -[implementedBy]-> refspecApp.dashboard 'Handle Containing refs'
+  sourcegitRoutes.g07.contained -[correspondsTo]-> refspecRoutes.g07.contained 'Containing refs'
+  refspecRoutes.g07.standalone -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g07.standalone 'Offer Standalone commit'
+  refspecRoutes.g07.standalone -[implementedBy]-> refspecApp.dashboard 'Handle Standalone commit'
+  sourcegitRoutes.g07.standalone -[correspondsTo]-> refspecRoutes.g07.standalone 'Standalone commit'
+
+  sourcegitRoutes.g07 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g07 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g07 -[correspondsTo]-> refspecRoutes.g07 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes07 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Commit details and comparisons'
+    include sourcegit.inspect, sourcegitRoutes.g07.*, refspecApp.dashboard,
+      refspecApp.workPage, refspecRoutes.g07.*
+    autoLayout LeftRight
+  }
+}

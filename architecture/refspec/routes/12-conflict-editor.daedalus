@@ -1,0 +1,128 @@
+model {
+  extend sourcegitRoutes {
+    g12 = component '12 · Conflict editor' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      conflictSide = component 'Choose side' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.resolve', 'requireIncoming composition']
+          interaction 'conflictSide'
+          surface 'Conflict editor'
+          gesture 'Click'
+          result 'Use one version'
+          review 'Verified'
+          finding 'Resolve edited and deleted sides separately. Mark a resolution before Continue.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/MergeConflictEditor.axaml#L147'
+        }
+      }
+      both = component 'Keep both' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.resolve', 'requireIncoming composition']
+          interaction 'both'
+          surface 'Conflict editor'
+          gesture 'Click'
+          result 'Insert both blocks in chosen order'
+          review 'Verified'
+          finding 'Both stage orders preserve line breaks. Undo restores the block before choosing another resolution.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/MergeConflictEditor.axaml#L268'
+          inspected 'apps/refspec/src/Resolve.qml'
+        }
+      }
+      resolve = component 'Resolve result' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.resolve', 'requireIncoming composition']
+          interaction 'resolve'
+          surface 'Conflict editor'
+          gesture 'Click'
+          result 'Save and stage'
+          review 'Different'
+          finding 'Save and mark resolved are distinct commands.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/MergeConflictEditor.axaml#L346'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g12 = component '12 · Conflict editor' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      conflictSide = component 'Choose side' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'conflictSide'
+          surface 'Conflict editor'
+          gesture 'Click'
+          result 'Use one version'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L466-L471@23ce382edc9bdc11', 'test result apps/refspec/tests/workspace.cpp#L1211-L1251@fe94c1fe4f768330', 'test result apps/refspec/tests/workspace.cpp#L2135-L2150@340cc39cbbfff765']
+        }
+      }
+      resolve = component 'Resolve result' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition']
+          interaction 'resolve'
+          surface 'Conflict editor'
+          gesture 'Click'
+          result 'Save then explicitly stage'
+          implementation 'apps/refspec/src/Resolve.qml'
+          divergence 'result Retain a chance to inspect the result'
+        }
+      }
+      both = component 'Keep both' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.workPage', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'both'
+          surface 'Conflict block'
+          gesture 'Click'
+          result 'Insert both blocks in chosen order'
+          implementation 'apps/refspec/src/Resolve.qml'
+          evidence ['source surface apps/refspec/src/Resolve.qml#L98-L107@70d183d23849092f', 'test result apps/refspec/tests/workspace.cpp#L1223-L1230@a69413c2bc3eea2a']
+        }
+      }
+    }
+  }
+
+  sourcegit.resolve -[contains]-> sourcegitRoutes.g12.conflictSide 'Offer Choose side'
+  sourcegitRoutes.g12.conflictSide -[implementedBy]-> sourcegit.resolve 'Handle Choose side'
+  sourcegit.resolve -[contains]-> sourcegitRoutes.g12.both 'Offer Keep both'
+  sourcegitRoutes.g12.both -[implementedBy]-> sourcegit.resolve 'Handle Keep both'
+  sourcegit.resolve -[contains]-> sourcegitRoutes.g12.resolve 'Offer Resolve result'
+  sourcegitRoutes.g12.resolve -[implementedBy]-> sourcegit.resolve 'Handle Resolve result'
+  refspecRoutes.g12.conflictSide -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g12.conflictSide 'Offer Choose side'
+  refspecRoutes.g12.conflictSide -[implementedBy]-> refspecApp.commands 'Handle Choose side'
+  sourcegitRoutes.g12.conflictSide -[correspondsTo]-> refspecRoutes.g12.conflictSide 'Choose side'
+  refspecApp.workPage -[contains]-> refspecRoutes.g12.resolve 'Offer Resolve result'
+  refspecRoutes.g12.resolve -[implementedBy]-> refspecApp.workPage 'Handle Resolve result'
+  sourcegitRoutes.g12.resolve -[correspondsTo]-> refspecRoutes.g12.resolve 'Resolve result'
+  refspecRoutes.g12.both -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.workPage -[contains]-> refspecRoutes.g12.both 'Offer Keep both'
+  refspecRoutes.g12.both -[implementedBy]-> refspecApp.workPage 'Handle Keep both'
+  sourcegitRoutes.g12.both -[correspondsTo]-> refspecRoutes.g12.both 'Keep both'
+
+  sourcegitRoutes.g12 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g12 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g12 -[correspondsTo]-> refspecRoutes.g12 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes12 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Conflict editor'
+    include sourcegit.resolve, sourcegitRoutes.g12.*, refspecApp.commands,
+      refspecApp.workPage, refspecRoutes.g12.*
+    autoLayout LeftRight
+  }
+}

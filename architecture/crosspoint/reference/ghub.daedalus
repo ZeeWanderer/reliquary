@@ -1,0 +1,806 @@
+// External interface reference. No G HUB code or runtime dependency.
+model {
+  ghub = system 'Logitech G HUB for Windows 2026.8.1050084' {
+    #observed #perspective-ux #perspective-runtime
+    description 'Static paths in the shipped client. Availability depends on device capabilities and runtime flags. Evidence locations are zero-based byte offsets in app.min.js. An exposed action does not prove a successful hardware change.'
+    metadata {
+      architectureState 'reference'
+      apollo 'crosspoint:feature-map'
+      release 'https://updates.ghub.logitechg.com/pipeline/v2/update/ghub13/win/public/details.json'
+      guide 'https://support.logi.com/hc/en-us/articles/26234770570775-Getting-Started-Logitech-G-HUB'
+      artifact 'G HUB renderer archive app.asar'
+      uiSha256 'b101688d39e9e0bc5217425216e9defa0b54e35b13d9a903d66d3ebb41ee973d'
+    }
+    home = component 'Home and device cards' {
+      #perspective-ux
+      description '''
+        **Blockers**
+        2170572 checks the recoverable flag. The card action at 4397531 gets the current blocker and 2891773 sends it to blocker/resolve. No profile image accompanies the request.
+      '''
+      metadata {
+        architectureState 'reference'
+        locations '4332530 DEVICE_CARD_ENTER, 4362291 resource checks, 4377123 TILE_VIEW, 4377577 LIST_VIEW'
+        interaction 'choose-gear' surface 'Home grid or list'
+        gesture 'Choose a view and open a device'
+        guard 'Device state, resources, driver and update status constrain access'
+        result 'Enter the selected device and see its available panels'
+        recovery 'Use Recover device only when the agent marks the current problem recoverable. Otherwise follow the specific status message. Pairing lives in General settings.'
+      }
+    }
+    firstUse = component 'First visit and device tours' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '1665302 global shown flag, 1738125 slide mappings, 1911600 known device, 1912106 resource and capability gates, 2397466 restore index, 2812923 platform filter, 4396438 open decision, 6047221 replay, 7306384 dismiss, 7308214 progress, 7316060 device loss'
+        coaching '2740047 seen coach marks, 2737318 clear the set, 3473712 settings reset. The startup agreement at 7590083 uses a separate flow.'
+        interaction 'follow-device-tour' surface 'Supported device introduction and replay in device settings'
+        gesture 'Open a device, follow the slides with Back and Next, skip or finish. Replay from settings.'
+        guard 'Check for device resources, splash capability, persistent state and an unseen device. Include mapped slides and available child devices. Filter for platform and feature support.'
+        result 'Store a slide index by model. Dismissal resets that index and records the device as seen. The newer flow focuses the new heading.'
+        recovery 'Close on loss of the device. Allow explicit replay. Resetting feature tips clears a separate set of seen coach marks.'
+      }
+    }
+    support = component 'System status and logs' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '3487299 driver table, 3495952 logging actions, 3496516 save, 2403692 user and configuration flags, 1613513 tracing endpoints'
+        interaction 'collect-logs' surface 'Settings, System and General'
+        gesture 'Inspect driver versions and state. Start logging, reproduce a problem and stop or collect logs.'
+        guard 'A configuration flag can enable logging independently of the user. Backend tracing is a separate operation.'
+        result 'The driver table distinguishes ready, in use, restart needed and error. Stopping dispatches disable and save, then refreshes status.'
+        recovery 'Recheck status before repeating a capture. A finished capture can be started again.'
+      }
+    }
+    notifications = component 'Desktop notifications and device prompts' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '3466734 global setting, 2859930 audio controls, 5941690 capability switches, 3316190 sample inbox, 4249000 inactive switch, 2970283 profile change'
+        tones 'Renderer characters 1918136 and 2825518 check audio.hasHeadsetTones. Current choice, supported sets and frequency are separate. Agent 18a8fbc requests IFeature060BHeadsetTones version 1 via 189c430. The sampled 0AF7 inventory in ghub:listening lacks 060B.'
+        gates 'Audio capability 43 controls tones, 66 controls mic LED. Notification support field 1 controls audio prompts. Check each independently at 7427358, 7426998 and 7425643. The shutdown delay has its own capability.'
+        interaction 'select-notifications' surface 'General settings and supported audio device settings'
+        gesture 'Choose Allow desktop notifications. On compatible devices choose equalizer and surround alerts. Configure supported battery voice prompts separately. A headset with tone support offers frequency and sound set.'
+        guard 'The desktop master defaults on. Parent settings disable children without clearing their choices. The flagged Notification Center uses samples in this build.'
+        result 'The agent delays DPI announcements by one second and separates low and critical charge bands. Actual profile changes produce an in-app prompt.'
+        recovery 'Re-enable the desktop master to use saved choices. Device prompts depend on the device catalog and available languages. Disable the sound set selector while tones are off.'
+      }
+    }
+    games = component 'Games and applications' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '1604578 application scans and feature endpoints, 7464539 ordered user paths, 7479458 handleAppPathAdd, 7479735 handleAppPathRemove, 7492722 path conflict dialog, 7524096 isUnifiedProfilesEnabled'
+        interaction 'match-application' surface 'Profile banner and application list'
+        gesture 'Scan, add manually or add a path to a game'
+        guard 'Check the chosen path against default paths and every user path. A conflict lists the owning applications. Otherwise append a unique path. Remove a user path by its displayed position.'
+        result 'The selected application can participate in profile switching'
+        recovery 'Adjust the match or disable switching for that application'
+      }
+    }
+    library = component 'Games library' {
+      #perspective-ux
+      description '''
+        **Manual**
+        Renderer character offsets 7548171 Add manually, 3505864 selected executable path, 3055628 dispatch to /gl/library/add_game, 2254241 duplicate notification and 7570179 open containing folder.
+      '''
+      metadata {
+        architectureState 'reference'
+        locations '2309990 collection filters, 2471530 sort order, 7539230 removal, 7561700 rename, 7574570 details'
+        artwork 'Renderer character offsets 7532178 grid and list, 7544456 management list and 7583210 poster select the valid cover, executable icon or default. At 7583368 only a valid background URL gets the separate backdrop.'
+        interaction 'manage-library' surface 'Games grid, list, details and management'
+        gesture 'Choose a source and one collection, combine genre and feature tags, search and inspect a title. Launch, rename, hide or remove it. Add an installed game from the file picker.'
+        guard 'Exclude before testing visibility. Keep favorites and completed independent. Confirm removal with optional exclusion. Permit a blank name to restore the supplied title.'
+        result 'Preserve library preferences through a scan. Start the selected game through its service. Application profiles have separate identities.'
+        recovery 'Clear filters, include excluded titles, restore hidden games or rescan after removal. Cancel without a change. Distinguish duplicates, missing games and service errors.'
+      }
+    }
+    profiles = component 'Application profiles' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '7480219 handleSetProfileByDefault, 7480431 handleCopyProfile, 7480948 handleAddNewProfile, 7481203 toggleProfileEnabledState'
+        copy 'The renderer near 7457467 groups destinations by current application, games and custom apps. At 7490048 the copy dialog accepts a name and destination. Save clones the source, sets both application fields and the name, then passes it to the handler that clears the ID. Cancel dismisses the draft.'
+        removal 'The confirmation near 7485563 invokes the delete handler at 7481155 only for a selected profile and an affirmative action. Disabling the active variant first requests the application default at 7481203.'
+        interaction 'manage-profile' surface 'Application profile cards and details'
+        automatic 'Build 900713. Native handlers at 167e514 and 1b538c5 act on focus. The exclusions at 7c1b0 and 73bd80 include the editor. Both skip an application stop. The last game can therefore survive exit behind the editor until the next eligible focus. A persistent profile overrides ordinary matching.'
+        gesture 'Create, rename, copy, select, activate or change the application default'
+        guard 'Selecting and activating send different flags. Activation can require clearing persistence.'
+        result 'The copied profile gets a new identity. Activation marks the profile active for its application.'
+        recovery 'Disabling the active profile requests the application default'
+      }
+    }
+    activities = component 'Unified activities' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        architectureState 'reference'
+        locations '2304122 flag selector, 2508576 unified_profiles_enabled, 2584017 runtime assignment, 7524096 alternate editor, 6137946 create configuration, 7073418 foreground conditions'
+        api '2688867 selected activity, 3028446 manual and 3028620 deactivate handlers, 3029920 assignment update, 3030188 removal and 3030472 duplication. Agent unified profiles schema at file offset 67833520.'
+        limits '7069234 menu placeholders, 7070699 local toggle, 7517562 tag update, 7520542 local React state, 7522352 upload placeholder. No manual or deactivate payload established from the mode controls.'
+        interaction 'configure-activity' surface 'Activity selector, activation conditions and device configurations'
+        gesture 'Search, create, duplicate or edit an activity. Choose applications, attach a device configuration and open the panel.'
+        guard 'The unified profiles flag chooses this path. The global activity has no ordinary options menu. Match configuration type, address and version. Device panel shortcuts at 7052106 map assignments or DPI to an available header.'
+        result 'The application picker emits foreground equality conditions. A new feature assignment starts with global settings for this activity. Subsequent inheritance and native evaluation of multiple conditions remain unverified.'
+        recovery 'Remove a configuration on a non-global activity or disable the activity. Deleting an application removes references from the conditions. Copy assignment, move, ordering and image upload log messages in this build.'
+      }
+    }
+    agent = component 'Foreground and profile state' {
+      #perspective-runtime #perspective-ux
+      description '''
+        The agent has foreground activation and ignore paths, application-aware profile notifications, auto-switch state and persistent feature records. The Windows main process has a separate tray startup path.
+
+        **Locations**
+        1603735 active and persistent routes, 1604574 automatic switching, 2715256 subscriptions, 2718622 initial reads, 2972355 and 2972867 confirmation paths, 3410109 active icon, 6192959 PER_PROFILE_LOCK, main.js 374531 tray fallback, lghub_agent.exe logi.protocol.profiles.PersistentFeature
+      '''
+      metadata {
+        architectureState 'reference'
+        relaunch 'In main.js the shell requests one instance at 800468. The fallback Launch action at 374974 and double-click at 375246 use the same routine as a second launch at 800720 without --background. At 798380 it creates a missing window, restores a minimized one, shows it and requests focus. The last-window handler checks the tray at 806877. These paths establish neither a Windows shortcut for a particular tab nor recovery after owner loss.'
+        shutdown 'The fallback tray Quit action in main.js near 375000 calls the shutdown routine at 770539. It disconnects the socket, requests process shutdown and calls app.quit. Window close at 796299 has its own cleanup. This evidence distinguishes the two requests but does not establish recovery for an interrupted library save.'
+        interaction 'choose-active' surface 'Persistent Profile setting and Games and Applications'
+        gesture 'Select a persistent profile or permit automatic switching'
+        guard 'The activation flow can ask to clear persistence. The confirmation at 2972867 sets automatic switching on acceptance. The handler also has a direct path without callbacks.'
+        status 'The client subscribes separately to active profile, persistent profile and automatic switching. The profile picker uses the active ID and automatic switching flag to distinguish its ordinary and persistent icons.'
+        result 'The chosen profile stays active across applications or follows foreground matches'
+        recovery 'Clear persistence to resume switching. Disable switching for a particular application.'
+      }
+    }
+    panel = component 'Device feature panels' {
+      #perspective-ux
+      description 'The legacy interface distinguishes a persistent profile for all applications from locking individual features. Unified activities can add the selected feature as a configuration. Device mode may lock editing.'
+      metadata { architectureState 'reference' locations '6192959 feature lock, 7051706 onboard settings lock, 4252728 pairing tool' }
+    }
+    identity = component 'Device identity and connections' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '1894295 getSlotId, 1895232 getDeviceGivenOrDisplayName, 1940902 isIndividualModeDistinct. Agent devices.proto file offset 67584992.'
+        protocol 'Agent RVA 1f01bf0 decodes feature 0003 GetEntityCount. Bytes 1–4 give the unit, 5–6 the supported transports, 7–12 the transport product IDs and 13 the extended model.'
+        catalog 'Agent get_supported_devices at 16f3b60 loads the device catalog and validates model and slot identifiers. The product can declare capabilities.maskableZones with named slotIds and capabilities.hasFactoryReset separately. Check the exact product before assigning either control.'
+        matching 'Device::_compatible_interface at 17344a0 checks supported interfaces and compares unit and serial fields via 1799ac0. Distinguish missing, matching and conflicting values. Device::_update_interface_status reports unit conflicts at 173f46d.'
+        reports 'Agent onReadHandler at 1db5d40 uses 213f6b0 to match the pending request and distinguish older replies. An unexpected reply with the same software ID can trigger a new ID and protocol check. A buffered reply and timeout can activate an extra protocol read in wt_process_request_once at 1dc48f0.'
+        retry 'Agent 1dc5913 requests a connection check and 1dc5955 reports NoResponse (4). The retry handler checks NoRetry at 1dc6f83. Classifier 1db1f40 accepts 4 as a soft error, 1dc72af requests a firmware check and 1dc6db4 bounds the loop. This describes the native command handler. Individual requests can opt out.'
+        interaction 'resolve-device' surface 'Device selection and settings'
+        reset 'Renderer 1908214 reads hasFactoryReset for all three pages. The agent checks 0100 at 0x23a9e51. If the same endpoint has 0003 CentPPBridge at 0x23a894e, 0x23a9b24 skips registration of the reset handler. Evaluate the connected headset independently of the receiver. Version alone cannot establish availability.'
+        gesture 'Open a device and choose a feature for the current profile'
+        guard 'Device.Info separates the unit, model, device signature and interface list. Select the feature slot by individuality support, individual mode and slot format.'
+        result 'Use a slot prefix, model and type or a device signature as appropriate. Display names can change independently.'
+        recovery 'Reconcile interfaces before using a different connection. A unit mismatch rejects the candidate. Recheck the selected hardware and active profile.'
+      }
+    }
+    pairing = component 'Receiver pairing tool' {
+      #perspective-ux
+      description '''
+        **Firmware**
+        Build 900713 data/receivers/receivers_0001.json lists DEVIO C547 and AB06 under one receiver. The c547_dfu manifest identifies the forced interface as AB06. It flags a critical receiver and device pairing warning. Package version alone cannot establish update eligibility or recovery.
+      '''
+      metadata {
+        architectureState 'reference'
+        updateTarget 'Renderer characters 4194873 and 4204800–4205810. The receiver stage checks the receiver. The model stage checks both. Each required update blocks Continue. When both are required the receiver warning takes precedence and links to its own update.'
+        locations '3475906 settings entry, 1602221 compatibility request, 4187046 receiver updates, 4188387 dual slots, 4199489 firmware gate, 4202804 receiver selection, 4210945 request, 4217113 instructions, 4226442 unpair confirmation, 4226712 absence gate'
+        agent 'Receiver.Interface.Data pairing_slots field at file offset 0x4075999. Receiver.Info has distinct active interfaces, paired devices and component devices. Receiver.Type includes LS1, LS2, LS_HYBRID and LSX.'
+        eligibility 'The 900713 picker at character 4183648 can list both keyboard and combo LS2 receivers with multiple slots. For DUAL, agent RVAs 174fee5 and 174fff5 reject legacy, LS1 and non-keyboard receivers. The model filter at 175024c checks receiver family, pairing metadata, model type and applicable PID constraints. A picker entry cannot establish firmware eligibility or a free slot.'
+        native 'Agent RVA 8a553d registers 1894. DEVIO tests that interface at 1875fd1 and 1874517 before falling back to register B5. Function 1 reads the receiver, with capacity at byte 2. Function 6 takes a one-based slot. The decoder at 1f45310 checks the slot echo and reads the product at bytes 2 and 3. Register 02 reports connection count separately. Verify support per receiver.'
+        derivative 'For 046d_c547 the LS2 catalog in build 900713 sets a mouse base at 178406f. Zero skips derivative selection at 1786b5a. At 1786bb6 models 2 and 3 select keyboard, 4 and 5 combo. B5 selector 03 includes the selector at byte 0. RVAs 18763e6 and 1876533 decode slot count at 6 and extended model at 9. The alternative 0003 path at 1871980 also populates the extended model.'
+        roster 'Receiver.Info field 4 gives capacity. Renderer character 3017206 converts field 41 pairedDevices into device IDs. Characters 4137967 and 4193654 iterate these IDs for receiver status and pairing details. A capacity of two does not create a second device.'
+        interaction 'review-pairing' surface 'General settings pairing tool, receiver menu, compatibility choices, pairing status and unpair confirmation'
+        gesture 'Choose device type, then receiver and compatible device. Review an occupied slot and any replacement warning. Start pairing and follow the instructions for the selected model.'
+        guard 'Mouse dual pairing filters for compatible LS2 receivers with multiple slots. Check connection, receiver and device firmware, existing pairs and eligible models. Unpair asks for confirmation and blocks an absent device.'
+        result 'The agent reports progress and outcome. Match the updated receiver and device before reporting success. Earbuds use a separate audio pairing path.'
+        recovery 'At renderer 4181673 timeout and unknown errors return to device selection. Success and wrong-device results wait for a paired receiver with a nonempty list. Incompatibility goes straight to the result. Try Again resets the picker to standard mode at 4186517. A receiver marked absent also resets selection at 4227529. Closing an earbud session requests a stop. Cancelling unpair leaves the current link intact.'
+        events 'Agent 0x21de230 handles 41 connection changes for one-based slots, excluding protocol 02. Bit 6 of byte 4 distinguishes a disconnected link. At 0x21de403 removal uses 40 with protocol 02. At 0x21de53b a 4A report updates the pairing lock. None alone confirms a new device identity.'
+        enumeration 'Build 900713. At 21dc7a9 UnifyingBus queries the connection count. At 21d7f5f it requests arrival reports through 221c190 with 10 FF 80 02 02 00 00. A paired slot can be disconnected. At 21dfd19 the report path excludes errors before 21dfd95 can call perform_connect for a previously disconnected device. This does not establish the time at which a sleeping keyboard will answer.'
+      }
+    }
+    hosts = component 'Bluetooth and host access' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '1922842 btHostInfo, 1928176 hostRemovalSupport, 2841148 current and BLE host data, 2848861 Bluetooth list, 5968502 host names, 5938053 pairing state, 2866453 removal, 4335485 multihost blocker'
+        agent 'Native feature paths at RVAs 1f39e10 for HID++ 1815, 1ffd2a0 for 0305 connected count, 2e14e50 for Centurion 0305 connected hosts and 202d260 for multihost control. Check support per endpoint.'
+        interaction 'inspect-hosts' surface 'Device card, device settings Bluetooth list and separate pairing section'
+        gesture 'View connected source names. On supported devices choose Forget pairing, review the warning and cancel or confirm. On a blocked device choose Connect.'
+        guard 'The Bluetooth audio source list is read-only and requires wirelessSupport.btHostInfo. Forget needs hostRemovalSupport and a paired BLE record. The renderer checks the active host index when present and truthy. A device held by another host has a separate recovery action.'
+        result 'Subscribe to host data. Only confirmed removal submits the selected BLE host. Refresh the BLE record. While attempting to recover control, disable repeated Connect.'
+        recovery 'Cancel preserves pairing. Check which host is active before disconnecting anything. An empty source list and an unpaired host have different explanations.'
+      }
+    }
+    battery = component 'Battery status and estimates' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations 'Renderer characters 1912211 support, 2440464 power consumption, 4342297 tooltip, 5722584 remaining hours, 6036611 maximum lifespan, 6037301 consumption details.'
+        agent 'Battery fields 2 percentage, 3 mileage, 4 max_life_span, 5 charging, 6 consumption and 13 battery_mileage_support. Agent RVA 247e396 loads the percentage model maximum. The unified handler checks powermodel and PID at 247f0cf and 247f13a.'
+        interaction 'inspect-battery' surface 'Home device tooltip and battery details'
+        tray 'Build 900713 sets the Windows icon tooltip to the localized application name at agent RVA 1c5ce54 and tray RVA a2bfc. Tray callback aedb5 handles activation separately from hover. In the device menu BatteryStatus at 11d3a0 selects a charging image or the lower 25 percent step. Both themes keep the exact percentage at 11d992. See ghub:devices.'
+        headset 'The Centurion 0104 path at agent RVAs 1903e1a and 1903fe9 selects the percentage model. At 247e59b and 247e5a3 the agent multiplies the model maximum by charge and divides by 100. Renderer 5722584 rounds the remaining hours. See ghub:devices for two PRO X 2 examples.'
+        gesture 'Hover over a device or open its battery details.'
+        guard 'Check charge and mileage support independently. Use the battery state for the selected component. Suppress the breakdown for headsets without lighting.'
+        result 'Show charging or estimated remaining hours when supported. The separate maximum lifespan and power breakdown depend on available model data. Use the reported units for system, rate, lighting and volume.'
+        recovery 'Refresh after a charge or device change. Do not infer remaining hours from a USB connection, a percentage or the maximum lifespan alone.'
+      }
+    }
+    firmware = component 'Firmware versions' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '1932132 firmwareVersion, 1932432 receiverVersion, 7423186 component version, 7424725 DEVICE_SETTINGS_FIRMWARE_HEADER. Agent RVA 1dd9580 Feature0100DeviceInfo getFirmwareVersion, 1dd97d9 function 1, 1dddff0 response decoder.'
+        receiver 'Agent RVA 18739c7 calls receiver settings 1874930. Feature 0003 uses 1ef3c80 for type 0 and then 15. Without that feature, 1875450 builds F1 selectors for version and build. Primary MCU selectors 01 and 02 give major and minor bytes and a big-endian build. The stream uses hex. UnifyingBus F4 at 21e1580 is separate. Verify on C547 independently.'
+        interaction 'inspect-version' surface 'Device settings and component list'
+        gesture 'Open the selected device settings'
+        guard 'For multi-interface devices join firmware components to fwInfo by interface ID. The generic device version skips receiver entries.'
+        result 'Display the device or component versions separately from the connected receiver. Update availability has its own guard.'
+        reset 'Only a declared reset opens the confirmation. For non-cameras, Cancel issues no request. Confirm at 5981382 passes false for deleteCards. The request at 2876209 carries the device unit ID to the Centurion route at 1601704. Empty serial numbers fail at 0x23aa8bb. Version 4 or later passes the separate 0100 check at 0x1dda029. The app goes Home and reports the result in a toast.'
+        recovery 'Recheck the receiver state and device connection. Version visibility alone does not establish an available update.'
+      }
+    }
+    functionKeys = component 'Keyboard state' {
+      #perspective-ux
+      description '''
+        **Performance**
+        Renderer 1930187 reads capabilities.hasPerformanceReportRate. Agent 0x14546c7 tests byte 0x1cc for field 92. This gates the keyboard Performance page at 1723958 and GET of /report_rate/%(id)s/report_rate_list at 2836565. Otherwise the keyboard shows advanced or standard Game Mode. The selector at 6501204 maps capabilities.reportRates independently of wirelessReportRates.
+      '''
+      metadata {
+        architectureState 'reference'
+        gameModeSelection 'Renderer 2338374 selects the saved control preset by ID. Editing a custom preset changes its control list. Editing a built-in creates a new custom card. Reset compares the list with its opening state, and Save to device is gated by onboard mode separately. The preset search, picker and creation menu start at 6502739.'
+        gameModeStatus 'Renderer 2836745 requests the Game Mode state then subscribes on the keyboard route. The device store at 2443168 receives enabled and locked. The device tooltip at 4347363 and status at 5506629 use this state independently of a selected preset. Agent 0x1ef16b0 handles event zero on feature 4523 with at least one data byte. It uses the same two low bits as the function 1 read at 0x1ef1309.'
+        gameMode 'Renderer 1929991 selects the control ID editor. At 5501875 it reads fixed and unsupported flags separately. At 2340138 a preset stores selected IDs. Agent 0x2337248 combines fixed and selected controls using the 1B10 table, then 0x1ef0e64 packs 128 positions into the 4523 replacement. The PRO X TKL table includes media IDs 228 through 231. Exact click eligibility in the model metadata and physical suppression remain unverified.'
+        inversion 'Renderer 2984770 sets inversionState then reads it again. Agent 0x1fe92d0 reads feature 40A3 host, inversion, factory default and flags. Setter 0x1fe9460 checks status and reply length without decoding a new state.'
+        fnCapabilities 'Build 900713. Capabilities fields 8 fn_inversion and 47 fn_toggle use separate bytes at 0x189 and 0x1a4. All four combinations follow independent serializer guards at 0x14530a5 and 0x1453b55. The guarded slot handler at character 4696620 also gates keyboard activation. The separate G-Shift reassignment prompt at 4686436 protects the previous selector.'
+        rowOwnership 'Build 900713. The 8010 input mapping at 0x19e64b1 and 0x19e6555 selects function 2 with a single enable or release byte. The separate 40A3 event at 0x1fe9620 carries the same four fields as an inversion read. Neither the event nor a row acknowledgment identifies what caused a change.'
+        assignments 'The renderer checks fnToggle separately from fnInversion at 1917234. On a keyboard with fnToggle it gates active assignment styling on inversionState at 4690721 and shows the Fn selector and ASSIGNMENT_FN_TOOLTIP at 6148278. The tooltip describes switching between assigned and ordinary F keys. It does not specify how long to press Fn or when the firmware restores a prior state.'
+        fnObservation 'Either keyboard capability requests an initial state and a subscription. Renderer byte offsets 2846863 guard, 2846911 GET, 2847095 SUBSCRIBE, 1609538 changed route, 2447261 reducer, 2988609 SET with a follow-up GET. A settings switch and a keyboard-operable assignment selector share the state. The two guards alone cannot establish a model-specific visibility flag.'
+        locations 'Renderer byte offsets 5935783 settings-fnInversion, 7429683 hasFnInversion, 4695464 assignment active guard, 6144014 selector command, 6153218 selector click and 4287856 KEYBOARD_REPORT_RATE_PER_SCAN. Agent keyboard.proto FnInverted file offset 67729857.'
+        edits 'Renderer 2360244 resolves the active onboard value or a profile card with 1000 Hz fallback. In software mode create or update the card. In onboard mode the change stays pending until the user saves or reverts at 4289345.'
+        switches 'Dynamic Switches is the keyboard route. Gate switch scanning, analog key actions, actuation, key priority and travel lighting separately. Per-key color does not imply travel sensing.'
+        interaction 'keyboard-state' surface 'Device settings, function row and keyboard performance'
+        gesture 'Open a supported keyboard. Inspect the Fn setting or the report interval.'
+        guard 'Read inversion for either Fn capability. Offer the settings toggle only with inversion support. Use the active keyboard rate for the scan interval. The device interval alone cannot establish Performance support.'
+        result 'The agent handles a separate FLockChange notification at 0x1fe9620. It rejects fewer than four bytes and dispatches the host, inversion, default and capability fields. The renderer reads and subscribes to inversion changes at 2843248 and 2843438. An explicit change requests a new reading at 2984983.'
+        recovery 'Recheck the active device and supported controls when the connection changes.'
+      }
+    }
+    dpi = component 'Sensitivity and Shift' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        version 'Build 900713 routes the sensitivity tab at 1722949 with hasDpiV2 at 1914876. With automatic detection prefer a present effective DPI version, otherwise use the declared DPI version. This choice is independent of deviceSettingsVersion. The native DPI save check at 0x18c0ca0 uses feature 2202 on auto detection and version 2 otherwise. A 2201 response alone establishes neither per-axis control nor lift-off tuning.'
+        polling 'Build 900713 renderer 6298460 and 6300896 use reportRates and one reportRate value. Advanced controls at 2228167 and 2229478 distinguish wireless and wired capabilities. Agent 0x19d43c0 uses declared choices or decodes 8060 interval bits at 0x19d4423. It checks membership at 0x19d44e8 and updates the cache after a successful set at 0x19d452b.'
+        locations '4763343 canDeleteHandle, 4766897 asDataArray, 4767807 setShiftToActive, 4778267 held substitution, 6302826 level click, 2231961 wireless rate, 2233272 wired rate, 2458024 capability lists'
+        capabilities 'Rapid Switches and switch presets belong to analog mice. The HITS test has a separate gate. Wheel motion alone cannot establish SmartShift, electronic ratchet control or filtering.'
+        wheel 'The wheel preset stores mode, tunable torque, SmartShift and its automatic release speed. Both sensitivity sliders write autoDisengageSpeed at 5467069 and 7623477. The controls depend on scrollWheelSupport.smartshift at 5470282 and 7626903. Ordinary high-resolution scrolling is separate.'
+        indicators 'Maskable side zones at 1938091, DPI lighting at 1915303 and indicator steps at 1916590 are separate. The onboard primary click label at 7193270 reads mapping zero at 7192310. Binding eligibility is a different check.'
+        layout 'The settings buttons at 6135594 and 7056443 check deviceSettingsVersion at 1942165 (Capabilities field 95). V2 opens the settings tab at 6152365. Only the classic overlay at 7433084 checks maskableZones at 7426029 and renders Button Layout at 7426059. Confirm the actual page and product declaration before offering a software mask.'
+        slots 'Renderer 1795868 intersects declared zones with actual slots. The change at 5973408 goes to the slots state route at 1601273. Hardware indicator setup checks the descriptor and interface 8070 at agent RVA 0x18a6c1c. Always-on DPI lighting uses 8071 or 1300 with matching flags.'
+        group 'Renderer 5973992 treats a group as on when any member is enabled. Clicking disables every present member or enables the whole group if all are off. Include shifted slots only when named. In onboard mode the same group ignores clicks. No profile sector is written by this control.'
+        calibration 'Sensor calibration at renderer 7425266 uses hasSensorTuning. Named surface tuning at 7426364 requires a nonempty surface list. The selector at 5968854 adds a surface and the routes at 1608839 address the list, selection and tuning. Surface mode at 1916399 is another independent capability.'
+        interaction 'configure-dpi' surface 'Sensitivity rail, numeric levels and Shift assignment'
+        gesture 'Place, drag or remove a speed. Select a value and assign Shift.'
+        guard 'Respect the number of levels, editable handles and device range. The Shift marker resists deletion. Check the wired and wireless rate capabilities independently.'
+        result 'The numeric level action updates active and default together. A held Shift temporarily displays its target. The Go to Shift command selects the stage on press and has no release action.'
+        recovery 'Release Shift or move the Shift assignment before deleting the old target'
+      }
+    }
+    assignments = component 'Assignments and macros' {
+      #perspective-ux
+      description '''
+        **Cycles**
+        Build 900713 separates Device action PROFILE_CYCLE at 0x40589fb from GHub action CYCLE_GHUB_PROFILE at 0x40576bb. The device press path at 0x1b25792 handles G-Shift and battery, ignoring profile cycle. The software action at 0x1b23d00 reads /profiles and publishes /profile/active. The G502 X setup guide page 8 and the observed onboard 0x900a belong to the firmware path.
+
+        **Landmarks**
+        Renderer 4690544 resolves the assigned card title. The device view positions a separate slot label and drop target at 4698106. Crosspoint keeps the physical location available beside the editable action and in list_bindings. See apps/crosspoint/src/mousebuttons.cppm and Pointer.qml.
+
+        **Layers**
+        Agent 0x1b25ae0 sends the device ID, source 2 and state. DeviceEventManager 0x1751680 tracks device IDs and a separate software state. A change to their combined active state calls 0x1751320, publishing /input/gshift at 0x1751594. Assignments subscribes at 0x1b575d1 and checks the flag at 0x1b56290 before refreshing at 0x1b562ab. No target device is present in the combined report. Per-device exclusions still apply.
+      '''
+      metadata {
+        architectureState 'reference'
+        primary 'Build 900713 renderer 2772227 reads the assigned card through 1671196 and the default through 1682754. The callback asks to keep a changed primary click on a mouse when the replacement and default IDs are present and different. An absent replacement ID skips this guard. Timeout submits the previous card ID for the original profile and slot. Verify model eligibility separately.'
+        sparseSequence 'Agent 900713 trigger 0x1b1d5e0, advance 0x1b17720 and idle check 0x1b1b230. With just Press, just Release or both, an empty Hold waits in phase 3 until lift. A Once macro completes after its last step.'
+        mouseButtons 'Build 900713 agent 0x2352bf0 compares 8110 button reports at 0x2352c2e, isolates changed bits at 0x2352c60 and emits one-based positions at 0x2352cad. Positions are independent of assigned output. The bundled Mouse presets in card_presets.json give Middle Click, Back and Forward button usages 3, 4 and 5, plus Wheel Left and Wheel Right actions. The G502 X LIGHTSPEED setup guide page 7 maps the physical controls.'
+        locations 'Renderer character offsets 6214816 list drag, 6215169 keyboard activation, 4698129 marker drop, 4701558 assigned card drag, 4684935 control menu, 4684664 set, 4685259 restore and 4685663 disable on selected layer. 4686436 G-Shift move warning, 5552697 layer selector, 4507652 and 6243697 G-Shift exclusion. 5248066 macro type.'
+        capabilities 'Renderer 1885861 requires keyboard and inputSupport.supportsPresets for full remapping. Dynamic switches use analogSupport.supportsAnalogFeatureConfiguration at 1886552. Agent distinguishes 1B05 FullKeyCustomization and 1B08 AnalogKeys from 8010 GKeys, 1B10 ControlList and 8081 PerKeyLighting.'
+        mouseActions 'Renderer offsets 2660774 Double-click and 2661430 Go to Shift DPI. Agent 0x1b130e3 dispatches by mouse action. Action 8 at 0x1b131d4 emits DBL_CLICK on the primary button. Action 14 at 0x1b132c6 selects Shift DPI via the topic initialized at 0x6a6f80. The release table at 0x1b136a8 does not repeat either action.'
+        availability 'Renderer 2143546 gates Battery Level on battery status. Report Rate Cycle requires the distinct performance capability at 2143727, 4508169 and 6243765. Wheel mode and ratchet check scroll wheel support. Agent device action 6 uses the unit battery check on press and release at 0x1b257c4 and 0x1b25914. Its topic is constructed at 0x6dffd0.'
+        editorTiming 'Renderer 1591114 and 1592310 define the nine-digit field and 25 ms minimum. 5157800 accepts nonnegative custom timing, 5158744 switches from abbreviated units to raw milliseconds, 5222160 applies standard timing on blur. 5125620 expands scroll ticks.'
+        quickRecording 'Agent 0x405936b describes a slot or return path. 0x1b0c669 checks state 1, 0x1b0c676 enters state 3 and 0x1b0c703 names a Quick Macro. Separate from the focused input editor. Eligible controls still need device evidence.'
+        interaction 'map-command' surface 'Assignments list, command editor and programmable controls'
+        gesture 'Pick a layer and drop a command card from the list or another marker. Select a marker for action-specific options, default or disable. Keyboard activation returns focus to search.'
+        guard 'Available slots, modifier assignments and onboard mode restrict actions. Reject excluded G-Shift targets. Confirm before replacing the current selector.'
+        result 'The drop carries the command to the destination on the selected layer. Moving G-Shift also changes its previous control. Macros can distinguish press, hold and release.'
+        recovery 'Cancel a move to keep the current selector. Restore the default or disable the assignment on the selected layer.'
+      }
+    }
+    scripts = component 'Lua library and script editor' {
+      #perspective-ux #perspective-runtime
+      metadata {
+        architectureState 'reference'
+        apollo 'ghub:assignments'
+        locations 'Renderer 7224539 script actions, 7225440 export, 7230260 save, 7230800 console split, 7231150 highlighting, 7233792 output, 7235492 discard, 7236559 reload, 7236993 None, 7239305 active script, 7239766 duplicate, 7239868 delete and 7240095 create. Agent 0x412d768 and 0x412d780 content and output topics.'
+        interaction 'edit-profile-script' surface 'Active Lua Script dropdown, source editor, Script, Edit and View menus and resizable console'
+        gesture 'Select a script or None for the previewed profile. Create or duplicate into that profile, rename or delete by ID. Import Lua text into the draft, export, find text, open the API guide or online reference and use Save and Run.'
+        guard 'Offer copy and delete only for real script IDs. Check for unsaved text before changing selection. Clear previous output and fetch content when the selected ID changes.'
+        result 'Send the script ID and source to the agent. Show line numbers, highlighted Lua, console output, errors and log clears through a subscription.'
+        recovery 'Decline discard to keep the draft. Report content errors. Open or clear the console, resize it or select None.'
+      }
+    }
+    scriptApi = component 'Lua event dispatch and native functions' {
+      #perspective-ux #perspective-runtime
+      description '''
+        **Buttons**
+        Feature 8110 at 0x2352bf0 emits the changed bit index plus one. The programmable manager publishes an Input at 0x197f519. The profile handler copies the index for /trigger_event. Mouse handlers at 0x1bea5e0 and 0x1bea800 append it unchanged. A separate query at 0x1bf16d0 accepts desktop buttons 1–5 only.
+
+        **Motion**
+        MoveMouseRelative at 0x1bf17c0 passes mode 1 into the two-coordinate handler 0x1bf2c40. It skips the absolute coordinate limit. The endpoint at 0x1bdf000 sign-extends both deltas, writes mode 2 and publishes to /siminput at 0x1bdf0dc.
+      '''
+      metadata {
+        architectureState 'reference'
+        apollo 'ghub:assignments'
+        locations 'Windows agent 0x412de80 starter function, 0x412e378 OnEvent and following event labels, 0x1bee16c handler lookup, 0x1bf2d40 registration routine and 0x1bf2dfb to 0x1bf329f name references.'
+        evidence 'The bundled guide indexes one handler and 33 functions. Of the 37 registered functions seven are outside its index. OutputLCDMessage, ClearLCD and SetSteeringWheelProperty are absent from this registration table.'
+        macros 'Agent ScriptingEndpointImpl vtable 0x412d820. Play 0x1be2690, Press 0x1be2950 and Release 0x1be2ea0 use exact lookup at 0x1bde000. Play publishes triggers 1 then 2, Press only 1 and Release only 2. Abort 0x1bde740 targets LuaScriptSlot separately. Receiver 0x1b09d80 handles triggers. The paired publications do not establish a physical hold duration.'
+        limits 'Unsupported diagnostics for SetBacklightColor at 0x1be3654, SetMouseDPITable at 0x1bf0f4b and SetMouseDPITableIndex at 0x1bf2928. Verify actual effects separately. Registration alone establishes a name.'
+      }
+    }
+    pluginActions = component 'Integration action editor' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        apollo 'ghub:integrations'
+        voice 'Discord config.json at offset 348 in applet_discord declares four actions. Agent RVAs 0x2c8ac43, 0x2c8ae87 and 0x2c8b220 check authorization and toggle self mute or deafen. Leave and Join are distinct at 0x2c8b7f2 and 0x2c8bc1a. Joining requires server_selection and then channel_selection. A missing target fails at 0x2c8be74.'
+        interaction 'bind-integration' surface 'Assignments, Actions and Add action in the macro editor'
+        gesture 'Choose an integration, select an action and configure its arguments. Select dependent parameters in order. Save an application action or embed the chosen command in a sequence.'
+        guard 'Check the SDK, application, background service and login independently. Changing an action or a parent parameter resets dependent choices. The macro picker excludes marketplace profile actions. Onboard mode restricts plugins.'
+        result 'The OBS manifest contains sixteen direct commands. Its native handlers also cover collection, scene, source and mixer parameters. The microphone and desktop commands address OBS inputs independently.'
+        recovery 'Manage the integration, reopen its application or sign in. Refresh unavailable choices and repair invalid fields. Direct assignment and embedded payload updates require separate checks.'
+      }
+    }
+    storageLighting = component 'Device lighting and onboard effects' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '1919343 startup, 1919617 shutdown, 1945932 onboard edit support, 1954548 settings UI, 2846255 separate reads, 5583932 active slot, 5729562 unsaved changes, 2839988 notification'
+        brightness '8040 v0 info at 0x1fa3ec0 and absolute level read and write at 0x1fa4020 and 0x1fa4140. Stored effect parsing at 0x2318c70.'
+        power 'Agent 0x1fab770 reads flags from header bytes 3 and 4. Startup 0x231d710 requires 0001. Shutdown 0x231d330 requires 0040. The shared 0x231b3a0 checks the flag before both read and write. Off ramp 0x231c7e0 uses 0020 separately. The recorded wireless PRO X TKL mask 0022 lacks both color options. USB requires its own reading.'
+        interaction 'configure-firmware-lighting' surface 'Device settings and onboard LIGHTSYNC'
+        gesture 'Release the device brightness slider to apply a level. Select supported startup or shutdown behavior. In onboard mode preview a lighting card for the active profile. Choose Save to device.'
+        guard 'Startup and shutdown have separate capability checks. Editing an onboard profile requires explicit onboard editing support. Select compatible firmware effects.'
+        result 'Track an edited preview separately. Send the card with the active slot ID and wait for the device lighting configuration update.'
+        recovery 'Rebase the preview on a changed active profile when no save is pending. Track dirty edits for navigation. Verify physical persistence separately.'
+      }
+    }
+    sync = component 'Profile lighting group' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '1903983 sync flag, 5600432 eligible devices, 1426035 shared card, 1773495 propagation, 1422326 removal'
+        interaction 'sync-effects' surface 'LIGHTSYNC device and zone selection'
+        gesture 'Choose a compatible effect, select other lighting devices and apply a shared effect.'
+        guard 'Require active devices with lighting support and a syncable effect. Check onboard mode and zone compatibility.'
+        result 'A profile stores one lighting card with the participating device signatures. Update linked zones from a member.'
+        recovery 'Remove signatures or select an incompatible effect. Dissolve the last single-member group.'
+      }
+    }
+    lighting = component 'LIGHTSYNC and integrations' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '5091880 application preferences, 5092840 integration enable, 6147246 freestyle, 6149984 sync overlay, 6407452 animations, 1583529 ripple parameters, 6417760 Echo Press rest and echo colors and speed'
+        wave 'app.min.js character offsets 1582460 (wave-only direction), 1584428 (choice lists), 1852785 (device category), 4266539 (per-key phase), 6414840 and 6653140 (menus). Agent ColorWave.Direction at RVA 0x409d109 and parameter 9 at 0x2319dc2 via table 0x231a3c4.'
+        duplicate 'Renderer 2933200 retrieves the selected lighting effect and its info, removes identity and read-only attributes, then creates an editable copy. Advanced DPI has a separate duplicate action at 2215410.'
+        interaction 'choose-lighting' surface 'Presets, freestyle, animations and integrations'
+        gesture 'Choose a design, synchronize compatible lighting or allow an integration'
+        guard 'A per-key keyboard gets horizontal, vertical, center out, center in and reversed horizontal and vertical travel. Zonal keyboards, microphones, mice and headsets have narrower menus. Application preferences and SDK availability gate external control'
+        result 'Lighting can have a different owner from the selected profile'
+        recovery 'Disable the integration or return to a saved lighting effect'
+      }
+    }
+    echo = component 'Echo Press' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations 'app.min.js 6417760 and the second echoPressMetadata editor. lghub_agent.exe software_lighting.proto file offset 67497472, initializer RVA 0x13243b0, serializer 0x13bfab0, reader 0x1322410. Each key event at 0x1322c8e updates its time and state. The frame at 0x1324180 passes a gain to the color mixer at 0x121d3e0.'
+        interaction 'select-echo' surface 'Software lighting presets'
+        gesture 'Choose Echo Press. Edit background, press color and speed separately.'
+        guard 'Filter by device capabilities. Full key customization can introduce a mapping warning.'
+        result 'Metadata field 14 selects Echo. Fields 1 and 2 start at cyan on press and red at rest. Field 6 defaults to 4000 ms. The renderer permits 1000 through 10000 ms. A held key uses the press color. On release, interpolate brightness separately from the mixed hue and saturation.'
+        recovery 'Select another effect or release software lighting. The native event subscription is distinct from the color editor.'
+      }
+    }
+    colors = component 'Effects and palettes' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        keyboardCells 'PRO X TKL LIGHTSPEED Freestyle and animation editors count 92 cells. Assignments exposes F1 through F12. See LanOC Software and Performance screens 54 to 57 and 61, ghub:lighting and ghub:keyboard.'
+        controlEffects 'Effect slots use group and code. The per-key keyboard screen sampler assigns consumer and indicator entries to Right. The visualizer maps consumer entries to 4–5 and 5–6 kHz. Animation prefabs address consumer and indicator banks separately.'
+        audioModes 'Build 900713 replaces mode metadata when choosing Fixed, Reactive or Gradient. The per-key template provides 27 gradient positions. The US key beside Return uses band 7 and column 18. The international key uses band 6 and column 17. See ghub:lighting.'
+        samplerEditor 'Build 900713 takes a still from the desktop preview for the region editor. Refresh replaces it. A local image can substitute for the still. Select a region from the image or list, resize and move it by ID, add a centered square, rename or remove a region while retaining at least one. The five keyboard strips agree across 92 controls including both variants of the key beside Enter.'
+        screenSampler 'Agent 900713 at RVA 132b838 reads boost and smoothing. Each region starts with three black colors. At 132df15, optional smoothing weights the latest three raw samples by 3, 2 and 1 over 6. Positive boost at 121d770 scales saturation and value, keeping hue. The zero branch returns black in isolated replay. See ghub:lighting.'
+        echoControls 'Build 900713 selects matching type and code at 0x1322c23. Keyboard input maps to 5 and consumer input to 2 at 0x1324544. Consumer usages 182, 205, 181 and 226 reached individual lamps in isolated execution. No corresponding indicator input. Device-specific addresses take precedence over generic numbering at 0x2344750.'
+        regional 'Agent 900713 reads 4540 F0 at RVA 0x1f88ce0 and converts the first byte at 0x1897350. Region 02 selects INTERNATIONAL. PERKEY_KEYBOARD 0x2344750 maps control 361 through usage 50 to lamp 47. Control 286 uses usage 49 and lamp 46. SDK bitmap table 0x411cdc0 has separate cells for those usages.'
+        ownership 'Build 900713. Native feature 8071 F5 at 1facdd0 reads control and event flags separately. The setter at 1facf20 sends both. Start at 231e2ea skips mode 3 or requests 3 with events 7 at 231e503. Activity paths at 231ad7f and 231ae41 keep mode 3 with events 3 or 5. Stop skips zero at 231eb86 or resets both at 231ed85. The caller can act on zero after a failed getter.'
+        zones 'Agent RVAs 0x2311ac2 and 0x2311d54 map ordinary and whole-keyboard effects separately. The visible zones at renderer 7251773 include Primary and All. The signature palette at 1899561 requires algorithmic active with signatureSupport. None of the six signature types appeared on either sampled TKL connection.'
+        palettes 'Agent RVAs 0x1aafee0, 0x1aaf8a0, 0x1aaf3b0, 0x1aae840 and 0x1aad370. Renderer module 97832 exports cyan for unparameterized fixed color. Palette selection follows capability checks.'
+        selection 'Renderer 5557164 and 5560297 collect intersecting LED rectangles. Shift keeps previously selected LEDs. A separate color action updates selected keys at 6398264.'
+        eyedropper 'Renderer character offsets 5041387 and 5061670 toggle the sampling tool and reuse swatch color. At 5557164 and 5560297 the first LED fill becomes the selection. Freestyle and animation expose the tool at 6398264 and 7354383.'
+        effects 'Renderer 1402461 checks zone support. Agent RVAs 0x2318650 and 0x2319720 map HID effect IDs to protocol types and serialize parameters. The live path at 0x2317d13 adds flags and uses the zone slot at 0x1fac5d0. Onboard serialization starts at 0x231a3f0.'
+        keyframes 'Renderer 2939254 starts at the selection. Agent 0x1326f70 applies the outgoing curve at 0x2c6f0c0 and mixes at 0x121d3e0 over length times speed. Agent 0x130e4a0 wraps Reverse, reflects Bounce and draws a different Random index. Curve 255 plays linearly in this build.'
+        starlight 'Agent 0x134cf30 defaults to 20 yellow stars on blue and 1000 ms per fade. Renderer 0x134c910 reserves one free lamp at a time, delays it by less than five fades and mixes using 0x121d3e0. The falling ramp starts at the observed peak.'
+        ripple 'Renderer 1398510 and 1853595 configure firmware Ripple with a background, 2 through 200 ms period, and saturation on Ripple S. Agent 0x2319eaf encodes Ripple S. The firmware handles key activity.'
+        perKey 'Agent 0x2344250 filters mapped keys, calls 0x24ed470 for 8081 reports and updates the color cache at 0x24ef4d0. The selector at 0x24ee4a0 compares ranges, repeated RGB, signed deltas, consecutive colors and individual LEDs. Frame end uses 0x1fb87b0.'
+        usedColors 'Build 900713 renderer character offsets. At 6372775 and 6372893 the color list pairs a replacement with matching IDs and previews on hover or focus. Leaving restores the previous selection. At 6374402 it sorts by descending count. At 6398996 and 6399367 the editor updates the per-key effect.'
+        quickGroups 'At 1840298 the Keys group enumerates components outside cosmetic zones. At 1842582 through 1843373 the model selects movement, digits, available function or G keys, modifiers and arrows. Additional lighting zones depend on capabilities.'
+        savedColors 'Module 46686 at 1565399 caps the add action at 14 swatches at 5036740. Palette actions at 5031383 through 5035317 add, load and remove. Keyboard deletion and dragging away affect custom colors. A reachable in-place edit is unconfirmed.'
+        entry 'Renderer 5040946 strips the optional hash and validates three or six digits via isValidHex at 1063526. The channels at 5042940 to 5043897 and palette selection at 5043966 feed the picker. The Freestyle brush at 6397797 and eyedropper at 6398260 feed the per-key effect.'
+        designs 'At 6395625–6397127 Freestyle filters by application, protects the last default and clears the selection before switching. At 1833731–1834785 the app and profile label and device category name identify defaults. The keyframe selector at 6400542–6403255 allows copying read-only animations into the editor but limits deletion to editable effects. The confirmation at 6385971–6386924 falls back to a default on active effect deletion.'
+        timing 'Build 900713, decoded renderer offsets. RATE at 1582416 includes Breathing, Cycle and Color wave. Their inverted 1000–20000 ms control at 1849870 has a 100 ms step. Echo SPEED uses 1000–10000 ms. Compare 6414645 and 6416656 with 6659873 and 6660442. The native parser 0x2318c70 and serializer 0x2319720 preserve the 20000 ms period in synthetic 0A, 15 and 16 reports. This checks representation only.'
+        interaction 'design-lighting' surface 'Lighting presets, Freestyle and animation editor'
+        gesture 'Edit channels or hex, pick a palette, reuse a color, select or brush LEDs and preview'
+        guard 'Check per-key, monochrome, zone, sync and onboard capabilities'
+        result 'Store a design separately from game command coloring and game events'
+        recovery 'Cancel an edit or restore the active design'
+      }
+    }
+    integrations = component 'Applets and SDK control' {
+      #perspective-ux #perspective-runtime
+      description '''
+        **Locations**
+        3465514 allow illumination and WDL guard, 2715465 subscribe, 2718807 get and 2739244 set the manager permission. Agent common_protocol/integrations.proto file offset 72455632.
+      '''
+      metadata {
+        architectureState 'reference'
+        settings '5091880 effective application and integration state, 5092979 SDK enable with empty application ID, 7447468 per-application preference and 7479237 toggle with application ID'
+        manager 'Agent RVAs 0x1aa9a20 → 0x12f5220 for LED access and 0x1aa43f0 → 0x12f4df0 for enable. Changed access refreshes active lists at 0x12eaa10.'
+        instances 'Agent RVAs 0x12ecf80 and 0x12edef0 add or remove an instance. Active top 0x12eb0b0 stops at the first eligible entry. Active all 0x12eaff0 shares the filter at 0x12eb170. These lists alone cannot establish the final lamp writer.'
+        client 'Both 32-bit and 64-bit legacy LED runtimes use binary WebSockets on IPv4 loopback port 9010 with the protobuf subprotocol. The SDK wrapper resolves ServerBinary in its Wine prefix. Activation supplies a lighting instance after registration.'
+        lifecycle 'In an isolated Wine session, init failed when the listener arrived after startup. Reconnection used the same instance on a fresh master update with no new registration.'
+        lightingMessages 'SET master_message_update groups target colors, key groups, 21 by 6 bitmaps and save or restore operations. Instance and integration IDs accompany updates and deactivation.'
+        race 'Assetto Corsa uses the 32-bit lighting runtime. Active simulation sends rev columns and throttle and brake gauges as scan codes. The separate fuel gauge uses number-pad keys. The telemetry applet and the companion screen are separate from the game executable.'
+        activity '1754630 list active integrations by SDK, 1755087 check an instance by SDK separately from installation'
+        interaction 'choose-applet' surface 'Application settings, game integration switches and integration settings'
+        counterStrike 'The Steam 730 applet initializes its command bitmap at 0x36d0 and draws complete or blended health cells at 0x3870. Priority at 0x3570 selects chat over the winner, then health and ammo. PulseLighting targets the whole device. FlashSingleKey targets Enter. Reload-only uses the bitmap and planted affects the number pad.'
+        dota 'The Steam 570 applet starts both bars at zero at 0x3788. It reads health, death and mana independently at 0x3c26, 0x3cc6 and 0x3d71. A hero record containing only an ID can enter the warning path at 0x3e14. Abilities and items overlay the bars at 0x47d8 and 0x4b10.'
+        gesture 'Enable an applet and select application activation or manual launch'
+        guard 'Check manager lighting permission, per-application enable, integration enable and SDK state separately. The Windows dynamic lighting guard disables the global control. An installed or enabled integration need not be active.'
+        result 'Counter-Strike uses the legacy applet name with the same application ID for CS2 and CS:GO. Its settings include health, ammunition, teams and chat. Dota 2 lights health, mana and ten cooldown keys on game reports. Its independent command catalog has 51 mappings.'
+        recovery 'Revoke external control and return to the profile effect'
+      }
+    }
+    audioCards = component 'Audio assignment eligibility' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations 'Renderer 1722746 headset tabs, 1905492 input configuration or enabled macro slot, 2143178 shared filter, 4509633 media picker, 6243080 classic picker. Agent press 0x1b21f30, jump table 0x1b220c8.'
+        interaction 'bind-audio-card' surface 'Assignments, Media and Audio'
+        gesture 'Select the source device and a programmable control. Browse audio commands.'
+        guard 'The classic and media pickers filter non-audio devices to endpoint cycling. Make Default requires an audio source device. Audio assignments also require a usable physical control. A feature in Acoustics does not establish an assignment slot.'
+        result 'Agent resolves the triggering device before dispatch. It handles output or microphone mute, gain, sidetone, EQ, surround, cycling or setting a default. Desktop media keys are separate.'
+        recovery 'Missing device state prevents targeted control. Review the selected device and available commands before reassigning.'
+      }
+    }
+    acoustics = component 'Headset acoustics' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        channels 'Renderer 6169368, 6171750 and 6172622 handle system output, microphone and sidetone separately. The subwoofer control at 6174161 requires a speaker. At 4739800 Centurion EQ skips simple bass and treble.'
+        settings 'Game and voice balance needs two named sources at 1918683 and the mix range and state at 2846525. Agent 0x18a8ed7 resolves 0609. Volume limiting uses noise exposure at 1941256 and 6017650. Agent 0x18a9fc8 resolves 060D. Check these independently of system volume.'
+        routing 'Renderer 1895425 checks audio.hasAudioMixingMatrix. At 2823775 the initial read and subscription use the route at 1607321. Agent RVA 0x18f1ba0 requires a Centurion 0800 interface before checking MixingMatrix and constructing the mixer at 0x18f1c2a. Check advanced base station support independently at 2830977.'
+        locations 'In 900713 the overlay at 5716580 and onboarding at 7264780 require surround enabled. At 5710285 the selected device provides test state. At 2870564 both actions use that device ID to build the routes at 1607147.'
+        modes 'Renderer 1908899 checks headset capabilities. At 6183096 and 6183600 the HX2E controls store headsetRoom for multichannel and stereoMode for stereo. Lists at 1513960 include Entertainment, Gaming and Sports plus Off, Front, Wide and Traditional for stereo. The agent checks the active assignment at RVA 0x1848e30 and adjusts surround settings at 0x18498b0.'
+        interaction 'test-surround' surface 'Supported headset acoustics and surround settings'
+        gesture 'Select a room and a stereo mode separately. Toggle the surround test.'
+        guard 'The selected device supplies the available listening options. Enable surround to expose the speaker test.'
+        result 'The source channel layout selects the listening setting. The test action reflects the playing state.'
+        recovery 'Stop with the same action or leave the overlay. Onboarding also stops the test when surround is disabled.'
+      }
+    }
+    micNoise = component 'Headset microphone noise reduction' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations 'Renderer 1896490 capability, 1608592 route, 2850202 initial GET and subscription, 2445365 device store, 6016590 setting. Agent 0x18a8531 feature resolution, 0x23c9ec9 initial read, 0x23ca232 update, 0x23c9b20 event.'
+        interaction 'headset-noise-reduction' surface 'Supported headset device settings'
+        gesture 'Choose hardware noise reduction for the microphone.'
+        guard 'Require hasCenturionOnboardNoiseReduction. The agent requests 0602 HeadsetMicSNR version 1.'
+        result 'The agent reads F0 and sends one boolean byte with F1. The renderer observes device state. The software microphone chain has its own settings.'
+        recovery 'Recheck the device after a reconnect. The agent can serve cached state. A successful setter alone does not establish persistence.'
+      }
+    }
+    centurionEq = component 'Centurion headset EQ memory' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations 'Renderer 1896728 capability, 4725270 button, 2960074 save then read. Agent 0x23e1d00 route registration, 0x23e2ad0 handler and 0x1e853e0 encoder.'
+        interaction 'save-centurion-eq' surface 'Acoustics, Pro equalizer'
+        transport 'The 0AF7 receiver uses a 61-byte Centurion packet including one sequence byte. The remote adapter takes its own limit from the bridge. Each layer has its own sequence. See ghub:listening and agent RVAs 0x2280d7, 0x1ff6a9f, 0x1ff60fc and 0x21f2070.'
+        coefficients 'Agent 0x23e21b0 builds the 44.1 and 48 kHz sets. Per rate, 0x2527520 orders peaking sections by gain and scales intermediate levels. 0x2527230 sets the final gain. Both current and saved commands include the coefficients.'
+        gesture 'Select or edit a curve. Choose Save or Update to store the current EQ on the headset.'
+        guard 'Require Centurion onboard EQ. Renderer 4725251 uses module 74882. Every selected gain must have a saved counterpart less than one unit away to disable Save. This comparison ignores Q. The agent checks the count and gain limits before computing coefficients.'
+        result 'Renderer 2959915 sends SET without a curve. Agent 0x23e2f06 copies current gains and widths. The save branch skips replacing gains and uses selector 80. GET on the same route uses 00 at 0x23e2c9d. A successful reply exposes gains from the saved cache at 0x23e2e48. No numbered slot picker.'
+        recovery 'The SET caller at 0x23e34a7 ignores the return flag of 0x18ada40. Following either return, 0x23e34b6 updates current for an edit or copies current to saved at 0x23e3508. The cache alone cannot confirm delivery. The renderer requests saved gains again and offers Update on a difference.'
+      }
+    }
+    samples = component 'Voice sampler and sample assignments' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '1914273 capability, 5504783 private demo, 5505538 playback, 7910160 sample bank, 4692300 assignments, agent 0x1801897 recording timer and 0x1b26941 trigger options'
+        interaction 'play-sample' surface 'Sampler, sample library and assignments'
+        gesture 'Record a new sample or import mono or stereo WAV or MP3. Demo privately or play into the microphone and headset. Bind a sample to a control or macro.'
+        guard 'Check sampler capabilities per model and route. Imported clips are custom and cannot be recorded over. The native capture deadline is 180 seconds.'
+        result 'Press once plays a one-shot. Hold loops until release. Continuous loop toggles on successive presses.'
+        recovery 'Selection change, removal and leaving the panel stop playback. Only custom items can be renamed or deleted.'
+      }
+    }
+    microphone = component 'Headset microphone and test playback' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations '1798246 PRO X 2 voice card, 1798916 separate effects card, 5620916 recording timer, 5621779 test help, 5669602 microphone volume, 5671365 output, 5672805 signal cleanup'
+        interaction 'compare-mic-test' surface 'Microphone settings and voice presets'
+        processing 'Agent RVA 0x183a330 reads the current processor state, applies both parameter tables and calls 0x2265890 with the existing processor. It addresses delay and reverb separately through 0x22666b0 and 0x226cb80. This establishes the update path only.'
+        gesture 'Set mic gain, record a short sample, stop and replay it while adjusting voice settings.'
+        guard 'Playback needs a recorded sample. Five seconds is a suggestion. The host recording timer stops at thirty seconds.'
+        result 'Meter input and output. Compare voice processing during repeated playback. The PRO X 2 has distinct voice processing and effects preset selections.'
+        recovery 'Stop playback, replace the recording or leave microphone settings to stop the test.'
+      }
+    }
+    customLighting = component 'Onboard custom lighting' {
+      #perspective-ux
+      metadata {
+        architectureState 'reference'
+        locations 'Renderer 1904495 persistence support, 2837163 subscription, 2849254 reading, 5956761 selection, 2953524 save, 2444613 slot number'
+        protocol 'Agent 0x2311c7e enumerates virtual zone FF. Type 7 maps to 000C at 0x2318650. Handler 0x231bdd0 uses the capability slot count. Helper 0x1fabc60 reads seven pages per slot, with the 32 name bytes starting at page four.'
+        replies 'The request selects the slot and page. The agent consumes data from byte five even if the reply does not echo those selectors. At 0x231bf72 a first page flag other than one skips the name and ID. Renderer 5957170 lists only named effects.'
+        storage 'The 8081 handler at 0x23449e0 checks slot bounds and adds a configured offset. Neither the special effect count nor the profile directory supplies that offset. The download job at 0x24ef7a0 packs the animation separately at 0x24f0a00. Its DFU preparation rejects payloads smaller than 16 bytes at 0x24f24ba. The timer at 0x24f2970 can cancel stalled transfers.'
+        interaction 'manage-custom-lighting' surface 'Device settings, onboard custom effects'
+        gesture 'Select a custom slot and add or replace a saved freestyle or animation.'
+        guard 'Require custom effect persistence, software mode and a supported connection with control available.'
+        result 'Show the preparation and transfer state. Request the list again after completion.'
+        recovery 'The status callback at 0x24f1fe8 resets the progress counter on continuation. With monitoring armed, tick 11 enters the timeout branch at 0x24f2b21. The agent reports 5500 ms, publishes failure and cancels the job. Neither cancellation nor rereading names establishes that the old animation survived.'
+      }
+    }
+    memory = component 'Onboard slots' {
+      #perspective-ux
+      description '''
+        **Selector**
+        Build 900713 at 0x18bbe9c breaks out of the shifted projection when 0x2478300 sees FFFFFFFF. In contrast, the G502 X productivity ROM has exactly that value under its G-Shift selector with six valid entries following it. See apps/crosspoint/tests/mouse.cpp, slotDetails.
+      '''
+      metadata {
+        architectureState 'reference'
+        locations '3411892 directoryEntries, 6053738 onboardSlotId, 7409237 replacement label, 7051706 unsupported edits'
+        mode 'Renderer characters 1921482 and 2843483 check supportsOnboardMode. The switch at 6053319 and 7409497 differs from the slot menu at 6049986, where profilesAlwaysActive and the enabled count restrict Disable. The route is at 1608205.'
+        modeRequest 'Agent 18bbef0 calls 22de980 then 18b7e50. The 8100 vtable at 4194070 routes mode writes to 1fc5600 and reads to 1fc5750. Function 1 sends 01 for onboard or 02 for software. Function 2 reports mode. Check for a valid value before treating a device as software controlled.'
+        directory 'Agent 0x22dca40 reads four bytes per row plus a terminator. Export 0x22d98e0 maps the profile sector and a nonzero enabled byte. Renderer 6048640 distinguishes the active ID from row order and enabled state.'
+        details 'Renderer 7433509, 7194830, 7180700 and 7192195. Agent 0x22dcd30 reads a sector, 0x22da640 decodes format 03, 0x2478900 projects stages, 0x18bbdf5 walks button entries.'
+        mappings 'Renderer 71970xx uses projected macros or mouse buttons 1 and 2 for Assigned. Agent 0x2478b00 projects mouse buttons and firmware actions differently. The primary and G-Shift banks have independent terminators.'
+        keyboard 'A single profile still offers Details at 7408184. Format 05 uses the shared parser at 0x22db303. GetInfo determines the keyboard bank length at 0x18bbdf5. Lighting is zone-specific at 0x18bbc7a and 7190057.'
+        storage 'Agent 0x22e0520 exports the header and appends the 0x22d8390 checksum. For the TKL, 0x231a3f0 prepends an effect ID to ten parameters. Fixed uses selector 02. Cycle intensity zero decodes as full and re-encodes as 100.'
+        transfer 'Agent 0x22e0de0 calls 0x1fc6000 with three big-endian words for sector, offset and length. 0x1fc61a0 sends 16 bytes per page, padded with FF. 0x1fc6430 closes a started transfer after the last page or an error. The outer routine ignores the close result.'
+        defaults 'Renderer 7404244 restores one slot, 7410038 the device. The 8100 handler 0x18c0610 looks up logical ROM profile 6, sector 0101, then sets the target header. The full path 0x18c0980 calls 0x22dd330, which also writes directory sector zero. Neither is an undo for a custom image.'
+        interaction 'manage-slot' surface 'Onboard mode and device profile slots'
+        defragment '1937240 checks onboardProfiles.useFileSystem. The control at 6058896 and request at 2956553 reclaim unused macro storage via 1608910. An interrupted sector write has no verified repair here.'
+        gesture 'Switch between software and onboard control. Open Details for a slot, including a disabled one, or enable or replace it.'
+        guard 'Check device mode support separately from the ability to disable one slot. Preserve the last enabled slot. Keyboard lighting control has its own mode.'
+        result 'Number the slots by directory position and match the selected onboardSlotId. Disabled entries can still carry assignments. Hardware profile selection is independent of pointer sensitivity steps.'
+        recovery 'On a working device, disable an eligible slot, restore defaults or return to software mode. After an interrupted write, verify the device and sector state before considering any further change.'
+      }
+    }
+    home -[transitionsTo]-> games 'Open the profile banner'
+    home -[transitionsTo]-> library 'Browse installed titles'
+    library -[communicatesWith]-> agent 'Manage entries or launch the selected title'
+    games -[transitionsTo]-> profiles 'Choose a game and its profile'
+    games -[transitionsTo]-> activities 'Use activities when enabled'
+    profiles -[communicatesWith]-> agent 'Choose activation or persistence'
+    activities -[communicatesWith]-> agent 'Apply conditions or manual selection'
+    home -[transitionsTo]-> panel 'Choose a device'
+    home -[transitionsTo]-> support 'Inspect the system and enable logging'
+    support -[communicatesWith]-> agent 'Request logging status, capture and save'
+    home -[transitionsTo]-> notifications 'Choose desktop alerts'
+    panel -[transitionsTo]-> notifications 'Adjust supported audio prompts'
+    notifications -[communicatesWith]-> agent 'Gate desktop announcements independently of device prompts'
+    home -[transitionsTo]-> firstUse 'Check for an unseen device introduction'
+    panel -[transitionsTo]-> firstUse 'Replay from supported device settings'
+    firstUse -[transitionsTo]-> panel 'Finish or skip the introduction'
+    panel -[communicatesWith]-> agent 'Lock a feature when supported'
+    panel -[transitionsTo]-> identity 'Resolve the device and feature slot'
+    home -[transitionsTo]-> pairing 'Open the pairing tool from General settings'
+    pairing -[communicatesWith]-> agent 'Request compatible devices or submit the confirmed choice'
+    agent -[communicatesWith]-> pairing 'Publish receiver, device and pairing updates'
+    identity -[transitionsTo]-> hosts 'Distinguish connected sources, paired hosts and blocked devices'
+    hosts -[communicatesWith]-> agent 'Read or subscribe to supported host information'
+    agent -[communicatesWith]-> hosts 'Publish observations and pairing state'
+    identity -[transitionsTo]-> battery 'Match battery observations to the selected component'
+    agent -[communicatesWith]-> battery 'Publish supported charge, estimates and power usage separately'
+    identity -[transitionsTo]-> firmware 'Check device and receiver versions'
+    identity -[transitionsTo]-> functionKeys 'Read supported keyboard controls'
+    identity -[transitionsTo]-> memory 'Identify the matching onboard slot'
+    panel -[transitionsTo]-> dpi 'Tune sensitivity'
+    panel -[transitionsTo]-> assignments 'Map controls'
+    assignments -[transitionsTo]-> audioCards 'Filter presets by source device and platform'
+    audioCards -[communicatesWith]-> agent 'Send a supported command for this source'
+    assignments -[transitionsTo]-> pluginActions 'Select an application action or sequence step'
+    pluginActions -[transitionsTo]-> integrations 'Check availability and obtain parameter choices'
+    integrations -[transitionsTo]-> pluginActions 'Return current options or service errors'
+    pluginActions -[transitionsTo]-> assignments 'Apply an action to a slot or embed a command'
+    assignments -[communicatesWith]-> agent 'Dispatch on a physical press or sequence event'
+    panel -[transitionsTo]-> lighting 'Configure effects'
+    lighting -[transitionsTo]-> sync 'Link compatible zones'
+    panel -[transitionsTo]-> storageLighting 'Check power and onboard editing capabilities'
+    storageLighting -[communicatesWith]-> agent 'Read device settings or submit a lighting card for a specific slot'
+    identity -[transitionsTo]-> customLighting 'Check custom slot support independently of the active profile'
+    customLighting -[communicatesWith]-> agent 'Query names or explicitly save an effect'
+    agent -[communicatesWith]-> customLighting 'Publish progress and refresh the saved list'
+    lighting -[transitionsTo]-> echo 'Select Echo Press'
+    lighting -[transitionsTo]-> colors 'Edit designs'
+    lighting -[transitionsTo]-> integrations 'Manage external effects'
+    integrations -[communicatesWith]-> agent 'Set manager, application or SDK preferences independently'
+    agent -[communicatesWith]-> integrations 'Publish active integrations by SDK'
+    panel -[transitionsTo]-> acoustics 'Choose listening controls'
+    acoustics -[transitionsTo]-> centurionEq 'Check the selected and saved EQ'
+    centurionEq -[communicatesWith]-> agent 'Read current and saved curves or request Save'
+    agent -[communicatesWith]-> centurionEq 'Publish the returned gains'
+    panel -[transitionsTo]-> microphone 'Choose the headset microphone'
+    panel -[transitionsTo]-> micNoise 'Check onboard microphone support'
+    micNoise -[communicatesWith]-> agent 'Read or change the device setting'
+    agent -[communicatesWith]-> micNoise 'Publish updates to the hardware switch'
+    panel -[transitionsTo]-> samples 'Open the sampler where supported'
+    assignments -[transitionsTo]-> samples 'Choose a sample and trigger mode'
+    samples -[communicatesWith]-> agent 'Record, preview or play a sample'
+    microphone -[communicatesWith]-> agent 'Record, stop or loop a microphone test'
+    panel -[transitionsTo]-> memory 'Check mode and slots'
+  }
+}
+views {
+  view ghubReference of ghub {
+    #perspective-ux
+    title 'G HUB reference journeys and runtime alternatives'
+    include *
+    autoLayout LeftRight
+  }
+  dynamic view ghubFirstUse {
+    #perspective-ux #perspective-runtime
+    title 'G HUB device introductions and replay'
+    ghub.home -> ghub.firstUse 'Check availability, device resources, capabilities and seen state'
+    ghub.firstUse -> ghub.firstUse 'Resolve eligible slides and resume from the stored model index'
+    ghub.firstUse -> ghub.firstUse 'Move between slides and save the index'
+    ghub.firstUse -> ghub.panel 'Finish or skip, record the device as seen and clear the index'
+    ghub.panel -> ghub.firstUse 'Replay the supported introduction'
+  }
+  dynamic view ghubReceiverPairing {
+    #perspective-ux #perspective-runtime
+    title 'G HUB receiver choice, compatibility and recovery'
+    ghub.home -> ghub.pairing 'Open General settings and choose the pairing tool'
+    ghub.agent -> ghub.pairing 'Resolve receiver type by interface and extended model. Keep paired and component devices separate.'
+    ghub.pairing -> ghub.agent 'Request compatible models for this receiver and pairing method'
+    ghub.agent -> ghub.agent 'For dual pairing check the keyboard receiver and matching mouse models separately from the picker list'
+    ghub.agent -> ghub.pairing 'Return compatible devices and separate firmware requirements. Block pairing and offer the receiver update first if both require updates'
+    ghub.pairing -> ghub.pairing 'Review the slot, connected devices and any replacement warning'
+    ghub.pairing -> ghub.agent 'Start the chosen method or separately confirm removal of a present device'
+    ghub.agent -> ghub.pairing 'Check paired entries before success or a wrong-device warning. On timeout return to device selection'
+    ghub.pairing -> ghub.pairing 'Try Again clears the choice and returns to the first step. Recheck the receiver before pairing again'
+  }
+  dynamic view ghubDeviceSettings {
+    #perspective-ux #perspective-runtime
+    title 'G HUB device identity and settings'
+    ghub.home -> ghub.panel 'Open a device'
+    ghub.panel -> ghub.identity 'Resolve the selected device, model and active interfaces. For a disconnected Bluetooth headset check LIGHTSPEED mode after ruling out AUX and earbud states'
+    ghub.identity -> ghub.panel 'One build includes both settings pages. Only the classic page offers declared button groups. Editing requires software mode'
+    ghub.panel -> ghub.firmware 'Check reset support separately. Only confirmation sends the selected unit ID. The Centurion receiver bridge skips reset registration'
+    ghub.identity -> ghub.hosts 'Check capability and active connection before displaying host controls'
+    ghub.hosts -> ghub.agent 'Read and subscribe to the supported host records'
+    ghub.agent -> ghub.hosts 'Show connected sources, pairing information or a blocker'
+    ghub.identity -> ghub.firmware 'Match firmware to components and distinguish the receiver'
+    ghub.identity -> ghub.battery 'Inspect the selected component on Home or in battery details'
+    ghub.agent -> ghub.battery 'Check charging and mileage support before presenting any remaining time'
+    ghub.panel -> ghub.battery 'Activate the tray menu to read the percentage while charging. The icon tooltip shows the app name.'
+    ghub.panel -> ghub.notifications 'Check headset tones, mic LED and notification support separately'
+    ghub.identity -> ghub.memory 'Check mode support, resolve the onboard slot by ID and display by position'
+    ghub.identity -> ghub.customLighting 'Check the independent custom effect capacity and software mode'
+    ghub.customLighting -> ghub.agent 'Subscribe and read each saved effect name by logical slot'
+    ghub.agent -> ghub.customLighting 'Report progress and refresh names after saving. Cancel a stalled transfer and report failure'
+    ghub.identity -> ghub.functionKeys 'Distinguish the current keyboard state from editable controls'
+    ghub.functionKeys -> ghub.agent 'Set Fn inversion for the current host, then read back the setting'
+    ghub.agent -> ghub.functionKeys 'Report host inversion changes independently of assignment activity'
+    ghub.functionKeys -> ghub.agent 'Enable or release programmable row reports with a separate 8010 command'
+    ghub.functionKeys -> ghub.agent 'Resolve Game Mode controls by ID and merge the fixed blocks before sending the list'
+    ghub.functionKeys -> ghub.agent 'Only request keyboard rate choices with the Performance capability. Otherwise retain Game Mode'
+    ghub.functionKeys -> ghub.memory 'Keep pending onboard rate edits separate from profile changes'
+    ghub.panel -> ghub.dpi 'Offer the advertised rate choices. Separate wireless and wired settings only when the device exposes them'
+  }
+  dynamic view ghubPrimaryClick {
+    #perspective-ux #perspective-runtime
+    title 'G HUB recovery after replacing a primary mouse click'
+    ghub.panel -> ghub.assignments 'Choose a replacement on an eligible mouse slot'
+    ghub.assignments -> ghub.profiles 'Resolve the prior action and the slot default'
+    ghub.assignments -> ghub.agent 'Send the assignment for this profile and slot'
+    ghub.agent -> ghub.assignments 'After the callback check for a prior primary click and distinct replacement and default IDs'
+    ghub.assignments -> ghub.panel 'When eligible, show a blocking countdown for ten seconds. Keep dismisses it'
+    ghub.panel -> ghub.agent 'On timeout request the prior card on the original slot and profile'
+  }
+  dynamic view ghubScripting {
+    #perspective-ux #perspective-runtime
+    title 'G HUB profile scripts and agent output'
+    ghub.profiles -> ghub.scripts 'Choose None, an existing script, a copy or a new script'
+    ghub.scripts -> ghub.profiles 'Check for unsaved source before changing the selected ID'
+    ghub.scripts -> ghub.agent 'Load or save the source under the selected ID'
+    ghub.agent -> ghub.scriptApi 'Initialize functions and look up the event handler'
+    ghub.agent -> ghub.scriptApi 'Pass physical report positions to mouse callbacks through trigger events'
+    ghub.scriptApi -> ghub.agent 'Read elapsed time and desktop state on demand. Tap each requested key in order'
+    ghub.agent -> ghub.agent 'On the virtual keyboard path, publish the depressed set only when it changes. The first release removes a repeated key'
+    ghub.agent -> ghub.scriptApi 'Return milliseconds, cursor coordinates scaled to 0–65535, modifiers, locks or one of five mouse button states'
+    ghub.scriptApi -> ghub.agent 'Return script output and errors'
+    ghub.agent -> ghub.scripts 'Append messages, mark the failing line or clear the console'
+  }
+  dynamic view ghubHeadsetNoise {
+    #perspective-ux #perspective-runtime
+    title 'G HUB controls microphone noise reduction across profiles'
+    ghub.panel -> ghub.micNoise 'Show hardware noise reduction on supported devices'
+    ghub.micNoise -> ghub.agent 'Read the microphone setting and subscribe'
+    ghub.agent -> ghub.micNoise 'Display the current value'
+    ghub.micNoise -> ghub.agent 'Change the switch using the Centurion onboard route'
+    ghub.agent -> ghub.micNoise 'Update device settings from the returned state and notifications'
+  }
+  dynamic view ghubHeadsetEq {
+    #perspective-ux #perspective-runtime
+    title 'G HUB separates the current headset curve from saved EQ'
+    ghub.panel -> ghub.acoustics 'Resolve system output, mic gain and sidetone separately. Centurion EQ uses bands instead of simple tone sliders'
+    ghub.acoustics -> ghub.agent 'Apply the active profile with independent room and stereo choices for supported headsets'
+    ghub.panel -> ghub.acoustics 'Select the headset and edit the Pro EQ'
+    ghub.acoustics -> ghub.centurionEq 'Compare selected and saved gains'
+    ghub.centurionEq -> ghub.agent 'If different, Save or Update requests storage of the current curve including Q. The request supplies no replacement gains'
+    ghub.centurionEq -> ghub.agent 'On callback, read saved gains again. A cached copy can follow a failed wait'
+    ghub.agent -> ghub.centurionEq 'Report saved gains. A match disables Save without comparing widths'
+  }
+  dynamic view ghubAudioCards {
+    #perspective-ux #perspective-runtime
+    title 'Distinguish headset assignments from keyboard and mouse audio commands'
+    ghub.panel -> ghub.assignments 'Require input configuration or an enabled macro slot'
+    ghub.assignments -> ghub.audioCards 'Check source eligibility in both pickers'
+    ghub.audioCards -> ghub.agent 'Resolve the triggering device or advance the desktop endpoint'
+  }
+  dynamic view ghubPluginActions {
+    #perspective-ux #perspective-runtime
+    title 'G HUB integration commands and dependent choices'
+    ghub.panel -> ghub.assignments 'Open Actions or add a macro step'
+    ghub.assignments -> ghub.pluginActions 'Choose an integration and action type'
+    ghub.pluginActions -> ghub.integrations 'Check application and service availability'
+    ghub.integrations -> ghub.pluginActions 'Return parameter choices or explain missing access'
+    ghub.pluginActions -> ghub.pluginActions 'For Discord Join choose a server, then a voice channel. Discard the channel when the server changes.'
+    ghub.pluginActions -> ghub.assignments 'Validate the target and bind the action or embed a step'
+    ghub.assignments -> ghub.agent 'Dispatch when the control or sequence reaches this action'
+  }
+  dynamic view ghubProfiles {
+    #perspective-ux #perspective-runtime
+    title 'G HUB application profiles and device settings'
+    ghub.home -> ghub.library 'Search or organize the independent library'
+    ghub.library -> ghub.agent 'Request a launch or update a library flag'
+    ghub.home -> ghub.games 'Select an application'
+    ghub.games -> ghub.profiles 'Choose or duplicate a profile'
+    ghub.profiles -> ghub.agent 'Activate with persistence check'
+    ghub.home -> ghub.panel 'Choose the mouse'
+    ghub.panel -> ghub.dpi 'Edit stages and assign Shift'
+    ghub.panel -> ghub.dpi 'Check named surfaces independently of sensor calibration and surface mode'
+    ghub.panel -> ghub.agent 'Optionally lock this panel'
+  }
+  dynamic view ghubIntegrationAccess {
+    #perspective-ux #perspective-runtime
+    title 'Separate lighting permission from active SDK status'
+    ghub.lighting -> ghub.integrations 'Check the global lighting permission and platform guard'
+    ghub.integrations -> ghub.agent 'Set manager lighting access'
+    ghub.integrations -> ghub.agent 'Change an application preference using the application ID'
+    ghub.integrations -> ghub.agent 'Change an SDK switch with an empty application ID'
+    ghub.agent -> ghub.integrations 'Recalculate the first eligible instance, active list and instance list after changes'
+    ghub.agent -> ghub.integrations 'Identify active instances separately for each SDK'
+  }
+  dynamic view ghubActivities {
+    #perspective-ux #perspective-runtime
+    title 'G HUB alternative when unified profiles are enabled'
+    ghub.home -> ghub.games 'Open application settings'
+    ghub.games -> ghub.activities 'Choose activation conditions and a device feature'
+    ghub.activities -> ghub.agent 'Send application conditions and activity metadata'
+    ghub.home -> ghub.panel 'Open a supported feature for the selected activity'
+    ghub.panel -> ghub.activities 'Look up the matching configuration header'
+    ghub.activities -> ghub.agent 'Seed a missing assignment with global settings'
+    ghub.activities -> ghub.agent 'Remove the local configuration by header and activity ID'
+  }
+}

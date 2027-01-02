@@ -1,0 +1,9 @@
+model {
+  extend reliquary {
+    steamGames = component 'Installed Steam libraries' {
+      #perspective-implementation #perspective-data
+      metadata { source 'shared/steam/games.cpp' api 'shared/steam/games.cppm' }
+      description 'Read local library folders and app manifests for consumers that need installation paths.'
+    }
+  }
+}

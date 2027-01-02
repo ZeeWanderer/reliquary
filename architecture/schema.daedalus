@@ -1,0 +1,8 @@
+specification {
+  element system
+  element component
+  element data
+  tag observed
+  tag proposed
+  tag accepted
+}

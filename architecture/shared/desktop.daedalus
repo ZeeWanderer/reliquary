@@ -1,0 +1,39 @@
+model {
+  extend reliquary {
+    placement = component 'Window placement' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        opening 'shared/desktop/WindowFit.qml' source 'shared/desktop/windowplacement.cpp' protocol 'shared/desktop/placement.cppm' dragInterface 'shared/desktop/resizedrag.h'
+        resize 'shared/desktop/ResizeHandle.qml' drag 'shared/desktop/resizedrag.cpp' properties 'shared/desktop/windowplacement.h' session 'shared/desktop/placement.cpp'
+        tests 'shared/tests/placement.cpp' wayland 'shared/tests/placement-wayland'
+      }
+      description 'Persist the normal viewport separately from fullscreen and the underlying maximized state. On Cocoa, sample the normal viewport at hide before native teardown changes the title bar inset. Apply it when recreating a retained window, even without a saved session. Delegate resizing to the window system. When Cocoa declines a frameless resize, use the global pointer delta from the initial frame. Keep opposite edges fixed and clamp to window size limits. Release fullscreen only at Wayland unmap. Leave maximized windows maximized during close so KWin runs its usual fade. Reveal the frame and margins on the first correctly sized windowed buffer, fitting to the display even without the script. Preserve the last frame through minimization. Demo and capture windows bypass saved placement.'
+    }
+    desktop = component 'Desktop application and system dialogs' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        api 'shared/desktop/application.cppm' source 'shared/desktop/application.cpp'
+        keyNames 'shared/desktop/shortcuttext.h' graphicsTest 'apps/library/tests/qt_stack/main.cpp'
+        tests 'shared/tests/pickers.cpp' session 'shared/tests/wayland-session'
+      }
+      description 'Default to Vulkan for every Linux GUI before the first Qt Quick window. Leave explicit backend selections alone. Use Cocoa on macOS. Append existing Homebrew bin directories after the inherited search path for Finder launches and child tools. On Plasma select Wayland when available and use the desktop portal for Qt file and folder dialogs. Respect explicit platform and theme choices. Keep Qt Quick as the fallback. Restore Plasma startup overrides before launching tools. The application owns selection policy, filters and destination validation.'
+    }
+    popups = component 'On-demand dialogs' {
+      #perspective-implementation #perspective-runtime #perspective-ui
+      metadata { source 'shared/desktop/PopupLoader.qml' }
+      description 'Create a dialog on first use and retain its state. Across apps, a dropdown leaves its trigger reachable. Activating it again closes the menu in one gesture. Escape closes the innermost popup first and preserves the underlying draft. Outside clicks dismiss the menu without choosing an entry.'
+    }
+    motion = component 'Scrolling' {
+      #perspective-implementation #perspective-runtime #perspective-ui
+      metadata {
+        source 'shared/desktop/ScrollSurface.qml' rail 'shared/desktop/ScrollRail.qml'
+        evidence ['source gesture shared/desktop/ScrollRail.qml#fn ScrollRail.cancelDrag@36212ab1a9655af9']
+        gesture 'A rail can relinquish a held drag without moving the view. Ignore subsequent movement from that press until a new press. The owning screen decides when a change of context invalidates the drag.'
+        drag 'shared/desktop/EdgeScroll.qml' dragTest 'apps/library/tests/shelf/main.cpp'
+        animation 'shared/desktop/wheelmotion.cpp' registration 'shared/desktop/wheelmotion.h'
+        curve 'shared/desktop/wheel.cpp' api 'shared/desktop/wheel.cppm'
+      }
+      description 'Map signed wheel angles through the desktop line count, preserve touchpad pixels and animate bounded wheel travel. When row heights vary, let the list position its actual first or last row at the edge as delegates load. Tracker, Multitap and Refspec share the draggable rail behavior. While reordering near an edge, advance by elapsed frame time. Stop at the boundary, on leaving the edge, cancellation or release. Each app owns hit testing and commit.'
+    }
+  }
+}

@@ -1,0 +1,202 @@
+// Entry points are crosspoint, crosspointDependencies and crosspointWorkspaceSurfaces.
+// The implementation owns code and dependencies. Workflows pair contracts with ordered journeys.
+// Only the proposals directory describes intended changes. The reference has no runtime links.
+model {
+  crosspoint = system 'Crosspoint' {
+    #observed #perspective-implementation #perspective-runtime #perspective-ui #perspective-ux #perspective-data
+    metadata { apollo 'crosspoint:implementation' architectureState 'observed' constraint 'acyclic dependency' }
+    description 'Linux gaming peripheral hub. Local profiles coordinate mouse controls, keyboard lighting and headset audio across the desktop and games. Device permissions belong to individual units.'
+  }
+  // Feature ownership. Keep runtime traffic and module dependencies separate.
+  crosspoint.owner -[implementedBy]-> crosspoint.code.host 'Resident process'
+  crosspoint.editor -[implementedBy]-> crosspoint.code.gui 'Editor process'
+  crosspoint.retained -[implementedBy]-> crosspoint.code.gui 'Resolve and present the recovery window'
+  crosspoint.retained -[implementedBy]-> crosspoint.code.controller 'Verify that the previous editor owns the lease'
+  crosspoint.retained -[implementedBy]-> crosspoint.code.host 'Coalesce activation requests during discovery'
+  crosspoint.server -[implementedBy]-> crosspoint.code.cli 'Headless process'
+  crosspoint.output -[implementedBy]-> crosspoint.code.scheduler 'Runtime execution'
+  crosspoint.roster -[implementedBy]-> crosspoint.code.inventory 'Device discovery and attachment'
+  crosspoint.gameSources -[implementedBy]-> crosspoint.code.game 'Integration definitions'
+  crosspoint.gameSources -[implementedBy]-> crosspoint.code.catalog 'Registration and access'
+  crosspoint.roster -[implementedBy]-> crosspoint.code.support 'Portable panels and specialized editors'
+  crosspoint.session -[implementedBy]-> crosspoint.code.receipts 'Confirm the saved revision'
+  crosspoint.appliedSettings -[implementedBy]-> crosspoint.code.snapshot 'Approved worker inputs'
+  crosspoint.local -[implementedBy]-> crosspoint.code.files 'Physical storage'
+  crosspoint.inspection -[implementedBy]-> crosspoint.code.cli 'Command dispatch and revision checks'
+  crosspoint.console -[implementedBy]-> crosspoint.code.gui 'Qt Quick shell'
+  crosspoint.session -[implementedBy]-> crosspoint.code.storage 'Draft and save lifecycle'
+  crosspoint.publish -[implementedBy]-> crosspoint.code.profiles 'Profile directory exchange'
+  crosspoint.locks -[implementedBy]-> crosspoint.code.profiles 'Owner resolution'
+  crosspoint.foreground -[implementedBy]-> crosspoint.code.controller 'Foreground subscription'
+  crosspoint.routing -[implementedBy]-> crosspoint.code.controller 'Select an active profile'
+  crosspoint.trayCharge -[implementedBy]-> crosspoint.code.controller 'Monitor device power'
+  crosspoint.alerts -[implementedBy]-> crosspoint.code.controller 'Settle device notifications'
+  crosspoint.receivers -[implementedBy]-> crosspoint.code.inventory 'Resolve receiver membership'
+  crosspoint.deviceStatus -[implementedBy]-> crosspoint.code.hid 'Query hardware state'
+  crosspoint.software -[implementedBy]-> crosspoint.code.hid 'Mouse software session'
+  crosspoint.keyboardZone -[implementedBy]-> crosspoint.code.hid 'Keyboard frames'
+  crosspoint.actions -[implementedBy]-> crosspoint.code.input 'Bindings and dispatch'
+  crosspoint.scriptWorker -[implementedBy]-> crosspoint.code.lua 'Lua process'
+  crosspoint.scriptStore -[implementedBy]-> crosspoint.code.scriptBook 'Source, links and grants'
+  crosspoint.shortcuts -[implementedBy]-> crosspoint.code.launchBook 'Shortcut files and dispatch checks'
+  crosspoint.effects -[implementedBy]-> crosspoint.code.rules 'Effect rendering'
+  crosspoint.feed -[implementedBy]-> crosspoint.code.feeds 'Game event sources'
+  crosspoint.playback -[implementedBy]-> crosspoint.code.audio 'Playback graph'
+  crosspoint.voiceInput -[implementedBy]-> crosspoint.code.audio 'Voice graph'
+  crosspoint.headsetInfo -[implementedBy]-> crosspoint.code.receiver 'Hardware and mixer'
+  crosspoint.batch -[implementedBy]-> crosspoint.code.cli
+  crosspoint.bindingEdit -[implementedBy]-> crosspoint.code.cli
+  crosspoint.archiveEdit -[implementedBy]-> crosspoint.code.cli
+  crosspoint.profileEdit -[implementedBy]-> crosspoint.code.cli
+  crosspoint.matchEdit -[implementedBy]-> crosspoint.code.cli
+  crosspoint.routingEdit -[implementedBy]-> crosspoint.code.cli
+  crosspoint.presetEdit -[implementedBy]-> crosspoint.code.cli
+  crosspoint.keyboardStatus -[implementedBy]-> crosspoint.code.cli
+  crosspoint.powerEdit -[implementedBy]-> crosspoint.code.cli
+  crosspoint.variants -[implementedBy]-> crosspoint.code.profiles
+  crosspoint.backups -[implementedBy]-> crosspoint.code.profiles
+  crosspoint.macroLibrary -[implementedBy]-> crosspoint.code.profiles
+  crosspoint.profileCycle -[implementedBy]-> crosspoint.code.profiles
+  crosspoint.designs -[implementedBy]-> crosspoint.code.profiles
+  crosspoint.designs -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.designs -[implementedBy]-> crosspoint.code.storage
+  crosspoint.lightingSync -[implementedBy]-> crosspoint.code.profiles
+  crosspoint.gameAccess -[implementedBy]-> crosspoint.code.gui
+  crosspoint.names -[implementedBy]-> crosspoint.code.gui
+  crosspoint.settings -[implementedBy]-> crosspoint.code.gui
+  crosspoint.diagnostics -[implementedBy]-> crosspoint.code.gui
+  crosspoint.gameLights -[implementedBy]-> crosspoint.code.storage
+  crosspoint.deferredEditor -[implementedBy]-> crosspoint.code.gui 'Withdraw runtime state on owner loss'
+  crosspoint.deferredEditor -[implementedBy]-> crosspoint.code.shell 'Review dirty work before closing'
+  crosspoint.deferredEditor -[implementedBy]-> crosspoint.code.storage
+  crosspoint.gameAccess -[implementedBy]-> crosspoint.code.controller
+  crosspoint.power -[implementedBy]-> crosspoint.code.controller
+  crosspoint.profileCycle -[implementedBy]-> crosspoint.code.controller
+  crosspoint.assignments -[implementedBy]-> crosspoint.code.rules
+  crosspoint.voice -[implementedBy]-> crosspoint.code.rules
+  crosspoint.voiceEffects -[implementedBy]-> crosspoint.code.rules
+  crosspoint.switchMap -[implementedBy]-> crosspoint.code.rules
+  crosspoint.templates -[implementedBy]-> crosspoint.code.rules
+  crosspoint.visualizer -[implementedBy]-> crosspoint.code.rules
+  crosspoint.sampler -[implementedBy]-> crosspoint.code.rules
+  crosspoint.voiceFilter -[implementedBy]-> crosspoint.code.audio
+  crosspoint.headsetEq -[implementedBy]-> crosspoint.code.receiver
+  crosspoint.micNoise -[implementedBy]-> crosspoint.code.receiver
+  crosspoint.headsetPower -[implementedBy]-> crosspoint.code.receiver
+  crosspoint.sidetone -[implementedBy]-> crosspoint.code.receiver
+  crosspoint.levels -[implementedBy]-> crosspoint.code.receiver
+  crosspoint.scriptEvents -[implementedBy]-> crosspoint.code.input
+  crosspoint.scriptCommands -[implementedBy]-> crosspoint.code.input
+  crosspoint.scriptMacros -[implementedBy]-> crosspoint.code.input
+  crosspoint.textOutput -[implementedBy]-> crosspoint.code.input
+  crosspoint.sharedShift -[implementedBy]-> crosspoint.code.input
+  crosspoint.batteryButton -[implementedBy]-> crosspoint.code.input
+  crosspoint.audioCycle -[implementedBy]-> crosspoint.code.input
+  crosspoint.monitor -[implementedBy]-> crosspoint.code.scheduler
+  crosspoint.sharing -[implementedBy]-> crosspoint.code.scheduler
+  crosspoint.sharing -[implementedBy]-> crosspoint.code.portals
+  crosspoint.sampler -[implementedBy]-> crosspoint.code.gui 'Read and prepare editor references'
+  crosspoint.slotActivation -[implementedBy]-> crosspoint.code.scheduler
+  crosspoint.deviceBrightness -[implementedBy]-> crosspoint.code.scheduler
+  crosspoint.storedLighting -[implementedBy]-> crosspoint.code.hid
+  crosspoint.slotDetails -[implementedBy]-> crosspoint.code.hid
+  crosspoint.switchMap -[implementedBy]-> crosspoint.code.hid
+  crosspoint.functionRow -[implementedBy]-> crosspoint.code.hid
+  crosspoint.ledSdk -[implementedBy]-> crosspoint.code.feeds
+  crosspoint.gameAccess -[implementedBy]-> crosspoint.code.game
+  crosspoint.mount -[implementedBy]-> crosspoint.code.shell
+  crosspoint.frame -[implementedBy]-> crosspoint.code.shell
+  crosspoint.choices -[implementedBy]-> crosspoint.code.shell
+  crosspoint.console -[implementedBy]-> crosspoint.code.shell
+  crosspoint.indicators -[implementedBy]-> crosspoint.code.shell
+  crosspoint.indicators -[implementedBy]-> crosspoint.code.navigation 'Derive the two independent activity and ownership signals'
+  crosspoint.indicators -[implementedBy]-> crosspoint.code.profileEditor 'Expose cached counts, branch state and per-field ownership'
+  crosspoint.indicators -[implementedBy]-> crosspoint.code.scheduler 'Report current output stages only to the attached editor'
+  crosspoint.guide -[implementedBy]-> crosspoint.code.shell
+  crosspoint.settings -[implementedBy]-> crosspoint.code.shell
+  crosspoint.diagnostics -[implementedBy]-> crosspoint.code.shell
+  crosspoint.session -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.inspector -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.names -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.games -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.variants -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.backups -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.locks -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.routing -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.profileCycle -[implementedBy]-> crosspoint.code.profileEditor
+  crosspoint.catalog -[implementedBy]-> crosspoint.code.library
+  crosspoint.catalogArtwork -[implementedBy]-> crosspoint.code.library
+  crosspoint.manualGame -[implementedBy]-> crosspoint.code.library
+  crosspoint.commandCatalog -[implementedBy]-> crosspoint.code.library
+  crosspoint.ledSetup -[implementedBy]-> crosspoint.code.library
+  crosspoint.assignmentGestures -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.assignmentGestures -[implementedBy]-> crosspoint.code.profileEditor 'Validate an action against the destination field'
+  crosspoint.assignments -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.sharedShift -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.shortcuts -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.macroLibrary -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.scriptWorkspace -[implementedBy]-> crosspoint.code.bindingEditor 'Keep the reviewed source separate from the working folder and saved link'
+  crosspoint.workingFolder -[implementedBy]-> crosspoint.code.bindingEditor 'Stage and watch the selected external draft'
+  crosspoint.externalEditor -[implementedBy]-> crosspoint.code.bindingEditor 'Launch external tools and review before publishing'
+  crosspoint.scriptEditor -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.scriptAccess -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.macros -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.macroTiming -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.macroTrack -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.macroText -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.macroLaunch -[implementedBy]-> crosspoint.code.bindingEditor
+  crosspoint.keyboard -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.gameMode -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.patterns -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.mixer -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.typing -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.commandKeys -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.designs -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.lightingSync -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.visualizer -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.sampler -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.templates -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.animations -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.gameLights -[implementedBy]-> crosspoint.code.lightEditor
+  crosspoint.deviceStatus -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.deviceBrightness -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.storedLighting -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.slotLighting -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.slotDetails -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.slotActivation -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.receivers -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.mouse -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.tester -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.functionRow -[implementedBy]-> crosspoint.code.equipment
+  crosspoint.headphones -[implementedBy]-> crosspoint.code.soundEditor
+  crosspoint.acoustics -[implementedBy]-> crosspoint.code.soundEditor
+  crosspoint.headsetEq -[implementedBy]-> crosspoint.code.soundEditor
+  crosspoint.microphone -[implementedBy]-> crosspoint.code.soundEditor
+  crosspoint.micStream -[implementedBy]-> crosspoint.code.soundEditor
+  crosspoint.micNoise -[implementedBy]-> crosspoint.code.soundEditor
+  crosspoint.headsetPower -[implementedBy]-> crosspoint.code.soundEditor
+  crosspoint.sidetone -[implementedBy]-> crosspoint.code.soundEditor
+  crosspoint.levels -[implementedBy]-> crosspoint.code.soundEditor
+  crosspoint.login -[implementedBy]-> crosspoint.code.storage 'Serialize registration checks and verify each write'
+  crosspoint.settings -[implementedBy]-> crosspoint.code.host 'Resolve normal exit after the editor has saved its settings'
+  crosspoint.login -[implementedBy]-> crosspoint.code.login
+}
+
+views {
+  view crosspoint {
+    #perspective-runtime
+    title 'Crosspoint in Reliquary'
+    include crosspoint.launcher, crosspoint.owner, crosspoint.editor, crosspoint.console, crosspoint.server
+    include crosspoint.code.host, crosspoint.code.gui, crosspoint.code.cli
+    include reliquary.install, reliquary.resident, reliquary.instance, reliquary.activation, reliquary.stdio
+  }
+  view crosspointServices {
+    #perspective-runtime
+    title 'Peripheral functions and implementation owners'
+    include crosspoint.appliedSettings, crosspoint.routing, crosspoint.session, crosspoint.locks, crosspoint.roster, crosspoint.feed, crosspoint.gameSources
+    include crosspoint.output, crosspoint.actions, crosspoint.software, crosspoint.keyboardZone, crosspoint.playback, crosspoint.voiceInput
+    include crosspoint.code.storage, crosspoint.code.profiles, crosspoint.code.inventory, crosspoint.code.controller
+    include crosspoint.code.receipts, crosspoint.code.support, crosspoint.code.catalog, crosspoint.code.snapshot
+    include crosspoint.code.feeds, crosspoint.code.game, crosspoint.code.scheduler, crosspoint.code.portals, crosspoint.code.input, crosspoint.code.hid, crosspoint.code.audio
+  }
+}

@@ -1,0 +1,190 @@
+diff crosspointCore 'Crosspoint implementation boundaries' {
+  description 'Retain the executable split. Separate definitions, configuration, device adapters, integration sources, runtime services and reporting. Every operation has a lifetime, source of truth, executor and recovery path.'
+  remove {
+    crosspoint.code.support -[dependsOn]-> crosspoint.code.profiles 'Project editable fields'
+    crosspoint.code.gui -[dependsOn]-> crosspoint.code.receiver 'Perform direct headset operations'
+    crosspoint.code.controller -[dependsOn]-> crosspoint.code.receiver 'Observe receiver battery'
+    crosspoint.code.controller -[dependsOn]-> crosspoint.code.profiles 'Read current index and compare publication'
+    crosspoint.code.host -[dependsOn]-> crosspoint.code.scheduler 'Publish active profile, approved routes and grants in one batch'
+    crosspoint.code.scheduler -[dependsOn]-> crosspoint.code.profiles 'Resolve referenced commands and macros against approved routing'
+    crosspoint.code.scheduler -[dependsOn]-> crosspoint.code.inventory 'Resolve physical endpoint'
+    crosspoint.code.scheduler -[dependsOn]-> crosspoint.code.scriptBook 'Resolve the authorized mouse program'
+    crosspoint.code.input -[dependsOn]-> crosspoint.code.scriptBook 'Resolve the authorized keyboard program'
+    crosspoint.code.storage -[dependsOn]-> crosspoint.code.scriptBook 'Read, edit and publish script links and access'
+    crosspoint.code.storage -[dependsOn]-> crosspoint.code.launchBook 'Read and save launch targets with rollback'
+    crosspoint.code.input -[dependsOn]-> crosspoint.code.profiles 'Compile references in approved assignment layers'
+    crosspoint.code.cli -[dependsOn]-> crosspoint.code.profiles 'Read, validate and publish changes'
+    crosspoint.code.storage -[dependsOn]-> crosspoint.code.profiles 'Use index and layer helpers'
+    crosspoint.code.storage -[dependsOn]-> crosspoint.code.files 'Publish dependent files and prune retired definitions'
+    crosspoint.code.profiles -[dependsOn]-> crosspoint.code.rules 'Use feature validators and definitions'
+    crosspoint.code.profiles -[dependsOn]-> crosspoint.code.game 'Resolve game options and catalogs'
+    crosspoint.code.feeds -[dependsOn]-> crosspoint.code.game 'Select the registered decoder'
+    crosspoint.code.rules -[dependsOn]-> crosspoint.code.game 'Interpret native game events'
+  }
+  add {
+    extend crosspoint.code {
+      definitions = component 'Operation definitions' {
+        #perspective-implementation #perspective-data
+        description 'Qt Core value types. A registered operation declares an ID, value type, validation, optional panel, data owner, persistence, service requirements and supported transitions. Each feature supplies its own definitions. No discovery, transport or rendering dependencies.'
+        metadata {
+          architectureState 'planned'
+          fields 'Describe stable fields, defaults, units, choices and aliases here. Resolve the device range separately. A valid stored value can be unavailable on this connection. Preserve it and refuse the incompatible application.'
+          types 'Separate observations, device settings, profile settings, definitions shared by a game, session actions and local drafts. A durable preference and a transient service have independent lifetimes.'
+          inputs 'Use manufacturer workflows and verified device or integration reports for defaults and constraints. Keep current serialized names and device keys behind compatible codecs.'
+        }
+      }
+      configuration = component 'Configuration and change planning' {
+        #perspective-implementation #perspective-data
+        description 'Pure resolution of profile membership, variants, locks, Defaults, sparse local changes and referenced definitions. Produce a proposed change and inverse against the same baseline for every writer.'
+        metadata {
+          architectureState 'planned'
+          identity 'Distinguish the edited profile, selected variant, active route, setting owner, device and game. Names are mutable. Preserve a profile identity through a validated rename only. Delete and recreate, import, copy and backup restore cannot convey grants.'
+          edit 'Keep means an explicit value even when equal. Inherit removes only that field or coupled group. A panel lock redirects its fields, leaving hidden values intact. Compare effective dependencies per unit and operation including changed libraries, scripts and commands.'
+          origin 'Explicitly distinguish edits, direct activation requests, permission changes, preview, test, import, undo and external publication. Never infer a grant from a value, field name or import. A default setting alone confers no device access.'
+        }
+      }
+      publication = component 'Committed configuration' {
+        #perspective-implementation #perspective-data
+        description 'Single read and commit contract over existing storage for the editor, automation and resident. Publish immutable revisions, changed dependencies and explicit permission deltas. Preserve headless operation.'
+        metadata {
+          architectureState 'planned'
+          consistency 'Use the existing writer exclusion and compare the reviewed baseline. Stage the required definitions and overrides before committing the index. A reader obtains a consistent set or retries. Preserve the last coherent revision on partial failure. Keep unsaved drafts out of execution.'
+          delivery 'The resident validates source, committed revision and allowed changes. An editor notification names the actual commit and explicit grants. A file event invalidates data. Read only accepted routing and strip disallowed grants before building work. A rename requires proof of continuity. Unrelated saves cannot approve a prior rejected change.'
+          cost 'Read the compact routing index first. Resolve dependent layers lazily on workers. Cache by dependency identity and revision. Coalesce repeated events with no effective change. Never perform file I/O per frame, input event or tooltip request.'
+        }
+      }
+      activation = component 'Session decisions' {
+        #perspective-implementation #perspective-runtime
+        description 'A resident-owned reducer takes committed data, attachment evidence, foreground selection, power state, service availability and explicit requests. Produce a coherent set of changes to effective operations.'
+        metadata {
+          architectureState 'planned'
+          policy 'Select active route and game independently. Resolve eligibility for each unit, function and layer. Account for access, competing hardware owners, session lock and capability loss. Never refresh unrelated services because one source changed.'
+          lifetime 'Distinguish persistent profile choices, device permissions, explicit session services, temporary tests and passive subscriptions. Editor loss ends editor-owned work only. Suspend and lock retire protected inputs. Restart only eligible resumable operations after fresh evidence.'
+          transition 'Invalidate obsolete work first. Release held actions and end conflicting sessions before acquisition. An authorized long lived service may span a profile switch. Recompute its configuration independently of its lifetime. A Stop or revoke remains valid while a replacement is pending.'
+        }
+      }
+      execution = component 'Operation execution and recovery' {
+        #perspective-implementation #perspective-runtime
+        description 'The resident owns command sequencing and restoration. Issue typed requests to adapters and services with immutable resolved inputs. Services never reload routing, permissions or raw profiles.'
+        metadata {
+          architectureState 'planned'
+          scope 'Bind work to session, unit, attachment generation, operation, effective inputs and authorization lifetime. One-shot starts also bind the reviewed target across IPC and asynchronous checks. Reject an expired target even across a switch away and back. Do not copy unrelated revisions into the invalidation key.'
+          concurrency 'Serialize conflicting operations on a shared endpoint, including receiver transactions. Keep independent devices and audio streams progressing. Bound queues and coalesce replaceable work. Check validity before dispatch, after waits and before publishing the result.'
+          recovery 'Cancel queued work immediately. An already issued operation may still complete. Record its physical outcome, reconcile or restore only on the proven unit, and never attribute it to a newer request. Do not repeat an uncertain persistent write. Preserve the recovery record until verified or explicitly unresolved.'
+        }
+      }
+      observations = component 'Observed service state' {
+        #perspective-implementation #perspective-runtime
+        description 'Maintain per-operation desired, pending, confirmed, interrupted and unknown state. Keep device observations independent of profile and service state. Publish compact immutable reports to interested clients.'
+        metadata {
+          architectureState 'planned'
+          evidence 'An acknowledgement, a measured value, an active stream and a sent frame are different evidence. Tag results with operation and attachment, retain their provenance and expire them independently. Reject late delivery from a retired attempt. Never relabel a previous reading with a newly selected profile.'
+          consumers 'Expose identical owner, eligibility and status facts to the tray, editor, diagnostics and explicit status requests. Do not expose endpoint paths or private adapter data. A cold CLI inspects saved data without launching the resident. Commands remain usable without a graphics session.'
+          demand 'Idle mode keeps only required observers. Subscribe on first consumer and retire work after the last. Exclude rendering assets and detailed editor data from the resident. Keep high frequency samples local to their service and publish state changes only.'
+        }
+      }
+      gui -[dependsOn]-> definitions 'Use field semantics and options'
+      inventory -[dependsOn]-> definitions 'Describe observations with stable identifiers'
+      support -[dependsOn]-> definitions 'Check operation shape and limits'
+      game -[dependsOn]-> definitions 'Contribute registered game fields'
+      feeds -[dependsOn]-> catalog 'Map confirmed reports to bounded effect inputs'
+      rules -[dependsOn]-> definitions 'Consume typed values and effect inputs'
+      profiles -[dependsOn]-> definitions 'Use portable field codecs'
+      configuration -[dependsOn]-> definitions 'Apply declared ownership and constraints'
+      configuration -[dependsOn]-> catalog 'Resolve referenced integration definitions'
+      configuration -[dependsOn]-> scriptBook 'Resolve programs, access and controls for the same approved revision'
+      configuration -[dependsOn]-> launchBook 'Resolve shortcut references while retaining dispatch checks'
+      publication -[dependsOn]-> scriptBook 'Publish reviewed scripts with their profile links'
+      publication -[dependsOn]-> launchBook 'Include changed targets in the committed set'
+      storage -[dependsOn]-> publication 'Commit editor changes against saved baseline'
+      cli -[dependsOn]-> publication 'Inspect, preview and commit under existing headless policy'
+      publication -[dependsOn]-> configuration 'Resolve and validate dependencies'
+      publication -[dependsOn]-> profiles 'Read and commit via the existing file formats'
+      controller -[dependsOn]-> publication 'Accept a consistent revision and allowed access changes'
+      controller -[dependsOn]-> activation 'Deliver normalized lifecycle events and committed inputs'
+      activation -[dependsOn]-> configuration 'Resolve active dependencies'
+      activation -[dependsOn]-> support 'Check each operation on this attachment'
+      activation -[dependsOn]-> observations 'Compare desired operations with confirmed state'
+      observations -[dependsOn]-> definitions 'Describe operation evidence'
+      host -[dependsOn]-> execution 'Submit the effective changes and own completion delivery'
+      execution -[dependsOn]-> scheduler 'Order hardware and service work with resolved inputs'
+      execution -[dependsOn]-> receiver 'Serialize headset commands and observations'
+      execution -[dependsOn]-> support 'Check the adapter again before acting'
+      execution -[dependsOn]-> observations 'Publish verified results by operation'
+      host -[dependsOn]-> observations 'Send only changes relevant to each subscriber'
+    }
+  }
+  views {
+    dynamic view crosspointCommit {
+      #perspective-data
+      title 'One configuration contract across writers'
+      crosspoint.code.gui -> crosspoint.code.storage 'Submit changes with their original baseline and explicit intent'
+      crosspoint.code.storage -> crosspoint.code.publication 'Commit a consistent set'
+      crosspoint.code.publication -> crosspoint.code.configuration 'Resolve locks, inheritance, references and recipients'
+      crosspoint.code.publication -> crosspoint.code.profiles 'Validate baseline and publish with existing writer exclusion'
+      crosspoint.code.profiles -> crosspoint.code.files 'Commit definitions and values before the index'
+      crosspoint.code.publication -> crosspoint.code.storage 'Return the committed revision or preserve the failed draft'
+      crosspoint.code.gui -> crosspoint.code.host 'Announce only the committed revision and explicit permission changes'
+      crosspoint.code.host -> crosspoint.code.controller 'Verify the attached editor and revision'
+      crosspoint.code.controller -> crosspoint.code.publication 'Accept a coherent set. Resolve a mismatch again without expanding access'
+      crosspoint.code.cli -> crosspoint.code.publication 'Use the same contract for subsequent headless edits'
+      crosspoint.code.controller -> crosspoint.code.activation 'Compare effective inputs after publication, including deletions and revocations'
+    }
+    dynamic view crosspointRuntime {
+      #perspective-runtime
+      title 'Session decisions and asynchronous execution'
+      crosspoint.code.host -> crosspoint.code.controller 'Start, resume, switch foreground or receive an explicit request'
+      crosspoint.code.controller -> crosspoint.code.activation 'Supply trusted preferences, current session state and attachment evidence'
+      crosspoint.code.activation -> crosspoint.code.configuration 'Resolve each dependency and owner'
+      crosspoint.code.activation -> crosspoint.code.support 'Select available operations independently'
+      crosspoint.code.activation -> crosspoint.code.observations 'Compare current work and previous results'
+      crosspoint.code.activation -> crosspoint.code.host 'Return an immutable set of retirements, updates and acquisitions'
+      crosspoint.code.host -> crosspoint.code.execution 'Close expired work and release conflicting resources first'
+      crosspoint.code.execution -> crosspoint.code.scheduler 'Dispatch current inputs only. Repeat validity checks after asynchronous gates'
+      crosspoint.code.scheduler -> crosspoint.code.execution 'Return the physical outcome with its original request identity'
+      crosspoint.code.execution -> crosspoint.code.observations 'Confirm current work only. Reconcile a late physical change independently'
+      crosspoint.code.host -> crosspoint.code.observations 'Read changed reports for existing consumers'
+    }
+    dynamic view crosspointOperationSupport {
+      #perspective-runtime
+      title 'Add a provider or reuse a family operation'
+      crosspoint.code.inventory -> crosspoint.code.support 'Identify the unit and connection and supply per-operation evidence'
+      crosspoint.code.support -> crosspoint.code.definitions 'Match types, limits and an implemented adapter for each function'
+      crosspoint.code.support -> crosspoint.code.activation 'Pass supported operations and availability independently of product class'
+      crosspoint.code.host -> crosspoint.code.execution 'Authorize a specific request'
+      crosspoint.code.execution -> crosspoint.code.support 'Recheck identity, attachment generation and adapter'
+      crosspoint.code.execution -> crosspoint.code.scheduler 'Run the verified operation on the selected endpoint'
+      crosspoint.code.scheduler -> crosspoint.code.hid 'Use the matching protocol implementation'
+      crosspoint.code.hid -> crosspoint.code.inventory 'Recheck the opened endpoint'
+      crosspoint.code.execution -> crosspoint.code.observations 'Keep passive telemetry separate from control and restore state'
+    }
+    dynamic view crosspointSourceLifecycle {
+      #perspective-runtime
+      title 'Register a game source and retire its effects'
+      crosspoint.code.configuration -> crosspoint.code.catalog 'Resolve source ID, registered options and typed input'
+      crosspoint.code.controller -> crosspoint.code.activation 'Combine committed permission, exact selection and eligible operations'
+      crosspoint.code.host -> crosspoint.code.execution 'Start only required subscriptions'
+      crosspoint.code.scheduler -> crosspoint.code.feeds 'Pass the approved adapter and subscription lifetime'
+      crosspoint.code.feeds -> crosspoint.code.catalog 'Decode for the selected source and discard expired deliveries'
+      crosspoint.code.feeds -> crosspoint.code.scheduler 'Deliver source-specific effects to eligible operations only'
+      crosspoint.code.scheduler -> crosspoint.code.rules 'Combine active base settings, device capabilities and temporary layers'
+      crosspoint.code.controller -> crosspoint.code.activation 'Reevaluate on switch, pause, disconnect, lock or expiry'
+      crosspoint.code.execution -> crosspoint.code.scheduler 'Retire the old source and recompute remaining layers'
+    }
+    dynamic view crosspointServiceLifetime {
+      #perspective-runtime
+      title 'Separate resident, editor, transient actions and long-lived streams'
+      crosspoint.code.host -> crosspoint.code.controller 'Restore eligible subscriptions with no editor'
+      crosspoint.code.host -> crosspoint.code.gui 'Open one disposable editor on demand'
+      crosspoint.code.gui -> crosspoint.code.host 'Start a session service with a reviewed target'
+      crosspoint.code.host -> crosspoint.code.execution 'Check target lifetime again after device or permission waits'
+      crosspoint.code.execution -> crosspoint.code.scheduler 'Start one owned stream, listener or test'
+      crosspoint.code.scheduler -> crosspoint.code.audio 'Keep a verified playback route independent of the editor'
+      crosspoint.code.gui -> crosspoint.code.host 'Editor closes after pending changes settle'
+      crosspoint.code.host -> crosspoint.code.execution 'Cancel editor-owned tests and release unused observers'
+      crosspoint.code.scheduler -> crosspoint.code.input 'On lock or loss release held actions before resuming eligible work'
+      crosspoint.code.scheduler -> crosspoint.code.audio 'On lock end protected voice input. Keep playback independent'
+      crosspoint.code.host -> crosspoint.code.execution 'On quit drain releases and verified restoration before exit'
+    }
+  }
+}

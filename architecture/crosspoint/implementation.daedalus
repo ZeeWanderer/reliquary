@@ -1,0 +1,76 @@
+// The module declarations live in code/. Static dependencies exclude process launches and IPC.
+// Follow crosspointProcesses for process traffic and crosspointAcceptedSettings for runtime order.
+model {
+  extend crosspoint {
+    code = component 'Crosspoint implementation' {
+      #observed #perspective-implementation
+      metadata {
+        architectureState 'observed'
+        constraint ['acyclic dependency']
+        source 'apps/crosspoint/src/CMakeLists.txt'
+        tests 'apps/crosspoint/tests/session.py'
+      }
+    }
+  }
+}
+
+views {
+  view crosspointProcesses of crosspoint.code {
+    #perspective-runtime
+    title 'Crosspoint processes and service lifetimes'
+    include crosspoint.code.host, crosspoint.code.gui, crosspoint.code.cli, crosspoint.code.lua
+    include crosspoint.code.controller, crosspoint.code.storage, crosspoint.code.scheduler, crosspoint.code.input
+  }
+  view crosspointDependencies of crosspoint.code {
+    #perspective-implementation
+    title 'Implementation dependencies'
+    include crosspoint.code.*
+    // Launch and IPC paths are in crosspointProcesses, never a link dependency.
+    exclude crosspoint.code.host -> crosspoint.code.gui, crosspoint.code.gui -> crosspoint.code.host
+    exclude crosspoint.code.host -> crosspoint.code.cli, crosspoint.code.cli -> crosspoint.code.host
+    exclude crosspoint.code.input -> crosspoint.code.lua, crosspoint.code.gui -> crosspoint.code.lua
+  }
+  view crosspointProfileData of crosspoint.code {
+    #perspective-data
+    title 'Configuration readers and writers'
+    include crosspoint.code.storage, crosspoint.code.cli, crosspoint.code.profiles, crosspoint.code.files
+    include crosspoint.code.scriptBook, crosspoint.code.launchBook
+    include crosspoint.code.receipts, crosspoint.code.snapshot, crosspoint.code.catalog
+    include crosspoint.code.controller, crosspoint.code.scheduler, crosspoint.code.input, crosspoint.code.hid, crosspoint.code.audio
+  }
+  dynamic view crosspointAcceptedSettings {
+    #perspective-runtime
+    title 'Editor publication, activation and worker reads'
+    crosspoint.code.gui -> crosspoint.code.storage 'Submit the edit against its baseline'
+    crosspoint.code.storage -> crosspoint.code.profiles 'Commit the dependent data and index'
+    crosspoint.code.storage -> crosspoint.code.receipts 'Identify changes between committed revisions'
+    crosspoint.code.gui -> crosspoint.code.controller 'Notify the resident over the attached editor connection'
+    crosspoint.code.controller -> crosspoint.code.receipts 'Match the revision on a worker. Unrelated edits do not grant access'
+    crosspoint.code.controller -> crosspoint.code.host 'Resolve selection and service access together'
+    crosspoint.code.host -> crosspoint.code.scheduler 'Release pending dispatch after the approved input is installed'
+    crosspoint.code.scheduler -> crosspoint.code.snapshot 'Capture accepted settings. Compare changed panels before reapplying a service'
+    crosspoint.code.snapshot -> crosspoint.code.profiles 'Read the layer set once on demand'
+    crosspoint.code.audio -> crosspoint.code.snapshot 'Use the same settings on receiver recovery'
+    crosspoint.code.audio -> crosspoint.code.scheduler 'Discard a stale profile confirmation. Handle a disconnection independently'
+  }
+  dynamic view crosspointReceiverAccess {
+    #perspective-runtime
+    title 'Concurrent headset operations and passive battery observation'
+    crosspoint.code.gui -> crosspoint.code.inventory 'Match the currently selected attachment and requested service'
+    crosspoint.code.gui -> crosspoint.code.receiver 'Check the selected receiver instance before waiting for an exclusive transaction'
+    crosspoint.code.controller -> crosspoint.code.receiver 'Try a background battery read. Yield immediately to a command'
+    crosspoint.code.receiver -> crosspoint.code.inventory 'Verify the same physical receiver before publishing a reading'
+    crosspoint.code.receiver -> crosspoint.code.gui 'Report a confirmed value, busy state or uncertainty. Never replay an uncertain write'
+    crosspoint.code.audio -> crosspoint.code.receiver 'Keep PipeWire routes under their own verified endpoint lifetime'
+  }
+  view crosspointEditorModules of crosspoint.code {
+    #perspective-implementation
+    title 'Editor modules and headless dependencies'
+    include crosspoint.code.gui, crosspoint.code.shell, crosspoint.code.library, crosspoint.code.storage, crosspoint.code.cli
+    include crosspoint.code.profileEditor, crosspoint.code.bindingEditor, crosspoint.code.equipment
+    include crosspoint.code.navigation, crosspoint.code.scriptBook, crosspoint.code.launchBook
+    include crosspoint.code.lightEditor, crosspoint.code.soundEditor, crosspoint.code.rules
+    include crosspoint.code.profiles, crosspoint.code.inventory, crosspoint.code.receiver, crosspoint.code.login
+    include crosspoint.code.support, crosspoint.code.catalog, crosspoint.code.receipts
+  }
+}

@@ -1,0 +1,413 @@
+// Visible surfaces belong to the running cabinet. The desktop view keeps
+// them collapsed. The named routes below are inspectable in Daedalus.
+model {
+  extend tracker.ui {
+    description 'An enamel cabinet surrounds an oak worktop. The tray on the left selects records. The clipped sheet on the right owns the current edit. See trackerSurfaces and the tracker:materials record in Apollo.'
+    metadata { apollo 'tracker:materials' render 'apps/tracker/docs/catalogue.png' }
+
+    fascia = component 'Cabinet and header' {
+      #perspective-ui #perspective-ux
+      description 'Keep search, Drafts, New card, the menu and the window keys mounted while the contents change. Only the outer rim retracts at full size.'
+      metadata {
+        architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.cabinet']
+        source 'apps/tracker/src/Cabinet.qml' keys 'apps/tracker/src/CabinetKey.qml' window 'apps/tracker/src/WindowKeys.qml'
+        interaction 'pressKey' surface 'Enamel cabinet keys and brass window keys' gesture 'Press and hold a key'
+        guard 'Enabled, raised key' result 'Face, legend and highlight move together until both edges meet the fixed seat. Release inside to activate.'
+        recovery 'Drag off and release to raise the key without activating it. The hit area and focus outline stay fixed.'
+        evidence ['source result apps/tracker/src/WindowKeys.qml#L24-L58@859f2b582efd7037', 'source result apps/tracker/src/CabinetKey.qml#L11-L67@be34f82120eb0cfb', 'test recovery apps/tracker/tests/window.cpp#L271-L294@e6c086b8a3bb9d4e']
+      }
+      close = component 'Close the cabinet' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drafts']
+          interaction 'close' surface 'Window close key and saving notice' gesture 'Close Tracker'
+          guard 'Wait for a locked Git operation to finish'
+          result 'Close once catalogue writes and the latest draft have finished'
+          recovery 'Escape or another edit cancels a pending close. A failed save leaves the window open with the draft intact'
+          evidence ['source guard apps/tracker/src/Main.qml#L158-L191@b1a5f9bbc24beeef', 'test recovery apps/tracker/tests/responsiveness.cpp#L154-L171@9e008d6169fc95f7', 'test result apps/tracker/tests/responsiveness.cpp#L173-L189@0f557b61a6090a96']
+        }
+      }
+      search = component 'Search within the tray' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.tray']
+          interaction 'search' surface 'Recessed search field' gesture 'Ctrl+F or click and type'
+          evidence ['source surface apps/tracker/src/Main.qml#L280-L324@cfe6fea63c6b0c92', 'test recovery apps/tracker/tests/window.cpp#L252-L269@7eb0a32f335402ec', 'test result apps/tracker/tests/responsiveness.cpp#L82-L93@e8e99af56fb0fba9']
+          input 'Title, alias, author, link or ID' result 'Accept text during startup and filter the loaded tray with the current query'
+          recovery 'Clear the field and keep keyboard focus in search'
+        }
+      }
+      drafts = component 'Return to unfinished work' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drafts']
+          interaction 'drafts' surface 'Drafts key' gesture 'Click Drafts'
+          evidence ['source gesture apps/tracker/src/Main.qml#L327-L335@725af7b97cc11b03', 'test recovery apps/tracker/tests/clipboard.cpp#L500-L507@80fc0f386864441d']
+          guard 'Pending work or already viewing drafts' result 'Mark the key and list existing and new working copies'
+          recovery 'Press the same key to restore the previous filters, selection and offset'
+        }
+      }
+      create = component 'Create a card' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drawer']
+          interaction 'create' surface 'New card key or empty tray slip' gesture 'Click New card or press Ctrl+N'
+          evidence ['source result apps/tracker/src/Main.qml#L140-L147@2f1b48d58b1a8e7f', 'test result apps/tracker/tests/clipboard.cpp#L71-L99@5abb4d39412df062']
+          guard 'Drawer idle' result 'Keep previous work and focus the new title in the current media type or Novel'
+          recovery 'Cancel just this card'
+        }
+      }
+    }
+
+    index = component 'Dividers, records and tray' {
+      #perspective-ui #perspective-ux
+      description 'Paper dividers rise out of the filter strip. Records pass behind the dark slot. A brass grip runs on its own rail. Commands below the slot are legends on the cabinet.'
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/Tray.qml' marks 'apps/tracker/src/InkMark.qml' }
+      filter = component 'Narrow the tray' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.tray']
+          interaction 'filter' surface 'Media dividers and status strip' gesture 'Choose media then status'
+          evidence ['source gesture apps/tracker/src/Tray.qml#L266-L281@1e7af815699e5d7b', 'test recovery apps/tracker/tests/clipboard.cpp#L339-L348@f1164f94b1bde06b']
+          result 'Show matching cards and a raised divider' recovery 'Clear filters on the empty paper slip'
+        }
+      }
+      select = component 'Select and resume' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' source 'apps/tracker/src/Tray.qml' constraint ['requireIncoming composition', 'require realization tracker.tray']
+          interaction 'select' surface 'Record' gesture 'Click a row or use Up and Down'
+          result 'Open a chosen working copy or saved card. Restore each tab’s own explicit selection or an empty sheet'
+          recovery 'Return to the pencil mark to resume editing'
+        }
+      }
+      step = component 'Advance or step back' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drawer']
+          interaction 'step' surface 'Circled mark on the record'
+          evidence ['source gesture apps/tracker/src/StepKey.qml#L12-L35@641ffa5c8879d6f7', 'test gesture apps/tracker/tests/clipboard.cpp#L108-L124@677ed832a210b44a', 'test result apps/tracker/tests/scroll.cpp#L154-L169@d29028d5fc921e07', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
+          gesture 'Click to advance or right-click to step back' guard 'Available direction and an unprotected active record'
+          choice 'A tick marks a movie watched' result 'Save the step and keep the row in place in Recent'
+          source 'apps/tracker/src/StepKey.qml'
+        }
+      }
+      sort = component 'Reapply the order' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.tray']
+          interaction 'sort' surface 'Sort label on the filter strip' gesture 'Choose Recent, Title or Type'
+          evidence ['source gesture apps/tracker/src/Tray.qml#L288-L305@53405e3dbe3183a9', 'source recovery apps/tracker/src/PaperMenu.qml#L17-L21@93c1152ac1f76ea2', 'source result apps/tracker/src/catalogue.cpp#L74-L107@857a1b374f39cd3b', 'test result apps/tracker/tests/folders.cpp#L73-L85@7f0f58b1de116c7d']
+          result 'Sort covers alongside cards. Recent uses the latest personal edit among matching members, with title-only matches last. Title uses the cover name. Type groups covers with anime by title'
+          recovery 'Click the sort label again or dismiss with Escape'
+        }
+      }
+      archive = component 'File or restore a record' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drawer']
+          interaction 'archive' surface 'Row menu or clipboard footer' gesture 'Choose Archive or Restore'
+          evidence ['source gesture apps/tracker/src/IndexCard.qml#L324-L344@bc25612ebe9489fd', 'test recovery apps/tracker/tests/clipboard.cpp#L332-L357@307ed06460db436e']
+          guard 'Idle drawer and no draft on the target' result 'Move one card between the active and archived trays'
+          recovery 'Open Archived cards, restore the record and return to the previous tray position'
+        }
+      }
+    }
+
+    sheet = component 'Clipboard and sign-off' {
+      #perspective-ui #perspective-ux
+      description 'A brass spring clip holds the stack. The fields move between red rules. The type, identifier, error and action area remain outside the moving region.'
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/IndexCard.qml' action 'apps/tracker/src/PaperAction.qml' fields 'apps/tracker/src/CardEditor.qml' }
+      write = component 'Write directly on the sheet' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.editor']
+          interaction 'write' surface 'Ruled fields' gesture 'Click a field, a printed alternate title or Edit card'
+          evidence ['source gesture apps/tracker/src/CardEditor.qml#L239-L254@9080964a82d013f1', 'test result apps/tracker/tests/clipboard.cpp#L125-L135@914425f0f3d7a32a', 'source guard apps/tracker/src/CardEditor.qml#L531-L545@c907492166d665eb', 'test gesture apps/tracker/tests/clipboard.cpp#L670-L681@5d7767e15c323fa5']
+          guard 'Writable card' result 'Keep text baselines and reveal the caret'
+          recovery 'Undoing every change releases the working copy'
+          field 'apps/tracker/src/PaperField.qml' multiline 'apps/tracker/src/PaperText.qml'
+        }
+      }
+      progress = component 'Advance or correct a position' {
+        #perspective-ui #perspective-ux
+        description 'Each blue value has its own outlined +1. Keep the two counters together and move the release below them on narrow paper. Keep the writing in place through edits.'
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drawer']
+          interaction 'progress' surface 'Progress and Repeat on the clipboard' gesture 'Click +1, right-click to step back or type a correction and press Enter or leave the field'
+          evidence ['source surface apps/tracker/src/CardEditor.qml#L307-L321@cebea3edf47cab00', 'source gesture apps/tracker/src/CardEditor.qml#L369-L379@a4919368777b00ce', 'test surface apps/tracker/tests/clipboard.cpp#L618-L631@a23d9a5c8f3d5d76', 'test surface apps/tracker/tests/clipboard.cpp#L644-L661@1e8d647591d399eb', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4', 'source guard apps/tracker/src/CardEditor.qml#L20-L28@abe8ce8b4bd93d14', 'source result apps/tracker/src/IndexCard.qml#L124-L135@4e5e0f842bfb1ef1', 'test recovery apps/tracker/tests/clipboard.cpp#L558-L573@7fb50665b45f3ff3']
+          guard 'Saved writable card for stepping. Only position fields changed for quick entry' result 'Save a valid position without submitting other fields'
+          recovery 'Escape cancels. Incomplete input remains editable'
+        }
+      }
+      repeat = component 'Reread or rewatch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drawer']
+          interaction 'repeat' surface 'Repeat beside Progress' gesture 'Choose Repeat, then use the second counter'
+          evidence ['source gesture apps/tracker/src/CardEditor.qml#L360-L367@ace9b72885083ef9', 'test result apps/tracker/tests/clipboard.cpp#L610-L617@e19a3a31385c49e5', 'test recovery apps/tracker/tests/clipboard.cpp#L632-L641@2f9c592fb5312174']
+          guard 'Saved progress on a writable card other than a film' result 'Track a separate position until it catches up'
+          recovery 'Stop removes the repeat position and keeps the main one'
+        }
+      }
+      latest = component 'Check one release' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drawer']
+          interaction 'latest' surface 'Latest and Refresh' gesture 'Click Refresh on the selected sheet'
+          evidence ['source surface apps/tracker/src/CardEditor.qml#L435-L458@de0d4f645f6e46a4', 'test result apps/tracker/tests/clipboard.cpp#L597-L609@82d505e6465d7ba2', 'source result apps/tracker/src/releases.cpp#L21-L46@7e721fc9b0b22cf0']
+          guard 'Saved card with a supported provider and no pending edits'
+          result 'Show the latest known release separately from both editable positions'
+          recovery 'Ask for a missing key or show the provider error. Leave the positions intact'
+        }
+      }
+      status = component 'Change status' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.editor']
+          interaction 'status' surface 'Status stamp' gesture 'Choose a status'
+          evidence ['source result apps/tracker/src/CardEditor.qml#L213-L236@183472acfae130d5', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
+          guard 'Writable card' result 'Apply immediately when reading, or update the working copy when editing'
+        }
+      }
+      links = component 'Visit or copy a destination' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.editor']
+          interaction 'links' surface 'Solid provider seal or outlined site stamp'
+          evidence ['source gesture apps/tracker/src/SiteLinks.qml#L27-L50@f08f705b209dbd63', 'test result apps/tracker/tests/clipboard.cpp#L394-L402@d708e6cc5533acaa', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4']
+          gesture 'Click to visit or right-click to copy' result 'Use the address of the chosen impression'
+          source 'apps/tracker/src/SiteLinks.qml' seals 'apps/tracker/src/ProviderStamp.qml'
+        }
+      }
+      parts = component 'Arrange releases' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.editor']
+          interaction 'parts' surface 'Parts ledger' gesture 'Open Parts from an anime card'
+          evidence ['source surface apps/tracker/src/PartsEditor.qml#L80-L93@97fa962ecada96d7', 'source choice apps/tracker/src/PartsEditor.qml#L182-L197@720267e9f968e6ed', 'source result apps/tracker/src/drawer.cpp#L1277-L1303@3681d48e9bd4d4df', 'test result apps/tracker/tests/clipboard.cpp#L684-L713@bd5dcfd43358e107', 'test recovery apps/tracker/tests/clipboard.cpp#L540-L556@b5c960990a5cb11d']
+          guard 'Saved, writable anime card outside edit mode'
+          choice 'Keep a single position or map it to watched counts'
+          result 'Preview numbered ranges, aired episodes, Progress and Latest before saving'
+          recovery 'Correct an invalid ID, role or length in place. Cancel or park the draft on the card'
+          source 'apps/tracker/src/PartsEditor.qml' check 'apps/tracker/src/PaperCheck.qml'
+        }
+      }
+      save = component 'Save the visible draft' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drawer']
+          interaction 'save' surface 'Double-rule action below the page' gesture 'Click Save or press Ctrl+S'
+          evidence ['source surface apps/tracker/src/PaperAction.qml#L6-L55@cfcf29f0b26c5c6d', 'source result apps/tracker/src/drawer.cpp#L1157-L1168@b69bc0b1399fbfc7', 'test recovery apps/tracker/tests/clipboard.cpp#L218-L222@0fb8aef9d8232c21', 'render surface apps/tracker/docs/catalogue.png@cf03090cafdbddd4', 'test result apps/tracker/tests/responsiveness.cpp#L98-L114@946ae5e2cbb44e47', 'test recovery apps/tracker/tests/responsiveness.cpp#L148-L171@f20edd3c8e56ef00']
+          guard 'An editable draft and an idle drawer'
+          result 'Check the original revision. Retire only the confirmed draft version and preserve any later selection'
+          recovery 'Keep invalid or conflicting edits. Escape cannot discard a submitted draft'
+        }
+      }
+      batch = component 'Save all drafts' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drafts']
+          interaction 'saveAll' surface 'Drafts strip or catalogue menu' gesture 'Save all or Ctrl+Shift+S'
+          evidence ['source result apps/tracker/src/drawer.cpp#L1170-L1229@261f9253db87e380', 'test recovery apps/tracker/tests/clipboard.cpp#L576-L595@86e986c2c0d1dfa5']
+          result 'Validate all drafts independently, including filtered entries'
+          recovery 'List failures in a report and retain the affected drafts'
+        }
+      }
+    }
+
+    slips = component 'Menus and modal sheets' {
+      #perspective-ui #perspective-ux
+      description 'A menu opens beside its trigger and a modal sheet blocks the cabinet. The paper edge can cast a shadow. Its printed commands stay flush.'
+      metadata {
+        architectureState 'observed'
+        menu 'apps/tracker/src/PaperMenu.qml' item 'apps/tracker/src/PaperItem.qml' dialog 'apps/tracker/src/PaperDialog.qml' hint 'apps/tracker/src/CardHint.qml' }
+      choices = component 'Open and dismiss a menu' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.cabinet']
+          interaction 'menu' surface 'Dropdown trigger or row menu'
+          evidence ['source recovery apps/tracker/src/PaperMenu.qml#L19-L28@bc96d65c4e8cb3de', 'test recovery apps/tracker/tests/clipboard.cpp#L211-L219@c56af80cbd03abc5']
+          gesture 'Press a trigger or right-click the record outside the step mark'
+          result 'Show choices for that target' recovery 'The same trigger closes a dropdown. Escape dismisses the innermost popup first'
+        }
+      }
+      compare = component 'Review differences' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.account']
+          interaction 'compare' surface 'Compare AniList sheet' gesture 'Read lists or choose an export'
+          evidence ['source guard apps/tracker/src/Compare.qml#L189-L212@244042ca3b1dd226', 'source result apps/tracker/src/Compare.qml#L174-L183@f9bbae26213c1ee4', 'test result apps/tracker/tests/tabs.cpp#L171-L174@798f26e0c792826b', 'test result apps/tracker/tests/tabs.cpp#L189-L216@d30634e74c2bd2d8']
+          guard 'Linked media, live cabinet' result 'Review each suggestion using the same season numbering as the local position'
+          recovery 'Cancel the request or leave an uncertain match untouched'
+          source 'apps/tracker/src/Compare.qml'
+        }
+      }
+      catalogue = component 'Manage the catalogue' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.git']
+          interaction 'catalogue' surface 'Catalogue and Git sheet' gesture 'Choose Catalogue and Git from the menu'
+          evidence ['source result apps/tracker/src/GitSheet.qml#L40-L61@02b6f65c787781db', 'test result apps/tracker/tests/git.cpp#L233-L264@3ef5d5890a2fb12f']
+          choice 'Open, create, clone, initialize, commit or push' guard 'Live cabinet, drawer idle'
+          result 'Inspect locally before choosing any remote operation'
+          recovery 'Back leaves an unsubmitted form. The sheet stays open while an operation runs'
+          source 'apps/tracker/src/GitSheet.qml'
+        }
+      }
+      settings = component 'Settings window' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.settings']
+          interaction 'settings' surface 'Separate cabinet with Appearance, Startup and Providers dividers' gesture 'Settings, Ctrl+, or a missing-key prompt'
+          evidence ['source surface apps/tracker/src/Preferences.qml#L74-L101@e25b205dabf60d06', 'source gesture apps/tracker/src/Main.qml#L240-L240@cc7e5fea8b2283b9', 'source gesture apps/tracker/src/Main.qml#L381-L381@ccb99fabe0065664', 'source result apps/tracker/src/Preferences.qml#L101-L125@cf614eea73413968', 'test recovery apps/tracker/tests/folders.cpp#L245-L258@30ef3602afaf8a04', 'test result apps/tracker/tests/responsiveness.cpp#L134-L146@f3e59211916b57ab']
+          result 'Raise the open draft or load the latest request into Appearance. A missing-key prompt focuses Providers when ready. Save local defaults before the separate provider key'
+          recovery 'Cancel or skip series during a batch refresh. A failed key write leaves confirmed settings intact'
+          source 'apps/tracker/src/Preferences.qml'
+        }
+      }
+      refresh = component 'Check matching records' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization tracker.drawer']
+          interaction 'refresh' surface 'Refresh results confirmation sheet' gesture 'Confirm the current scope'
+          evidence ['source guard apps/tracker/src/drawer.cpp#L1334-L1359@50142d1198211a6f', 'test result apps/tracker/tests/refresh.cpp#L187-L195@fdb8a51c6f90d2b6', 'test result apps/tracker/tests/refresh.cpp#L197-L214@e469d4f7a59574fe']
+          guard 'Live catalogue and matching cards' result 'Refresh linked cards and skip unfinished edits'
+          recovery 'Stop outstanding requests and review completed updates and failures in the report'
+        }
+      }
+    }
+
+    edges = component 'Scroll boundaries' {
+      #perspective-ui #perspective-ux
+      description 'The tray lip, red clipboard rules and ledger lines coincide with the clipping planes. A narrow shadow indicates more content on that side.'
+      metadata {
+        architectureState 'observed'
+        source 'apps/tracker/src/ScrollPane.qml' tests 'apps/tracker/tests/scroll.cpp' }
+      brass = component 'Scroll the tray' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization reliquary.motion']
+          interaction 'scrollTray' surface 'Dark card slot and brass grip' gesture 'Wheel, touchpad, drag or click the rail'
+          evidence ['source surface apps/tracker/src/ScrollPane.qml#L26-L60@11b0ada81062cc58', 'test result apps/tracker/tests/scroll.cpp#L129-L151@6fb4b5f7a32afc59']
+          result 'Move the records only. The rail stays mounted even when its grip is hidden'
+        }
+      }
+      tab = component 'Scroll paper' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed' constraint ['requireIncoming composition', 'require realization reliquary.motion']
+          interaction 'scrollPaper' surface 'Clipboard, Parts, comparison or report'
+          evidence ['source surface apps/tracker/src/IndexCard.qml#L287-L313@5fb888b492a61405', 'test result apps/tracker/tests/scroll.cpp#L186-L224@58cd6f90d9a96153', 'test result apps/tracker/tests/scroll.cpp#L251-L264@c0c5182f38dcc6f1']
+          gesture 'Wheel, touchpad or drag the folded tab including its exposed lip'
+          result 'Move only the selected writing area. Hide the tab without changing text width when everything fits'
+        }
+      }
+    }
+  }
+  tracker.ui.fascia.close -[communicatesWith]-> tracker.drafts 'Wait for local changes'
+  tracker.ui.fascia.search -[transitionsTo]-> tracker.ui.index.filter 'Narrow the current collection'
+  tracker.ui.fascia.drafts -[transitionsTo]-> tracker.ui.index.select 'Choose an unfinished card'
+  tracker.ui.fascia.create -[transitionsTo]-> tracker.ui.sheet.write 'Start a fresh sheet'
+  tracker.ui.index.select -[transitionsTo]-> tracker.ui.sheet.write 'Resume or edit'
+  tracker.ui.index.step -[communicatesWith]-> tracker.drawer 'Save a single step'
+  tracker.ui.index.sort -[transitionsTo]-> tracker.ui.slips.choices 'Choose an order'
+  tracker.ui.index.archive -[communicatesWith]-> tracker.drawer 'Archive or restore'
+  tracker.ui.sheet.parts -[transitionsTo]-> tracker.ui.sheet.save 'Save the mapping'
+  tracker.ui.sheet.write -[transitionsTo]-> tracker.ui.sheet.save 'Validate the current sheet'
+  tracker.ui.sheet.status -[transitionsTo]-> tracker.ui.slips.choices 'Choose a state'
+  tracker.ui.sheet.links -[transitionsTo]-> tracker.ui.slips.choices 'Open or copy'
+  tracker.ui.sheet.batch -[communicatesWith]-> tracker.drafts 'Keep unresolved drafts'
+  tracker.ui.sheet.save -[communicatesWith]-> tracker.drawer 'Check revision and persist'
+  tracker.ui.sheet.progress -[communicatesWith]-> tracker.drawer 'Apply a valid position'
+  tracker.ui.sheet.repeat -[communicatesWith]-> tracker.drawer 'Start or stop a second position'
+  tracker.ui.sheet.latest -[communicatesWith]-> tracker.drawer 'Check the selected card'
+  tracker.ui.slips.compare -[communicatesWith]-> tracker.account 'Read and review'
+  tracker.ui.slips.catalogue -[communicatesWith]-> tracker.git 'Inspect and submit'
+  tracker.ui.slips.settings -[communicatesWith]-> tracker.settings 'Manage local preferences and credentials'
+  tracker.ui.slips.refresh -[transitionsTo]-> tracker.ui.slips.settings 'Ask for a missing key'
+  tracker.ui.slips.refresh -[communicatesWith]-> tracker.drawer 'Refresh visible records'
+  tracker.ui.index -[transitionsTo]-> tracker.ui.edges.brass 'Expose a fixed rail'
+  tracker.ui.sheet -[transitionsTo]-> tracker.ui.edges.tab 'Keep the footer in place'
+  tracker.ui.slips -[transitionsTo]-> tracker.ui.edges.tab 'Scroll only results or report text'
+  tracker.ui.edges -[communicatesWith]-> reliquary.motion 'Route input to the matching view'
+
+  tracker.cabinet -[contains]-> tracker.ui.fascia 'Offer Cabinet and header'
+  tracker.ui.fascia -[implementedBy]-> tracker.cabinet 'Handle Cabinet and header'
+  tracker.cabinet -[contains]-> tracker.ui.fascia.close 'Offer Close the cabinet'
+  tracker.ui.fascia.close -[implementedBy]-> tracker.drafts 'Handle Close the cabinet'
+  tracker.cabinet -[contains]-> tracker.ui.fascia.search 'Offer Search within the tray'
+  tracker.ui.fascia.search -[implementedBy]-> tracker.tray 'Handle Search within the tray'
+  tracker.cabinet -[contains]-> tracker.ui.fascia.drafts 'Offer Return to unfinished work'
+  tracker.ui.fascia.drafts -[implementedBy]-> tracker.drafts 'Handle Return to unfinished work'
+  tracker.cabinet -[contains]-> tracker.ui.fascia.create 'Offer Create a card'
+  tracker.ui.fascia.create -[implementedBy]-> tracker.drawer 'Handle Create a card'
+  tracker.tray -[contains]-> tracker.ui.index.filter 'Offer Narrow the tray'
+  tracker.ui.index.filter -[implementedBy]-> tracker.tray 'Handle Narrow the tray'
+  tracker.tray -[contains]-> tracker.ui.index.select 'Offer Select and resume'
+  tracker.ui.index.select -[implementedBy]-> tracker.tray 'Handle Select and resume'
+  tracker.tray -[contains]-> tracker.ui.index.step 'Offer Advance or step back'
+  tracker.ui.index.step -[implementedBy]-> tracker.drawer 'Handle Advance or step back'
+  tracker.tray -[contains]-> tracker.ui.index.sort 'Offer Reapply the order'
+  tracker.ui.index.sort -[implementedBy]-> tracker.tray 'Handle Reapply the order'
+  tracker.tray -[contains]-> tracker.ui.index.archive 'Offer File or restore a record'
+  tracker.ui.index.archive -[implementedBy]-> tracker.drawer 'Handle File or restore a record'
+  tracker.clipboard -[contains]-> tracker.ui.sheet.write 'Offer Write directly on the sheet'
+  tracker.ui.sheet.write -[implementedBy]-> tracker.editor 'Handle Write directly on the sheet'
+  tracker.clipboard -[contains]-> tracker.ui.sheet.progress 'Offer Advance or correct a position'
+  tracker.ui.sheet.progress -[implementedBy]-> tracker.drawer 'Handle Advance or correct a position'
+  tracker.clipboard -[contains]-> tracker.ui.sheet.repeat 'Offer Reread or rewatch'
+  tracker.ui.sheet.repeat -[implementedBy]-> tracker.drawer 'Handle Reread or rewatch'
+  tracker.clipboard -[contains]-> tracker.ui.sheet.latest 'Offer Check one release'
+  tracker.ui.sheet.latest -[implementedBy]-> tracker.drawer 'Handle Check one release'
+  tracker.clipboard -[contains]-> tracker.ui.sheet.status 'Offer Change status'
+  tracker.ui.sheet.status -[implementedBy]-> tracker.editor 'Handle Change status'
+  tracker.clipboard -[contains]-> tracker.ui.sheet.links 'Offer Visit or copy a destination'
+  tracker.ui.sheet.links -[implementedBy]-> tracker.editor 'Handle Visit or copy a destination'
+  tracker.clipboard -[contains]-> tracker.ui.sheet.parts 'Offer Arrange releases'
+  tracker.ui.sheet.parts -[implementedBy]-> tracker.editor 'Handle Arrange releases'
+  tracker.clipboard -[contains]-> tracker.ui.sheet.save 'Offer Save the visible draft'
+  tracker.ui.sheet.save -[implementedBy]-> tracker.drawer 'Handle Save the visible draft'
+  tracker.clipboard -[contains]-> tracker.ui.sheet.batch 'Offer Save all drafts'
+  tracker.ui.sheet.batch -[implementedBy]-> tracker.drafts 'Handle Save all drafts'
+  tracker.cabinet -[contains]-> tracker.ui.slips.choices 'Offer Open and dismiss a menu'
+  tracker.ui.slips.choices -[implementedBy]-> tracker.cabinet 'Handle Open and dismiss a menu'
+  tracker.cabinet -[contains]-> tracker.ui.slips.compare 'Offer Review differences'
+  tracker.ui.slips.compare -[implementedBy]-> tracker.account 'Handle Review differences'
+  tracker.cabinet -[contains]-> tracker.ui.slips.catalogue 'Offer Manage the catalogue'
+  tracker.ui.slips.catalogue -[implementedBy]-> tracker.git 'Handle Manage the catalogue'
+  tracker.cabinet -[contains]-> tracker.ui.slips.settings 'Offer Settings window'
+  tracker.ui.slips.settings -[implementedBy]-> tracker.settings 'Handle Settings window'
+  tracker.cabinet -[contains]-> tracker.ui.slips.refresh 'Offer Check matching records'
+  tracker.ui.slips.refresh -[implementedBy]-> tracker.drawer 'Handle Check matching records'
+  tracker.cabinet -[contains]-> tracker.ui.edges.brass 'Offer Scroll the tray'
+  tracker.ui.edges.brass -[implementedBy]-> reliquary.motion 'Handle Scroll the tray'
+  tracker.cabinet -[contains]-> tracker.ui.edges.tab 'Offer Scroll paper'
+  tracker.ui.edges.tab -[implementedBy]-> reliquary.motion 'Handle Scroll paper'
+}
+
+views {
+  view trackerSurfaces of tracker.ui {
+    #perspective-ui #perspective-ux
+    title 'Tracker • Cabinet, paper and moving regions'
+    description 'Start at the header. Follow the left tray to the right sheet, then inspect its menus and scroll boundaries. See tracker:materials in Apollo.'
+    include tracker.ui.*
+    autoLayout LeftRight
+  }
+  view trackerEntryPoints of tracker.ui {
+    #perspective-ui #perspective-ux
+    title 'Tracker • Search, select and edit'
+    include tracker.ui.fascia.*, tracker.ui.index.*, tracker.ui.sheet.*, tracker.ui.slips.choices, tracker.drawer, tracker.drafts
+    autoLayout LeftRight
+  }
+  view trackerSheets of tracker.ui {
+    #perspective-ui #perspective-ux
+    title 'Tracker • Menus, settings and modal sheets'
+    include tracker.ui.slips.*, tracker.ui.slips.settings.samples, tracker.finish, tracker.ui.index, tracker.ui.sheet, tracker.ui.edges.*, tracker.account, tracker.git, tracker.settings, reliquary.motion
+    autoLayout LeftRight
+  }
+}

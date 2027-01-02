@@ -1,0 +1,164 @@
+model {
+  extend crosspoint.code {
+    controller = component 'crosspoint_session' {
+      #perspective-implementation #perspective-runtime #perspective-data
+      description 'Session state, application matching, D-Bus actions, access, notifications, suspend and device wake. An output batch publishes the approved routing and grants together.'
+      metadata {
+        source 'apps/crosspoint/src/controller.cpp'
+        symbol ['fn Controller::startTracking', 'fn Controller::Foreground', 'fn Controller::applyRouting', 'fn Controller::PreviewAnimation',
+                'fn Controller::Perform', 'fn Controller::observeMice',
+                'apps/crosspoint/src/standby.cpp#fn Controller::configurePower',
+                'apps/crosspoint/src/standby.cpp#fn Controller::PowerStatus',
+                'apps/crosspoint/src/power.cpp#fn crosspoint::PowerPlan::read',
+                'apps/crosspoint/src/power.cpp#fn crosspoint::PowerPlan::store',
+                'fn Controller::active', 'fn Controller::gameLink', 'fn Controller::stopTracking', 'fn Controller::revealInterruptedEditor',
+                'apps/crosspoint/src/tray.cpp#fn crosspoint::TraySummary::update',
+                'apps/crosspoint/src/tray.cpp#fn crosspoint::TraySummary::State::render']
+        observation 'KWin watches the active window and, only during inspection, its last eligible predecessor. A background identity change can invalidate a held match but cannot select another application. No window handles enter the resident. The resident owns profile matching and the independent pin.'
+        wake 'apps/crosspoint/src/standby.cpp'
+        mouseReview 'Observe the current measured DPI sessions and project a review revision for each available mouse to the editor. Check it again at receipt with the approved DPI route and unlocked subscription. Keep the grant independent after successful acceptance. Cancel drops the temporary watch. Stop remains independent of review.'
+        alerts 'apps/crosspoint/src/notifications.cpp'
+        controllerHeader 'apps/crosspoint/src/controller.h'
+        idleSource 'apps/crosspoint/src/idle.cpp'
+        idleModule 'apps/crosspoint/src/idle.cppm'
+        powerSource 'apps/crosspoint/src/power.cpp'
+        powerModule 'apps/crosspoint/src/power.cppm'
+        powerPolicy 'The resident, editor and headless tools share PowerPlan. Expand sparse settings on read. Do not run invalid plans. Only keyboards with lighting access can enter a power stage.'
+        batteryReport 'Read the same observed charge as the tray for power_status even when power automation is disabled. Omit unknown or suspended readings. This query never starts polling or takes over a device.'
+        traySource 'apps/crosspoint/src/tray.cpp'
+        trayModule 'apps/crosspoint/src/tray.cppm'
+        matchhandoffSource 'apps/crosspoint/src/matchhandoff.cpp'
+      }
+    }
+    portals = component 'crosspoint_portals' {
+      #perspective-implementation #perspective-runtime
+      description 'A static library of portal clients linked into separate processes. Every request owns its own grant, cancellation path and pipe. The tray and editor never exchange captured pixels.'
+      metadata {
+        source 'apps/crosspoint/src/portal.cpp'
+        portalModule 'apps/crosspoint/src/portal.cppm'
+        portalHeader 'apps/crosspoint/src/portal.h'
+        screencastSource 'apps/crosspoint/src/screencast.cpp'
+        screencastModule 'apps/crosspoint/src/screencast.cppm'
+        textoutputSource 'apps/crosspoint/src/textoutput.cpp'
+        textoutputModule 'apps/crosspoint/src/textoutput.cppm'
+        symbol ['apps/crosspoint/src/screencast.cpp#fn crosspoint::ScreenCast::Impl::Session::launch']
+        capture 'Lighting delivers a bounded 64 by 36 RGB stream. Reference mode accepts one bounded PNG, tears down its session before delivery and discards incomplete frames. Every monitor needs a fresh nonpersistent choice.'
+      }
+    }
+    scheduler = component 'crosspoint_output' {
+      #perspective-implementation #perspective-runtime
+      description 'Output::Impl owns an execution queue, HID sessions, animation, monitor, game feed and service lifetimes. Some attached services have their own event loops.'
+      metadata {
+        source 'apps/crosspoint/src/output.cpp'
+        symbol ['fn crosspoint::Output::state', 'fn crosspoint::Output::previewAnimation',
+                'fn crosspoint::Output::Impl::syncPreview', 'fn crosspoint::Output::Impl::syncMedia',
+                'fn crosspoint::Output::editorState', 'fn crosspoint::Output::Impl::listenSwitch',
+                'fn crosspoint::GameModeQueue::drain', 'fn crosspoint::Output::Impl::functionRow']
+        hostObservation 'Game Mode and Fn use separate KeyboardListener queues with the same descriptor and notifier lifetime rules. FunctionJob checks the revision, target and pending notifications before changing host state. A matching change retires the reading before the next GET. A stale request returns a visible error. Assignment ownership still belongs to ActionRoutes.'
+        switchObservation 'The requested keyboard owns the lock watch. A cancellable read can attach a notifier while the screen is unlocked. Drain one bounded queue on activation. Coalesce only matching notifications and expire the reading on loss or saturation. Never publish an older switch sample from a concurrent map write. Ending observation preserves the separate write queue and its error state.'
+        playbackAccess 'Intersect device grants with the applied profile and visible unpainted bars. One passive monitor follows the current sink. Begin and end activity on sample delivery and expiry. Only editor state publishes applied field names. Never forward playback samples to the UI.'
+        temporaryLighting 'Only a confirmed keyboard with authorized lighting, a live editor and an unlocked screen may receive a preview. Compile on the output worker and sample at dispatch. Hold one pending frame per device. Keep the normal Effects object and its clock. The first successful frame response identifies the run in editorState. Invalidate on device, access or lighting ownership changes.'
+        interface 'apps/crosspoint/src/output.cppm'
+        monitorSource 'apps/crosspoint/src/monitor.cpp'
+        monitorModule 'apps/crosspoint/src/monitor.cppm'
+        radio_pModule 'apps/crosspoint/src/radio_p.cppm'
+        press_pModule 'apps/crosspoint/src/press_p.cppm'
+      }
+    }
+    game = component 'crosspoint_game' {
+      #perspective-implementation
+      description 'Static native game registry. Owns descriptors, subscriptions, settings and typed game state decoders.'
+      metadata {
+        interface 'apps/crosspoint/src/gamestate.cppm'
+        source 'apps/crosspoint/src/gamestate.cpp'
+        counterstrikeSource 'apps/crosspoint/src/counterstrike.cpp'
+        counterstrikeModule 'apps/crosspoint/src/counterstrike.cppm'
+        cs_integrationSource 'apps/crosspoint/src/cs_integration.cpp'
+        dotaSource 'apps/crosspoint/src/dota.cpp'
+        dotaModule 'apps/crosspoint/src/dota.cppm'
+        dota_commandsSource 'apps/crosspoint/src/dota_commands.cpp'
+        dota_integrationSource 'apps/crosspoint/src/dota_integration.cpp'
+      }
+    }
+    catalog = component 'Integration definitions and decoders' {
+      #perspective-implementation #perspective-data
+      description 'A source owns its application key, typed options, subscription format, decoder, timing and mapping to supported effects. A compatible source reuses the existing transport and report type.'
+      metadata {
+        source 'apps/crosspoint/src/gamestate.cpp'
+        access 'Catalog::gameAccess and NativeLink qualify permissions and registration by application key. The editor, command inspection and controller consume the same validation.'
+        lifecycle 'Separate registration validity, enablement, selection, connection, recent data and delivery. Qualify labels and status by source ID. A corrupt registration remains removable. Revoke access before removing unchanged owned installation data.'
+        transport 'A transport owns subscriptions, connection, validation, rate limits, expiry and teardown. Preserve source identity through fallback, simultaneous sources and reconnect. External payloads never choose an adapter, a device or an access scope.'
+        output 'Emit bounded semantic effect inputs. The output service composes the active base and temporary layers for each supported device. Clear just the expiring layer. Registration never starts hardware or silently grants access.'
+      }
+    }
+    feeds = component 'Game transports' {
+      #perspective-implementation #perspective-runtime
+      metadata {
+        source 'apps/crosspoint/src/feed.cpp'
+        native 'apps/crosspoint/src/gsi.cpp'
+        sdk 'apps/crosspoint/src/ledserver.cpp'
+        feedModule 'apps/crosspoint/src/feed.cppm'
+        ledwireSource 'apps/crosspoint/src/ledwire.cpp'
+        ledwireModule 'apps/crosspoint/src/ledwire.cppm'
+      }
+    }
+    rules = component 'Effects, bindings and audio settings' {
+      #perspective-implementation
+      description 'Crosspoint effects, assignments, acoustics and voice modules. Rendering and settings validation share dependencies.'
+      metadata {
+        source 'apps/crosspoint/src/effects.cpp'
+        symbol ['fn crosspoint::lightingTime',
+                'apps/crosspoint/src/animationpreview.cpp#fn crosspoint::AnimationPreview::compile',
+                'apps/crosspoint/src/animationpreview.cpp#fn crosspoint::AnimationPreview::install',
+                'apps/crosspoint/src/animationpreview.cpp#fn crosspoint::AnimationPreview::sample']
+        draftSource 'apps/crosspoint/src/animationpreview.cpp'
+        draftInterface 'apps/crosspoint/src/animationpreview.cppm'
+        draft 'A single transient package carries the frame pattern, fixed colors, selected index and start time on the monotonic clock. A change in output eligibility invalidates the offer. A separate run ID distinguishes repeated plays. Discard late preparations, replies and stops. No per-frame bus traffic or stored draft.'
+        timing 'Keep the ranges in the effects module. Check profile edits, restores and device encoding there. The editor reads the same ranges through Desk.'
+        bindings 'apps/crosspoint/src/assignments.cpp'
+        audio 'apps/crosspoint/src/acoustics.cpp'
+        voice 'apps/crosspoint/src/voicesettings.cpp'
+        acousticsModule 'apps/crosspoint/src/acoustics.cppm'
+        ambience_pModule 'apps/crosspoint/src/ambience_p.cppm'
+        animationsSource 'apps/crosspoint/src/animations.cpp'
+        animationsModule 'apps/crosspoint/src/animations.cppm'
+        assignmentsModule 'apps/crosspoint/src/assignments.cppm'
+        effectsModule 'apps/crosspoint/src/effects.cppm'
+        fourierModule 'apps/crosspoint/src/fourier.cppm'
+        keyframesSource 'apps/crosspoint/src/keyframes.cpp'
+        mousebuttonsModule 'apps/crosspoint/src/mousebuttons.cppm'
+        pitch_pModule 'apps/crosspoint/src/pitch_p.cppm'
+        spectrumSource 'apps/crosspoint/src/spectrum.cpp'
+        typingModule 'apps/crosspoint/src/typing.cppm'
+        visualizerSource 'apps/crosspoint/src/visualizer.cpp'
+        barRendering 'Compile the physical key layout before deciding which frequency bands and colors can reach a lamp. Preserve running levels and automatic gain across edits to the palette. The editor uses a synthetic spectrum independently of the playback monitor.'
+        voiceSource 'apps/crosspoint/src/voice.cpp'
+        voiceModule 'apps/crosspoint/src/voice.cppm'
+        voicegateModule 'apps/crosspoint/src/voicegate.cppm'
+        samplerSource 'apps/crosspoint/src/sampler.cpp'
+        gamemodeSource 'apps/crosspoint/src/gamemode.cpp'
+        fnrowSource 'apps/crosspoint/src/fnrow.cpp'
+      }
+    }
+
+    controller -[dependsOn]-> profiles 'Read current index and compare publication'
+    controller -[dependsOn]-> inventory 'Observe presence and charge'
+    controller -[dependsOn]-> receiver 'Observe receiver battery'
+    controller -[dependsOn]-> catalog 'Validate registration and intersect current access'
+    controller -[dependsOn]-> receipts 'Compare the observed revision with the editor notification'
+    scheduler -[dependsOn]-> portals 'Capture live colors with a dedicated portal session'
+    input -[dependsOn]-> portals 'Deliver text with the keyboard portal'
+    scheduler -[dependsOn]-> snapshot 'Capture once per accepted update'
+    scheduler -[dependsOn]-> profiles 'Resolve referenced commands and macros against approved routing'
+    scheduler -[dependsOn]-> inventory 'Resolve physical endpoint'
+    scheduler -[dependsOn]-> rules 'Compose lighting and actions'
+    scheduler -[dependsOn]-> hid 'Schedule physical operations'
+    scheduler -[dependsOn]-> input 'Drive assignments and scripts'
+    scheduler -[dependsOn]-> feeds 'Subscribe and expire effects'
+    scheduler -[dependsOn]-> audio 'Manage playback and voice'
+    scheduler -[dependsOn]-> scriptBook 'Resolve the authorized mouse program'
+    catalog -[dependsOn]-> game 'Select the registered adapter'
+    feeds -[dependsOn]-> game 'Select the registered decoder'
+    rules -[dependsOn]-> game 'Interpret native game events'
+  }
+}

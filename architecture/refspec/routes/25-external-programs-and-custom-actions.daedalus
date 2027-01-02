@@ -1,0 +1,539 @@
+model {
+  extend sourcegitRoutes {
+    g25 = component '25 · External programs and custom actions' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      folder = component 'Open file manager' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'folder'
+          surface 'External menu'
+          gesture 'Click'
+          result 'Open project folder'
+          review 'Verified'
+          finding 'The desktop file handler receives the active working directory through Open externally.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L37'
+        }
+      }
+      folderKey = component 'Open file manager' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'folderKey'
+          surface 'Window'
+          gesture 'Ctrl+E'
+          result 'Open project folder'
+          review 'Verified'
+          finding 'A URL handler captures the active folder.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L288'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      terminal = component 'Open terminal' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'terminal'
+          surface 'External menu'
+          gesture 'Click'
+          result 'Start in project directory'
+          review 'Verified'
+          finding 'The Open terminal menu command launches in the active project with the configured quoted argument.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L47'
+        }
+      }
+      terminalKey = component 'Open terminal' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'terminalKey'
+          surface 'Window'
+          gesture 'Ctrl+grave'
+          result 'Start in project directory'
+          review 'Verified'
+          finding 'The terminal receives a quoted argument and the active worktree as its directory.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Launcher.axaml.cs#L172'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      openEditor = component 'Choose editor' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'openEditor'
+          surface 'External menu'
+          gesture 'Click'
+          result 'Open project once'
+          review 'Verified'
+          finding 'The desktop icon resolves from a local fixture and the selected editor receives exactly the project path.'
+          choice 'Named editors with application icons'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L69'
+        }
+      }
+      editorModes = component 'Editor-specific launch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'editorModes'
+          surface 'Editor submenu'
+          gesture 'Click'
+          result 'Choose project or folder'
+          review 'Verified'
+          finding 'Invoke a recording editor on a working file with a new-window flag and its absolute path.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L94'
+          inspected 'apps/refspec/src/CommandBar.qml'
+        }
+      }
+      visit = component 'Visit remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'visit'
+          surface 'External menu'
+          gesture 'Click'
+          result 'Offer repository destination'
+          review 'Verified'
+          finding 'The named HTTPS project reaches the desktop handler. User information and query strings exclude other projects.'
+          input 'HTTPS and supported SSH'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml.cs#L138'
+          guard 'Remote has a known browser destination'
+        }
+      }
+      visitSSH = component 'Visit SSH remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'visitSSH'
+          surface 'External menu'
+          gesture 'Click'
+          result 'Offer web URL for SCP-style SSH remotes'
+          review 'Verified'
+          finding 'Check a known SSH host, changed remote and explicit HTTPS base for a private alias. Never guess an alias destination.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Models/Remote.cs#L81'
+          inspected 'apps/refspec/src/work.cpp'
+        }
+      }
+      visitMenu = component 'Visit from remote node' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'visitMenu'
+          surface 'Remote menu'
+          gesture 'Click'
+          result 'Open selected remote in browser'
+          review 'Verified'
+          finding 'The context action opened the SSH project for the pointed remote in the desktop handler.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L1141'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      authorAction = component 'Custom actions' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'authorAction'
+          surface 'Action picker'
+          gesture 'Click'
+          result 'Start an action'
+          review 'Verified'
+          finding 'Review distinct public and private commands. The recorder sees literal input as one argument and the expected working directory.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L115'
+        }
+      }
+      scopedAction = component 'Contextual actions' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'scopedAction'
+          surface 'Object menu'
+          gesture 'Click'
+          result 'Bind command to target'
+          review 'Verified'
+          finding 'Run actions on a pointed commit, tag, branch, remote and file. Moving the branch rejects the reviewed command.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/ViewModels/Repository.cs#L1216'
+          inspected 'apps/refspec/src/Actions.js'
+        }
+      }
+      listKeys = component 'Inspect SSH keys' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'listKeys'
+          surface 'SSH helper'
+          gesture 'Select key'
+          result 'Show public key and fingerprint'
+          review 'Verified'
+          finding 'Refresh and select a second public file. Check the fingerprint and public text independently.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SSHKeyHelper.axaml#L132'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      newKey = component 'Create key' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'newKey'
+          surface 'SSH helper'
+          gesture 'Click'
+          result 'Start key generation'
+          review 'Deferred'
+          finding 'Decide system manager handoff separately from public key display.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SSHKeyHelper.axaml#L87'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      deleteKey = component 'Remove key' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'deleteKey'
+          surface 'SSH helper'
+          gesture 'Click'
+          result 'Confirm key removal'
+          review 'Deferred'
+          finding 'Do not treat deleting a key as removing a project association.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SSHKeyHelper.axaml#L91'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      choosePublicKey = component 'Public key text' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'choosePublicKey'
+          surface 'SSH helper'
+          gesture 'Select key'
+          result 'Read public key'
+          review 'Verified'
+          finding 'The copied public line includes its comment. The fixture also includes an invalid file and a symlink.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SSHKeyHelper.axaml#L140'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+      generateKey = component 'Generate key' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.tools', 'requireIncoming composition']
+          interaction 'generateKey'
+          surface 'SSH generator'
+          gesture 'Confirm'
+          result 'Create a key pair'
+          review 'Deferred'
+          finding 'Review manager handoff and passphrase handling before implementing.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/SSHKeyHelper.axaml#L265'
+          inspected 'apps/refspec/src/Main.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g25 = component '25 · External programs and custom actions' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      folder = component 'Open file manager' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'folder'
+          surface 'External menu'
+          gesture 'Click'
+          result 'Open project folder'
+          implementation 'apps/refspec/src/CommandBar.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          guard 'Desktop fallback with no session bus'
+          evidence ['source surface apps/refspec/src/Commands.js#L49-L49@4a9f132f8723e323', 'source surface apps/refspec/src/CommandBar.qml#L234-L236@b697235830173f1c', 'test result apps/refspec/tests/workspace.cpp#L1649-L1650@cd6ea0ff54a1a697']
+        }
+      }
+      terminal = component 'Open terminal' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'terminal'
+          surface 'Open externally'
+          gesture 'Click'
+          result 'Start in project directory'
+          implementation 'apps/refspec/src/CommandBar.qml'
+          evidence ['source surface apps/refspec/src/Commands.js#L50-L50@b581408de98a5096', 'source surface apps/refspec/src/CommandBar.qml#L234-L236@b697235830173f1c', 'test result apps/refspec/tests/workspace.cpp#L1665-L1667@c5f16c2473fe82a7']
+        }
+      }
+      openEditor = component 'Choose editor' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'openEditor'
+          surface 'Open externally'
+          gesture 'Click'
+          result 'Open project once'
+          implementation 'apps/refspec/src/CommandBar.qml'
+          evidence ['source surface apps/refspec/src/CommandBar.qml#L87-L108@597c8e3f458ad3c9', 'source surface apps/refspec/src/CommandBar.qml#L234-L236@b697235830173f1c', 'test result apps/refspec/tests/workspace.cpp#L1555-L1634@87eeb61dd299ab0e']
+        }
+      }
+      visit = component 'Visit remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'visit'
+          surface 'Open externally'
+          gesture 'Click'
+          result 'Offer repository destination'
+          implementation 'apps/refspec/src/CommandBar.qml'
+          evidence ['source surface apps/refspec/src/CommandBar.qml#L128-L139@de328084e7e735b9', 'source surface apps/refspec/src/CommandBar.qml#L234-L236@b697235830173f1c', 'test result apps/refspec/tests/workspace.cpp#L1580-L1623@a395596579e62a25']
+        }
+      }
+      authorAction = component 'Custom actions' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'authorAction'
+          surface 'Action picker'
+          gesture 'Click'
+          result 'Start an action'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L193-L198@f2f7500b4231fbc0', 'test result apps/refspec/tests/interactions.cpp#L1620-L1646@2c896effc2b34051']
+        }
+      }
+      createAction = component 'Create custom action' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition']
+          interaction 'createAction'
+          surface 'Custom actions'
+          gesture 'Click'
+          result 'Define executable and fields'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          review 'Different'
+          finding 'Refspec offers New custom action directly in the action picker.'
+        }
+      }
+      listKeys = component 'Inspect SSH keys' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.reference', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'listKeys'
+          surface 'SSH identities'
+          gesture 'Select key'
+          result 'Show public key and fingerprint'
+          implementation 'apps/refspec/src/SshIdentities.qml'
+          evidence ['source surface apps/refspec/src/SshIdentities.qml#L38-L40@0c8976ea5d28db8b', 'source surface apps/refspec/src/SshIdentities.qml#L71-L71@d05fe278eeb76529', 'source surface apps/refspec/src/SshIdentities.qml#L99-L99@27a118c59da615ed', 'source surface apps/refspec/src/Main.qml#L137-L143@3dd440d71c96210e', 'test result apps/refspec/tests/workspace.cpp#L674-L682@782aa2294e3072c5', 'test result apps/refspec/tests/workspace.cpp#L663-L665@a97e42a4a248ccc0', 'test result apps/refspec/tests/workspace.cpp#L679-L688@c83ee50e9465705b']
+        }
+      }
+      choosePublicKey = component 'Public key text' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.reference', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'choosePublicKey'
+          surface 'SSH identities'
+          gesture 'Select key'
+          result 'Read public key'
+          implementation 'apps/refspec/src/SshIdentities.qml'
+          evidence ['source surface apps/refspec/src/SshIdentities.qml#L58-L71@f01beb8a4c689f21', 'source surface apps/refspec/src/SshIdentities.qml#L98-L103@4f6297667a089ebc', 'test result apps/refspec/tests/workspace.cpp#L670-L682@dcfd580c40e79f63']
+        }
+      }
+      visitSSH = component 'Visit SSH remote' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.settings', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'visitSSH'
+          surface 'Open externally'
+          gesture 'Click'
+          result 'Offer web URL for SCP-style SSH remotes'
+          implementation 'apps/refspec/src/configuration.cpp'
+          evidence ['source surface apps/refspec/src/CommandBar.qml#L128-L139@de328084e7e735b9', 'source surface apps/refspec/src/CommandBar.qml#L234-L236@b697235830173f1c', 'test result apps/refspec/tests/workspace.cpp#L1585-L1670@f6a6a368fd6c47fe']
+        }
+      }
+      visitMenu = component 'Visit from remote node' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.navigation', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'visitMenu'
+          surface 'Remote node menu'
+          gesture 'Click'
+          result 'Open selected remote in browser'
+          implementation 'apps/refspec/src/Navigation.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L239-L248@30cc18912749c044', 'source surface apps/refspec/src/CommandBar.qml#L128-L139@de328084e7e735b9', 'test result apps/refspec/tests/workspace.cpp#L3082-L3083@4c4700a4531c1123']
+        }
+      }
+      folderKey = component 'Open file manager' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'folderKey'
+          surface 'Window'
+          gesture 'Ctrl+E'
+          result 'Open project folder'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L427-L427@192f5ab876f229f4', 'test result apps/refspec/tests/workspace.cpp#L1647-L1654@84776a95bc8827ff']
+        }
+      }
+      terminalKey = component 'Open terminal' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'terminalKey'
+          surface 'Window'
+          gesture 'Ctrl+grave'
+          result 'Start in project directory'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L426-L426@9e4a178acdd4ffc4', 'test result apps/refspec/tests/workspace.cpp#L1655-L1663@5dde591019aa8539']
+        }
+      }
+      scopedAction = component 'Contextual actions' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'scopedAction'
+          surface 'Object menu'
+          gesture 'Click'
+          result 'Bind command to target'
+          implementation 'apps/refspec/src/Main.qml'
+          evidence ['source surface apps/refspec/src/Main.qml#L150-L155@9e1427b25fbbdf09', 'test result apps/refspec/tests/interactions.cpp#L2373-L2391@4094893bf504ac50']
+        }
+      }
+      editorModes = component 'Editor-specific launch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.settings', 'requireIncoming composition', 'require verification refspecChecks.interactions']
+          interaction 'editorModes'
+          surface 'Settings'
+          gesture 'Click'
+          result 'Launch the chosen editor with its supported opening mode'
+          implementation 'apps/refspec/src/PreferencesWindow.qml'
+          evidence ['source surface apps/refspec/src/PreferencesWindow.qml#L117-L121@c926e6711fe2b395', 'test result apps/refspec/tests/interactions.cpp#L2341-L2350@d10a252746409a3d']
+        }
+      }
+    }
+  }
+
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.folder 'Offer Open file manager'
+  sourcegitRoutes.g25.folder -[implementedBy]-> sourcegit.tools 'Handle Open file manager'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.folderKey 'Offer Open file manager'
+  sourcegitRoutes.g25.folderKey -[implementedBy]-> sourcegit.tools 'Handle Open file manager'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.terminal 'Offer Open terminal'
+  sourcegitRoutes.g25.terminal -[implementedBy]-> sourcegit.tools 'Handle Open terminal'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.terminalKey 'Offer Open terminal'
+  sourcegitRoutes.g25.terminalKey -[implementedBy]-> sourcegit.tools 'Handle Open terminal'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.openEditor 'Offer Choose editor'
+  sourcegitRoutes.g25.openEditor -[implementedBy]-> sourcegit.tools 'Handle Choose editor'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.editorModes 'Offer Editor-specific launch'
+  sourcegitRoutes.g25.editorModes -[implementedBy]-> sourcegit.tools 'Handle Editor-specific launch'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.visit 'Offer Visit remote'
+  sourcegitRoutes.g25.visit -[implementedBy]-> sourcegit.tools 'Handle Visit remote'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.visitSSH 'Offer Visit SSH remote'
+  sourcegitRoutes.g25.visitSSH -[implementedBy]-> sourcegit.tools 'Handle Visit SSH remote'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.visitMenu 'Offer Visit from remote node'
+  sourcegitRoutes.g25.visitMenu -[implementedBy]-> sourcegit.tools 'Handle Visit from remote node'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.authorAction 'Offer Custom actions'
+  sourcegitRoutes.g25.authorAction -[implementedBy]-> sourcegit.tools 'Handle Custom actions'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.scopedAction 'Offer Contextual actions'
+  sourcegitRoutes.g25.scopedAction -[implementedBy]-> sourcegit.tools 'Handle Contextual actions'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.listKeys 'Offer Inspect SSH keys'
+  sourcegitRoutes.g25.listKeys -[implementedBy]-> sourcegit.tools 'Handle Inspect SSH keys'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.newKey 'Offer Create key'
+  sourcegitRoutes.g25.newKey -[implementedBy]-> sourcegit.tools 'Handle Create key'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.deleteKey 'Offer Remove key'
+  sourcegitRoutes.g25.deleteKey -[implementedBy]-> sourcegit.tools 'Handle Remove key'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.choosePublicKey 'Offer Public key text'
+  sourcegitRoutes.g25.choosePublicKey -[implementedBy]-> sourcegit.tools 'Handle Public key text'
+  sourcegit.tools -[contains]-> sourcegitRoutes.g25.generateKey 'Offer Generate key'
+  sourcegitRoutes.g25.generateKey -[implementedBy]-> sourcegit.tools 'Handle Generate key'
+  refspecRoutes.g25.folder -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g25.folder 'Offer Open file manager'
+  refspecRoutes.g25.folder -[implementedBy]-> refspecApp.commands 'Handle Open file manager'
+  sourcegitRoutes.g25.folder -[correspondsTo]-> refspecRoutes.g25.folder 'Open file manager'
+  refspecRoutes.g25.terminal -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g25.terminal 'Offer Open terminal'
+  refspecRoutes.g25.terminal -[implementedBy]-> refspecApp.commands 'Handle Open terminal'
+  sourcegitRoutes.g25.terminal -[correspondsTo]-> refspecRoutes.g25.terminal 'Open terminal'
+  refspecRoutes.g25.openEditor -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g25.openEditor 'Offer Choose editor'
+  refspecRoutes.g25.openEditor -[implementedBy]-> refspecApp.commands 'Handle Choose editor'
+  sourcegitRoutes.g25.openEditor -[correspondsTo]-> refspecRoutes.g25.openEditor 'Choose editor'
+  refspecRoutes.g25.visit -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g25.visit 'Offer Visit remote'
+  refspecRoutes.g25.visit -[implementedBy]-> refspecApp.commands 'Handle Visit remote'
+  sourcegitRoutes.g25.visit -[correspondsTo]-> refspecRoutes.g25.visit 'Visit remote'
+  refspecRoutes.g25.authorAction -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g25.authorAction 'Offer Custom actions'
+  refspecRoutes.g25.authorAction -[implementedBy]-> refspecApp.commands 'Handle Custom actions'
+  sourcegitRoutes.g25.authorAction -[correspondsTo]-> refspecRoutes.g25.authorAction 'Custom actions'
+  refspecApp.commands -[contains]-> refspecRoutes.g25.createAction 'Offer Create custom action'
+  refspecRoutes.g25.createAction -[implementedBy]-> refspecApp.commands 'Handle Create custom action'
+  refspecRoutes.g25.listKeys -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.reference -[contains]-> refspecRoutes.g25.listKeys 'Offer Inspect SSH keys'
+  refspecRoutes.g25.listKeys -[implementedBy]-> refspecApp.reference 'Handle Inspect SSH keys'
+  sourcegitRoutes.g25.listKeys -[correspondsTo]-> refspecRoutes.g25.listKeys 'Inspect SSH keys'
+  refspecRoutes.g25.choosePublicKey -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.reference -[contains]-> refspecRoutes.g25.choosePublicKey 'Offer Public key text'
+  refspecRoutes.g25.choosePublicKey -[implementedBy]-> refspecApp.reference 'Handle Public key text'
+  sourcegitRoutes.g25.choosePublicKey -[correspondsTo]-> refspecRoutes.g25.choosePublicKey 'Public key text'
+  refspecRoutes.g25.visitSSH -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.settings -[contains]-> refspecRoutes.g25.visitSSH 'Offer Visit SSH remote'
+  refspecRoutes.g25.visitSSH -[implementedBy]-> refspecApp.settings 'Handle Visit SSH remote'
+  sourcegitRoutes.g25.visitSSH -[correspondsTo]-> refspecRoutes.g25.visitSSH 'Visit SSH remote'
+  refspecRoutes.g25.visitMenu -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.navigation -[contains]-> refspecRoutes.g25.visitMenu 'Offer Visit from remote node'
+  refspecRoutes.g25.visitMenu -[implementedBy]-> refspecApp.navigation 'Handle Visit from remote node'
+  sourcegitRoutes.g25.visitMenu -[correspondsTo]-> refspecRoutes.g25.visitMenu 'Visit from remote node'
+  refspecRoutes.g25.folderKey -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g25.folderKey 'Offer Open file manager'
+  refspecRoutes.g25.folderKey -[implementedBy]-> refspecApp.window 'Handle Open file manager'
+  sourcegitRoutes.g25.folderKey -[correspondsTo]-> refspecRoutes.g25.folderKey 'Open file manager'
+  refspecRoutes.g25.terminalKey -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g25.terminalKey 'Offer Open terminal'
+  refspecRoutes.g25.terminalKey -[implementedBy]-> refspecApp.window 'Handle Open terminal'
+  sourcegitRoutes.g25.terminalKey -[correspondsTo]-> refspecRoutes.g25.terminalKey 'Open terminal'
+  refspecRoutes.g25.scopedAction -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g25.scopedAction 'Offer Contextual actions'
+  refspecRoutes.g25.scopedAction -[implementedBy]-> refspecApp.window 'Handle Contextual actions'
+  sourcegitRoutes.g25.scopedAction -[correspondsTo]-> refspecRoutes.g25.scopedAction 'Contextual actions'
+  refspecRoutes.g25.editorModes -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecApp.settings -[contains]-> refspecRoutes.g25.editorModes 'Offer Editor-specific launch'
+  refspecRoutes.g25.editorModes -[implementedBy]-> refspecApp.settings 'Handle Editor-specific launch'
+  sourcegitRoutes.g25.editorModes -[correspondsTo]-> refspecRoutes.g25.editorModes 'Editor-specific launch'
+
+  sourcegitRoutes.g25 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g25 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g25 -[correspondsTo]-> refspecRoutes.g25 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes25 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · External programs and custom actions'
+    include sourcegit.tools, sourcegitRoutes.g25.*, refspecApp.commands,
+      refspecApp.navigation, refspecApp.reference, refspecApp.settings,
+      refspecApp.window, refspecRoutes.g25.*
+    autoLayout LeftRight
+  }
+}

@@ -1,0 +1,505 @@
+model {
+  extend sourcegitRoutes {
+    g16 = component '16 · Transport dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      fetch = component 'Fetch form' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'fetch'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Show fetch options'
+          review 'Verified'
+          finding 'Both launch from the toolbar with the repository visible.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L27'
+          check 'Isolated Linux windows'
+        }
+      }
+      fastFetch = component 'Direct fetch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'fastFetch'
+          surface 'Toolbar'
+          gesture 'Ctrl+click'
+          result 'Fetch without form'
+          review 'Verified'
+          finding 'Ctrl+click completed one fetch with no fetch sheet.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L27'
+        }
+      }
+      fetchAll = component 'Fetch all' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'fetchAll'
+          surface 'Fetch form'
+          gesture 'Click'
+          result 'Request all eligible remotes'
+          review 'Verified'
+          finding 'Advance an eligible remote while a skipped remote stays at its previous tip. Recheck changed exclusions.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Fetch.axaml#L33'
+        }
+      }
+      fetchInto = component 'Fetch into local branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'fetchInto'
+          surface 'Branch menu'
+          gesture 'Click'
+          result 'Fetch to another local ref'
+          review 'Verified'
+          finding 'Cancel, fast-forward an idle branch, then check it out elsewhere and observe the disabled transfer. No forced update.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/BranchTree.axaml.cs#L863'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      pull = component 'Pull form' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'pull'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Show pull options'
+          review 'Verified'
+          finding 'The form exposed the local changes policy and strategy.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L38'
+        }
+      }
+      fastPull = component 'Direct pull' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'fastPull'
+          surface 'Toolbar'
+          gesture 'Ctrl+click'
+          result 'Pull without form'
+          review 'Different'
+          finding 'Review ambiguous targets and local edits before writes.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L38'
+        }
+      }
+      push = component 'Push form' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'push'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Show push options'
+          review 'Verified'
+          finding 'Changing remotes updated tracking and target choices.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L55'
+        }
+      }
+      fastPush = component 'Direct push' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'fastPush'
+          surface 'Toolbar'
+          gesture 'Ctrl+click'
+          result 'Push without form'
+          review 'Verified'
+          finding 'Ctrl+click advances a bare remote to the new commit without leaving a transfer form open.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L55'
+        }
+      }
+      pushTag = component 'Publish tag' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'pushTag'
+          surface 'Tag menu'
+          gesture 'Click'
+          result 'Push selected tag'
+          review 'Verified'
+          finding 'Publish one annotated tag, then verify partial success on two remotes with a conflicting tag. Leave other tags alone.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/TagsView.axaml.cs#L262'
+          inspected 'apps/refspec/src/Navigation.qml'
+        }
+      }
+      pushRevision = component 'Publish revision' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'pushRevision'
+          surface 'Commit menu'
+          gesture 'Click'
+          result 'Push arbitrary revision'
+          review 'Verified'
+          finding 'Reject an obsolete lease and push the reviewed commit after refresh. Verify the remote ref and unchanged local checkout and upstream.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Histories.axaml.cs#L1343'
+          inspected 'apps/refspec/src/HistoryRow.qml'
+        }
+      }
+      cancelTransfer = component 'Stop transfer' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'cancelTransfer'
+          surface 'Progress'
+          gesture 'Click'
+          result 'Terminate running job'
+          review 'Verified'
+          finding 'Disposable push stopped before the remote advanced.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/LauncherPage.axaml#L146'
+        }
+      }
+      fetchShortcut = component 'Fetch shortcut' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'fetchShortcut'
+          surface 'Window'
+          gesture 'Ctrl+Down'
+          result 'Request direct fetch'
+          review 'Verified'
+          finding 'Direct fetch reused the skip-tags choice. A subsequent explicit fetch obtained the tag.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L127'
+        }
+      }
+      pullShortcut = component 'Pull shortcut' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'pullShortcut'
+          surface 'Window'
+          gesture 'Ctrl+Shift+Down'
+          result 'Request direct pull'
+          review 'Verified'
+          finding 'The keyboard command completed a pull with no sheet on an eligible local remote.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L126'
+        }
+      }
+      pushShortcut = component 'Push shortcut' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.sync', 'requireIncoming composition']
+          interaction 'pushShortcut'
+          surface 'Window'
+          gesture 'Ctrl+Shift+Up'
+          result 'Request direct push'
+          review 'Verified'
+          finding 'The keyboard command completed a push with no sheet on an eligible local remote.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/RepositoryToolbar.axaml#L125'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g16 = component '16 · Transport dialogs' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      fetch = component 'Fetch form' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'fetch'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Show fetch options'
+          implementation 'apps/refspec/src/SyncPanel.qml'
+          evidence ['source surface apps/refspec/src/SyncPanel.qml#L411-L449@574d0ebb524d9bc8', 'source surface apps/refspec/src/CommandBar.qml#L155-L159@0b615fd9b5e82886', 'source surface apps/refspec/src/CommandBar.qml#L172-L172@4a513dc5876d25fa', 'test result apps/refspec/tests/workspace.cpp#L2433-L2448@e7f75e19ffd6d921']
+        }
+      }
+      fastFetch = component 'Direct fetch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'fastFetch'
+          surface 'Toolbar'
+          gesture 'Ctrl+click'
+          result 'Fetch without form'
+          implementation 'apps/refspec/src/CommandBar.qml'
+          check 'Refspec fixture only'
+          evidence ['source surface apps/refspec/src/CommandBar.qml#L160-L163@f5ca558f127df81f', 'test result apps/refspec/tests/workspace.cpp#L1266-L1272@d7ea11d183dfd288']
+        }
+      }
+      fetchAll = component 'Fetch all' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'fetchAll'
+          surface 'Fetch form'
+          gesture 'Click'
+          result 'Request all eligible remotes'
+          implementation 'apps/refspec/src/SyncPanel.qml'
+          evidence ['source surface apps/refspec/src/SyncPanel.qml#L363-L368@b54c5ff25fdada87', 'test result apps/refspec/tests/interactions.cpp#L2057-L2064@2a88b84d54f0230c', 'test result apps/refspec/tests/workspace.cpp#L2401-L2423@7711e84c4880adc1']
+        }
+      }
+      pull = component 'Pull form' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'pull'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Show pull options'
+          implementation 'apps/refspec/src/SyncPanel.qml'
+          check 'Refspec fixture only'
+          evidence ['source surface apps/refspec/src/SyncPanel.qml#L411-L449@574d0ebb524d9bc8', 'source surface apps/refspec/src/CommandBar.qml#L155-L159@0b615fd9b5e82886', 'source surface apps/refspec/src/CommandBar.qml#L172-L172@4a513dc5876d25fa', 'test result apps/refspec/tests/workspace.cpp#L2451-L2460@78970b82a81d435c']
+        }
+      }
+      fastPull = component 'Direct pull' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition']
+          interaction 'fastPull'
+          surface 'Toolbar'
+          gesture 'Ctrl+click'
+          result 'Pull without form'
+          implementation 'apps/refspec/src/CommandBar.qml'
+          guard 'Unambiguous clean worktree'
+          divergence 'guard Protect edits'
+        }
+      }
+      push = component 'Push form' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'push'
+          surface 'Toolbar'
+          gesture 'Click'
+          result 'Show push options'
+          implementation 'apps/refspec/src/SyncPanel.qml'
+          check 'Refspec fixture only'
+          evidence ['source surface apps/refspec/src/SyncPanel.qml#L411-L449@574d0ebb524d9bc8', 'source surface apps/refspec/src/CommandBar.qml#L155-L159@0b615fd9b5e82886', 'source surface apps/refspec/src/CommandBar.qml#L172-L172@4a513dc5876d25fa', 'test result apps/refspec/tests/workspace.cpp#L2461-L2473@aa7dcf88f1fc2c01']
+        }
+      }
+      fastPush = component 'Direct push' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'fastPush'
+          surface 'Toolbar'
+          gesture 'Ctrl+click'
+          result 'Push without form'
+          implementation 'apps/refspec/src/CommandBar.qml'
+          check 'Isolated Refspec window and disposable worktree'
+          guard 'Configured upstream, existing branch and local bare remote'
+          evidence ['source surface apps/refspec/src/CommandBar.qml#L160-L163@f5ca558f127df81f', 'test result apps/refspec/tests/workspace.cpp#L2790-L2800@7da8f094c89456a4']
+        }
+      }
+      cancelTransfer = component 'Stop transfer' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'cancelTransfer'
+          surface 'Progress'
+          gesture 'Click'
+          result 'Terminate running job'
+          implementation 'apps/refspec/src/SyncPanel.qml'
+          check 'Refspec fixture only'
+          evidence ['source surface apps/refspec/src/SyncPanel.qml#L450-L457@0e4fef1f538ce84e', 'test result apps/refspec/tests/workspace.cpp#L2811-L2877@0ca1abe8631941d6']
+        }
+      }
+      fetchShortcut = component 'Fetch shortcut' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'fetchShortcut'
+          surface 'Window'
+          gesture 'Ctrl+Down'
+          result 'Request direct fetch'
+          implementation 'apps/refspec/src/Main.qml'
+          check 'Refspec fixture only'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L2617-L2623@f1b0576307422b63', 'source surface apps/refspec/src/Main.qml#L413-L415@ba1c34c54b08d1b0']
+        }
+      }
+      pullShortcut = component 'Pull shortcut' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'pullShortcut'
+          surface 'Window'
+          gesture 'Ctrl+Shift+Down'
+          result 'Request direct pull'
+          implementation 'apps/refspec/src/Main.qml'
+          check 'Refspec fixture only'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L1266-L1274@a1dc37cd2d0d2d41', 'source surface apps/refspec/src/Main.qml#L413-L415@ba1c34c54b08d1b0']
+        }
+      }
+      pushShortcut = component 'Push shortcut' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.window', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'pushShortcut'
+          surface 'Window'
+          gesture 'Ctrl+Shift+Up'
+          result 'Request direct push'
+          implementation 'apps/refspec/src/Main.qml'
+          check 'Refspec fixture only'
+          evidence ['test result apps/refspec/tests/workspace.cpp#L1266-L1276@f9b20dd3c59dd319', 'source surface apps/refspec/src/Main.qml#L413-L415@ba1c34c54b08d1b0']
+        }
+      }
+      fetchInto = component 'Fetch into local branch' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'fetchInto'
+          surface 'Local branch menu'
+          gesture 'Click'
+          result 'Fetch to another local ref'
+          implementation 'apps/refspec/src/SyncPanel.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L216-L217@c83b863ba2dab0eb', 'source surface apps/refspec/src/SyncPanel.qml#L411-L449@574d0ebb524d9bc8', 'test result apps/refspec/tests/workspace.cpp#L2675-L2685@498135dfb0d25f70']
+        }
+      }
+      pushTag = component 'Publish tag' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'pushTag'
+          surface 'Tag menu'
+          gesture 'Click'
+          result 'Push selected tag'
+          implementation 'apps/refspec/src/SyncPanel.qml'
+          evidence ['source surface apps/refspec/src/Navigation.qml#L218-L219@012327feaa7b17e8', 'source surface apps/refspec/src/SyncPanel.qml#L411-L449@574d0ebb524d9bc8', 'test result apps/refspec/tests/workspace.cpp#L2687-L2700@5d8ba68abfa90b5d']
+        }
+      }
+      pushRevision = component 'Publish revision' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'pushRevision'
+          surface 'History row menu'
+          gesture 'Click'
+          result 'Push arbitrary revision'
+          implementation 'apps/refspec/src/SyncPanel.qml'
+          evidence ['source surface apps/refspec/src/HistoryActions.js#L100-L100@e4f369ca5b3b55b5', 'source surface apps/refspec/src/SyncPanel.qml#L411-L449@574d0ebb524d9bc8', 'test result apps/refspec/tests/workspace.cpp#L2702-L2724@81d8cf4dfd731ec1']
+        }
+      }
+    }
+  }
+
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.fetch 'Offer Fetch form'
+  sourcegitRoutes.g16.fetch -[implementedBy]-> sourcegit.sync 'Handle Fetch form'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.fastFetch 'Offer Direct fetch'
+  sourcegitRoutes.g16.fastFetch -[implementedBy]-> sourcegit.sync 'Handle Direct fetch'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.fetchAll 'Offer Fetch all'
+  sourcegitRoutes.g16.fetchAll -[implementedBy]-> sourcegit.sync 'Handle Fetch all'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.fetchInto 'Offer Fetch into local branch'
+  sourcegitRoutes.g16.fetchInto -[implementedBy]-> sourcegit.sync 'Handle Fetch into local branch'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.pull 'Offer Pull form'
+  sourcegitRoutes.g16.pull -[implementedBy]-> sourcegit.sync 'Handle Pull form'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.fastPull 'Offer Direct pull'
+  sourcegitRoutes.g16.fastPull -[implementedBy]-> sourcegit.sync 'Handle Direct pull'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.push 'Offer Push form'
+  sourcegitRoutes.g16.push -[implementedBy]-> sourcegit.sync 'Handle Push form'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.fastPush 'Offer Direct push'
+  sourcegitRoutes.g16.fastPush -[implementedBy]-> sourcegit.sync 'Handle Direct push'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.pushTag 'Offer Publish tag'
+  sourcegitRoutes.g16.pushTag -[implementedBy]-> sourcegit.sync 'Handle Publish tag'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.pushRevision 'Offer Publish revision'
+  sourcegitRoutes.g16.pushRevision -[implementedBy]-> sourcegit.sync 'Handle Publish revision'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.cancelTransfer 'Offer Stop transfer'
+  sourcegitRoutes.g16.cancelTransfer -[implementedBy]-> sourcegit.sync 'Handle Stop transfer'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.fetchShortcut 'Offer Fetch shortcut'
+  sourcegitRoutes.g16.fetchShortcut -[implementedBy]-> sourcegit.sync 'Handle Fetch shortcut'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.pullShortcut 'Offer Pull shortcut'
+  sourcegitRoutes.g16.pullShortcut -[implementedBy]-> sourcegit.sync 'Handle Pull shortcut'
+  sourcegit.sync -[contains]-> sourcegitRoutes.g16.pushShortcut 'Offer Push shortcut'
+  sourcegitRoutes.g16.pushShortcut -[implementedBy]-> sourcegit.sync 'Handle Push shortcut'
+  refspecRoutes.g16.fetch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.fetch 'Offer Fetch form'
+  refspecRoutes.g16.fetch -[implementedBy]-> refspecApp.commands 'Handle Fetch form'
+  sourcegitRoutes.g16.fetch -[correspondsTo]-> refspecRoutes.g16.fetch 'Fetch form'
+  refspecRoutes.g16.fastFetch -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.fastFetch 'Offer Direct fetch'
+  refspecRoutes.g16.fastFetch -[implementedBy]-> refspecApp.commands 'Handle Direct fetch'
+  sourcegitRoutes.g16.fastFetch -[correspondsTo]-> refspecRoutes.g16.fastFetch 'Direct fetch'
+  refspecRoutes.g16.fetchAll -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g16.fetchAll -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.fetchAll 'Offer Fetch all'
+  refspecRoutes.g16.fetchAll -[implementedBy]-> refspecApp.commands 'Handle Fetch all'
+  sourcegitRoutes.g16.fetchAll -[correspondsTo]-> refspecRoutes.g16.fetchAll 'Fetch all'
+  refspecRoutes.g16.pull -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.pull 'Offer Pull form'
+  refspecRoutes.g16.pull -[implementedBy]-> refspecApp.commands 'Handle Pull form'
+  sourcegitRoutes.g16.pull -[correspondsTo]-> refspecRoutes.g16.pull 'Pull form'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.fastPull 'Offer Direct pull'
+  refspecRoutes.g16.fastPull -[implementedBy]-> refspecApp.commands 'Handle Direct pull'
+  sourcegitRoutes.g16.fastPull -[correspondsTo]-> refspecRoutes.g16.fastPull 'Direct pull'
+  refspecRoutes.g16.push -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.push 'Offer Push form'
+  refspecRoutes.g16.push -[implementedBy]-> refspecApp.commands 'Handle Push form'
+  sourcegitRoutes.g16.push -[correspondsTo]-> refspecRoutes.g16.push 'Push form'
+  refspecRoutes.g16.fastPush -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.fastPush 'Offer Direct push'
+  refspecRoutes.g16.fastPush -[implementedBy]-> refspecApp.commands 'Handle Direct push'
+  sourcegitRoutes.g16.fastPush -[correspondsTo]-> refspecRoutes.g16.fastPush 'Direct push'
+  refspecRoutes.g16.cancelTransfer -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.cancelTransfer 'Offer Stop transfer'
+  refspecRoutes.g16.cancelTransfer -[implementedBy]-> refspecApp.commands 'Handle Stop transfer'
+  sourcegitRoutes.g16.cancelTransfer -[correspondsTo]-> refspecRoutes.g16.cancelTransfer 'Stop transfer'
+  refspecRoutes.g16.fetchShortcut -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g16.fetchShortcut 'Offer Fetch shortcut'
+  refspecRoutes.g16.fetchShortcut -[implementedBy]-> refspecApp.window 'Handle Fetch shortcut'
+  sourcegitRoutes.g16.fetchShortcut -[correspondsTo]-> refspecRoutes.g16.fetchShortcut 'Fetch shortcut'
+  refspecRoutes.g16.pullShortcut -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g16.pullShortcut 'Offer Pull shortcut'
+  refspecRoutes.g16.pullShortcut -[implementedBy]-> refspecApp.window 'Handle Pull shortcut'
+  sourcegitRoutes.g16.pullShortcut -[correspondsTo]-> refspecRoutes.g16.pullShortcut 'Pull shortcut'
+  refspecRoutes.g16.pushShortcut -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.window -[contains]-> refspecRoutes.g16.pushShortcut 'Offer Push shortcut'
+  refspecRoutes.g16.pushShortcut -[implementedBy]-> refspecApp.window 'Handle Push shortcut'
+  sourcegitRoutes.g16.pushShortcut -[correspondsTo]-> refspecRoutes.g16.pushShortcut 'Push shortcut'
+  refspecRoutes.g16.fetchInto -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.fetchInto 'Offer Fetch into local branch'
+  refspecRoutes.g16.fetchInto -[implementedBy]-> refspecApp.commands 'Handle Fetch into local branch'
+  sourcegitRoutes.g16.fetchInto -[correspondsTo]-> refspecRoutes.g16.fetchInto 'Fetch into local branch'
+  refspecRoutes.g16.pushTag -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.pushTag 'Offer Publish tag'
+  refspecRoutes.g16.pushTag -[implementedBy]-> refspecApp.commands 'Handle Publish tag'
+  sourcegitRoutes.g16.pushTag -[correspondsTo]-> refspecRoutes.g16.pushTag 'Publish tag'
+  refspecRoutes.g16.pushRevision -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g16.pushRevision 'Offer Publish revision'
+  refspecRoutes.g16.pushRevision -[implementedBy]-> refspecApp.commands 'Handle Publish revision'
+  sourcegitRoutes.g16.pushRevision -[correspondsTo]-> refspecRoutes.g16.pushRevision 'Publish revision'
+
+  sourcegitRoutes.g16 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g16 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g16 -[correspondsTo]-> refspecRoutes.g16 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes16 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Transport dialogs'
+    include sourcegit.sync, sourcegitRoutes.g16.*, refspecApp.commands,
+      refspecApp.window, refspecRoutes.g16.*
+    autoLayout LeftRight
+  }
+}

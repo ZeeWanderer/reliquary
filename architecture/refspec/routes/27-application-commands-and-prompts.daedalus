@@ -1,0 +1,231 @@
+model {
+  extend sourcegitRoutes {
+    g27 = component '27 · Application commands and prompts' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'reference' constraint 'require realization sourcegit' }
+      shortcutList = component 'Shortcut reference' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.help', 'requireIncoming composition']
+          interaction 'shortcutList'
+          surface 'Help'
+          gesture 'Open'
+          result 'List available shortcuts'
+          review 'Verified'
+          finding 'Open shortcut help from a comparison and filter to commands available in that context.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Hotkeys.axaml#L12'
+        }
+      }
+      alert = component 'Failure detail' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.help', 'requireIncoming composition']
+          interaction 'alert'
+          surface 'Notification'
+          gesture 'Click'
+          result 'Read cause'
+          review 'Verified'
+          finding 'Keep a failed job on its original worktree after a successful write. A saved remote can retry Fetch separately.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/Alert.axaml#L38'
+        }
+      }
+      dismiss = component 'Dismiss form' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.help', 'requireIncoming composition']
+          interaction 'dismiss'
+          surface 'Form'
+          gesture 'Escape'
+          result 'Return to caller'
+          review 'Verified'
+          finding 'Closing a transient surface returns focus to the previous control when it still exists.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/LauncherPage.axaml#L128'
+        }
+      }
+      findText = component 'Search in text' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.help', 'requireIncoming composition']
+          interaction 'findText'
+          surface 'Text reader'
+          gesture 'Ctrl+F'
+          result 'Find next occurrence'
+          review 'Verified'
+          finding 'Ctrl+F and Enter select a literal substring in the read-only document.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Resources/Styles.axaml#L1527'
+          inspected 'apps/refspec/src/DiffPane.qml'
+        }
+      }
+      logCopy = component 'Copy log' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.help', 'requireIncoming composition']
+          interaction 'logCopy'
+          surface 'Operation log'
+          gesture 'Click'
+          result 'Copy selected record'
+          review 'Verified'
+          finding 'Copy the selected output. Keep private configuration values out of log entries.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/ViewLogs.axaml.cs#L31'
+          inspected 'apps/refspec/src/ActionSheet.qml'
+        }
+      }
+      logDelete = component 'Remove log entry' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'reference'
+          constraint ['require realization sourcegit.help', 'requireIncoming composition']
+          interaction 'logDelete'
+          surface 'Operation log'
+          gesture 'Click'
+          result 'Delete a single record'
+          review 'Verified'
+          finding 'Remove the selected completed record while preserving the newest entry.'
+          origin 'https://github.com/sourcegit-org/sourcegit/blob/197646fd4e4cdd344bc9baa21aaedfbb4de53865/src/Views/ViewLogs.axaml.cs#L40'
+          inspected 'apps/refspec/src/ActionSheet.qml'
+        }
+      }
+    }
+  }
+  extend refspecRoutes {
+    g27 = component '27 · Application commands and prompts' {
+      #perspective-ui #perspective-ux
+      metadata { architectureState 'observed' constraint 'require realization refspecApp' }
+      shortcutList = component 'Shortcut reference' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.reference', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'shortcutList'
+          surface 'Help'
+          gesture 'F1'
+          result 'List available shortcuts'
+          implementation 'apps/refspec/src/ShortcutList.qml'
+          evidence ['source surface apps/refspec/src/ShortcutList.qml#L15-L20@0f1cc0d075eafcf4', 'source surface apps/refspec/src/RefspecWindow.qml#L43-L43@598a4b95aaf3c0ef', 'test result apps/refspec/tests/workspace.cpp#L1055-L1059@fbc77aeeda3346e8']
+        }
+      }
+      alert = component 'Failure detail' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.interactions', 'require verification refspecChecks.workspace']
+          interaction 'alert'
+          surface 'Status strip'
+          gesture 'Click'
+          result 'Read cause'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L777-L782@c544d795797b5adc', 'test result apps/refspec/tests/workspace.cpp#L282-L310@5eb8b544b37fba20', 'test result apps/refspec/tests/interactions.cpp#L2092-L2094@a0f30256715615de']
+        }
+      }
+      dismiss = component 'Dismiss form' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'dismiss'
+          surface 'Form'
+          gesture 'Escape'
+          result 'Return to caller'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L68-L73@be460b1831172971', 'test result apps/refspec/tests/workspace.cpp#L621-L651@4ae5b47959047be2', 'test result apps/refspec/tests/workspace.cpp#L1671-L1689@710dda288b45c760']
+        }
+      }
+      logCopy = component 'Copy log' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'logCopy'
+          surface 'Operations'
+          gesture 'Click'
+          result 'Copy selected record'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L761-L762@cb3fdb3be3a6c109', 'test result apps/refspec/tests/workspace.cpp#L1675-L1676@fc7eedb98e0da9c7']
+        }
+      }
+      logDelete = component 'Remove log entry' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.commands', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'logDelete'
+          surface 'Operations'
+          gesture 'Click'
+          result 'Delete a single record'
+          implementation 'apps/refspec/src/ActionSheet.qml'
+          evidence ['source surface apps/refspec/src/ActionSheet.qml#L765-L769@513948dbf5ba749e', 'test result apps/refspec/tests/workspace.cpp#L1677-L1678@def7cb17ac2843c7']
+        }
+      }
+      findText = component 'Search in text' {
+        #perspective-ui #perspective-ux
+        metadata {
+          architectureState 'observed'
+          constraint ['require realization refspecApp.dashboard', 'requireIncoming composition', 'require verification refspecChecks.workspace']
+          interaction 'findText'
+          surface 'Revision reader'
+          gesture 'Ctrl+F'
+          result 'Find next occurrence'
+          implementation 'apps/refspec/src/Revision.qml'
+          evidence ['source surface apps/refspec/src/Revision.qml#L30-L31@4a2ee49374f17b62', 'source surface apps/refspec/src/Revision.qml#L192-L204@d60e6b2c68e19dec', 'test result apps/refspec/tests/workspace.cpp#L1730-L1735@cf04c5756477716e', 'test result apps/refspec/tests/workspace.cpp#L1731-L1735@c3f05008ff113b4d']
+        }
+      }
+    }
+  }
+
+  sourcegit.help -[contains]-> sourcegitRoutes.g27.shortcutList 'Offer Shortcut reference'
+  sourcegitRoutes.g27.shortcutList -[implementedBy]-> sourcegit.help 'Handle Shortcut reference'
+  sourcegit.help -[contains]-> sourcegitRoutes.g27.alert 'Offer Failure detail'
+  sourcegitRoutes.g27.alert -[implementedBy]-> sourcegit.help 'Handle Failure detail'
+  sourcegit.help -[contains]-> sourcegitRoutes.g27.dismiss 'Offer Dismiss form'
+  sourcegitRoutes.g27.dismiss -[implementedBy]-> sourcegit.help 'Handle Dismiss form'
+  sourcegit.help -[contains]-> sourcegitRoutes.g27.findText 'Offer Search in text'
+  sourcegitRoutes.g27.findText -[implementedBy]-> sourcegit.help 'Handle Search in text'
+  sourcegit.help -[contains]-> sourcegitRoutes.g27.logCopy 'Offer Copy log'
+  sourcegitRoutes.g27.logCopy -[implementedBy]-> sourcegit.help 'Handle Copy log'
+  sourcegit.help -[contains]-> sourcegitRoutes.g27.logDelete 'Offer Remove log entry'
+  sourcegitRoutes.g27.logDelete -[implementedBy]-> sourcegit.help 'Handle Remove log entry'
+  refspecRoutes.g27.shortcutList -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.reference -[contains]-> refspecRoutes.g27.shortcutList 'Offer Shortcut reference'
+  refspecRoutes.g27.shortcutList -[implementedBy]-> refspecApp.reference 'Handle Shortcut reference'
+  sourcegitRoutes.g27.shortcutList -[correspondsTo]-> refspecRoutes.g27.shortcutList 'Shortcut reference'
+  refspecRoutes.g27.alert -[checkedBy]-> refspecChecks.interactions 'Exercise the cited behavior'
+  refspecRoutes.g27.alert -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g27.alert 'Offer Failure detail'
+  refspecRoutes.g27.alert -[implementedBy]-> refspecApp.commands 'Handle Failure detail'
+  sourcegitRoutes.g27.alert -[correspondsTo]-> refspecRoutes.g27.alert 'Failure detail'
+  refspecRoutes.g27.dismiss -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g27.dismiss 'Offer Dismiss form'
+  refspecRoutes.g27.dismiss -[implementedBy]-> refspecApp.commands 'Handle Dismiss form'
+  sourcegitRoutes.g27.dismiss -[correspondsTo]-> refspecRoutes.g27.dismiss 'Dismiss form'
+  refspecRoutes.g27.logCopy -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g27.logCopy 'Offer Copy log'
+  refspecRoutes.g27.logCopy -[implementedBy]-> refspecApp.commands 'Handle Copy log'
+  sourcegitRoutes.g27.logCopy -[correspondsTo]-> refspecRoutes.g27.logCopy 'Copy log'
+  refspecRoutes.g27.logDelete -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.commands -[contains]-> refspecRoutes.g27.logDelete 'Offer Remove log entry'
+  refspecRoutes.g27.logDelete -[implementedBy]-> refspecApp.commands 'Handle Remove log entry'
+  sourcegitRoutes.g27.logDelete -[correspondsTo]-> refspecRoutes.g27.logDelete 'Remove log entry'
+  refspecRoutes.g27.findText -[checkedBy]-> refspecChecks.workspace 'Exercise the cited behavior'
+  refspecApp.dashboard -[contains]-> refspecRoutes.g27.findText 'Offer Search in text'
+  refspecRoutes.g27.findText -[implementedBy]-> refspecApp.dashboard 'Handle Search in text'
+  sourcegitRoutes.g27.findText -[correspondsTo]-> refspecRoutes.g27.findText 'Search in text'
+
+  sourcegitRoutes.g27 -[implementedBy]-> sourcegit 'Application responsible for this group'
+  refspecRoutes.g27 -[implementedBy]-> refspecApp 'Application responsible for this group'
+  sourcegitRoutes.g27 -[correspondsTo]-> refspecRoutes.g27 'Compare the individual entry points'
+}
+
+views {
+  view refspecRoutes27 {
+    #perspective-ui #perspective-ux
+    title 'SourceGit and Refspec · Application commands and prompts'
+    include sourcegit.help, sourcegitRoutes.g27.*, refspecApp.commands,
+      refspecApp.dashboard, refspecApp.reference, refspecRoutes.g27.*
+    autoLayout LeftRight
+  }
+}

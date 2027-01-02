@@ -1,0 +1,20 @@
+model {
+  extend reliquary {
+    resident = component 'Resident tray service' {
+      #perspective-implementation #perspective-runtime
+      metadata { source 'shared/desktop/resident.cpp' interface 'shared/desktop/resident.h' tests 'shared/tests/resident.cpp' }
+      description 'Publish a status item and Show, optional Settings and Quit actions with Qt Core and D-Bus. Forward each activation token once. Confirm registration and a live tray host. Ignore stale replies and reannounce after a watcher restart. Each application owns its close policy and editor lifetime.'
+    }
+    instance = component 'Single session ownership' {
+      #perspective-implementation #perspective-runtime
+      metadata { source 'shared/desktop/instance.cpp' api 'shared/desktop/instance.cppm' }
+      description 'Claim the session bus name atomically and forward the activation token and request to an existing owner. Retry once if it exits. No GUI dependency.'
+    }
+    activation = component 'Window activation' {
+      #perspective-implementation #perspective-runtime
+      metadata { source 'shared/desktop/activation.cpp' api 'shared/desktop/activation.cppm' }
+      description 'Re-export the shared instance mechanism. Restore a minimized window before requesting activation and clear the forwarded token after use.'
+    }
+    activation -[dependsOn]-> instance 'Reuse the headless single-owner protocol'
+  }
+}

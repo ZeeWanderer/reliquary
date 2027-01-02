@@ -1,0 +1,118 @@
+model {
+  extend linuxApp {
+    findBooks = component 'Find a book on the current shelf' {
+      #perspective-ui #perspective-ux
+      metadata {
+        architectureState 'observed'
+        constraint ['requireIncoming composition linuxApp.window', 'require realization linuxApp.shelf', 'require verification']
+        interaction 'library-find'
+        surface 'Shelf toolbar and filtered shelf'
+        gesture 'Open search and type or replace a query'
+        guard 'Retain the selected section. Suppress shelf shortcuts while the editor owns focus'
+        result 'Show results for the latest filter, even if an older request completes later'
+        recovery 'Clear search to remove the filter and return keyboard focus to the shelves'
+        source 'apps/library/src/Main.qml'
+        symbol ['fn Main.findBooks', 'fn Main.closeSearch']
+      }
+    }
+    nameCollection = component 'Create or rename a collection' {
+      #perspective-ui #perspective-ux
+      metadata {
+        architectureState 'observed'
+        constraint ['requireIncoming composition', 'require realization linuxApp.shelf', 'require verification']
+        interaction 'library-name-collection'
+        surface 'Collections popover'
+        gesture 'Choose a custom collection or start a new one, edit the name and accept'
+        guard 'Require a nonempty trimmed name and the captured revision. Prevent a second save while busy'
+        result 'Publish the normalized name after the shelf acknowledges the edit'
+        recovery 'Release the pending state on failure. Keep the editor available for correction'
+        source 'apps/library/src/Collections.qml'
+        symbol ['fn Collections.compose', 'fn Collections.accept']
+      }
+    }
+    orderCollections = component 'Order custom collections' {
+      #perspective-ui #perspective-ux
+      metadata {
+        architectureState 'observed'
+        constraint ['requireIncoming composition', 'require realization linuxApp.shelf']
+        interaction 'library-order-collections'
+        surface 'Collection list in edit mode'
+        gesture 'Drag a collection to another row or shift it one place'
+        guard 'Keep the first built-in row fixed. Submit a stable name, offset and revision'
+        result 'Show the accepted order from the updated shelf'
+        recovery 'Cancel a grab on refresh. Clear the pending shift after a failed command'
+        source 'apps/library/src/Collections.qml'
+        symbol ['fn Collections.finishDrag', 'fn Collections.shift']
+      }
+    }
+    readerHistory = component 'Retrace jumps in a fixed document' {
+      #perspective-ui #perspective-ux
+      metadata {
+        architectureState 'observed'
+        constraint ['requireIncoming composition', 'require realization linuxApp.documentWindow']
+        interaction 'library-document-history'
+        surface 'Library Reader navigation'
+        gesture 'Follow a destination, then move back or forward'
+        guard 'Wait for a ready canvas and a destination in the requested direction'
+        result 'Capture the current viewport and restore the opposite destination'
+        recovery 'A new jump after going back discards the forward path. An empty history leaves the viewport unchanged'
+        source 'apps/library/src/DocumentWindow.qml'
+        symbol ['fn DocumentWindow.pushJump', 'fn DocumentWindow.navigate']
+      }
+    }
+    window -[contains]-> findBooks 'Focus the filter'
+    window -[contains]-> nameCollection 'Name the destination'
+    window -[contains]-> orderCollections 'Position a collection'
+    bookWindow -[contains]-> readerHistory 'Expose history on fixed pages'
+    findBooks -[implementedBy]-> shelf 'Replace the query within this section'
+    nameCollection -[implementedBy]-> shelf 'Save against the displayed revision'
+    orderCollections -[implementedBy]-> shelf 'Apply a revision-checked shift'
+    readerHistory -[implementedBy]-> documentWindow 'Maintain independent back and forward stacks'
+    findBooks -[checkedBy]-> checks.shelf 'Replace an in-flight filter during a delayed refresh'
+    nameCollection -[checkedBy]-> checks.collections 'Exercise collection editing in a Qt window'
+  }
+}
+views {
+  view librarySurfaces {
+    #perspective-ui #perspective-ux #perspective-implementation
+    title 'Library · shelf commands and reader navigation'
+    include linuxApp.window, linuxApp.findBooks, linuxApp.nameCollection, linuxApp.orderCollections,
+      checks.collections, linuxApp.shelf, linuxApp.bookWindow, linuxApp.readerHistory, linuxApp.documentWindow
+    autoLayout LeftRight
+  }
+  dynamic view libraryLaunch {
+    #perspective-runtime #perspective-implementation
+    title 'Library · select a shelf or reader before the first window'
+    linuxApp.launcher -> linuxApp.app 'Choose the executable name and pass the optional local path'
+    linuxApp.app -> reliquary.settingsIO 'Request preferences before classifying the argument'
+    alt {
+      when 'Reader launcher or explicit reader mode' {
+        linuxApp.app -> reliquary.jobs.io 'Bypass path classification. Resolve any document identity and claim the reader on a worker'
+        reliquary.jobs.inbox -> linuxApp.bookWindow 'Show the primary reader or picker. A forwarded request exits'
+      }
+      else {
+        linuxApp.app -> reliquary.jobs.io 'Classify a nonempty positional path and acquire or forward the matching instance on a worker'
+        reliquary.jobs.io -> reliquary.jobs.inbox 'Return the chosen route and disposition'
+        alt {
+          when 'Regular file' {
+            linuxApp.app -> linuxApp.bookWindow 'Start in reader mode'
+          }
+          else {
+            reliquary.jobs.inbox -> linuxApp.instances 'Exit on forwarding or failure. Continue with the primary shelf'
+            linuxApp.instances -> linuxApp.shelf 'In a new instance prefer the explicit directory over late settings'
+          }
+        }
+      }
+    }
+  }
+  dynamic view libraryFilter {
+    #perspective-ux #perspective-runtime
+    title 'Library · change a query while covers load'
+    linuxApp.window -> linuxApp.findBooks 'Select existing text and capture the next edit'
+    linuxApp.findBooks -> linuxApp.shelf 'Replace the previous filter within the selected section'
+    linuxApp.shelf -> reliquary.jobs.scope 'Subscribe to the current query'
+    reliquary.jobs.inbox -> linuxApp.shelf 'Deliver results only to the matching shelf'
+    linuxApp.shelf -> linuxApp.coverDemand 'Update the visible range and retire obsolete images'
+    linuxApp.findBooks -> linuxApp.window 'On clear, restore the section and shelf focus'
+  }
+}
