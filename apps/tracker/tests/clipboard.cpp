@@ -793,6 +793,8 @@ void checkMcpSync(QQuickWindow *window, Drawer &drawer, const QString &executabl
     rpc("notifications/initialized",{},true);
     auto call = [&](QString name,Object args) {
         args["apply"]=true;
+        args["output"]="json";
+        if (name=="create_card") args["request_id"]="74acd1f9-9bba-4e5d-94f1-92f412db2644";
         const auto r=rpc("tools/call",{{"name",name},{"arguments",args}});
         check(!r["isError"].toBool());
         return r["structuredContent"].toObject();

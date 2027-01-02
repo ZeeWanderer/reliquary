@@ -26,9 +26,11 @@ public:
     bool created() const { return initialized; }
     QString path() const { return root; }
     QList<Record> load(QStringList &issues, const QList<Record> &previous = {}, std::stop_token stop = {}) const;
+    QList<Record> selected(const QStringList &ids, QStringList &issues) const;
     Folders folders() const;
     void saveFolders(Folders &folders) const;
-    Record save(Card card, const QByteArray &expected = {}, int lockTimeoutMs = 2000) const;
+    Record save(Card card, const QByteArray &expected = {}, int lockTimeoutMs = 2000,
+                const QList<Record> *candidates=nullptr) const;
 private:
     QString root;
     bool initialized = false;

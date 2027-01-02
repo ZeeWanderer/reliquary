@@ -83,7 +83,7 @@ def discover(p, name, version="2025-11-25", *, read_only=False):
 
 def read(p, name, structured=True):
     tool = "search_library" if name == "library" else "query_cards"
-    result = rpc(p, "tools/call", name=tool, arguments={"limit": 2,"output":"json"} if name=="library" else {"limit": 2})["result"]
+    result = rpc(p, "tools/call", name=tool, arguments={"limit": 2,"output":"json"})["result"]
     assert not result.get("isError"), result
     data = json.loads(result["content"][0]["text"])
     assert ("structuredContent" in result) == structured

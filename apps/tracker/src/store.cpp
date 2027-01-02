@@ -84,6 +84,26 @@ Store::Store(QString directory, Mode mode) : root(QDir(directory).absolutePath()
     if (!QFileInfo::exists(root + "/.gitignore")) writeFile(root + "/.gitignore", "/.write.lock\n");
 }
 
+QList<Record> Store::selected(const QStringList &ids, QStringList &issues) const
+{
+    checkCatalogue(root);
+    QList<Record> result;
+    for (const auto &id:ids) {
+        const auto path=root+"/cards/"+checkedId(id)+".json";
+        if (!QFileInfo::exists(path)) continue;
+        try {
+            const auto bytes=readFile(path);
+            const auto card=QJsonDocument::fromJson(bytes).object();
+            if (card["id"]!=id) fail("Mismatched filename.");
+            validate(card);
+            result.append({card,revision(bytes)});
+        } catch (const std::exception &e) {
+            issues << id+".json — "+e.what();
+        }
+    }
+    return result;
+}
+
 QList<Record> Store::load(QStringList &issues, const QList<Record> &previous, std::stop_token stop) const
 {
     checkCatalogue(root);
@@ -142,7 +162,7 @@ void Store::saveFolders(Folders &next) const
     next.revision = revision(bytes);
 }
 
-Record Store::save(Card card, const QByteArray &expected, int lockTimeoutMs) const
+Record Store::save(Card card, const QByteArray &expected, int lockTimeoutMs, const QList<Record> *candidates) const
 {
     if (card["id"].toString().isEmpty()) card["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
     validate(card);
@@ -150,6 +170,17 @@ Record Store::save(Card card, const QByteArray &expected, int lockTimeoutMs) con
     QLockFile lock(root + "/.write.lock");
     guard(root,lock,lockTimeoutMs);
     checkCatalogue(root);
+    // A concurrent create can introduce a duplicate under an unrelated UUID.
+    // The selected row's revision alone cannot protect that decision.
+    if (candidates) {
+        QStringList issues;
+        const auto rows=load(issues,*candidates);
+        if (!issues.isEmpty() || rows.size()!=candidates->size())
+            fail("Cannot verify duplicate candidates. Check the catalogue and preview again.");
+        for (qsizetype i=0;i<rows.size();++i)
+            if (rows[i].revision!=candidates->at(i).revision)
+                fail("Catalogue changed. Review duplicate candidates again.");
+    }
     const auto current = QFileInfo::exists(file) ? revision(readFile(file)) : QByteArray{};
     if (current != expected) fail("Card changed on disk. Reload before editing.");
     const auto bytes = QJsonDocument(card).toJson();

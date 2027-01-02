@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+# Exercise the stable JSON contract alongside the default agent suite in tests/.
+os.environ["RELIQUARY_MCP_COMPAT"]="1"
 binary = Path(sys.argv[1]).resolve()
 
 

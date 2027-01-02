@@ -3,6 +3,7 @@ module;
 #include <QJsonArray>
 module tracker.mcp;
 import :service_p;
+import reliquary.retrieval;
 import tracker.store;
 
 namespace tracker::mcp {
@@ -38,6 +39,26 @@ Array tools(bool readOnly)
     Array result;
     auto add = [&](QString name, QString description, Object schema, bool writes = false, bool online = false) {
         if (writes && readOnly) return;
+        if (!reliquary::mcp::compatibility()) {
+            auto props=schema["properties"].toObject();
+            props.remove("offset");
+            if (name=="read_card_section")
+                description="Expand one field by card ID and revision. Pass its next cursor to continue.";
+            if (name=="compare_anilist") props.remove("page");
+            if (name=="compare_anilist" || name=="read_card_section" || name=="query_cards")
+                props["cursor"]=reliquary::mcp::cursorSchema();
+            if (name=="query_cards")
+                description="Rank words across titles, aliases, authors and parts. Accepts exact provider IDs or URLs. Use ids for precise reads, including archived cards. Select fields to expand. Repeat arguments with cursor.";
+            if (name=="create_card") {
+                props["request_id"]=Object{{"type","string"},{"pattern","^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"}};
+                description+=" Reuse the preview request_id when applying or retrying.";
+            }
+            if (name=="arrange_parts" || name=="refresh_releases") {
+                props["preview_token"]=Object{{"type","string"},{"pattern","^[a-f0-9]{64}$"}};
+                description+=" Repeat with the preview_token and apply=true to save the reviewed result.";
+            }
+            schema["properties"]=props;
+        }
         result << Object{{"name", name},
                          {"description", description},
                          {"inputSchema", schema},

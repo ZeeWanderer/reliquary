@@ -1,14 +1,18 @@
 module;
 #include <QDateTime>
+#include <QCryptographicHash>
+#include <QJsonDocument>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
+#include <QUuid>
 #include <algorithm>
 #include <stdexcept>
 module tracker.mcp;
 import :service_p;
 import tracker.store;
+import reliquary.retrieval;
 
 namespace tracker::mcp {
 namespace {
@@ -110,7 +114,8 @@ Card arrange(const Card &card, const Object &args)
     return updated;
 }
 
-Object receipt(const Store &store, const Record &before, Card after, bool apply, bool personal = true)
+Object receipt(const Store &store, const Record &before, Card after, bool apply, bool personal = true,
+               const QList<Record> *candidates=nullptr)
 {
     validate(after);
     const auto &old = before.card;
@@ -136,7 +141,8 @@ Object receipt(const Store &store, const Record &before, Card after, bool apply,
         result["outcome"] = "preview";
     else {
         if (personal) after["updated"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-        const auto saved = store.save(after, before.revision);
+        reliquary::mcp::checkCancelled();
+        const auto saved = store.save(after, before.revision, 2000, candidates);
         result["id"] = saved.card["id"];
         result["revision"] = QString::fromLatin1(saved.revision.toHex());
         result["outcome"] = old.isEmpty() ? "created" : "saved";
@@ -162,6 +168,20 @@ Object create(const Store &store, const QList<Record> &rows, const Object &args)
     } else if (grouped)
         fail("Part tracking requires AniList releases.");
     validate(card);
+    if (!reliquary::mcp::compatibility()) {
+        const auto requested=args["request_id"].toString();
+        if (args["apply"].toBool() && requested.isEmpty()) fail("Preview first and supply the same request_id on apply.");
+        const auto target=requested.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : requested;
+        if (QUuid(target).isNull()) fail("Supply a non-null request_id.");
+        card["id"]=target;
+        for (const auto &r:rows) {
+            if (r.card["id"]!=target) continue;
+            auto existing=r.card;
+            existing.remove("updated");
+            if (card!=existing) fail("This request_id already exists with different data. Inspect that card.");
+            return {{"outcome","already saved"},{"id",target},{"revision",QString::fromLatin1(r.revision.toHex())}};
+        }
+    }
     if (!args["allowDuplicate"].toBool()) {
         QSet<QString> ids;
         for (const auto &p : card.value("parts").toArray())
@@ -192,7 +212,10 @@ Object create(const Store &store, const QList<Record> &rows, const Object &args)
                     {"candidates", candidates},
                     {"next", "Check these cards. Set allowDuplicate only for a distinct entry."}};
     }
-    return receipt(store, {}, card, args["apply"].toBool());
+    const bool check=!reliquary::mcp::compatibility() && !args["allowDuplicate"].toBool();
+    auto result=receipt(store, {}, card, args["apply"].toBool(), true, check ? &rows : nullptr);
+    if (!reliquary::mcp::compatibility()) result["request_id"]=card["id"];
+    return result;
 }
 }
 
@@ -229,9 +252,21 @@ Object Service::mutate(const QList<Record> &rows, const QString &tool, const Obj
                 updated = refresh(row->card);
             else
                 fail("Unknown operation.");
+            QString token;
+            if (!batch && !reliquary::mcp::compatibility()) {
+                auto review=args;
+                review.remove("apply");
+                review.remove("preview_token");
+                const auto bytes=QJsonDocument(Object{{"root",store.path()},{"operation",tool},
+                                                      {"input",review},{"effect",updated}}).toJson(QJsonDocument::Compact);
+                token=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+                if (args["apply"].toBool() && args["preview_token"]!=token)
+                    fail("Preview again. The input or provider result differs from the reviewed change.");
+            }
             const bool maintenance = tool=="arrange_parts" && args["preserveRecency"].toBool();
             auto result = receipt(store, *row, updated, args["apply"].toBool(), tool != "refresh_releases" && !maintenance);
             if (!batch) {
+                if (!token.isEmpty() && !args["apply"].toBool()) result["preview_token"]=token;
                 result["latest"] = latest(updated);
                 result["trackParts"] = updated.value("trackParts").toBool();
                 result["partsReviewed"] = updated.value("partsReviewed").toBool();

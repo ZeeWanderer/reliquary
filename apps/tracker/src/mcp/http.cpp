@@ -14,14 +14,15 @@
 namespace {
 // One bounded provider request per call. Never accept a URL or credential
 // from tool arguments or return a request URL in an error.
-QJsonObject fetch(QNetworkAccessManager *network, const QUrl &url, const QByteArray &body)
+QJsonObject fetch(QNetworkAccessManager *network, const QUrl &url, const QByteArray &body, std::stop_token stop)
 {
     static QElapsedTimer anilist, tmdb;
     const bool series = body.isEmpty();
     auto &last = series ? tmdb : anilist;
     const int interval = series ? 250 : 2100;
-    if (last.isValid() && last.elapsed() < interval)
-        QThread::msleep(std::max<qint64>(0, interval - last.elapsed()));
+    while (last.isValid() && last.elapsed()<interval && !stop.stop_requested())
+        QThread::msleep(25);
+    if (stop.stop_requested()) throw std::runtime_error("Cancelled.");
     last.start();
     QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
@@ -38,6 +39,9 @@ QJsonObject fetch(QNetworkAccessManager *network, const QUrl &url, const QByteAr
     QEventLoop wait;
     QObject::connect(reply, &QNetworkReply::finished, &wait, &QEventLoop::quit);
     QTimer::singleShot(20000, reply, &QNetworkReply::abort);
+    std::stop_callback cancel(stop,[reply] {
+        QMetaObject::invokeMethod(reply,&QNetworkReply::abort,Qt::QueuedConnection);
+    });
     QObject::connect(reply, &QNetworkReply::readyRead, reply, [reply] {
         if (reply->bytesAvailable() > 4 * 1024 * 1024) reply->abort();
     });
@@ -52,7 +56,7 @@ QJsonObject fetch(QNetworkAccessManager *network, const QUrl &url, const QByteAr
 }
 }
 
-TrackerFetch trackerHttpV1()
+TrackerFetch trackerHttpV2()
 {
     return fetch;
 }

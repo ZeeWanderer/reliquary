@@ -37,6 +37,7 @@ QJsonArray sites(const Card &card);
 class CardQuery {
 public:
     explicit CardQuery(QString foldedText = {});
+    bool exactProvider() const { return !provider.isEmpty(); }
     bool matches(const Card &card, QString *cachedText = nullptr) const;
 private:
     QString text, provider, id;
