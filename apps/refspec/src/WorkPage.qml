@@ -13,7 +13,8 @@ Item {
     readonly property bool locked: work.writing || work.scanning
     readonly property bool saved: work.section==="stashes"
     readonly property bool conflicts: !saved && work.files.some(f=>f.conflict)
-    readonly property int fileCount: new Set(work.files.map(f=>f.path)).size
+    readonly property var visibleFiles: conflicts ? work.files.filter(f=>f.conflict || f.staged) : work.files
+    readonly property int fileCount: new Set(visibleFiles.map(f=>f.path)).size
     readonly property var file: work.files[work.file] || ({})
     readonly property var entry: work.stashes[work.stash] || ({})
     readonly property bool resolving: !saved && !!file.conflict
@@ -31,9 +32,12 @@ Item {
     property real groups: 0.50
     property real compose: 0.27
     signal command(string verb)
+    function position(index) {
+        return conflicts ? visibleFiles.findIndex(f=>f.index===index) : index
+    }
     function step(by) {
-        const n=work.files.length
-        if (n) work.choose((Actions.fileIndex(work)+by+n)%n)
+        const n=visibleFiles.length
+        if (n) work.choose(visibleFiles[(position(Actions.fileIndex(work))+by+n)%n].index)
     }
     Panel {
         id: left
@@ -309,6 +313,8 @@ Item {
             anchors.fill: parent
             visible: page.comparing
             work: page.work; source: page.work
+            filePosition: page.position(page.work.file)
+            fileTotal: page.visibleFiles.length
             title: page.file.path || ""
             staged: !!page.file.staged
             localControls: !page.saved

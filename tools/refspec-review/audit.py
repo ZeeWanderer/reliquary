@@ -10,7 +10,7 @@ import xml.parsers.expat
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ARCH = ROOT / "architecture"
+ARCH = ROOT / "architecture/refspec"
 APP = ROOT / "apps/refspec/src"
 TEMPLATE = Path(__file__).with_name("review.html")
 STATES = {"Verified", "Different", "Partial", "Missing", "Unreviewed", "Deferred"}
@@ -21,37 +21,49 @@ def require(condition, detail):
         raise ValueError(detail)
 
 
-def declarations():
+def declarations(revision):
     """Read the review model's restricted single-quoted metadata, rejecting lost rows."""
-    text = (ARCH / "refspec-interactions.c4").read_text()
+    text = "\n".join(path.read_text() for path in sorted((ARCH / "routes").glob("*.daedalus")))
+    origin = f"https://github.com/sourcegit-org/sourcegit/blob/{revision}/"
+    # Parse the restricted route declarations, independently of line wrapping.
+    # A group has a nested component list. A route has one flat metadata block.
+    declaration = re.compile(
+        r"^[ \t]*extend (sourcegitRoutes|refspecRoutes)\s*\{"
+        r"|^[ \t]*g(\d+) = component '([^']+)'"
+        r"|^[ \t]*(\w+) = component '([^']+)'\s*\{\s*(?:#[\w-]+\s+)*"
+        r"metadata\s*\{((?:'[^']*'|[^{}'])*)\}\s*\}", re.M)
     collated = {}
     groups = {}
     side = group = None
     seen = 0
-    for line in text.splitlines():
-        root = re.match(r"  (sourcegitRoutes|refspecRoutes) = system ", line)
+    for match in declaration.finditer(text):
+        root, number, title, key, label, data = match.groups()
         if root:
-            side = "reference" if root[1] == "sourcegitRoutes" else "desktop"
-        section = re.match(r"    g(\d+) = component '([^']+)'", line)
-        if section:
-            group = section[1]
-            require(groups.setdefault(group, section[2]) == section[2], section[0])
-        route = re.match(r"      (\w+) = component '([^']+)' \{ metadata \{ (.+) \} \}$", line)
-        if not route:
+            side = "reference" if root == "sourcegitRoutes" else "desktop"
+            group = None
             continue
+        if number:
+            group = number
+            require(groups.setdefault(group, title) == title, match[0])
+            continue
+        require(side and group, key)
         seen += 1
-        key, label, data = route.groups()
-        fields = dict(re.findall(r"(\w+) '([^']*)'", data.split(" evidence [")[0]))
+        fields = dict(re.findall(r"(\w+)\s+'([^']*)'", data))
+        fields.pop("architectureState", None)
+        evidence = re.search(r"\bevidence\s+\[([^\]]*)\]", data)
+        if evidence:
+            fields["evidence"] = re.findall(r"'([^']+)'", evidence[1])
+        if "origin" in fields:
+            require(fields["origin"].startswith(origin), f"Check upstream revision for {key}")
+            fields["origin"] = fields["origin"].removeprefix(origin)
         require(fields.pop("interaction") == key, key)
-        if " evidence [" in data:
-            fields["evidence"] = re.findall(r"'([^']+)'", data.split(" evidence [")[1])
         item = collated.setdefault(key, dict(key=key, label=label, group=group))
         require(side not in item and group == item["group"] and label == item["label"], key)
         for attr in ("review", "finding", "origin", "inspected"):
             if attr in fields:
                 item[attr] = fields.pop(attr)
         item[side] = fields
-    require(seen == text.count(" interaction '") and seen > 0, "Unsupported route declaration")
+    require(seen == len(re.findall(r"\binteraction\s+'", text)) and seen > 0, "Unsupported route declaration")
     for item in collated.values():
         require(item.get("review") in STATES and item.get("finding"), item)
         pair = "reference" in item and "desktop" in item
@@ -211,11 +223,11 @@ def main():
     parser.add_argument("--trace", type=Path, help="Daedalus trace_code interaction rows as NDJSON")
     parser.add_argument("--comparison", type=Path, help="Daedalus comparison rows as NDJSON")
     args = parser.parse_args()
-    source = (ARCH / "sourcegit.c4").read_text()
+    source = (ARCH / "reference/sourcegit.daedalus").read_text()
     revision = re.search(r"revision '([a-f0-9]{40})'", source)[1]
     files = pinned_sources(args.checkout, revision)
     owners = source_owners(source)
-    groups, routes = declarations()
+    groups, routes = declarations(revision)
     require(set(groups) == set(owners.values()), "Review groups differ from the reference")
     catalog = []
     views = set()

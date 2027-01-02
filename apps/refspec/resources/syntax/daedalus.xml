@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language>
+<language name="Daedalus" section="Markup" extensions="*.daedalus" version="1" kateversion="5.0">
+  <highlighting>
+    <list name="changes">
+      <item>diff</item><item>add</item><item>remove</item><item>change</item>
+    </list>
+    <list name="properties">
+      <item>architectureState</item><item>constraint</item><item>role</item><item>symbol</item>
+      <item>source</item><item>implementation</item><item>evidence</item><item>interaction</item>
+      <item>surface</item><item>gesture</item><item>guard</item><item>result</item><item>recovery</item>
+    </list>
+    <contexts>
+      <context name="Normal" attribute="Normal" lineEndContext="#stay">
+        <RegExpr String="-\[[\w.]+\]-&gt;" attribute="Relationship"/>
+        <keyword String="changes" attribute="Change"/>
+        <keyword String="properties" attribute="Property"/>
+        <IncludeRules context="##LikeC4"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal" defStyleNum="dsNormal"/>
+      <itemData name="Relationship" defStyleNum="dsOperator"/>
+      <itemData name="Change" defStyleNum="dsKeyword"/>
+      <itemData name="Property" defStyleNum="dsAttribute"/>
+    </itemDatas>
+  </highlighting>
+</language>

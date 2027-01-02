@@ -16,7 +16,6 @@
 #include <QGuiApplication>
 #include <QPointer>
 #include <QTimer>
-#include <QSettings>
 #include <functional>
 #include <algorithm>
 #include <stop_token>
@@ -113,6 +112,8 @@ struct Browser::State {
     Repositories repositories;
     refspec::Navigation navigation;
     bool remember = false;
+    QSet<QString> closedDuringRestore;
+    bool replacedDuringRestore = false;
     QList<Tab> tabs;
     QVariantMap owners;
     QStringList publishedTabs;
@@ -219,10 +220,6 @@ struct Browser::State {
 
     void finish(Delivery result)
     {
-        if (!reliquary::settingsLoaded()) {
-            reliquary::settingsReady(&ui,[this,result=std::move(result)]() mutable {finish(std::move(result));});
-            return;
-        }
         running = false;
         const bool external=std::exchange(checking,false);
         if (!stop.stop_requested()) {
@@ -242,6 +239,10 @@ struct Browser::State {
     {
         if (std::exchange(checking,false)) workspace.recheckRefs();
         stop.request_stop();
+        // Retire the old worker independently. Its generation cannot publish
+        // or clear the busy flag of the replacement.
+        jobs::cancel(&ui,"refspec.browse");
+        running=false;
         delay.stop();
         pending = {};
         pendingFile=-1;
@@ -281,7 +282,11 @@ struct Browser::State {
             };
         };
         if (!jobs::submit(&ui,"refspec.export",jobs::Lane::Write,jobs::Priority::Foreground,
-                          std::move(run),{.resource="refspec.export"})) {
+                          std::move(run),{.resource="refspec.export",.onFailure=[this] {
+                              exporting=false;
+                              error="Export interrupted. Check the destination.";
+                              emit ui.activityChanged();
+                          }})) {
             exporting=false;
             error="Busy. Retry the export.";
         }
@@ -309,7 +314,8 @@ struct Browser::State {
         };
         const auto priority=checking ? jobs::Priority::Idle : jobs::Priority::Foreground;
         if (!refspec::request(&ui,"refspec.browse",priority,std::move(run),
-                              [this](Delivery result){finish(std::move(result));},{},stop)) {
+                              [this](Delivery result){finish(std::move(result));},
+                              {.onFailure=[this]{ finish([this]{ error="Could not read the repository."; }); }},stop)) {
             running=checking=false;
             error="Too many requests. Retry after the current operation.";
             emit ui.activityChanged();
@@ -508,8 +514,16 @@ QObject *Browser::workspace() const { return &state->workspace; }
 QObject *Browser::repositories() const { return &state->repositories; }
 void Browser::remember(bool enabled,bool activateLast)
 {
-    state->remember = enabled;
     state->workspace.remember(enabled);
+    if (enabled && !reliquary::settingsLoaded()) {
+        // Drafts can already be edited. Keep session tab persistence off
+        // until we know what else was open.
+        reliquary::settingsReady(this,[this,activateLast] {
+            remember(true,activateLast && !busy() && tabs().isEmpty());
+        });
+        return;
+    }
+    state->remember = enabled;
     if (!enabled) return;
     state->repositories.restore();
     reliquary::Settings settings;
@@ -517,13 +531,17 @@ void Browser::remember(bool enabled,bool activateLast)
     owners.insert(state->owners);
     state->owners=std::move(owners);
     const auto opened=tabs();
-    for (const auto &path : settings.value("session/tabs").toStringList()) {
-        if (opened.contains(path)) continue;
-        Tab t;
-        t.repo.path = path;
-        state->tabs.append(t);
+    const auto closed=std::exchange(state->closedDuringRestore,{});
+    const bool replaced=std::exchange(state->replacedDuringRestore,false);
+    if (!replaced) {
+        for (const auto &path : settings.value("session/tabs").toStringList()) {
+            if (opened.contains(path) || closed.contains(path)) continue;
+            Tab t;
+            t.repo.path = path;
+            state->tabs.append(t);
+        }
     }
-    if (!opened.isEmpty()) emit projectChanged();
+    if (!opened.isEmpty() || replaced || !closed.isEmpty()) emit projectChanged();
     else if (activateLast && !state->tabs.isEmpty())
         activate(qBound(0,settings.value("session/active").toInt(),int(state->tabs.size())-1));
 }
@@ -1038,8 +1056,8 @@ void Browser::load(const QString &path,bool preserve,bool external)
                 if (!external) state->workspace.attach(r.path,r.branch,r.head,r.bare,true,r.operation,r.gitDir,r.commonDir);
             };
         }
-        if (restoreFocus && (!cold && path==t.repo.path ? focused : QSettings().value(focusKey(t.repo.path)).toBool()))
-            t.reference=currentBranch;
+        const bool deferred=restoreFocus && (cold || path!=t.repo.path);
+        if (focused && !deferred) t.reference=currentBranch;
         auto tips = t.mode=="follow" ? QStringList{t.reference} : starts(t.repo,t.reference,t.filters);
         if (tips.isEmpty() && t.reference!="HEAD") {
             t.reference = allBranches;
@@ -1050,7 +1068,8 @@ void Browser::load(const QString &path,bool preserve,bool external)
         t.scope = t.mode.isEmpty() ? t.reference : t.mode+" · "+t.query;
         const auto reach=followsHead(t.scope) ? t.repo.reach : refspec::Reach{};
         auto seed = HistoryModel::read(t.repo.path,tips,t.mode,t.query,token,{oid,t.base},reach.tips,reach.tracked,t.firstParent,t.topology);
-        return [this,t=std::move(t),seed=std::move(seed),oid,offset,previous,settled,sameWorktree]() mutable {
+        return [this,t=std::move(t),seed=std::move(seed),oid,offset,previous,settled,sameWorktree,
+                deferred]() mutable {
             t.history = std::make_shared<HistoryModel>(seed);
             t.selected = t.history->find(oid);
             if (t.selected<0 || (!t.base.isEmpty() && t.history->find(t.base)<0)) {
@@ -1097,6 +1116,20 @@ void Browser::load(const QString &path,bool preserve,bool external)
             }
             state->active = index;
             state->attach(keep,sameWorktree);
+            if (deferred) {
+                // Never open a second QSettings file on the Git worker.
+                // A later navigation wins over the old startup preference.
+                reliquary::settingsReady(this,[this,token=state->stop.get_token(),path=state->tab().repo.path] {
+                    if (token.stop_requested() || !state->remember || path!=state->tab().repo.path) return;
+                    auto &tab=state->tab();
+                    auto saved=reliquary::Settings().value(disclosureKey(tab.repo.path)).toMap();
+                    saved.insert(tab.disclosures);
+                    tab.disclosures=std::move(saved);
+                    emit disclosuresChanged();
+                    if (!token.stop_requested() && reliquary::Settings().value(focusKey(state->tab().repo.path)).toBool())
+                        focusBranch(true);
+                });
+            }
         };
     },0,external);
 }
@@ -1109,6 +1142,7 @@ bool Browser::openProjects(const QStringList &paths,int active)
     const auto selected=paths.at(qMax(0,active));
     const bool replace=active>=0;
     if (replace) {
+        if (!reliquary::settingsLoaded()) state->replacedDuringRestore=true;
         emit leavingReview();
         state->cancel();
         state->active=-1;
@@ -1147,6 +1181,7 @@ void Browser::closeTab(int tab)
     if (state->workspace.locked(state->tabs.at(tab).repo.path)) return;
     const bool visible = tab==current();
     const auto root=state->tabs.at(tab).repo.path;
+    if (!reliquary::settingsLoaded()) state->closedDuringRestore.insert(root);
     state->navigation.invalidate(root);
     state->workspace.forgetReads(root);
     state->tabs.removeAt(tab);
@@ -1228,26 +1263,33 @@ void Browser::compare(int index)
     // this read. Only completed reads replace the displayed file and patch.
     state->tab().before=state->details.paths.at(index).before;
     state->tab().after=state->details.paths.at(index).after;
-    const auto publish=[this,index](refspec::Patch patch) {
+    const auto publish=[this,index](refspec::Patch patch,const QString &status={}) {
         state->tab().file=index;
         state->patch=std::move(patch);
+        if (state->working && !status.isEmpty() && state->details.paths.at(index).status!=status) {
+            state->details.paths[index].status=status;
+            auto row=state->files.at(index).toMap();
+            row["status"]=status;
+            state->files[index]=row;
+            emit detailsChanged();
+        }
         emit comparisonChanged();
     };
     const bool restyle=std::exchange(state->refreshDiff,false) && same;
     const auto prefs = refspec::Preferences(state->workspace.diffOptions());
-    state->schedule([this,publish,path=state->tab().repo.path,change=state->details.paths.at(index),prefs,
+    state->schedule([this,publish,repo=refspec::ProjectLocation(state->tab().repo),change=state->details.paths.at(index),prefs,
                      result=restyle ? state->patch : refspec::Patch{},
                      working=state->working,id=state->fixed.value("id").toString()](std::stop_token token) mutable -> Delivery {
         try {
             if (!result.restyle(prefs,token))
-                result=working ? refspec::workingPatch(path,id,change,prefs,token) : refspec::coloredCompare(path,change,prefs,token);
+                result=working ? refspec::workingPatch(repo,id,change,prefs,token) : refspec::coloredCompare(repo.path,change,prefs,token);
         } catch (const std::exception &e) {
             return [this,publish,message=QString::fromUtf8(e.what())] {
                 state->error=message;
                 publish({});
             };
         }
-        return [publish,result=std::move(result)]() mutable { publish(std::move(result)); };
+        return [publish,result=std::move(result),status=change.status]() mutable { publish(std::move(result),status); };
     },0,false,index);
 }
 

@@ -18,6 +18,17 @@ Rectangle {
     readonly property var refs: history.badges[oid] || []
     readonly property string stateName: entry.status || ""
     readonly property var skin: Window.window?.skin
+    readonly property var paletteInks: skin?.graph || Materials.graphite.graph
+    readonly property int lane: entry.column ?? 0
+    readonly property bool hasPath: (entry.pathId ?? -1)>=0 && lane<entry.tracks
+    readonly property color pathInk: paletteInks[(entry.ink ?? 0)%paletteInks.length]
+    readonly property bool leader: hasPath && labels.visible
+    readonly property int dotX: 19+lane*history.laneSpacing
+    readonly property bool tracing: hasPath && (overDot.hovered || overLeader.hovered || overRefs.hovered)
+    onTracingChanged: {
+        if (tracing) history.traceOwner=row
+        else if (history.traceOwner===row) history.traceOwner=null
+    }
     readonly property var direction: stateName==="incoming" ? skin?.incoming :
                                      stateName==="outgoing" ? skin?.outgoing : null
     readonly property string marker: direction ? direction.marker : ""
@@ -43,18 +54,36 @@ Rectangle {
         color: row.head ? Materials.checkout.ring : row.base ? "#a7baf1" : row.ink
     }
     HoverHandler { id: hover }
-    Tip { shown: hover.hovered && !!row.oid; text: row.entry.subject || "(no subject)"; detail: row.description }
+    Tip { shown: hover.hovered && !!row.oid && !row.tracing; text: row.entry.subject || "(no subject)"; detail: row.description }
     T.ContextMenu.onRequested: p=>row.history.menu(row,p,row.entry,row.index)
     MouseArea {
         anchors.fill: parent
         onClicked: event=>{ if (row.oid) row.history.pick(row.index,!!(event.modifiers & Qt.ControlModifier),!!(event.modifiers & Qt.ShiftModifier)) }
     }
+    Item {
+        x: row.dotX-width/2; y: (row.height-height)/2
+        width: row.history.laneSpacing; height: 20; visible: row.hasPath
+        HoverHandler { id: overDot }
+    }
+    Item {
+        visible: row.leader
+        x: row.dotX; y: (row.height-height)/2
+        width: Math.max(0,row.history.graph-x); height: 8
+        HoverHandler { id: overLeader }
+    }
     Canvas {
+        objectName: "historyGraph-"+row.index
         width: row.history.graph; height: row.height
         property var dataRow: row.entry
         property bool current: row.head
         readonly property var skin: row.skin
+        readonly property int step: row.history.laneSpacing
+        readonly property int trace: row.history.tracedPath
+        readonly property bool leader: row.leader
+        onLeaderChanged: requestPaint()
         onSkinChanged: requestPaint()
+        onStepChanged: requestPaint()
+        onTraceChanged: requestPaint()
         onDataRowChanged: requestPaint()
         onCurrentChanged: requestPaint()
         onWidthChanged: requestPaint()
@@ -64,25 +93,64 @@ Rectangle {
             c.reset()
             if (!dataRow.id) return
             const mid=height/2
-            const colors=skin?.graph || Materials.graphite.graph
-            function pos(n) { return 19+n*row.history.laneSpacing }
-            c.lineWidth=skin?.pen || 1.7
-            for (const edge of dataRow.edges || []) {
-                c.strokeStyle=colors[Math.max(edge.from,edge.to)%colors.length]
-                c.beginPath()
+            const colors=row.paletteInks
+            const pen=skin?.pen || 1.7
+            function pos(n) { return 19+n*step }
+            const edges=dataRow.edges || []
+            function shape(edge) {
                 c.moveTo(pos(edge.from),edge.upper ? 0 : mid)
-                const bend=edge.upper ? mid/2 : mid*1.5
-                c.bezierCurveTo(pos(edge.from),bend,pos(edge.to),bend,pos(edge.to),edge.upper ? mid : height)
+                if (edge.from===edge.to) c.lineTo(pos(edge.to),edge.upper ? mid : height)
+                else {
+                    const bend=edge.upper ? mid/2 : mid*1.5
+                    c.bezierCurveTo(pos(edge.from),bend,pos(edge.to),bend,pos(edge.to),edge.upper ? mid : height)
+                }
+            }
+            function segment(edge) {
+                c.beginPath()
+                shape(edge)
+                c.strokeStyle=colors[edge.ink%colors.length]
+                c.globalAlpha=trace<0 || trace===edge.pathId ? 1 : 0.34
+                c.lineWidth=pen+(trace===edge.pathId ? 1 : 0)
                 c.stroke()
             }
-            const column=dataRow.column || 0
-            if (column>=12) { c.fillStyle="#dedede"; c.fillText("…",width-12,mid+2); return }
-            const x=pos(column)
-            c.strokeStyle=current ? Materials.checkout.ring : colors[column%colors.length]
+            for (const edge of edges) if (edge.from===edge.to && edge.pathId!==trace) segment(edge)
+            // Break the straight rails behind crossings. Cut all gaps
+            // before drawing bends so adjacent parents never erase each other.
+            if (trace<0 && edges.some(e=>Math.abs(e.from-e.to)>1)) {
+                c.beginPath()
+                for (const edge of edges) if (Math.abs(edge.from-edge.to)>1) shape(edge)
+                c.save()
+                c.globalCompositeOperation="destination-out"
+                c.lineWidth=pen+3
+                c.stroke()
+                c.restore()
+            }
+            for (const edge of edges) if (edge.from!==edge.to && edge.pathId!==trace) segment(edge)
+            if (trace>=0) for (const edge of edges) if (edge.pathId===trace) segment(edge)
+            c.globalAlpha=1
+            const column=row.lane
+            if (column>=dataRow.tracks) { c.fillStyle="#dedede"; c.fillText("…",width-12,mid+2); return }
+            const x=row.dotX
+            // A single dotted guide identifies the whole group of refs.
+            // Keep the dots clear of the commit ring and solid graph rails.
+            if (leader) {
+                c.fillStyle=row.pathInk
+                c.globalAlpha=trace===dataRow.pathId ? 1 : trace<0 ? 0.55 : 0.16
+                const start=x+(current || row.merge ? 9 : 7)
+                const pitch=step/Math.max(2,Math.round(step/5))
+                for (let p=x+pitch/2;p<width-3;p+=pitch)
+                    if (p>=start) c.fillRect(Math.round(p)-1,mid-1,2,2)
+            }
+            const active=trace>=0 && (trace===dataRow.pathId || edges.some(e=>e.pathId===trace &&
+                (e.upper ? e.to : e.from)===column))
+            c.globalAlpha=trace<0 || active || current ? 1 : 0.48
+            c.strokeStyle=row.pathInk
+            c.lineWidth=pen+(active ? 0.7 : 0)
             c.fillStyle="#101515"
             c.beginPath()
             c.arc(x,mid,current ? 6.5 : row.merge ? 5.5 : 3.5,0,Math.PI*2)
             c.fill(); c.stroke()
+            if (current) c.strokeStyle=Materials.checkout.ring
             if (dataRow.parents.length>1) {
                 c.beginPath(); c.moveTo(x-3,mid); c.lineTo(x+3,mid); c.moveTo(x,mid-3); c.lineTo(x,mid+3); c.stroke()
             } else if (current) {
@@ -113,6 +181,7 @@ Rectangle {
         }
         Row {
             id: labels
+            HoverHandler { id: overRefs }
             visible: !!row.refs.length && row.history.width>510
             readonly property int limit: row.history.width>1040 ? 2 : 1
             readonly property int budget: Math.min(360,Math.round(row.history.width*0.23))
@@ -123,12 +192,24 @@ Rectangle {
                     required property var modelData
                     id: refChip
                     ref: modelData
+                    Tip {
+                        shown: row.tracing && refChip.hovered && (refChip.shortened || refChip.overRemote)
+                        text: refChip.overRemote ? refChip.ref.upstream?.name || "" : refChip.ref.name
+                        detail: refChip.overRemote ? "" : refChip.ref.upstream?.name || ""
+                    }
                     T.ContextMenu.onRequested: p=>row.history.badgeMenu(refChip,p,refChip.refAt(p.x))
                     limit: Math.max(68,Math.floor((labels.budget-extra.width-8)/Math.max(1,Math.min(labels.limit,row.refs.length))))
                 }
             }
             Label {
                 id: extra
+                objectName: "moreRefs-"+row.index
+                HoverHandler { id: extraHover; blocking: false }
+                Tip {
+                    shown: row.tracing && extraHover.hovered && !!extra.text
+                    text: "More references"
+                    detail: shown ? row.refs.slice(labels.limit).map(r=>r.upstream ? r.name+" · "+r.upstream.name : r.name).join("\n") : ""
+                }
                 height: 19; font.pixelSize: 12
                 text: row.refs.length>labels.limit ? "+"+(row.refs.length-labels.limit) : ""
             }

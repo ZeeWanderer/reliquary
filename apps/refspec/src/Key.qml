@@ -61,8 +61,10 @@ Controls.AbstractButton {
             radius: 3; color: Qt.darker(key.finish.bottom,1.85)
         }
         Rectangle {
+            parent: seat.aperture
+            objectName: "keyFace"
             x: 2; y: 2+key.lift; width: parent.width-4
-            height: key.latched ? seat.openingBottom-y : key.height-4
+            height: key.height-4
             radius: 3
             border.color: key.latched ? Qt.darker(key.finish.edge,1.18) : key.finish.edge
             gradient: Gradient {

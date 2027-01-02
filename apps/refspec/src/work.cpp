@@ -426,10 +426,15 @@ Preview preview(const Snapshot &snapshot, int index, const Preferences &prefs, s
     return p;
 }
 
-Details workingChanges(const QString &root,const QString &id,std::stop_token stop)
+static Details workingChanges(const Runner &git,const QString &id,const QString &path={})
 {
-    const Runner git{root,stop};
-    const auto fields=git.run({"diff","--no-ext-diff","--no-textconv","--no-renames","--name-status","-z",id,"--"}).split('\0');
+    QStringList args{"diff","--no-ext-diff","--no-textconv","--no-renames","--name-status","-z",id,"--"};
+    if (!path.isEmpty()) {
+        // The selection checks the index stamp across both Git reads.
+        // Even with optional locks off, diff can otherwise refresh it.
+        args=QStringList{"-c","diff.autoRefreshIndex=false"}+args+QStringList{path};
+    }
+    const auto fields=git.run(args).split('\0');
     Details result;
     for (int i=0;i+1<fields.size();i+=2) {
         Change change;
@@ -440,11 +445,17 @@ Details workingChanges(const QString &root,const QString &id,std::stop_token sto
     return result;
 }
 
-Patch workingPatch(const QString &root,const QString &id,const Change &change,const Preferences &prefs,std::stop_token stop)
+Details workingChanges(const QString &root,const QString &id,std::stop_token stop)
 {
-    const Runner git{root,stop};
-    const auto path=localName(change.after);
-    QStringList args{"diff","--no-ext-diff","--no-textconv","--no-renames","--no-color","--no-relative",
+    return workingChanges(Runner{root,stop},id);
+}
+
+static Patch readWorkingPatch(const Runner &git,const QString &id,Change &change,const Preferences &prefs,
+                              const QString &path,qint64 localSize)
+{
+    const auto &root=git.root;
+    const auto stop=git.stop;
+    QStringList args{"-c","diff.autoRefreshIndex=false","diff","--no-ext-diff","--no-textconv","--no-renames","--no-color","--no-relative",
                      "--src-prefix=a/","--dst-prefix=b/","--output-indicator-new=+","--output-indicator-old=-",
                      "--output-indicator-context= "};
     QByteArray raw;
@@ -453,27 +464,59 @@ Patch workingPatch(const QString &root,const QString &id,const Change &change,co
         return change.status=="D" ? pageObjects(root,base,{},stop) : pageLocal(root,change.after,base,stop);
     };
     QString baseBlob;
-    const auto size=std::max(reliquary::git::metadata(root,change.after).size,largestObject(git,base,{},baseBlob));
+    const auto size=std::max(localSize,largestObject(git,base,{},baseBlob));
     if (size>diffInputBudget || (size>1024*1024 && (base.isEmpty() || change.status=="D"))) return versions();
     Patch patch;
     try { patch=readDiff(root,args+prefs.diff.arguments()+QStringList{id,"--",path},stop,raw,true); }
     catch (const LargePatch &) { return versions(); }
     if (!patch.media.isEmpty()) return patch;
-    if (raw.isEmpty()) patch.notice="No differences. The working file or display filters may have changed.";
+    // With auto-refresh disabled, name-status can report M for an identical
+    // file with new timestamps. Only an unfiltered patch can clear that M.
+    if (raw.isEmpty()) {
+        if (!prefs.diff.filtered()) change.status="=";
+        else patch.notice="No differences with the current display filters.";
+        return patch;
+    }
     ComparisonFiles sides;
     patch.snapshotLimited=size>1024*1024;
     patch.baseRoot=root;
     patch.baseBlob=baseBlob;
-    if (patch.snapshotLimited && patch.notice.startsWith("Binary")) return versions();
-    if (prefs.colors && !patch.rows.isEmpty() && !patch.snapshotLimited) {
+    const bool binary=patch.notice.startsWith("Binary");
+    if (patch.snapshotLimited && binary) return versions();
+    if (binary || (prefs.colors && !patch.rows.isEmpty() && !patch.snapshotLimited)) {
         try {
-            if (change.status!="A") sides.left=git.run({"cat-file","blob",id+":"+path},{},false,false,1024*1024);
-            sides.right=readLocal(root,path);
+            if (!base.isEmpty()) sides.left=git.run({"cat-file","blob",base},{},false,false,1024*1024);
+            if (change.status!="D") sides.right=readLocal(root,path);
+            if (binary) patch.media=mediaPreview(sides,base.isEmpty(),change.status=="D");
         } catch (const std::exception &) {
-            if (stop.stop_requested()) throw;
+            if (binary || stop.stop_requested()) throw;
         }
     }
     decorate(patch,sides.left,sides.right,path,path,prefs,stop);
+    return patch;
+}
+
+Patch workingPatch(const ProjectLocation &repo,const QString &id,Change &change,const Preferences &prefs,std::stop_token stop)
+{
+    const auto &root=repo.path;
+    const Runner git{root,stop};
+    const auto path=localName(change.after);
+    const auto index=stamp(repo.gitDir,"index");
+    const auto local=reliquary::git::metadata(root,change.after);
+    // An inspector can outlive both the original file and the index entry.
+    // A replacement on disk may still be untracked after a staged deletion.
+    const auto current=workingChanges(git,id,path);
+    Patch patch;
+    if (current.paths.isEmpty()) change.status="=";
+    else {
+        if (current.paths.size()!=1 || current.paths.first().after!=change.after)
+            throw std::runtime_error("The working path changed. Reopen the comparison.");
+        change.status=current.paths.first().status;
+        patch=readWorkingPatch(git,id,change,prefs,path,change.status=="D" ? 0 : local.size);
+    }
+    if (change.status=="=") patch.notice="No tracked differences from this commit.";
+    if (stamp(repo.gitDir,"index")!=index || stamp(root,change.after)!=local.stamp)
+        throw std::runtime_error("The index or working file changed during the comparison. Select it again.");
     return patch;
 }
 

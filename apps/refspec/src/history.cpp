@@ -241,17 +241,88 @@ static QByteArray revisionArgs(QStringList &args, const Cursor &cursor)
     return starts.join('\n').toLatin1()+'\n';
 }
 
-// A lane names the next pending commit on that branch. The index and the
-// visible rows must advance it identically, including across a batch boundary.
-static int advance(QStringList &lanes,const QString &id,const QStringList &parents)
+struct GraphRow {
+    int column=0, tracks=1, pathId=-1, ink=0;
+    QVariantList edges;
+};
+
+// Advance both the index and visible pages with the same state machine.
+// Only visible pages materialize geometry. A pending first parent remains
+// on its own path until its actual row, even if another path expects it.
+static GraphRow advance(HistoryGraph &graph,const QString &id,const QStringList &parents,bool draw)
 {
-    auto column = lanes.indexOf(id);
-    if (column<0) column = lanes.size();
-    else lanes.removeAt(column);
-    auto insert = column;
-    for (const auto &parent : parents)
-        if (!lanes.contains(parent)) lanes.insert(insert++,parent);
-    return column;
+    auto &lanes=graph.lanes;
+    const int count=lanes.size();
+    GraphRow row;
+    const auto columnOf=[&](const QString &target) {
+        const auto i=std::find_if(lanes.cbegin(),lanes.cend(),[&](const auto &lane){return lane.next==target;});
+        return int(i-lanes.cbegin());
+    };
+    const int column=columnOf(id);
+    row.column=column;
+    const auto edge=[&](int from,int to,bool upper,const HistoryLane &lane) {
+        if (draw && from<graphColumns && to<graphColumns)
+            row.edges<<QVariantMap{{"from",from},{"to",to},{"upper",upper},
+                                   {"pathId",lane.pathId},{"ink",lane.ink}};
+    };
+    // Prefer a fresh ink at a join. Reuse an ending ink on this row
+    // only if all visible pens were already in use.
+    const auto reserved=[&] {
+        unsigned mask=0;
+        for (int i=0;i<qMin(lanes.size(),graphColumns);++i) {
+            const int ink=lanes.at(i).ink;
+            if (ink<graphColumns) mask|=1u<<ink;
+        }
+        return mask;
+    };
+    unsigned used=reserved();
+    const auto takeInk=[&] {
+        if (used==(1u<<graphColumns)-1) used=reserved();
+        int ink=0;
+        while (ink<graphColumns && (used & (1u<<ink))) ++ink;
+        used|=1u<<ink;
+        return ink;
+    };
+    // Off-screen paths first need ink when compaction makes them visible.
+    for (int i=0;i<qMin(count,graphColumns);++i)
+        if (lanes.at(i).ink==graphColumns) lanes[i].ink=takeInk();
+    const auto open=[&](const QString &next) {
+        return HistoryLane{next,graph.nextId++,lanes.size()<graphColumns ? takeInk() : graphColumns};
+    };
+
+    const auto primary=column<count ? lanes.at(column) : open(parents.value(0));
+    row.pathId=primary.pathId;
+    row.ink=primary.ink;
+    int removed=0;
+    for (int i=0;i<count;++i) {
+        const int slot=i-removed;
+        const auto &lane=lanes.at(slot);
+        if (lane.next!=id) {
+            edge(i,i,true,lane);
+            edge(i,slot,false,lane);
+            continue;
+        }
+        edge(i,column,true,lane);
+        if (i==column && !parents.isEmpty()) lanes[slot].next=parents.first();
+        else { lanes.removeAt(slot); ++removed; }
+    }
+    if (!parents.isEmpty()) {
+        // Beyond the visible columns, coalesce equivalent destinations
+        // so a fan of thousands of tips cannot accumulate duplicate lanes.
+        if (column==count && (column<graphColumns || columnOf(primary.next)==count))
+            lanes.append(primary);
+        edge(column,column,false,primary);
+    }
+    // Additional parents fan out to the right. Reuse a path already
+    // leading there without displacing unrelated first-parent paths.
+    for (qsizetype i=1;i<parents.size();++i) {
+        const auto &parent=parents.at(i);
+        const int slot=columnOf(parent);
+        if (slot==lanes.size()) lanes.append(open(parent));
+        edge(column,slot,false,lanes.at(slot));
+    }
+    row.tracks=qMin(graphColumns,std::max({count,column+1,int(lanes.size())}));
+    return row;
 }
 
 // Follow one literal path from one revision. Keep the name used at each
@@ -291,14 +362,14 @@ QList<HistoryBlock> historyIndex(const QString &path, const Cursor &cursor, std:
     const auto input = revisionArgs(args,cursor);
     QList<HistoryBlock> blocks;
     auto reach = cursor.reach;
-    QStringList lanes;
+    HistoryGraph graph;
     int n = 0;
     qsizetype bytes = 0;
     const auto tail = git.read(args,1024*1024,false,[&](QByteArrayView record) {
         git.check();
         if (n++%batchSize==0) {
-            blocks.append(HistoryBlock{{},lanes});
-            bytes += lanes.size()*160;
+            blocks.append(HistoryBlock{{},graph});
+            bytes += graph.lanes.size()*176;
         }
         const auto width = cursor.start.size();
         if (record.size()<width || (record.size()+1)%(width+1)!=0)
@@ -312,7 +383,7 @@ QList<HistoryBlock> historyIndex(const QString &path, const Cursor &cursor, std:
             const auto fields = QString::fromLatin1(record).split(' ');
             const auto parents = fields.mid(1,cursor.firstParent?1:-1);
             blocks.last().membership.append(char(inherit(reach,fields.first(),parents)));
-            advance(lanes,fields.first(),parents);
+            advance(graph,fields.first(),parents,false);
         }
     },input);
     if (!tail.isEmpty()) throw std::runtime_error("Incomplete history record.");
@@ -360,7 +431,7 @@ Page history(const QString &path, Cursor cursor, std::stop_token stop, const His
     if (fields.size()%8 != 1 || !fields.constLast().isEmpty())
         throw std::runtime_error("Malformed Git history.");
     Page page;
-    auto lanes = block.ids.isEmpty() ? cursor.lanes : block.lanes;
+    auto graph = block.ids.isEmpty() ? cursor.graph : block.graph;
     for (int i=0; i+7<fields.size(); i+=8) {
         git.check();
         const auto id = QString::fromLatin1(fields.at(i));
@@ -368,7 +439,7 @@ Page history(const QString &path, Cursor cursor, std::stop_token stop, const His
         if (page.rows.size() == batchSize) {
             // After a merge the next object alone loses the other live branches.
             page.next = cursor;
-            page.next.lanes = lanes;
+            page.next.graph = graph;
             if (cursor.merged || !cursor.mode.isEmpty()) page.next.skip+=batchSize;
             else page.next.start = id;
             break;
@@ -381,19 +452,7 @@ Page history(const QString &path, Cursor cursor, std::stop_token stop, const His
         const auto visibleParents=cursor.firstParent ? parents.mid(0,1) : parents;
         const int mask = block.membership.isEmpty() ? inherit(cursor.reach,id,visibleParents)
                                                     : block.membership.at(page.rows.size());
-        const auto before = lanes;
-        const int column = cursor.mode.isEmpty() ? advance(lanes,id,visibleParents) : 0;
-
-        QVariantList edges;
-        auto edge = [&](int from,int to,bool upper) {
-            if (cursor.mode.isEmpty() && from>=0 && to>=0 && from<12 && to<12)
-                edges << QVariantMap{{"from",from},{"to",to},{"upper",upper}};
-        };
-        for (int j=0; j<before.size() && j<12; ++j) {
-            edge(j,j,true);
-            if (before[j]!=id) edge(j,lanes.indexOf(before[j]),false);
-        }
-        for (const auto &parent : visibleParents) edge(column,lanes.indexOf(parent),false);
+        const auto node=cursor.mode.isEmpty() ? advance(graph,id,visibleParents,true) : GraphRow{};
 
         const auto time = QDateTime::fromSecsSinceEpoch(fields.at(i+3).toLongLong());
         auto identity=fields.at(i+7).trimmed().toLower();
@@ -403,8 +462,8 @@ Page history(const QString &path, Cursor cursor, std::stop_token stop, const His
             {"onHead",bool(mask & Head)},{"reachKnown",mask!=0},
             {"authorDate",QString::fromLatin1(fields.at(i+5))},{"commitDate",QString::fromLatin1(fields.at(i+6))},
             {"seconds",time.toSecsSinceEpoch()},{"date",time.toString("yyyy-MM-dd hh:mm")},{"subject",QString::fromUtf8(fields.at(i+4))},
-            {"column",cursor.mode.isEmpty() ? column : 0},{"edges",edges},
-            {"tracks",cursor.mode.isEmpty() ? qMin(12,qMax(column+1,int(lanes.size()))) : 1}};
+            {"column",node.column},{"pathId",node.pathId},{"ink",node.ink},
+            {"edges",node.edges},{"tracks",node.tracks}};
     }
     return page;
 }

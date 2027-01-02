@@ -46,10 +46,23 @@ struct Repository : ProjectLocation {
 };
 
 inline constexpr int batchSize = 128;
+inline constexpr int graphColumns = 12;
+
+// A column is only a position. The same path can move across columns
+// and a later, unrelated tip can reuse a retired path's palette slot.
+struct HistoryLane {
+    QString next;
+    int pathId, ink;
+};
+
+struct HistoryGraph {
+    QList<HistoryLane> lanes;
+    int nextId = 0;
+};
 
 struct HistoryBlock {
     QByteArray ids;
-    QStringList lanes;
+    HistoryGraph graph;
     QByteArray membership;
     QStringList paths;
 };
@@ -61,7 +74,7 @@ struct Cursor {
     bool firstParent = false, topology = false;
     QString mode, query;
     QStringList tips;
-    QStringList lanes;
+    HistoryGraph graph;
     Reach reach;
 };
 
@@ -310,7 +323,7 @@ QByteArray copySelection(const QByteArray &patch,int hunk,const QVariantList &li
 QString perform(const Snapshot &snapshot, const Command &command,std::stop_token stop={},Progress progress={});
 QString create(const QString &path, const QString &url, const QString &branch, int depth,std::stop_token stop,Progress progress);
 Details workingChanges(const QString &root,const QString &id,std::stop_token stop);
-Patch workingPatch(const QString &root,const QString &id,const Change &change,const Preferences &prefs,std::stop_token stop);
+Patch workingPatch(const ProjectLocation &repo,const QString &id,Change &change,const Preferences &prefs,std::stop_token stop);
 Details stashDetails(const QString &path, const QVariantMap &stash, std::stop_token stop);
 Patch coloredCompare(const QString &path, const Change &file, const Preferences &prefs, std::stop_token stop);
 // Styling is computed on the reader worker. Keep KDE definitions and

@@ -18,7 +18,9 @@ The workspace, Settings and detached inspectors use the standard macOS window bu
 
 **Local Changes** follows edits and new files in the visible repository. If another Git client updates the index while you select a file, Refspec checks the list again and follows the selected path. Finish any active selection or conflict edit to release a held update. Press **F5** to refresh manually.
 
-**Dashboard** opens at HEAD. **Current branch** keeps its upstream in view. **HEAD only** excludes incoming commits. Blue ↓ marks incoming commits and violet ↑ marks outgoing commits. Ctrl+click a second commit to compare, or press Ctrl+H to return to HEAD.
+**Dashboard** opens at HEAD. **Current branch** keeps its upstream in view. **HEAD only** excludes incoming commits. The arrows mark incoming ↓ and outgoing ↑ commits. Ctrl+click a second commit to compare, or press Ctrl+H to return to HEAD.
+
+Follow the dotted guide from a commit to its labels. Hover the dot, guide or label to trace the path. A **+** marks a merge. On a combined label, right-click the branch name for local actions or the cloud for remote actions.
 
 Ctrl+click **Fetch**, **Pull** or **Push** to run directly. The shortcuts are Ctrl+↓, Ctrl+Shift+↓ and Ctrl+Shift+↑ respectively. Refspec opens the form if it needs a destination or a pull could affect local edits.
 
@@ -43,7 +45,7 @@ The **Automatic** terminal preset shows the command Refspec will run. On macOS i
 
 Refspec uses KDE Syntax Highlighting. Under `org.kde.syntax-highlighting/` in `$XDG_DATA_HOME` (normally `~/.local/share/`) on Linux or `~/Library/Application Support/` on macOS, put [language definitions](https://docs.kde.org/stable_kf6/en/kate/katepart/highlight.html) in `syntax/` as XML and [color themes](https://docs.kde.org/stable_kf6/en/kate/katepart/color-themes.html) in `themes/` as JSON files ending in `.theme`.
 
-Refspec includes [LikeC4](resources/syntax/likec4.xml) for `.c4`, `.likec4` and `.like-c4`. To [replace a bundled definition](https://api.kde.org/ksyntaxhighlighting-repository.html), keep its language name and give your copy a higher `version`. For themes, raise the `revision`. Reopen Settings to refresh the list, then reselect the file in the diff.
+Refspec includes [Daedalus](resources/syntax/daedalus.xml) for `.daedalus` and [LikeC4](resources/syntax/likec4.xml) for `.c4`, `.likec4` and `.like-c4`. To [replace a bundled definition](https://api.kde.org/ksyntaxhighlighting-repository.html), keep its language name and give your copy a higher `version`. For themes, raise the `revision`. Reopen Settings to refresh the list, then reselect the file in the diff.
 
 </details>
 

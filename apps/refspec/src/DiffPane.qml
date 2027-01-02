@@ -33,8 +33,10 @@ Panel {
     readonly property bool pagedDiff: paged && !!source.media.diff
     readonly property var pageView: paged ? media.item : null
     readonly property var entry: source.files[source.file] || ({})
+    property int filePosition: source.file
+    property int fileTotal: source.files.length
     readonly property string fileKind: ({"?":"Untracked",A:"Added",D:"Deleted",M:"Modified",
-                                         R:"Renamed",T:"Type change",C:"Copied"})[entry.status] || ""
+                                         R:"Renamed",T:"Type change",C:"Copied","=":"Unchanged"})[entry.status] || ""
     readonly property string readError: source===work ? work.previewError : source.error
     readonly property bool limited: !!source.previewLimit
     readonly property bool editOriginal: (limited || paged) && localControls && !staged && !!entry.name && entry.status!=="D"
@@ -823,8 +825,8 @@ Panel {
                 Layout.leftMargin: view.width>=630 ? 5 : 0
                 readonly property bool byFile: !view.hunks.length && !!view.entry.path
                 title: byFile ? "File" : "Change"
-                position: byFile ? view.source.file : view.block
-                total: byFile ? view.source.files.length : view.blocks.length
+                position: byFile ? view.filePosition : view.block
+                total: byFile ? view.fileTotal : view.blocks.length
                 backlight: view.filtered ? Readout.Amber : Readout.Mint
                 message: view.filtered ? "Filter "+[view.options.ignoreSpaces ? "spaces" : "",
                     view.options.ignoreCR ? "CR" : ""].filter(Boolean).join(" + ") : ""

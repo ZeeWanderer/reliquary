@@ -128,19 +128,17 @@ QVariantMap mediaPreview(const ComparisonFiles &sides,bool added,bool removed)
     for (const auto &bytes : {sides.left,sides.right}) {
         const bool absent=pair.isEmpty()?added:removed;
         const auto mime=QMimeDatabase().mimeTypeForData(bytes).name();
-        QVariantMap side{{"absent",absent},{"size",bytes.size()},{"mime",mime}};
+        // Keep the bounded snapshot shared. The byte view formats only visible rows.
+        QVariantMap side{{"absent",absent},{"size",bytes.size()},{"mime",mime},{"bytes",bytes}};
         if (!absent && QStringList{"image/png","image/jpeg","image/gif","image/webp","image/bmp"}.contains(mime)) {
             side["url"]="data:"+mime+";base64,"+QString::fromLatin1(bytes.toBase64());
             image=true;
         }
-        QStringList lines;
-        const auto limit=std::min<qsizetype>(bytes.size(),4096);
-        for (int offset=0;offset<limit;offset+=16)
-            lines<<QString("%1   %2").arg(offset,4,16,QChar('0')).arg(QString::fromLatin1(bytes.mid(offset,16).toHex(' ')));
-        side["hex"]=lines;
         pair<<side;
     }
-    return {{"type",image?"image":"binary"},{"sides",pair}};
+    const auto first=std::mismatch(sides.left.cbegin(),sides.left.cend(),
+                                   sides.right.cbegin(),sides.right.cend()).first;
+    return {{"type",image?"image":"binary"},{"sides",pair},{"firstChange",int(first-sides.left.cbegin())}};
 }
 
 QByteArray revisionPatch(const QString &root,const QString &base,const QString &id,const Change &change,std::stop_token stop)

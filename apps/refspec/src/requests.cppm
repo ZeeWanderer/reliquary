@@ -18,15 +18,13 @@ template<class Read, class Publish>
 bool request(QObject *owner, QString key, jobs::Priority priority, Read read, Publish publish,
              jobs::Options options = {}, std::stop_source source = std::stop_source{std::nostopstate})
 {
-    return jobs::submit(owner,std::move(key),jobs::Lane::Io,priority,
-        [read=std::move(read),publish=std::move(publish),source](std::stop_token stopped) mutable {
+    return jobs::request(owner,std::move(key),jobs::Lane::Io,priority,
+        [read=std::move(read),source](std::stop_token stopped) mutable {
             // Propagate runtime detachment and shutdown to Git subprocesses.
             // The UI may independently cancel a single generation of a read.
             std::stop_callback bridge(stopped,[source]() mutable {source.request_stop();});
-            return [publish=std::move(publish),result=read()]() mutable {
-                publish(std::move(result));
-            };
-        },std::move(options));
+            return read();
+        },std::move(publish),std::move(options));
 }
 
 // Only thread-neutral data. Last release may otherwise recursively remove

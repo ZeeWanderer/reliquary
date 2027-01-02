@@ -20,14 +20,17 @@ const keySize = mac ? 12 : 13
 const uiFont = mac ? Qt.application.font.family : "Lato"
 const codeFont = mac ? "Menlo" : "DejaVu Sans Mono"
 
+// Give each of the twelve visible paths its own ink. Imported themes
+// can still provide a shorter palette, including a single pen.
+const extraInks = ["#f58e76","#65cdd5","#d6a5f8","#e3d178","#88d488","#b4bed2"]
 const graphite = {Window:"#1b1f24",WindowBorder:"#25272d",Toolbar:"#45464e",FG1:"#dce0e5",
-                  SystemAccentColor:"#ffbc61",graph:["#dcb780","#86b4d1","#89c3ae","#c68db4","#b9c783","#ada1de"],pen:1.7}
+                  SystemAccentColor:"#ffbc61",graph:["#e6ba7c","#80bdec","#77d1ab","#e38db9","#b9c783","#9f9feb"].concat(extraInks),pen:1.7}
 const finishes = {
     "Graphite": {},
     "Blue steel": {Window:"#14202a",WindowBorder:"#223645",Toolbar:"#354b60",FG1:"#dee9ef",
-                   SystemAccentColor:"#90d7f7",graph:["#87d5fc","#efbd72","#70ddbd","#d29ecc","#a9bfdb"]},
+                   SystemAccentColor:"#90d7f7",graph:["#87d5fc","#efbd72","#70ddbd","#d29ecc","#a9bfdb","#a69aeb"].concat(extraInks)},
     "Bronze": {Window:"#201e1b",WindowBorder:"#39332d",Toolbar:"#524940",FG1:"#ece4d9",
-               SystemAccentColor:"#ffc387",graph:["#ffc589","#97c3ed","#a4d5a5","#dda2b7","#ccb6a0"]}
+               SystemAccentColor:"#ffc387",graph:["#ffc589","#97c3ed","#a4d5a5","#dda2b7","#ccb6a0","#a89df4"].concat(extraInks)}
 }
 // Pilot lamps are separate from the printed cap.
 const utility = {top:"#535964", bottom:"#30343c", edge:"#747b85", ink:"#f5f7fa"}
@@ -44,9 +47,9 @@ const outgoing = {marker:"↑", ink:"#ff91b4", even:"#24191f", odd:"#2b2127", li
 // Ref identity is independent of upstream status. Only the checkout gets
 // the mint check and ring. Amber stays available for the review selection.
 const checkout = {ink:"#a2ffda", face:"#194d40", edge:"#579d84", ring:"#80f1c4"}
-const remote = {ink:"#a3dbff", face:"#203644", edge:"#446984"}
-const branch = {ink:"#ebe3ca", face:"#373630", edge:"#706958"}
-const tag = {ink:"#dfc8ff", face:"#373047", edge:"#64557d"}
+const remote = {ink:"#acd6ef", face:"#1d303b", edge:"#3e5e72"}
+const branch = {ink:"#e1d9c3", face:"#302f2a", edge:"#5f5d52"}
+const tag = {ink:"#d7c5ec", face:"#302a3b", edge:"#64557d"}
 
 const lightDefaults={pullLight:incoming.light,pushLight:outgoing.light,pilotLight:"#ff5d02"}
 

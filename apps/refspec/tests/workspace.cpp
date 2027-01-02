@@ -799,7 +799,7 @@ int main(int argc,char **argv)
     };
     QTest::qWait(75);
     selectPath("unstaged",0,Qt::NoModifier);
-    selectPath("unstaged",2,Qt::ControlModifier);
+    selectPath("unstaged",1,Qt::ControlModifier);
     check(visibleChild(window->contentItem(),"stageGroup")->property("text")=="Stage 2");
     click("stageGroup"); wait();
     check(git({"diff","--cached","--name-only"})=="Mixer.cpp\nold.txt\n");
@@ -856,7 +856,7 @@ int main(int argc,char **argv)
         shot("image-diff");
         selectMedia("opaque.bin");
         check(work.media()["type"]=="binary");
-        check(work.media()["sides"].toList().at(1).toMap()["hex"].toStringList().first().endsWith("61 62 63 00 64 65 66"));
+        check(work.media()["sides"].toList().at(1).toMap()["bytes"].toByteArray()==QByteArray("abc\0def",7));
         shot("byte-diff");
         git({"restore","--staged","before.png"});
         check(QFile::remove("before.png") && QFile::remove("opaque.bin"));
@@ -878,7 +878,7 @@ int main(int argc,char **argv)
 <!DOCTYPE language>
 <language name="Refspec Test" version="VERSION" kateversion="5.0" section="Other" extensions="*.rsdemo">
  <highlighting>
-  <contexts><context name="Normal" attribute="Normal" lineEndContext="#stay">
+  <contexts><context name="Entry" attribute="Normal" lineEndContext="#stay">
    <StringDetect String="TOKEN" attribute="Keyword" context="#stay"/>
   </context></contexts>
   <itemDatas><itemData name="Normal" defStyleNum="dsNormal"/><itemData name="Keyword" defStyleNum="dsKeyword"/></itemDatas>
@@ -901,14 +901,9 @@ int main(int argc,char **argv)
         check(QFile::remove(source));
         // A newer user definition replaces the resource without a restart.
         // Removing it must restore the bundled grammar, including lexer state.
-        const QString model="example.c4";
-        save(model,R"(model {
-  server = component 'API'
-  /*
-  model
-  */
-}
-)");
+        const QString model="example.c4", architecture="example.daedalus";
+        save(model,"model {\n  server = component 'API'\n  /*\n  model\n  */\n}\n");
+        save(architecture,"model {\n  server = component 'API' { metadata { architectureState 'observed' } }\n  /*\n  model\n  */\n  a -[contains]-> b\n}\n");
         work.refresh(); wait(); choose(model);
         const auto rich=[&](int line){return work.lines().at(line).toMap()["rich"].toString();};
         check(rich(0).contains(">model</font>") && !rich(3).contains(">model</font>"));
@@ -916,10 +911,15 @@ int main(int argc,char **argv)
         language(42,"server",true);
         choose(model);
         check(!rich(0).contains(">model</font>") && rich(1).contains(">server</font>"));
+        choose(architecture);
+        check(rich(1).contains(">server</font>") && rich(1).contains(">architectureState</font>"));
         check(QFile::remove(syntax+"/likec4.xml"));
         choose(model);
         check(rich(0).contains(">model</font>"));
-        check(QFile::remove(model));
+        choose(architecture);
+        check(rich(0).contains(">model</font>") && !rich(3).contains(">model</font>"));
+        check(rich(1).contains(">architectureState</font>") && rich(5).contains(">-[contains]-&gt;</font>"));
+        check(QFile::remove(model) && QFile::remove(architecture));
     }
     {
         const QString file="Scope.cpp";

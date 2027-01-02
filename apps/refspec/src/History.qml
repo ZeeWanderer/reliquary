@@ -25,7 +25,9 @@ Panel {
     readonly property int tracks: timeline?.tracks ?? 1
     readonly property bool searched: browser.scope!==browser.reference
     readonly property int laneSpacing: Math.min(16,Math.max(9,Math.floor((width*0.26-18)/tracks)))
-    readonly property int graph: Math.max(60,tracks*laneSpacing+20)
+    readonly property int graph: Math.max(60,(tracks-1)*laneSpacing+39)
+    property Item traceOwner
+    readonly property int tracedPath: traceOwner?.entry?.pathId ?? -1
     readonly property var decorations: {
         const result={}
         const refs=browser.refs
@@ -352,7 +354,7 @@ Panel {
         HoverHandler { id: legend }
         Tip {
             shown: legend.hovered; text: "Commit graph"
-            detail: "Green check   HEAD     Amber   Selection\n+   Merge     Cloud   Remote branch\n↓   Incoming     ↑   Outgoing\n"+Commands.display("Ctrl+click")+" a second commit to compare"
+            detail: "Hover a dot, dotted guide or label to trace its path.\nSolid lines show ancestry. + marks a merge.\nGreen check   HEAD     Cloud   Remote branch\n↓   Incoming     ↑   Outgoing\n"+Commands.display("Ctrl+click")+" a second commit to compare"
         }
         Head { visible: history.authors>0; x: parent.width-history.columnInset-history.dates-history.authors; text: "AUTHOR" }
         Head { visible: history.dates>0; x: parent.width-history.columnInset-history.dates; text: "DATE" }

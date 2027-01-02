@@ -35,8 +35,12 @@ def relocate(model, root):
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[2]
-    path = root / "architecture/refspec-interactions.c4"
-    before = path.read_text()
-    after = relocate(before, root)
-    if before != after:
-        path.write_text(after)
+    # Resolve all excerpts before changing any route file.
+    updates = {}
+    for path in sorted((root / "architecture/refspec/routes").glob("*.daedalus")):
+        before = path.read_text()
+        after = relocate(before, root)
+        if before != after:
+            updates[path] = after
+    for path, text in updates.items():
+        path.write_text(text)

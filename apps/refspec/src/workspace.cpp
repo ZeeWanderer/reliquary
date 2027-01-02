@@ -197,7 +197,7 @@ struct Workspace::State {
     int selected = -1, stash = -1, pendingFile = -1;
     // The native watch plan, event drain and private status cache are a
     // single mutable resource. Serialize access without a window-owned pool.
-    const jobs::Options reader{.resource="refspec.worktree."+QUuid::createUuid().toString()};
+    jobs::Options reader;
     std::stop_source stop, transferStop;
     QString transfer;
     using Events=refspec::WorktreeEvents;
@@ -407,6 +407,13 @@ struct Workspace::State {
         }
     }
 
+    void restoreDraft()
+    {
+        const auto name=key(root,branch);
+        draft=remember ? settings.value(name+"/message").toString() : QString{};
+        recovered=!draft.isEmpty() && head!=settings.value(name+"/head").toString();
+    }
+
     void saveDraft()
     {
         if (!remember || root.isEmpty() || recovered) return;
@@ -476,7 +483,10 @@ struct Workspace::State {
             }
         };
         const auto priority=background ? jobs::Priority::Idle : jobs::Priority::Foreground;
-        if (!refspec::request(&ui,"refspec.review",priority,std::move(run),publish,reader,stop)) {
+        if (!refspec::request(&ui,"refspec.review",priority,std::move(run),publish,
+                              {.resource=reader.resource,.onFailure=[publish,failed] {
+                                  publish([failed]{failed("Repository read interrupted.");});
+                              }},stop)) {
             if (background) {
                 refreshing=0;
                 requestUpdate(background);
@@ -618,6 +628,7 @@ struct Workspace::State {
             }
             try { promise->addResult(Result{run(token,std::move(progress)),{}}); }
             catch (const std::exception &e) { promise->addResult(Result{{},QString::fromUtf8(e.what())}); }
+            catch (...) { promise->addResult(Result{{},"Git operation interrupted. Check the repository."}); }
             promise->finish();
             return {};
         };
@@ -651,9 +662,12 @@ struct Workspace::State {
 
     static int selectedEntry(const QList<refspec::Entry> &rows,const Position &where)
     {
+        // Conflicts lead the sorted list and replace the unstaged group.
+        const bool resolving=!rows.isEmpty() && rows.first().conflict;
         int fallback=-1;
         for (int i=0;i<rows.size();++i) {
             const auto &f=rows.at(i);
+            if (resolving && !f.conflict && !f.staged) continue;
             if (f.path==where.path) {
                 if (f.staged==where.staged) return i;
                 fallback=i;
@@ -735,8 +749,15 @@ struct Workspace::State {
                 }
                 const bool listChanged=rowsChanged || stash!=next.stash || snapshot.stashes!=data.stashes ||
                     snapshot.info.value("progress")!=data.info.value("progress") || ui.operation()!=data.location.operation;
-                const bool viewChanged=selected!=next.file || stash!=next.stash || files.value(selected)!=next.rows.value(next.file) ||
-                    reviewChanged;
+                // A row insertion ahead of the same path changes the selection
+                // index without replacing the review or resetting its viewport.
+                const bool moved=selected!=next.file;
+                const bool sameFile=selected>=0 && next.file>=0 && (page=="changes" ?
+                    snapshot.entries.at(selected).path==data.entries.at(next.file).path &&
+                    snapshot.entries.at(selected).staged==data.entries.at(next.file).staged :
+                    saved.paths.at(selected).after==next.details.paths.at(next.file).after);
+                const bool viewChanged=reviewChanged || stash!=next.stash ||
+                    (moved ? !sameFile : files.value(selected)!=next.rows.value(next.file));
                 if (quiet && viewChanged && next.file>=0 && selected>=0 &&
                     files.at(selected).toMap()["path"]==next.rows.at(next.file).toMap()["path"])
                     emit ui.refreshingPreview();
@@ -770,6 +791,7 @@ struct Workspace::State {
                 }
                 if (listChanged) emit ui.filesChanged();
                 if (viewChanged) emit ui.previewChanged();
+                else if (moved) emit ui.fileChanged();
                 if (!afterScan.isEmpty()) {
                     auto action=std::exchange(afterScan,{});
                     ui.prepare(action,std::exchange(afterTarget,{}));
@@ -787,6 +809,7 @@ struct Workspace::State {
 
 Workspace::Workspace() : d(std::make_unique<State>(*this))
 {
+    connect(this,&Workspace::previewChanged,this,&Workspace::fileChanged);
     // Let the new branch and any active changes preview finish loading first.
     connect(this,&Workspace::activityChanged,this,[this] {
         d->resume();
@@ -913,8 +936,14 @@ bool Workspace::locked(const QString &path) const { return d->writing && d->owne
 
 void Workspace::remember(bool enabled)
 {
+    const bool restore=enabled && d->remember && !d->root.isEmpty() && reliquary::settingsLoaded();
     d->remember = enabled;
     d->applyPreferences();
+    if (restore) {
+        // The settings projection overlays edits from before initial load.
+        d->restoreDraft();
+        emit draftChanged();
+    }
 }
 
 QVariantMap Workspace::options() const { return d->options; }
@@ -1061,7 +1090,10 @@ bool Workspace::saveSettings(const QString &path,const QVariantMap &expected,
         };
     };
     d->saving=jobs::submit(this,"refspec.preferences",jobs::Lane::Settings,jobs::Priority::Control,
-                           std::move(run),{.resource="settings"});
+                           std::move(run),{.resource="settings",.onFailure=[this] {
+                               d->saving=false;
+                               emit settingsSaved(false,"Save interrupted. Check settings.");
+                           }});
     return d->saving;
 }
 
@@ -1131,7 +1163,11 @@ void Workspace::exportPatch(const QVariantMap &expected,const QUrl &url,int hunk
         }
     };
     if (!jobs::submit(this,"refspec.export",jobs::Lane::Write,jobs::Priority::Foreground,
-                      std::move(exportFile),{.resource="refspec.export",.bytes=d->preview.raw.size()})) {
+                      std::move(exportFile),{.resource="refspec.export",.bytes=d->preview.raw.size(),
+                          .onFailure=[this] {
+                              d->error="Export interrupted. Check the destination.";
+                              emit activityChanged();
+                          }})) {
         d->error="Busy. Retry saving the patch.";
         emit activityChanged();
     }
@@ -1255,6 +1291,9 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
         if (interrupted) d->recoveries[path]=operation;
         else d->recoveries.remove(path);
     }
+    // Each checkout owns a separate event stream and private status cache.
+    // A retired checkout may still be inside a filesystem call.
+    d->reader.resource="refspec.worktree."+path;
     d->root = path;
     d->gitDir = loaded ? gitDir : QString{};
     d->commonDir = commonDir;
@@ -1278,11 +1317,7 @@ void Workspace::attach(const QString &path, const QString &branch, const QString
     }
     if (different && loaded && d->position().countedHead!=head) d->position().changes=-1;
     if (newPage) emit talliesChanged();
-    const auto name = key(path,branch);
-    if (d->remember || !sameBranch) {
-        d->draft = d->remember ? d->settings.value(name+"/message").toString() : QString{};
-        d->recovered = !d->draft.isEmpty() && head!=d->settings.value(name+"/head").toString();
-    }
+    if (d->remember || !sameBranch) d->restoreDraft();
     if (newPage) emit sectionChanged();
     if (newPage || oldDraft!=d->draft || oldRecovered!=d->recovered) emit draftChanged();
     if (newPage || oldOperation!=operation) emit filesChanged();
@@ -1799,7 +1834,11 @@ void Workspace::launch(const QString &tool, const QString &target,const QString 
                 emit activityChanged();
             };
         };
-        started=jobs::submit(this,"refspec.launch",jobs::Lane::Write,jobs::Priority::Foreground,std::move(launch));
+        started=jobs::submit(this,"refspec.launch",jobs::Lane::Write,jobs::Priority::Foreground,std::move(launch),
+            {.onFailure=[this] {
+                d->error="Could not confirm the tool launch.";
+                emit activityChanged();
+            }});
     }
     if (!started) {
         d->error = "Cannot launch the selected tool. Check the path in Settings.";

@@ -30,7 +30,7 @@ class Workspace final : public QObject {
     Q_PROPERTY(QString sequenceProgress READ sequenceProgress NOTIFY filesChanged)
     Q_PROPERTY(QString operation READ operation NOTIFY filesChanged)
     Q_PROPERTY(int pendingFile READ pendingFile NOTIFY activityChanged)
-    Q_PROPERTY(int file READ file NOTIFY previewChanged)
+    Q_PROPERTY(int file READ file NOTIFY fileChanged)
     Q_PROPERTY(QVariant comparison READ comparison NOTIFY previewChanged)
     Q_PROPERTY(QVariantList lines READ lines NOTIFY previewChanged)
     Q_PROPERTY(QVariantList split READ split NOTIFY previewChanged)
@@ -150,6 +150,7 @@ signals:
     void sectionChanged();
     void filesChanged();
     void talliesChanged();
+    void fileChanged();
     void previewChanged();
     void activityChanged();
     void draftChanged();

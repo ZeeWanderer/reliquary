@@ -21,6 +21,7 @@ RowLayout {
         if (media.type==="gitlink") return "Submodule"
         if (media.sides?.length===2) {
             const delta=media.sides[1].size-media.sides[0].size
+            if (!delta && !media.sides.some(s=>s.absent)) return "Same size"
             return (delta>0 ? "+" : "")+delta.toLocaleString(Qt.locale(),"f",0)+" B"
         }
         if (!pane.title) return ""

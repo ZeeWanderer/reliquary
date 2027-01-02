@@ -3,8 +3,10 @@
 #include "testhome.h"
 #ifdef Q_OS_MACOS
 #include "windowcontrols_macos.h"
-#include <sys/stat.h>
 #endif
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "repositories.h"
 #include "workspace.h"
 #include <algorithm>
@@ -24,6 +26,7 @@
 #include <QGuiApplication>
 #include <QProcess>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
@@ -108,11 +111,16 @@ int main(int argc,char **argv)
     }
     reliquary::jobs::DrainOnExit drain;
     const bool pressure=app.arguments().value(2)=="responsiveness";
+    const auto startup=std::make_shared<QSemaphore>();
     if (pressure) {
+        QSettings().setValue("session/tabs",QStringList{home.filePath("Slow")});
+        namespace jobs=reliquary::jobs;
+        check(jobs::submit(&app,"test.startup",jobs::Lane::Settings,jobs::Priority::Control,
+                           [startup](std::stop_token) -> jobs::Delivery {
+            check(startup->tryAcquire(1,30000));
+            return {};
+        }));
         reliquary::startSettings();
-        bool ready=false;
-        reliquary::settingsReady(&app,[&]{ready=true;});
-        check(QTest::qWaitFor([&]{return ready;}));
     }
     Browser browser;
     browser.remember(true);
@@ -142,7 +150,44 @@ int main(int argc,char **argv)
         check(work.root()==root && work.tallyVisible() && work.changeCount()<0);
         work.checkUpdates();
     },Qt::SingleShotConnection);
-    if (!folders) { browser.open(root); wait(); }
+    if (pressure) {
+        // Hold the first checkout inside the filesystem read of sequencer/todo.
+        // Unlike a stopped Git process this read cannot observe its stop token.
+        const auto slow=home.filePath("Slow");
+        git({"init","-q","-b","master",slow});
+        check(QDir(slow).mkpath(".git/sequencer"));
+        const auto fifo=QFile::encodeName(slow+"/.git/sequencer/todo");
+        check(::mkfifo(fifo.constData(),0600)==0);
+        browser.open(slow);
+        int writer=-1;
+        check(QTest::qWaitFor([&] {
+            writer=::open(fifo.constData(),O_WRONLY|O_NONBLOCK|O_CLOEXEC);
+            return writer>=0;
+        }));
+        check(browser.busy());
+        browser.open(root);
+        wait();
+        check(work.root()==root && browser.tabs()==QStringList{root});
+        ::close(writer);
+        check(QFile::remove(slow+"/.git/sequencer/todo"));
+        // Closing an inactive saved tab before the snapshot arrives must
+        // keep it closed without disturbing the active checkout or draft.
+        check(browser.openProjects({root,slow}));
+        check(browser.tabs().size()==2);
+        browser.closeTab(1);
+        check(browser.tabs()==QStringList{root});
+    } else if (!folders) { browser.open(root); wait(); }
+    if (pressure) {
+        check(!reliquary::settingsLoaded() && work.root()==root);
+        work.setDraft("typed during startup");
+        check(work.needsSave());
+        startup->release();
+        check(QTest::qWaitFor([&]{return reliquary::settingsLoaded();}));
+        check(work.root()==root && browser.tabs()==QStringList{root});
+        check(work.draft()=="typed during startup");
+        work.setDraft({});
+        check(QTest::qWaitFor([&]{return !work.needsSave();}));
+    }
     if (app.arguments().value(2)=="previews") {
         const auto item=[&](const QString &name) {
             auto *found=visibleChild(window->contentItem(),name);
@@ -795,7 +840,7 @@ int main(int argc,char **argv)
         wait();
     };
     const auto contents=[](const QString &path) {
-        QFile f(path); check(f.open(QIODevice::ReadOnly)); return f.readAll();
+        QFile f(path); if (!f.open(QIODevice::ReadOnly)) qFatal("Cannot read %s: %s",qPrintable(path),qPrintable(f.errorString())); return f.readAll();
     };
     const auto menu=[&](QString row,QString entry) {
         auto *owner=item(row);
@@ -1406,27 +1451,27 @@ int main(int argc,char **argv)
         shot("diverged");
         git({"stash","drop","-q"});
         totals(2,0);
-        auto *page=item("changesPage");
-        const auto socket=page->mapRectToScene(page->boundingRect());
-        const auto counter=item("changesTally")->mapRectToScene(item("changesTally")->boundingRect());
-        check(page->property("pilot").toBool() && page->property("lift")==-1);
+        auto *page=item("changesPage"), *face=visibleChild(page,"keyFace");
+        check(face && page->property("pilot").toBool() && page->property("lift")==-1);
+        auto partRect=[](QQuickItem *part){return part->mapRectToScene(part->boundingRect());};
+        const auto socket=partRect(page), opening=partRect(face->parentItem());
+        const auto raised=partRect(face), counter=partRect(item("changesTally"));
+        auto travel=[&](int distance,const QString &name){
+            check(partRect(page)==socket && page->property("lift")==distance-1);
+            check(partRect(face->parentItem())==opening && face->parentItem()->clip()==(distance>1));
+            check(partRect(face)==raised.translated(0,distance));
+            check(partRect(item("changesTally"))==counter.translated(0,distance));
+            shot(name);
+        };
         QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,socket.center().toPoint());
-        check(page->property("lift")==0 && page->mapRectToScene(page->boundingRect())==socket);
-        shot("page-held");
+        travel(1,"page-held");
         QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,socket.center().toPoint());
-        wait();
-        check(page->property("lift")==1 && page->mapRectToScene(page->boundingRect())==socket);
-        check(item("changesTally")->mapRectToScene(item("changesTally")->boundingRect())==counter.translated(0,2));
-        shot("page-latched");
+        wait(); travel(2,"page-latched");
         QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,socket.center().toPoint());
-        check(page->property("lift")==2 && page->mapRectToScene(page->boundingRect())==socket);
-        check(item("changesTally")->mapRectToScene(item("changesTally")->boundingRect())==counter.translated(0,3));
-        shot("page-latched-held");
+        travel(3,"page-latched-held");
         QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,socket.center().toPoint());
-        wait();
-        check(page->property("lift")==1 && page->mapRectToScene(page->boundingRect())==socket);
+        wait(); travel(2,"page-released");
         check(work.files().size()==3 && work.changeCount()==2);
-        shot("page-released");
         window->close();
         return 0;
     }
@@ -2234,7 +2279,23 @@ int main(int argc,char **argv)
         const auto local=QGuiApplication::clipboard()->text().toUtf8();
         check(local.contains("preserve stage"));
         const auto edit=home.filePath("edit.patch");
-        menu("diffCell-1","Save file patch…"); browse("",edit,"saveFilePatch"); wait();
+        // Local exports outlive their selection. Workspace idleness says
+        // nothing about the write. Exercise input with the export held.
+        namespace jobs=reliquary::jobs;
+        const auto release=std::make_shared<QSemaphore>();
+        check(jobs::submit(&app,"test.export",jobs::Lane::Write,jobs::Priority::Control,
+                           [release](std::stop_token) -> jobs::Delivery {
+            check(release->tryAcquire(1,15000));
+            return {};
+        },{.resource="refspec.export"}));
+        menu("diffCell-1","Save file patch…"); browse("",edit,"saveFilePatch");
+        bool exported=false;
+        jobs::fence(&app,[&]{exported=true;},"refspec.export");
+        work.setDraft("typing during export");
+        check(work.draft()=="typing during export" && !exported && !QFile::exists(edit));
+        release->release();
+        check(QTest::qWaitFor([&]{return exported;},15000));
+        wait();
         check(contents(edit)==local);
         settings(); click("settings-Comparison"); click("setting-ignoreCR"); closeSettings();
         check(work.prefs()["ignoreCR"].toBool() && item("patch"));
@@ -2378,6 +2439,166 @@ int main(int argc,char **argv)
         save("score.txt","resolved again"); git({"add","score.txt"}); work.refresh(); wait(); click("operation-continue"); confirm();
         check(work.operation().isEmpty() && contents("omega")=="last");
         check(git({"log","-3","--format=%s"})=="End batch\nMiddle conflict\nStart batch\n");
+        window->close();
+        return 0;
+    }
+    if (app.arguments().value(2)=="fileReview") {
+        window->resize(1800,850);
+        check(QDir().mkdir("Assets"));
+        const auto data=QByteArray("Sound bank\0",11)+QByteArray("tone <&>\0\x01\x40\x7f\x80\xff\r\n",16).repeated(1575);
+        save("Zed.bin",data);
+        git({"add","Zed.bin"}); git({"commit","-qm","Bank"});
+        check(QFile::remove("Zed.bin"));
+        save("Assets/Take10.bin",data);
+        save("Assets/take3.bin",data);
+        save("Alpha.txt","staged\n");
+        git({"add","Assets","Alpha.txt"});
+        auto next=data;
+        next.replace(8192,6,"SAMPLE");
+        save("Assets/Take10.bin",next);
+        save("Assets/take2.bin",data);
+        save("score.txt","edit\n");
+        click("changesPage"); wait();
+        const QStringList paths{"Assets/take2.bin","Assets/Take10.bin","score.txt","Zed.bin",
+                                "Alpha.txt","Assets/take3.bin","Assets/Take10.bin"};
+        const auto rows=work.files();
+        check(rows.size()==paths.size());
+        for (int i=0;i<rows.size();++i) {
+            const auto row=rows.at(i).toMap();
+            check(row["path"]==paths[i] && row["staged"].toBool()==(i>=4) && row["index"]==i);
+        }
+        const auto step=[&](int by,int expected) {
+            check(QMetaObject::invokeMethod(item("workDiff"),"stepFile",Q_ARG(int,by)));
+            wait();
+            check(work.file()==expected);
+        };
+        check(work.file()==0 && item("byteTitle-1")->property("text").toString().contains("Untracked"));
+        check(!visibleChild(window->contentItem(),"byteTitle-0"));
+        check(item("ascii-1-0")->property("text").toString().startsWith("Sound bank·"));
+        shot("untracked");
+        step(1,1);
+        check(work.media()["firstChange"]==8192 && item("diffSummary")->property("text")=="Same size");
+        check(QTest::qWaitFor([&]{return item("byteRows")->property("contentY").toReal()>0;}));
+        const auto changed=item("ascii-1-8192")->property("text").toString();
+        check(changed.startsWith("SAMPLE") && changed!=item("ascii-0-8192")->property("text"));
+        shot("paired");
+        // Smallest dashboard split at the largest code size. Both changed
+        // values must fit, including when only a single row is fully visible.
+        {
+            const auto src=QFileInfo(app.arguments().at(1)).dir();
+            QQmlComponent component(&engine,QUrl::fromLocalFile(src.filePath("ByteReview.qml")));
+            const QVariantMap pane{{"work",QVariantMap{{"prefs",QVariantMap{{"fontSize",25}}}}},
+                                   {"source",QVariantMap{{"media",work.media()}}},
+                                   {"leftName","Base"},{"rightName","Head"}};
+            std::unique_ptr<QQuickItem> table(qobject_cast<QQuickItem*>(component.createWithInitialProperties(
+                {{"pane",pane},{"width",344},{"height",129}})));
+            check(table);
+            table->setParentItem(window->contentItem());
+            table->setPosition({10,390});
+            table->setZ(100);
+            const auto viewport=visibleChild(table.get(),"byteRows");
+            check(viewport);
+            QRectF first;
+            for (int side : {0,1}) {
+                const auto name=QString("hex-%1-8192").arg(side);
+                check(QTest::qWaitFor([&] {
+                    const auto digits=visibleChild(viewport,name);
+                    if (!digits) return false;
+                    const auto rect=digits->mapRectToItem(viewport,digits->boundingRect());
+                    if (rect.isEmpty() || !viewport->boundingRect().contains(rect)) return false;
+                    if (!side) first=rect;
+                    return !side || (rect.top()==first.top() && rect.left()>first.right());
+                }));
+            }
+            shot("compact");
+        }
+        window->resize(960,710); QTest::qWait(100);
+        check(item("byteRows")->property("contentY").toReal()>0);
+        shot("narrow");
+        window->resize(1800,850); QTest::qWait(100);
+        step(1,2); step(1,3);
+        check(item("byteTitle-0") && !visibleChild(window->contentItem(),"byteTitle-1"));
+        shot("deleted");
+        step(1,4); step(-1,3);
+        work.choose(6); wait();
+        check(item("byteTitle-1")->property("text").toString().contains("Index"));
+        check(!visibleChild(window->contentItem(),"byteTitle-0"));
+        QTest::qWait(60);
+        auto *bytes=item("byteRows");
+        check(bytes->setProperty("contentY",3600.0));
+        save("a-first.txt","insert before selection\n");
+        work.refresh(); wait();
+        check(work.file()==7 && work.files().at(7).toMap()["staged"].toBool());
+        QTest::qWait(60);
+        check(item("byteRows")==bytes && bytes->property("contentY").toReal()==3600.0);
+        step(1,0);
+        check(work.files().first().toMap()["path"]=="a-first.txt");
+        QImage cover(100,80,QImage::Format_RGB32);
+        cover.fill(QColor("#376699"));
+        check(cover.save("00-cover.png"));
+        work.refresh(); wait();
+        work.choose(0); wait();
+        check(item("previewImage-1") && !visibleChild(window->contentItem(),"mediaSide-0"));
+        click("showBytes");
+        check(item("ascii-1-0")->property("text").toString().startsWith("·PNG"));
+        save("0-before.txt","before image\n");
+        work.refresh(); wait();
+        check(work.file()==1 && item("ascii-1-0"));
+        click("showImage");
+        check(item("previewImage-1") && !visibleChild(window->contentItem(),"byteRows"));
+        click("dashboardPage"); wait();
+        browser.refresh(); wait();
+        std::unique_ptr<Browser> inspector(browser.inspector(browser.history()->row(0),true));
+        check(inspector && QTest::qWaitFor([&]{return !inspector->busy();}));
+        const auto files=inspector->files();
+        int deleted=-1;
+        for (int i=0;i<files.size();++i)
+            if (files.at(i).toMap()["path"]=="Zed.bin") deleted=i;
+        check(deleted>=0);
+        inspector->compare(deleted);
+        check(QTest::qWaitFor([&]{return !inspector->busy();}));
+        check(inspector->media()["type"]=="binary");
+        const auto sides=inspector->media()["sides"].toList();
+        check(sides.at(0).toMap()["bytes"]==data && sides.at(1).toMap()["absent"].toBool());
+        const auto reread=[&](const QString &status) {
+            inspector->compare(deleted);
+            check(QTest::qWaitFor([&]{return !inspector->busy();}));
+            check(inspector->error().isEmpty() && inspector->files().at(deleted).toMap()["status"]==status);
+            return inspector->media()["sides"].toList();
+        };
+        save("Zed.bin",next);
+        const auto restored=reread("M");
+        check(restored.size()==2 && restored[0].toMap()["bytes"]==data && restored[1].toMap()["bytes"]==next);
+        check(inspector->media()["firstChange"]==8192);
+        check(QFile::remove("Zed.bin"));
+        check(reread("D").value(1).toMap()["absent"].toBool());
+        save("Zed.bin",data);
+        check(reread("=").isEmpty() && inspector->summary().startsWith("No tracked differences"));
+        git({"rm","--cached","-q","Zed.bin"});
+        check(reread("D").value(1).toMap()["absent"].toBool());
+        inspector.reset();
+
+        // An incoming conflict hides ordinary unstaged paths. The first
+        // staged path must step back to the conflict, skipping those paths.
+        click("changesPage"); wait();
+        work.choose(0); wait();
+        check(!work.files().first().toMap()["staged"].toBool());
+        QProcess merge;
+        const auto ours=git({"rev-parse","HEAD:score.txt"}).trimmed();
+        const auto theirs=git({"rev-parse",":Alpha.txt"}).trimmed();
+        merge.start("git",{"update-index","--index-info"});
+        merge.write("0 "+QByteArray(ours.size(),'0')+"\tscore.txt\n100644 "+ours+" 2\tscore.txt\n100644 "+theirs+" 3\tscore.txt\n");
+        merge.closeWriteChannel();
+        check(merge.waitForFinished(10000) && !merge.exitCode());
+        work.refresh(); wait();
+        check(work.file()==0 && work.files().first().toMap()["conflict"].toBool());
+        int staged=0;
+        while (staged<work.files().size() && !work.files().at(staged).toMap()["staged"].toBool()) ++staged;
+        check(staged>1 && staged<work.files().size());
+        work.choose(staged); wait();
+        check(item("workDiff")->property("filePosition")==1);
+        check(item("workDiff")->property("fileTotal")==work.files().size()-staged+1);
+        step(-1,0);
         window->close();
         return 0;
     }

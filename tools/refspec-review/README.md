@@ -1,12 +1,12 @@
 # Reviewing Refspec interactions
 
-From the repository root, pass a local SourceGit clone containing the revision in [the reference model](../../architecture/sourcegit.c4). Only the review uses that clone. The scanner reads committed files through Git and never launches the reference app.
+From the repository root, pass a local SourceGit clone containing the revision in [the reference model](../../architecture/refspec/reference/sourcegit.daedalus). Only the review uses that clone. The scanner reads committed files through Git and never launches the reference app.
 
 ```sh
 python3 tools/refspec-review/audit.py /path/to/sourcegit
 ```
 
-Open `build/refspec-review/index.html` or inspect `inventory.json` alongside it. The output stays local and can include source snippets. Python 3 and Git are sufficient. The review tab comes from the [paired declarations](../../architecture/refspec-interactions.c4). The other tabs show independent candidates. Several controls can invoke one handler. A loop can create many actions from one source location.
+Open `build/refspec-review/index.html` or inspect `inventory.json` alongside it. The output stays local and can include source snippets. Python 3 and Git are sufficient. The review tab comes from the [paired declarations](../../architecture/refspec/routes/). The other tabs show independent candidates. Several controls can invoke one handler. A loop can create many actions from one source location.
 
 ## Adding Daedalus evidence
 
@@ -18,7 +18,7 @@ Use **Without a route reference** on each candidate list to see lines no route c
 
 ## Editing the comparison
 
-Use one single-line component declaration per entry in each route group. Keep the same ID for the same invocation across both sides. Give another gesture or target its own key. Keep single-quoted scalar metadata and place optional evidence lists last. A source location identifies where to begin reading. Check enclosing guards, the actual handler and defaults. A file match or command label alone cannot verify an effect.
+Each subject file extends the SourceGit and Refspec route groups it covers. Keep the two sides together. Use one component per entry. Keep the same ID for the same invocation across both sides. Give another gesture or target its own key. Keep single-quoted scalar metadata and place optional evidence lists last. A source location identifies where to begin reading. Check enclosing guards, the actual handler and defaults. A file match or command label alone cannot verify an effect.
 
 Every **Verified** row needs two content pins. Cite the entry point under `apps/refspec/src/` and an executable check under `apps/refspec/tests/`. Exercise the named gesture and check a separate result such as the new Git tree, focus target or settings value. Run `make test refspec` after changing either side and review the result before refreshing the pins. The scanner validates the cited bytes. It cannot tell whether a test passed or whether a handler outside the excerpt changed.
 
@@ -28,7 +28,7 @@ Classify newly discovered routes as **Unreviewed** until checked. Record a narro
 
 ## Workflow checks
 
-Compare the [design](../../architecture/refspec.c4) with the [desktop implementation](../../architecture/refspec-desktop.c4). Use disposable repositories and local remotes for these checks.
+Compare the [design](../../architecture/refspec/proposals/workspace.daedalus) with the [desktop implementation](../../architecture/refspec/desktop.daedalus). Use disposable repositories and local remotes for these checks.
 
 | Exercise | Check |
 | --- | --- |
