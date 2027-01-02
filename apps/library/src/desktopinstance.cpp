@@ -74,10 +74,13 @@ DesktopInstance::~DesktopInstance()
     if (registration) QDBusConnection::sessionBus().unregisterObject(endpoint);
 }
 
-DesktopInstance::Start DesktopInstance::start(const QString &book, const QString &directory)
+DesktopInstance::Claim DesktopInstance::prepare()
 {
-    if (!publish()) return Start::Failed;
-    return registration->claim(book,directory,qEnvironmentVariable("XDG_ACTIVATION_TOKEN"));
+    if (!publish()) return {};
+    return [lease=registration,token=qEnvironmentVariable("XDG_ACTIVATION_TOKEN")]
+           (const QString &book,const QString &directory) {
+        return lease->claim(book,directory,token);
+    };
 }
 
 void DesktopInstance::claimSelection(const QString &file)
@@ -92,7 +95,7 @@ void DesktopInstance::claimSelection(const QString &file)
     if (!submit(this,"library.reader.claim",Lane::Io,Priority::Control,
             [lease=registration,file,token=qEnvironmentVariable("XDG_ACTIVATION_TOKEN"),deliver](std::stop_token) {
                 return [deliver,result=lease->claim(file,{},token)] { deliver(result); };
-            }))
+            },{.onFailure=[deliver]{deliver(Start::Failed);}}))
         deliver(Start::Failed);
 }
 

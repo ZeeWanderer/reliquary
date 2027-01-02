@@ -191,7 +191,7 @@ void Panel::configureScope(bool enable)
                 [done,root=environment.root,account,launcher=multitap::setup::launchPath(),id=setup.value("sessionGame").toUInt(),enable](std::stop_token) {
                     const auto success = multitap::setup::configureScope(root,account,launcher,id,enable);
                     return [done,success] { done(success); };
-                },{.resource=environment.root})) done(false);
+                },{.resource=environment.root,.onFailure=[done]{done(false);}})) done(false);
 }
 
 bool Panel::copyLaunchOption()

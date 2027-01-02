@@ -80,7 +80,13 @@ void GitPanel::start(const Task &task)
                     if (report.failed && action == Action::Initialize) emit warning(report.message);
                     if (!report.failed) emit completed();
                 };
-            },{.resource=root})) {
+            },{.resource=root,.onFailure=[this,epoch=generation] {
+                if (epoch!=generation) return;
+                running.clear();
+                error=true;
+                feedback="Git operation interrupted. Check the repository.";
+                emit changed();
+            }})) {
         running.clear();
         error = true;
         feedback = "Git queue busy. Try again.";

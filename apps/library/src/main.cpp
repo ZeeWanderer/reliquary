@@ -2,6 +2,8 @@
 #include "desktopinstance.h"
 #include "readerlaunch.h"
 #include <QDir>
+#include <optional>
+#include <stop_token>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
@@ -44,89 +46,86 @@ int main(int argc, char **argv)
     const bool explicitReader = args.value(0) == "--reader";
     const auto input = args.value(explicitReader ? 1 : 0);
     const QString path = input.startsWith("file:") ? QUrl(input).toLocalFile() : input;
-    const bool reader = readerLauncher || managed || explicitReader ||
-        (!path.isEmpty() && QFileInfo(path).isFile());
-    app.setApplicationDisplayName(reader ? "Library Reader" : "Library");
-    app.setDesktopFileName(reader ? "library-reader" : "library");
-
-    DesktopInstance instance;
-    if (reader) {
-        QVariantMap properties;
-        if (managed) {
-            const auto book = QJsonDocument::fromJson(args.last().toUtf8()).object();
-            for (auto key : {"path","fileId","bookTitle","author","libraryRoot","libraryId"})
-                properties.insert(key,book.value(key).toString());
-            if (properties["libraryRoot"].toString().isEmpty() || properties["fileId"].toString().isEmpty()
-                || properties["libraryId"].toString().isEmpty() || !QFileInfo(properties["path"].toString()).isAbsolute())
-                return 2;
-        } else {
-            if (args.size() > (explicitReader ? 2 : 1) || (path.isEmpty() && !input.isEmpty())) {
-                qWarning("Usage: library-reader [local ebook]");
-                return 2;
-            }
-            if (!path.isEmpty()) properties.insert("path",QFileInfo(path).absoluteFilePath());
-        }
-        if (properties.contains("path")) {
-            const auto start = instance.start(properties.value("path").toString());
-            if (start != DesktopInstance::Start::Primary)
-                return start == DesktopInstance::Start::Forwarded ? 0 : 1;
-        } else {
-            properties.insert("instance",QVariant::fromValue(&instance));
-        }
-        app.setWindowIcon(QIcon(":/resources/icons/library-reader.svg"));
-        reliquary::primeSettings();
-        QQmlApplicationEngine engine;
-        const auto open = [&](const QVariantMap &book) {
-            const auto path = book.value("path").toString();
-            engine.setInitialProperties(book);
-            const auto count = engine.rootObjects().size();
-            engine.loadFromModule("Library.App",path.isEmpty() ? QString("ReaderStart") : readerWindowFor(path));
-            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(count));
-            if (window) {
-                instance.attach(window);
-                if (managed) ReaderSessions::attach(window);
-            }
-            return window;
-        };
-        auto *window = open(properties);
-        if (!window) return 1;
-        if (!properties.contains("path")) {
-            QObject::connect(&instance,&DesktopInstance::selectionResolved,window,[&,window](const QString &file) {
-                if (!file.isEmpty() && !open({{"path",file}})) app.exit(1);
-                window->close();
-                window->deleteLater();
-            });
-        }
-        return app.exec();
+    const bool reader = readerLauncher || managed || explicitReader;
+    QVariantMap properties;
+    if (managed) {
+        const auto book = QJsonDocument::fromJson(args.last().toUtf8()).object();
+        for (auto key : {"path","fileId","bookTitle","author","libraryRoot","libraryId"})
+            properties.insert(key,book.value(key).toString());
+        if (properties["libraryRoot"].toString().isEmpty() || properties["fileId"].toString().isEmpty()
+            || properties["libraryId"].toString().isEmpty() || !QFileInfo(properties["path"].toString()).isAbsolute())
+            return 2;
+    } else if (args.size() > (explicitReader ? 2 : 1) || (path.isEmpty() && !input.isEmpty())) {
+        qWarning("Usage: library [folder | ebook] or library-reader [local ebook]");
+        return 2;
     }
 
-    const auto directory = path.isEmpty() ? QString{} : QDir(path).absolutePath();
-    const auto start = instance.start({},directory);
-    if (start != DesktopInstance::Start::Primary)
-        return start == DesktopInstance::Start::Forwarded ? 0 : 1;
-    app.setQuitOnLastWindowClosed(false);
+    DesktopInstance instance;
+    const auto file=managed ? properties.value("path").toString() : path;
+    const bool picker=reader && file.isEmpty();
+    auto claim=picker ? DesktopInstance::Claim{} : instance.prepare();
+    if (!picker && !claim) return 1;
+    using Start=DesktopInstance::Start;
+    struct Route { Start status; bool reader; QString path; };
+    auto route=[reader,file,claim](std::stop_token) -> Route {
+        if (!claim) return {Start::Primary,true,{}};
+        const bool book=reader || (!file.isEmpty() && QFileInfo(file).isFile());
+        const auto absolute=file.isEmpty() ? QString{} : QFileInfo(file).absoluteFilePath();
+        return {claim(book ? absolute : QString{},book ? QString{} : absolute),book,absolute};
+    };
+
     Covers::DrainOnExit drainCovers;
-    auto *covers = new Covers;
-    Shelf shelf(covers);
-    // A startup with an explicit folder can overlap the preference read.
-    // A delayed preference snapshot must never replace a deliberate open.
-    if (!directory.isEmpty()) shelf.open(QUrl::fromLocalFile(directory));
-    reliquary::primeSettings();
-    if (directory.isEmpty()) {
-        reliquary::settingsReady(&shelf,[&shelf] {
+    std::optional<Shelf> model;
+    std::optional<ReaderSessions> readers;
+    QQmlApplicationEngine engine;
+    return reliquary::jobs::launch(std::move(route),[&](Route result) {
+        if (result.status!=Start::Primary) return app.exit(result.status==Start::Forwarded ? 0 : 1);
+        app.setApplicationDisplayName(result.reader ? "Library Reader" : "Library");
+        app.setDesktopFileName(result.reader ? "library-reader" : "library");
+        if (result.reader) {
+            if (picker) properties.insert("instance",QVariant::fromValue(&instance));
+            else properties.insert("path",result.path);
+            app.setWindowIcon(QIcon(":/resources/icons/library-reader.svg"));
+            reliquary::adoptReadySettings();
+            const auto open = [&](const QVariantMap &book) {
+                const auto path = book.value("path").toString();
+                engine.setInitialProperties(book);
+                const auto count = engine.rootObjects().size();
+                engine.loadFromModule("Library.App",path.isEmpty() ? QString("ReaderStart") : readerWindowFor(path));
+                auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(count));
+                if (window) {
+                    instance.attach(window);
+                    if (managed) ReaderSessions::attach(window);
+                }
+                return window;
+            };
+            auto *window = open(properties);
+            if (!window) return app.exit(1);
+            if (!properties.contains("path")) {
+                QObject::connect(&instance,&DesktopInstance::selectionResolved,window,[&app,open,window](const QString &file) {
+                    if (!file.isEmpty() && !open({{"path",file}})) app.exit(1);
+                    window->close();
+                    window->deleteLater();
+                });
+            }
+            return;
+        }
+
+        app.setQuitOnLastWindowClosed(false);
+        auto *covers = new Covers;
+        auto &shelf=model.emplace(covers);
+        if (!result.path.isEmpty()) shelf.open(QUrl::fromLocalFile(result.path));
+        else reliquary::settingsReady(&shelf,[&shelf] {
             const auto root = reliquary::Settings().value("lastLibrary").toString();
             if (!root.isEmpty() && !shelf.busy() && shelf.root().isEmpty())
                 shelf.open(QUrl::fromLocalFile(root));
         });
-    }
-    ReaderSessions sessions(&shelf);
-    QQmlApplicationEngine engine;
-    installShelfImages(engine, covers);
-    engine.setInitialProperties({{"shelf",QVariant::fromValue(&shelf)},
-                                 {"sessions",QVariant::fromValue(&sessions)}});
-    engine.loadFromModule("Library.App", "Main");
-    if (engine.rootObjects().isEmpty())
-        return 1;
-    instance.attach(qobject_cast<QQuickWindow *>(engine.rootObjects().first()),&shelf);
-    return app.exec();
+        auto &sessions=readers.emplace(&shelf);
+        installShelfImages(engine, covers);
+        engine.setInitialProperties({{"shelf",QVariant::fromValue(&shelf)},
+                                     {"sessions",QVariant::fromValue(&sessions)}});
+        engine.loadFromModule("Library.App", "Main");
+        if (engine.rootObjects().isEmpty()) return app.exit(1);
+        instance.attach(qobject_cast<QQuickWindow *>(engine.rootObjects().first()),&shelf);
+    });
 }

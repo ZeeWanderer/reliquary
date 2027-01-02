@@ -1,9 +1,8 @@
 module;
 #include <QCoreApplication>
 #include <QPointer>
-#include <QSemaphore>
+#include <atomic>
 #include <QSettings>
-#include <QThread>
 #include <QTimer>
 #include <algorithm>
 #include <memory>
@@ -18,7 +17,7 @@ namespace {
 struct Initial {
     QVariantMap values;
     QString path;
-    QSemaphore available;
+    std::atomic_bool available=false;
 };
 
 void patch(QVariantMap &values, const QString &key, const QVariant &value)
@@ -100,9 +99,12 @@ struct Projection final : QObject {
                 QSettings file;
                 start->path=file.fileName();
                 for (const auto &key:file.allKeys()) start->values.insert(key,file.value(key));
-                start->available.release();
+                start->available=true;
                 return [this]{adopt();};
-            },{.resource="settings"});
+            },{.resource="settings",.onFailure=[this] {
+                initial=std::make_shared<Initial>();
+                adopt();
+            }});
         if (!accepted) initial.reset();
     }
 
@@ -137,14 +139,14 @@ struct Projection final : QObject {
         if (dirty.isEmpty() && !(force && latest && !latest->saved && (!outstanding || exiting))) return;
         const auto changes=std::exchange(dirty,{});
         latest=std::make_shared<Receipt>();
-        const bool accepted=jobs::submit(this,"settings.patch",jobs::Lane::Settings,jobs::Priority::Control,
-            [this,writer=writer,changes,receipt=latest](std::stop_token) {
-                return [this,receipt,ok=writer->apply(changes)] {
-                    --outstanding;
-                    receipt->saved=ok;
-                    flush();
-                };
-            },{.resource="settings"});
+        const auto complete=[this,receipt=latest](bool saved) {
+            --outstanding;
+            receipt->saved=saved;
+            flush();
+        };
+        const bool accepted=jobs::request(this,"settings.patch",jobs::Lane::Settings,jobs::Priority::Control,
+            [writer=writer,changes](std::stop_token) { return writer->apply(changes); },
+            complete,{.resource="settings",.onFailure=[complete] { complete(false); }});
         if (accepted) ++outstanding;
         else dirty=changes;
     }
@@ -163,14 +165,13 @@ void startSettings()
 
 bool settingsLoaded() { return !active || !active->initial; }
 
-bool primeSettings(int deadlineMs)
+bool adoptReadySettings()
 {
     // Startup only. A late load may update untouched preferences, never
     // re-map a visible window or overwrite edits made with defaults.
     jobs::dispatch();
     if (!active || !active->initial) return true;
-    if (QThread::currentThread()->loopLevel() || !active->initial->available.tryAcquire(1,std::clamp(deadlineMs,0,60)))
-        return false;
+    if (!active->initial->available.load()) return false;
     active->adopt();
     return true;
 }

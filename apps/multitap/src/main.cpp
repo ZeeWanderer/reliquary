@@ -9,6 +9,8 @@
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
+#include <optional>
+#include <stop_token>
 import multitap.control;
 import reliquary.activation;
 import reliquary.application;
@@ -39,53 +41,51 @@ int main(int argc, char **argv)
     const QString path = control::path;
     auto bus = QDBusConnection::sessionBus();
     QLockFile lock(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/multitap.lock");
-    if (capture.isEmpty()) {
-        if (bus.isConnected()) {
-            const reliquary::Activation activation{control::service,
-                                                   path,
-                                                   control::service,
-                                                   qEnvironmentVariable("XDG_ACTIVATION_TOKEN"),
-                                                   {}};
-            const auto result = activation.claim(3000);
-            if (result != reliquary::Start::Primary) return result == reliquary::Start::Forwarded ? 0 : 1;
-        } else if (!lock.tryLock())
-            return 1;
-    }
     reliquary::jobs::DrainOnExit drain;
     if (!demo) reliquary::startSettings();
-    Panel panel(demo, guests, args.isSet("desktop-demo"));
-    // Overlap the settings read and Steam presence probe with QML startup.
-    reliquary::jobs::dispatch();
-    if (capture.isEmpty() && bus.isConnected() &&
-        !bus.registerObject(path, &panel, QDBusConnection::ExportScriptableSlots))
-        return 1;
+    std::optional<Panel> model;
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
-    if (!demo) reliquary::primeSettings();
-    engine.loadFromModule("Multitap.Panel", "Main");
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
-    if (!window) return 1;
-    panel.window = window;
     QTimer snapshot;
-    if (!capture.isEmpty()) {
-        QTimer::singleShot(12000, &app, [&] { app.exit(1); });
-        snapshot.setSingleShot(true);
-        QObject::connect(&snapshot,&QTimer::timeout,&app,[&] {
-            app.exit(window->grabWindow().save(capture) ? 0 : 1);
-        });
-        auto save = [&] {
-            // Demo contacts arrive independently from the first session.
-            // Wait only for capture. A live window can already show sockets.
-            if (!panel.session().value("connected").toBool() ||
-                panel.filtering() || panel.friends().isEmpty()) {
-                snapshot.stop();
-                return;
-            }
-            if (!snapshot.isActive()) snapshot.start(250);
-        };
-        QObject::connect(&panel, &Panel::changed, &app, save);
-        QObject::connect(&panel, &Panel::filteringChanged, &app, save);
-        save();
-    }
-    return app.exec();
+    auto claim=[&lock,path,connected=bus.isConnected(),capture](std::stop_token) {
+        if (!capture.isEmpty()) return reliquary::Start::Primary;
+        if (!connected) return lock.tryLock() ? reliquary::Start::Primary : reliquary::Start::Failed;
+        const reliquary::Activation activation{control::service,path,control::service,
+                                               qEnvironmentVariable("XDG_ACTIVATION_TOKEN"),{}};
+        return activation.claim(3000);
+    };
+    return reliquary::jobs::launch(std::move(claim),[&](reliquary::Start result) {
+        if (result!=reliquary::Start::Primary) return app.exit(result==reliquary::Start::Forwarded ? 0 : 1);
+        auto &panel=model.emplace(demo, guests, args.isSet("desktop-demo"));
+        // Overlap the settings read and Steam presence probe with QML startup.
+        reliquary::jobs::dispatch();
+        if (capture.isEmpty() && bus.isConnected() &&
+            !bus.registerObject(path, &panel, QDBusConnection::ExportScriptableSlots))
+            return app.exit(1);
+        engine.setInitialProperties({{"panel", QVariant::fromValue(&panel)}});
+        if (!demo) reliquary::adoptReadySettings();
+        engine.loadFromModule("Multitap.Panel", "Main");
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        if (!window) return app.exit(1);
+        panel.window = window;
+        if (!capture.isEmpty()) {
+            QTimer::singleShot(12000, &app, [&] { app.exit(1); });
+            snapshot.setSingleShot(true);
+            QObject::connect(&snapshot,&QTimer::timeout,&app,[&,window] {
+                app.exit(window->grabWindow().save(capture) ? 0 : 1);
+            });
+            auto save = [&] {
+                // Demo contacts arrive independently from the first session.
+                // Wait only for capture. A live window can already show sockets.
+                if (!panel.session().value("connected").toBool() ||
+                    panel.filtering() || panel.friends().isEmpty()) {
+                    snapshot.stop();
+                    return;
+                }
+                if (!snapshot.isActive()) snapshot.start(250);
+            };
+            QObject::connect(&panel, &Panel::changed, &app, save);
+            QObject::connect(&panel, &Panel::filteringChanged, &app, save);
+            save();
+        }
+    });
 }

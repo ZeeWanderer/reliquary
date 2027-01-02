@@ -77,7 +77,7 @@ private slots:
         QQmlApplicationEngine engine;
         installShelfImages(engine, covers);
         DesktopInstance instance;
-        QCOMPARE(instance.start({}),DesktopInstance::Start::Primary);
+        QCOMPARE(instance.prepare()({},{}),DesktopInstance::Start::Primary);
         engine.setInitialProperties({{"shelf",QVariant::fromValue(&shelf)}});
         engine.load(QUrl::fromLocalFile(QCoreApplication::arguments().at(3)));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
@@ -123,6 +123,7 @@ private slots:
         QTRY_VERIFY(readers().contains(first.processId()));
         forward(args);
         forward({"--reader",alias});
+        forward({alias}); // Ambiguous positional file resolves to the same reader.
         QCOMPARE(readers().size(),1);
         // The standalone picker already owns a visible window. Its result
         // must come back through the event loop even for a local alias.

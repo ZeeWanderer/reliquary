@@ -15,6 +15,8 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <optional>
+#include <stop_token>
+#include <functional>
 
 #ifdef RELIQUARY_DBUS
 import reliquary.activation;
@@ -90,6 +92,7 @@ int main(int argc,char **argv)
     reliquary::jobs::DrainOnExit drain;
     reliquary::startSettings();
     Instance instance;
+    std::function<int()> claim;
 #ifdef RELIQUARY_DBUS
     auto bus = QDBusConnection::sessionBus();
     if (!capture && bus.isConnected()) {
@@ -99,42 +102,46 @@ int main(int argc,char **argv)
         const reliquary::Activation target{QString::fromLatin1(name),"/org/refspec/Window","org.refspec.Window",
                                             qEnvironmentVariable("XDG_ACTIVATION_TOKEN"),path};
         if (!bus.registerObject(target.path,&instance,QDBusConnection::ExportScriptableSlots)) return 1;
-        const auto result = target.claim(4000);
-        if (result!=reliquary::Start::Primary) return result==reliquary::Start::Forwarded ? 0 : 1;
+        claim=[target] {
+            const auto result=target.claim(4000);
+            return result==reliquary::Start::Primary ? -1 : int(result!=reliquary::Start::Forwarded);
+        };
     }
 #else
     if (!capture) app.installEventFilter(&instance);
 #endif
-    auto &browser = instance.browser;
-    // Explicit opens can discover Git and check ownership while the shell
-    // and session snapshot load. Publish the result only after saved tabs.
-    reliquary::settingsReady(&browser,[&] {
-        browser.remember(!capture,path.isEmpty() && !browser.busy() && browser.tabs().isEmpty());
-    });
-    if (!path.isEmpty()) {
-        browser.open(path);
-        reliquary::jobs::dispatch();
-    }
     QQmlApplicationEngine engine;
-    if (reliquary::primeSettings(0)) reliquary::jobs::dispatch();
-    engine.setInitialProperties({{"browser",QVariant::fromValue(&browser)},{"rememberWindow",!capture}});
-    engine.loadFromModule("Refspec.App","Main");
-    instance.window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
-    if (!instance.window) return 1;
-
     QTimer settled;
-    if (capture) {
-        settled.setSingleShot(true);
-        settled.setInterval(350);
-        QObject::connect(&settled,&QTimer::timeout,&app,[&] {
-            if (browser.busy()) return;
-            if (!browser.error().isEmpty()) qWarning().noquote() << browser.error();
-            app.exit(instance.window->grabWindow().save(parser.value("capture")) && browser.error().isEmpty() ? 0 : 1);
-        });
-        QObject::connect(&browser,&Browser::activityChanged,&settled,[&] { settled.start(); });
-        settled.start();
-    }
-    return app.exec();
+    return reliquary::jobs::launch([claim](std::stop_token) {
+        return claim ? claim() : -1;
+    },[&](int exitCode) {
+        if (exitCode>=0) return app.exit(exitCode);
+        auto &browser = instance.browser;
+        // Explicit opens can discover Git and check ownership while the shell
+        // and session snapshot load. Merge saved tabs around the current choice.
+        browser.remember(!capture,path.isEmpty());
+        if (!path.isEmpty()) {
+            browser.open(path);
+            reliquary::jobs::dispatch();
+        }
+        if (reliquary::adoptReadySettings()) reliquary::jobs::dispatch();
+        engine.setInitialProperties({{"browser",QVariant::fromValue(&browser)},{"rememberWindow",!capture}});
+        engine.loadFromModule("Refspec.App","Main");
+        instance.window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        if (!instance.window) return app.exit(1);
+
+        if (capture) {
+            settled.setSingleShot(true);
+            settled.setInterval(350);
+            QObject::connect(&settled,&QTimer::timeout,&app,[&] {
+                if (browser.busy()) return;
+                if (!browser.error().isEmpty()) qWarning().noquote() << browser.error();
+                app.exit(instance.window->grabWindow().save(parser.value("capture")) && browser.error().isEmpty() ? 0 : 1);
+            });
+            QObject::connect(&browser,&Browser::activityChanged,&settled,[&] { settled.start(); });
+            settled.start();
+        }
+    });
 }
 
 #include "main.moc"

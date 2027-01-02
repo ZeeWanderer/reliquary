@@ -9,10 +9,14 @@ Item {
     property bool estimatedExtent: false
     property bool blocked: false
     property bool pageGestures: false
+    // Single-row strips accept a vertical wheel and horizontal trackpads.
+    property bool horizontal: false
     property real interfaceScale: 1
     property real endMargin: 0
-    readonly property real travel: Math.max(0, view.contentHeight + endMargin - view.height)
-    readonly property real offset: view.contentY - view.originY
+    readonly property real travel: Math.max(0, endMargin + (horizontal
+        ? view.contentWidth - view.width : view.contentHeight - view.height))
+    readonly property real origin: horizontal ? view.originX : view.originY
+    readonly property real offset: (horizontal ? view.contentX : view.contentY) - origin
     readonly property bool coasting: motion.running
     signal pageWheel(real delta, bool continuous, int phase)
     signal verticalInput()
@@ -22,20 +26,23 @@ Item {
         if (view.flicking) view.cancelFlick()
     }
     function advanceTo(position: real) {
-        const bounded = Math.max(view.originY, Math.min(view.originY + travel, position))
+        const bounded = Math.max(origin, Math.min(origin + travel, position))
         // Creating the first or last delegates can change the very estimate
         // we just clamped to. Let ListView place the actual edge in that case.
-        if (estimatedExtent && view instanceof ListView && position <= view.originY)
-            view.positionViewAtBeginning()
-        else if (estimatedExtent && view instanceof ListView && !endMargin && position >= view.originY + travel)
-            view.positionViewAtEnd()
+        const list = estimatedExtent ? (view as ListView) : null
+        if (list && position <= origin)
+            list.positionViewAtBeginning()
+        else if (list && !endMargin && position >= origin + travel)
+            list.positionViewAtEnd()
+        else if (horizontal)
+            view.contentX = bounded
         else
             view.contentY = bounded
         if (bounded !== position) motion.stop()
     }
     function seek(distance: real) {
         motion.stop()
-        advanceTo(view.originY + distance)
+        advanceTo(origin + distance)
     }
     function home() {
         stop()
@@ -43,14 +50,17 @@ Item {
     }
     onVisibleChanged: if (!visible) motion.stop()
     onBlockedChanged: if (blocked) motion.stop()
+    onHorizontalChanged: motion.stop()
     onInterfaceScaleChanged: motion.stop()
     Connections {
         target: surface.view
         function onDragStarted() { motion.stop() }
         function onHeightChanged() { motion.stop() }
         function onWidthChanged() { motion.stop() }
-        function onContentHeightChanged() { if (!surface.estimatedExtent) motion.stop() }
-        function onOriginYChanged() { if (!surface.estimatedExtent) motion.stop() }
+        function onContentHeightChanged() { if (!surface.horizontal && !surface.estimatedExtent) motion.stop() }
+        function onOriginYChanged() { if (!surface.horizontal && !surface.estimatedExtent) motion.stop() }
+        function onContentWidthChanged() { if (surface.horizontal && !surface.estimatedExtent) motion.stop() }
+        function onOriginXChanged() { if (surface.horizontal && !surface.estimatedExtent) motion.stop() }
     }
     WheelMotion { id: motion }
     FrameAnimation {
@@ -72,29 +82,30 @@ Item {
             const angle = event.angleDelta
             const discrete = event.phase === Qt.NoScrollPhase && (angle.x !== 0 || angle.y !== 0)
             const units = discrete ? angle : event.pixelDelta
-            const horizontal = Math.abs(units.x) > Math.abs(units.y)
+            const lateral = Math.abs(units.x) > Math.abs(units.y)
             if (surface.pageGestures && (event.phase === Qt.ScrollBegin || event.phase === Qt.ScrollEnd))
                 surface.pageWheel(0, true, event.phase)
-            if (horizontal || (surface.pageGestures && (event.modifiers & Qt.ShiftModifier))) {
-                const distance = horizontal ? units.x : units.y
+            if (!surface.horizontal && (lateral || (surface.pageGestures && (event.modifiers & Qt.ShiftModifier)))) {
+                const distance = lateral ? units.x : units.y
                 if (surface.pageGestures && distance)
                     surface.pageWheel(-distance, !discrete, event.phase)
                 return
             }
             if (event.phase === Qt.ScrollBegin) {
                 surface.stop()
-                surface.verticalInput()
+                if (!surface.horizontal) surface.verticalInput()
             }
-            if (!units.y || !surface.travel) return
+            const delta = lateral ? units.x : units.y
+            if (!delta || !surface.travel) return
             if (surface.view.flicking) surface.view.cancelFlick()
-            surface.verticalInput()
+            if (!surface.horizontal) surface.verticalInput()
             if (discrete) {
                 const step = Application.styleHints.wheelScrollLines * 32
-                motion.turn(surface.view.contentY, -units.y / 120 * step / surface.interfaceScale,
-                            surface.view.originY, surface.view.originY + surface.travel, surface.interfaceScale)
+                motion.turn(surface.origin + surface.offset, -delta / 120 * step / surface.interfaceScale,
+                            surface.origin, surface.origin + surface.travel, surface.interfaceScale)
             } else {
                 motion.stop()
-                surface.seek(surface.offset - units.y / surface.interfaceScale)
+                surface.seek(surface.offset - delta / surface.interfaceScale)
             }
         }
     }

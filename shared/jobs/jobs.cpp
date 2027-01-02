@@ -48,6 +48,9 @@ struct Request {
     std::vector<Phase> phase;
     std::stop_source stop;
     std::atomic_bool stale = false;
+    // Failure stops dependent steps, but still owes the owner a terminal result.
+    std::atomic_bool failed = false;
+    bool stopped() const { return stale || failed; }
     Clock::time_point requested = Clock::now();
     Delivery delivery;
     bool durable() const { return command(steps.front().lane); }
@@ -173,19 +176,17 @@ private:
             Delivery result;
             bool failed = false;
             try {
-                if (!job->stale) result = job->steps[i].run(job->stop.get_token());
+                if (!job->stopped()) result = job->steps[i].run(job->stop.get_token());
             } catch (...) {
-                // Domain errors must be translated to a delivery by the caller.
                 failed = true;
-                job->stale = true;
-                qWarning("Unhandled background operation error");
+                job->failed = true;
+                if (!job->options.onFailure) qWarning("Unhandled background operation error");
             }
             QMetaObject::invokeMethod(this,[this,job,i,lane,low,failed,at=Clock::now(),result=std::move(result)]() mutable {
                 --active[int(lane)];
                 if (low) --speculative[int(lane)];
                 job->phase[i] = Phase::Done;
                 trace.event(*job,i,failed ? "error" : "finish",at);
-                if (failed) job->stale = true;
                 if (i+1==int(job->steps.size())) job->delivery = std::move(result);
                 schedule();
             }, Qt::QueuedConnection);
@@ -231,8 +232,8 @@ private:
     {
         for (auto it=queue.begin();it!=queue.end();) {
             const auto &job=*it;
-            if (job->stale && !job->stop.stop_requested()) job->stop.request_stop();
-            if ((!job->stale && job->phase.back()!=Phase::Done) || job->running()) {
+            if (job->stopped() && !job->stop.stop_requested()) job->stop.request_stop();
+            if ((!job->stopped() && job->phase.back()!=Phase::Done) || job->running()) {
                 ++it;
                 continue;
             }
@@ -244,7 +245,7 @@ private:
             int index=0, best=99;
             const auto now=Clock::now();
             for (const auto &job:queue) {
-                if (job->stale) continue;
+                if (job->stopped()) continue;
                 int rank=int(job->priority);
                 if (rank>1 && rank<=int(Priority::Visible) && now-job->requested > 250ms) --rank;
                 if (rank>=best) continue;
@@ -312,8 +313,9 @@ class Runtime final : public QObject {
             QObject::disconnect(job->detached);
             bytes-=job->options.bytes;
             const auto start=Clock::now();
-            const bool applied=!job->stale && job->owner && job->delivery;
-            if (applied) job->delivery();
+            auto &outcome=job->failed ? job->options.onFailure : job->delivery;
+            const bool applied=!job->stale && job->owner && outcome;
+            if (applied) outcome();
             QMetaObject::invokeMethod(dispatcher,[d=dispatcher,job=std::move(job),start,end=Clock::now(),applied]() mutable {
                 d->retire(std::move(job),start,end,applied);
             });

@@ -475,6 +475,15 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
                 recheck.start();
                 refreshError.clear();
                 reliquary::Settings().setValue("lastLibrary", folder);
+                if (opening && !reliquary::settingsLoaded()) {
+                    reliquary::settingsReady(this,[this,id=libraryId,key] {
+                        if (libraryId!=id) return;
+                        // Earlier edits already override the incoming preference.
+                        const auto saved=reliquary::Settings().value(key).toString();
+                        const auto row=std::ranges::find(sections,saved,&Collection::id);
+                        if (row!=sections.end()) filter(row->name,search);
+                    });
+                }
             }
         }
         if (loading) {
@@ -553,15 +562,20 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
         }
         if (refresh && data->snapshot)
             return [this,data,serial,apply] { publishRefresh(data->index,serial,apply); };
-        return [this,apply] { reliquary::settingsReady(this,apply); };
+        return apply;
     };
+    const jobs::Options options{.resource=path,.onFailure=[data,apply] {
+        data->snapshot.reset();
+        data->errors.append("Library operation interrupted. Check the catalogue.");
+        apply();
+    }};
     bool accepted;
     if (refresh || opening) {
         accepted = jobs::submitGraph(this,"library.catalog",
             refresh ? jobs::Priority::Prefetch : jobs::Priority::Foreground,
             {{"library.catalog.read",jobs::Lane::Io,{},read},
              {"library.catalog.tiles",jobs::Lane::Cpu,{0},project}},
-            {.resource=path});
+            options);
     } else {
         // A mutation owns the catalog until its post-commit snapshot is
         // complete. A later refresh must not supersede an accepted edit.
@@ -570,7 +584,7 @@ void Shelf::load(QString path, bool create, QList<QUrl> files, QString section, 
             [read,project](std::stop_token stop) {
                 read(stop);
                 return project(stop);
-            },{.resource=path});
+            },options);
     }
     if (!accepted) {
         data->retryRefresh = refresh;
@@ -677,7 +691,9 @@ void Shelf::exportEpub(const QString &fileId, const QUrl &destination)
                 } catch (const std::exception &e) {
                     return [report,error=shelfError(e)] { report(error); };
                 }
-            },{.resource=destination.toLocalFile()}))
+            },{.resource=destination.toLocalFile(),.onFailure=[this] {
+                emit problem("Export interrupted. Check the destination.");
+            }}))
         emit problem("The library is busy. Try exporting again in a moment.");
 }
 

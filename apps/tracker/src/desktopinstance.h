@@ -3,6 +3,7 @@
 #include <QPointer>
 #include <QLockFile>
 #include <memory>
+#include <functional>
 import reliquary.activation;
 
 class QWindow;
@@ -12,7 +13,7 @@ class DesktopInstance final : public QObject {
     Q_CLASSINFO("D-Bus Interface","org.tracker.Window")
 public:
     using Start = reliquary::Start;
-    Start start(const QString &directory, bool demo);
+    std::function<Start()> prepare(const QString &directory, bool demo);
     void attach(QWindow *target);
     ~DesktopInstance() override;
 public slots:
@@ -21,5 +22,5 @@ private:
     QPointer<QWindow> window;
     QString service, pendingToken, pendingPath;
     bool pending = false;
-    std::unique_ptr<QLockFile> fallback;
+    std::shared_ptr<QLockFile> fallback;
 };

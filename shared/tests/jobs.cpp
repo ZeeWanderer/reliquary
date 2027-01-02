@@ -75,6 +75,47 @@ private slots:
         QTRY_COMPARE(sum,42);
     }
 
+    void exceptionalOutcomes()
+    {
+        QObject receiver;
+        int failures=0;
+        bool fenced=false;
+        std::atomic_int writes=0;
+        auto failed=[&] {
+            QCOMPARE(QThread::currentThread(),receiver.thread());
+            ++failures;
+        };
+        QVERIFY(submit(&receiver,"fault.write",Lane::Write,Priority::Control,
+            [&](std::stop_token) -> Delivery { ++writes; throw 1; },
+            {.resource="draft",.onFailure=failed}));
+        fence(&receiver,[&]{ QCOMPARE(failures,1); fenced=true; },"draft");
+        QTRY_VERIFY(fenced);
+        QCOMPARE(writes.load(),1);
+
+        std::atomic_bool dependent=false;
+        QVERIFY(submitGraph(&receiver,"fault.graph",Priority::Visible,{
+            {"load",Lane::Io,{},[](std::stop_token) -> Delivery { throw 2; }},
+            {"decode",Lane::Cpu,{0},[&](std::stop_token){ dependent=true; return Delivery{}; }}
+        },{.onFailure=failed}));
+        QTRY_COMPARE(failures,2);
+        QVERIFY(!dependent);
+        auto gate=std::make_shared<Gate>();
+        QVERIFY(submit(&receiver,"fault.stale",Lane::Io,Priority::Visible,
+            [gate](std::stop_token) -> Delivery { gate->hold(); throw 3; },{.resource="slow",.onFailure=failed}));
+        QTRY_VERIFY(gate->started.load());
+        int latest=0;
+        QVERIFY(request(&receiver,"fault.stale",Lane::Io,Priority::Foreground,
+            [](std::stop_token){return 42;},[&](int value){ latest=value; }));
+        QTRY_COMPARE(latest,42);
+        gate->resume.release();
+        // A request behind the held read on its resource proves retirement.
+        bool retired=false;
+        QVERIFY(request(&receiver,"barrier",Lane::Io,Priority::Visible,
+            [](std::stop_token){return true;},[&](bool value){ retired=value; },{.resource="slow"}));
+        QTRY_VERIFY(retired);
+        QCOMPARE(failures,2);
+    }
+
     void latest()
     {
         auto gate=std::make_shared<Gate>();
@@ -203,7 +244,7 @@ private slots:
             return Delivery{};
         }));
         reliquary::startSettings();
-        QVERIFY(!reliquary::primeSettings(0));
+        QVERIFY(!reliquary::adoptReadySettings());
         QTRY_VERIFY(gate->started.load());
         qmlRegisterType<SessionSettings>("Test.Settings",1,0,"SessionSettings");
         QQmlEngine engine;

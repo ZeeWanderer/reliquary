@@ -11,5 +11,5 @@ execute_process(
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     COMMAND_ERROR_IS_FATAL ANY
 )
-add_test(NAME qt_stack COMMAND shelf-probe "${CMAKE_CURRENT_BINARY_DIR}/sample.zip")
+add_test(NAME qt_stack COMMAND ${library_desktop} $<TARGET_FILE:shelf-probe> "${CMAKE_CURRENT_BINARY_DIR}/sample.zip")
 set_tests_properties(qt_stack PROPERTIES TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFORM=wayland" LABELS "integration;graphics")

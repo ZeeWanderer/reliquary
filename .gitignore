@@ -7,7 +7,13 @@
 /.deps/
 /bin/
 /build/
+# Private test homes left by interrupted runs of older test binaries.
+/wayland-????????/
+/command-catalog-??????/
 /research/
 /CMakeUserPresets.json
 /.tracker/
 /.library/
+__pycache__/
+*.pyc
+*.pyo

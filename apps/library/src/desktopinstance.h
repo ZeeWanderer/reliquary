@@ -19,7 +19,8 @@ class DesktopInstance final : public QObject {
 public:
     using Start = reliquary::Start;
     ~DesktopInstance() override;
-    Start start(const QString &book, const QString &directory = {});
+    using Claim = std::function<Start(const QString &,const QString &)>;
+    Claim prepare();
     void attach(QWindow *window, Shelf *shelf = nullptr);
     Q_INVOKABLE void claimUrl(const QUrl &url) { claimSelection(url.toLocalFile()); }
     Q_INVOKABLE void claimSelection(const QString &file);

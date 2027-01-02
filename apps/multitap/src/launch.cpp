@@ -150,7 +150,11 @@ void Panel::dispatch()
                         }
                         attach(0);
                     };
-                })) {
+                },{.onFailure=[this] {
+                    checking=false;
+                    finishLaunch("Could not confirm launch. Check Steam.");
+                    probe();
+                }})) {
         checking = false;
         finishLaunch("Launcher busy. Try again.");
         attach(0);

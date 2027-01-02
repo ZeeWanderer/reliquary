@@ -1,9 +1,10 @@
 #include "windowplacement.h"
 
 #ifdef RELIQUARY_PLASMA
-#include <QDBusConnectionInterface>
+#include <QDBusConnection>
 #include <QDBusMessage>
-#include <QDBusReply>
+#include <QDBusPendingReply>
+#include <QDBusPendingCallWatcher>
 #include <QDBusServiceWatcher>
 #include <QFile>
 #include <QFileInfo>
@@ -62,10 +63,29 @@ public:
         auto *watcher = new QDBusServiceWatcher("org.kde.KWin", bus,
                                               QDBusServiceWatcher::WatchForOwnerChange, this);
         connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
-                [this](const QString &, const QString &, const QString &id) { compositor = id; });
-        if (bus.interface()) compositor = bus.interface()->serviceOwner("org.kde.KWin").value();
-        if (bus.registerObject("/org/reliquary/Placement", this, QDBusConnection::ExportScriptableSlots))
-            bus.registerService("org.reliquary.Placement.p" + QString::number(QCoreApplication::applicationPid()));
+                [this](const QString &, const QString &, const QString &id) {
+                    ownerChanged=true;
+                    compositor=id;
+                });
+        if (!bus.registerObject("/org/reliquary/Placement",this,QDBusConnection::ExportScriptableSlots)) return;
+        const auto daemon=[](const QString &method) {
+            return QDBusMessage::createMethodCall("org.freedesktop.DBus","/org/freedesktop/DBus",
+                                                  "org.freedesktop.DBus",method);
+        };
+        // Keep both requests ordered on one connection. Ignore a late owner
+        // answer if the compositor changed while it was in flight.
+        auto owner=daemon("GetNameOwner");
+        owner << QStringLiteral("org.kde.KWin");
+        auto *pending=new QDBusPendingCallWatcher(bus.asyncCall(owner),this);
+        connect(pending,&QDBusPendingCallWatcher::finished,this,[this](auto *call) {
+            const QDBusPendingReply<QString> reply=*call;
+            call->deleteLater();
+            if (!ownerChanged && !reply.isError()) compositor=reply.value();
+        });
+        auto registration=daemon("RequestName");
+        registration << ("org.reliquary.Placement.p"+QString::number(QCoreApplication::applicationPid()))
+                     << uint(4); // DBUS_NAME_FLAG_DO_NOT_QUEUE
+        bus.asyncCall(registration);
     }
 
 public slots:
@@ -90,6 +110,7 @@ private:
         return !compositor.isEmpty() && call.service() == compositor;
     }
 
+    bool ownerChanged=false;
     QString compositor;
     QString &position;
     const QSize size;

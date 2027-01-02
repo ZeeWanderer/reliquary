@@ -79,14 +79,14 @@ Panel::Panel(Environment local, bool demo, int guests, bool desktopDemo)
         if (helper) QMetaObject::invokeMethod(helper,&QProcess::kill,Qt::QueuedConnection);
     });
     waiting();
-    // Give the helper the saved policy before it sees the first game.
-    if (sample) retry();
-    else reliquary::settingsReady(this,[this] { retry(); });
+    // Presence is read-only. Only the helper needs the saved policy.
+    retry();
+    if (!settingsLoaded) reliquary::settingsReady(this,[this]{ probe(); });
 }
 
 void Panel::retry()
 {
-    if (!settingsLoaded || listening || running || dispatchRequested) return;
+    if (listening || running || dispatchRequested) return;
     attempts = 0;
     if (sample) startHelper();
     else probe();
@@ -110,7 +110,12 @@ void Panel::probe()
                     return [this,launching,pid=local.presence(),valid,exited,root] {
                         completeProbe(launching,pid,valid,exited,root);
                     };
-                })) {
+                },{.onFailure=[this] {
+                    checking=false;
+                    if (dispatchRequested) finishLaunch("Could not verify Steam. No launch was sent.");
+                    status({{"title","Steam unavailable"},{"reason","Could not check Steam."}});
+                    poll.start(3000);
+                }})) {
         checking = false;
         poll.start(1000);
     }
@@ -120,6 +125,11 @@ void Panel::completeProbe(bool launching, int pid, bool valid, bool exited, cons
 {
     checking = false;
     environment.root = root;
+    if (!settingsLoaded) {
+        status({{"title",pid>0 ? "Steam detected" : "Loading settings"},
+                {"waiting","Loading settings…"}});
+        return;
+    }
     if (dispatchRequested && !launching) {
         probe();
         return;

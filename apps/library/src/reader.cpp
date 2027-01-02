@@ -501,7 +501,7 @@ void ReaderDocument::choose(const QUrl &url)
             [app,url,failed](std::stop_token) -> jobs::Delivery {
                 if (!QProcess::startDetached(app,{"--reader",url.toLocalFile()})) return failed;
                 return {};
-            })) failed();
+            },{.onFailure=failed})) failed();
 }
 
 void ReaderDocument::search(const QString &term)
@@ -682,7 +682,7 @@ void ReaderDocument::write(std::function<void()> task)
                 qWarning("Reader save failed: %s",e.what());
                 return [failed,error] { failed(error); };
             }
-        },{.resource="library.reader.state"});
+        },{.resource="library.reader.state",.onFailure=[failed]{failed("Save interrupted.");}});
     if (!accepted) failed("The save queue is full.");
 }
 

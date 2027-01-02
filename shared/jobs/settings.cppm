@@ -12,7 +12,8 @@ export namespace reliquary {
 void startSettings();
 bool settingsLoaded();
 void saveSettings(QObject *owner, std::function<void(bool)> done);
-bool primeSettings(int deadlineMs = 60);
+// Opportunistically consume a published snapshot before mapping the first window.
+bool adoptReadySettings();
 void settingsReady(QObject *owner, std::function<void()> ready);
 class Settings {
 public:

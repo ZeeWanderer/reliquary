@@ -185,7 +185,7 @@ bool Drafts::flush()
     if (!submit(this,"tracker.drafts",Lane::Write,Priority::Control,
                 [this,snapshot,submitted=generation](std::stop_token) {
                     return [this,submitted,hash=writeDrafts(snapshot)] { completed(submitted,hash); };
-                },{.resource=file})) {
+                },{.resource=file,.onFailure=[this,submitted=generation]{completed(submitted,{});}})) {
         writing = false;
         emit warning("Draft storage is busy. Retry saving before closing.");
         emit settled(false);

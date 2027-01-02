@@ -2,15 +2,32 @@
 set -euo pipefail
 
 if [[ $# == 0 ]]; then
-    "$SCENARIO"
+    # KWin can clear TMPDIR before starting the session process.
+    export TMPDIR="$HOME" TMP="$HOME" TEMP="$HOME"
+    if [[ $TEST_BINARY == -- ]]; then
+        mapfile -d '' -t args <"$HOME/argv"
+        QT_QPA_PLATFORM=wayland "${args[@]}"
+    else
+        "$SCENARIO"
+    fi
     touch "$HOME/passed"
     exit
 fi
 
 # Keep the compositor, session bus, desktop settings and processes private.
-work=$(mktemp -d "$PWD/wayland-XXXXXXXX")
+root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+mkdir -p "$root/build"
+work=$(mktemp -d "$root/build/wayland-XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-mkdir -m 700 "$work/runtime"
+mkdir -m 700 "$work/runtime" "$work/.config"
+# KWin accepts one session executable. Pass a direct test command after
+# -- without reparsing paths as shell syntax or losing empty arguments.
+if [[ $3 == -- ]]; then
+    printf '%s\0' "${@:4}" >"$work/argv"
+fi
+# A system-wide input method can launch a second GUI that hangs on
+# shutdown after the scenario has already exited. Keep the test standalone.
+printf '%s\n' '[Wayland]' 'InputMethod=' 'VirtualKeyboardEnabled=false' >"$work/.config/kwinrc"
 status=0
 env -i PATH="$PATH" HOME="$work" TMPDIR="$work" LANG=C.UTF-8 XDG_RUNTIME_DIR="$work/runtime" XDG_SESSION_TYPE=wayland \
     QT_NO_XDG_DESKTOP_PORTAL=1 QT_FORCE_STDERR_LOGGING=1 TEST_BINARY="$3" SCENARIO="${4:-$3}" \

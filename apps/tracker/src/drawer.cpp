@@ -144,7 +144,6 @@ struct Drawer::Scan {
     Drafts::Snapshot drafts;
     std::shared_ptr<CatalogueWatch> watch;
     bool initialize = false;
-    QString key;
 };
 
 struct Drawer::State {
@@ -257,7 +256,14 @@ struct Drawer::State {
         saving = true;
         emit owner->busyChanged();
         emit owner->activityChanged();
-        if (reliquary::jobs::submit(owner,label,Lane::Write,Priority::Control,std::move(work),{.resource=directory})) return true;
+        if (reliquary::jobs::submit(owner,label,Lane::Write,Priority::Control,std::move(work),
+                {.resource=directory,.onFailure=[this,owner] {
+                    saving=false;
+                    emit owner->busyChanged();
+                    emit owner->activityChanged();
+                    emit owner->notice("Save interrupted. Check the catalogue before trying again.");
+                    emit owner->writeFinished(false);
+                }})) return true;
         saving = false;
         emit owner->busyChanged();
         emit owner->activityChanged();
@@ -465,7 +471,10 @@ void Drawer::reloadPreferences()
         };
     };
     if (!d->live) return work({})();
-    if (!reliquary::jobs::submit(this,"tracker.preferences.read",Lane::Settings,Priority::Foreground,work))
+    if (!reliquary::jobs::submit(this,"tracker.preferences.read",Lane::Settings,Priority::Foreground,work,
+            {.onFailure=[this,request] {
+                if (request==d->preferencesRead) emit preferencesLoaded("Settings read interrupted.");
+            }}))
         emit preferencesLoaded("Settings queue busy. Retry loading.");
 }
 
@@ -494,7 +503,13 @@ void Drawer::applyPreferences(const QVariantMap &values, const QVariantMap &expe
         };
     };
     if (!d->live) return work({})();
-    if (!reliquary::jobs::submit(this,"tracker.preferences.save",Lane::Settings,Priority::Control,work)) {
+    if (!reliquary::jobs::submit(this,"tracker.preferences.save",Lane::Settings,Priority::Control,work,
+            {.onFailure=[this] {
+                d->savingSettings=false;
+                emit busyChanged();
+                emit preferencesSaved({{"error","Save interrupted. Check settings."}});
+                emit writeFinished(false);
+            }})) {
         d->savingSettings = false;
         emit busyChanged();
         emit preferencesSaved({{"error","Settings queue busy. Try again."}});
@@ -699,13 +714,34 @@ void Drawer::watch()
         return;
     }
     d->loading = true;
-    reliquary::settingsReady(this,[this] {
+    const bool explicitPath=!d->directory.isEmpty();
+    if (explicitPath) readCatalogue(path(),Read::Reload);
+    reliquary::settingsReady(this,[this,explicitPath] {
         if (d->directory.isEmpty())
             d->directory = reliquary::Settings{}.value("catalogue",QDir::homePath()+"/.tracker").toString();
-        if (d->kind.isEmpty() && d->status.isEmpty() && d->order=="Recent")
-            d->order = preferences().value("order").toString();
+        if (d->kind.isEmpty() && d->status.isEmpty() && d->order=="Recent") {
+            const auto order=preferences().value("order").toString();
+            if (order!=d->order) {
+                d->order=order;
+                if (d->store) projectRows();
+            }
+        }
         emit settingsChanged();
-        readCatalogue(path(),Read::Reload);
+        if (!explicitPath) readCatalogue(path(),Read::Reload);
+        // Provider credentials are independent of catalogue publication.
+        // A newer settings read or edit owns the resulting configuration.
+        const auto config=reliquary::Settings{}.fileName();
+        if (!config.isEmpty() && !d->preferencesRead) {
+            using namespace reliquary::jobs;
+            request(this,"tracker.provider",Lane::Io,Priority::Visible,
+                [config](std::stop_token) {
+                    return tmdbKey(QFileInfo(config).dir().filePath("tmdb.key"));
+                },[this](QString key) {
+                    if (d->preferencesRead || d->key==key) return;
+                    d->key=std::move(key);
+                    emit settingsChanged();
+                });
+        }
         reliquary::jobs::dispatch();
     });
 }
@@ -765,13 +801,10 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
         }
         return {};
     };
-    const auto settingsPath = attaching && d->live ? reliquary::Settings{}.fileName() : QString{};
-    auto attach = [scan,attaching,settingsPath,initial=!d->store](std::stop_token) -> Delivery {
+    auto attach = [scan,attaching](std::stop_token) -> Delivery {
         if (attaching && scan->store) {
             scan->drafts = Drafts::read(scan->store->path());
             scan->initialize = shouldInitialize(*scan->store);
-            if (initial && !settingsPath.isEmpty())
-                scan->key = tmdbKey(QFileInfo(settingsPath).dir().filePath("tmdb.key"));
         }
         return {};
     };
@@ -810,10 +843,6 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
                 if (attaching) {
                     d->drafts.install(std::move(scan->drafts),d->live);
                     d->history.attach(path(),scan->initialize);
-                    if (initial) {
-                        d->key = std::move(scan->key);
-                        emit settingsChanged();
-                    }
                 } else d->drafts.attach({});
             }
             if (scan->watch) d->listen(this,std::move(scan->watch));
@@ -838,7 +867,8 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
                                 if (ok) reliquary::Settings{}.adopt("catalogue",root);
                                 else emit notice("Opened for this session. Could not save the location.");
                             };
-                        })) emit notice("Opened for this session. Could not save the location.");
+                        },{.onFailure=[this]{ emit notice("Could not confirm the saved location."); }}))
+                    emit notice("Opened for this session. Could not save the location.");
             }
         }
         if (!background) {
@@ -875,7 +905,16 @@ void Drawer::readCatalogue(const QString &directory, Read reason)
         inputs.push_back(3);
     }
     plan.push_back({"publish",Lane::Cpu,inputs,[publish](std::stop_token) { return publish; }});
-    if (!submitGraph(this,"tracker.catalogue",background ? Priority::Idle : Priority::Foreground,std::move(plan))) {
+    if (!submitGraph(this,"tracker.catalogue",background ? Priority::Idle : Priority::Foreground,std::move(plan),
+            {.onFailure=[this,background] {
+                if (background) d->reading=false;
+                else {
+                    d->loading=false;
+                    emit busyChanged();
+                    emit activityChanged();
+                }
+                emit notice("Catalogue read interrupted. Reload to try again.");
+            }})) {
         if (background) {
             d->reading = false;
             d->dirty = true;
@@ -1453,7 +1492,12 @@ void Drawer::nextBatch()
             if (!reliquary::jobs::submit(this,"tracker.refresh",Lane::Write,Priority::Foreground,
                     [store=*d->store,batch,payload=reply->readAll(),cancel=d->cancel,apply](std::stop_token) {
                         return [apply,result=commitRefresh(store,batch,payload,cancel)] { apply(result); };
-                    },{.resource=path()})) {
+                    },{.resource=path(),.onFailure=[this] {
+                        d->applying=false;
+                        d->failures << "Refresh interrupted. Check the catalogue.";
+                        d->batches.clear();
+                        nextBatch();
+                    }})) {
                 d->applying = false;
                 d->failures << "The save queue is busy. Retry the refresh.";
                 d->batches.clear();

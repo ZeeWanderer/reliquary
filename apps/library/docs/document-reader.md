@@ -45,4 +45,4 @@ The toolbar adds page arrows, a pencil and zoom buttons as space permits. At any
 - Drag any outlined area, including a sliver of a neighboring page. Crossing a boundary moves to the next row, which can be a pair of facing pages.
 - Release to save the new page or press **Escape** during the drag to return. **F7** hides the strip.
 
-The [interaction model](../../../architecture/current.c4) covers opening, navigation, recovery and persistence.
+The [interaction model](../../../architecture/library/desktop.daedalus) covers opening, navigation, recovery and persistence.

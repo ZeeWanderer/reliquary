@@ -14,6 +14,8 @@
 #include <QTimer>
 #include <QTemporaryDir>
 #include <memory>
+#include <optional>
+#include <stop_token>
 #include <stdexcept>
 
 import reliquary.jobs;
@@ -77,12 +79,12 @@ int main(int argc, char **argv)
     try {
         CommandLine parser(app);
         DesktopInstance instance;
+        std::function<DesktopInstance::Start()> claim;
         if (!parser.isSet("capture")) {
             const auto requested = parser.isSet("root") && !parser.isSet("demo")
                 ? QDir(parser.value("root")).absolutePath() : QString{};
-            const auto start = instance.start(requested,parser.isSet("demo"));
-            if (start != DesktopInstance::Start::Primary)
-                return start == DesktopInstance::Start::Forwarded ? 0 : 1;
+            claim=instance.prepare(requested,parser.isSet("demo"));
+            if (!claim) return 1;
         }
         reliquary::jobs::DrainOnExit drain;
         reliquary::startSettings();
@@ -92,27 +94,33 @@ int main(int argc, char **argv)
         QGuiApplication::setDesktopFileName("tracker");
         QGuiApplication::setWindowIcon(QIcon(":/tracker.svg"));
         QQuickStyle::setStyle("Basic");
-        Drawer drawer(root,parser.isSet("capture") ? Drawer::Mode::Fixture : Drawer::Mode::Desktop);
-        // Start reading the catalogue during engine construction when the
-        // settings worker already knows its path. Never wait at this point.
-        if (interactive) {
-            reliquary::primeSettings(0);
-            drawer.watch();
-        }
+        std::optional<Drawer> model;
         Account account;
         QQmlApplicationEngine engine;
-        engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},
-                                     {"demo",parser.isSet("demo")},{"rememberWindow",interactive}});
-        reliquary::primeSettings();
-        engine.loadFromModule("Tracker.App","Main");
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
-        if (!window) return 1;
-        if (!interactive) drawer.reload();
-        instance.attach(window);
-        if (parser.isSet("capture")) QTimer::singleShot(650,window,[&] {
-            app.exit(window->grabWindow().save(parser.value("capture")) ? 0 : 1);
+        using Start=DesktopInstance::Start;
+        return reliquary::jobs::launch([claim](std::stop_token) {
+            return claim ? claim() : Start::Primary;
+        },[&](Start result) {
+            if (result!=Start::Primary) return app.exit(result==Start::Forwarded ? 0 : 1);
+            auto &drawer=model.emplace(root,parser.isSet("capture") ? Drawer::Mode::Fixture : Drawer::Mode::Desktop);
+            // Start reading the catalogue during engine construction when the
+            // settings worker already knows its path. Never wait at this point.
+            if (interactive) {
+                reliquary::adoptReadySettings();
+                drawer.watch();
+            }
+            engine.setInitialProperties({{"drawer",QVariant::fromValue(&drawer)},{"account",QVariant::fromValue(&account)},
+                                         {"demo",parser.isSet("demo")},{"rememberWindow",interactive}});
+            reliquary::adoptReadySettings();
+            engine.loadFromModule("Tracker.App","Main");
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+            if (!window) return app.exit(1);
+            if (!interactive) drawer.reload();
+            instance.attach(window);
+            if (parser.isSet("capture")) QTimer::singleShot(650,window,[&,window] {
+                app.exit(window->grabWindow().save(parser.value("capture")) ? 0 : 1);
+            });
         });
-        return app.exec();
     } catch (const std::exception &e) {
         qCritical("%s",e.what());
         return 1;

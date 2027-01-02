@@ -21,6 +21,14 @@ add_custom_target(icons
 add_subdirectory(src)
 
 if(BUILD_TESTING)
+    # Real Wayland input tests must not compete for desktop focus.
+    find_program(KWIN_WAYLAND kwin_wayland)
+    if(KWIN_WAYLAND)
+        set(library_desktop "${PROJECT_SOURCE_DIR}/shared/tests/wayland-session"
+            "${DBUS_RUN_SESSION}" "${KWIN_WAYLAND}" --)
+    else()
+        set(library_desktop "${DBUS_RUN_SESSION}" --)
+    endif()
     add_subdirectory(tests/qt_stack)
     add_subdirectory(tests/catalog)
     add_subdirectory(tests/shelf)

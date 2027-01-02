@@ -14,11 +14,20 @@ MouseArea {
     readonly property real run: Math.max(0, height - handle.height - 2 * inset)
     readonly property bool overGrip: containsMouse && mouseY >= handle.y && mouseY <= handle.y + handle.height
     property real grab: 0
+    // A model change can invalidate the gesture before the pointer is up.
+    // Do not hand the rest of that press to the replacement content.
+    property bool interrupted: false
+    readonly property bool scrubbing: pressed && !interrupted
+    function cancelDrag() {
+        if (!pressed) return
+        interrupted = true
+        dragPosition = -1
+    }
     objectName: "scrollRail"
     enabled: surface.travel > 0
     hoverEnabled: true
     preventStealing: true
-    cursorShape: pressed ? Qt.ClosedHandCursor : overGrip ? Qt.OpenHandCursor : Qt.PointingHandCursor
+    cursorShape: scrubbing ? Qt.ClosedHandCursor : overGrip ? Qt.OpenHandCursor : Qt.PointingHandCursor
     Binding {
         target: rail.handle
         property: "y"
@@ -34,6 +43,7 @@ MouseArea {
         } else surface.seek(fraction * surface.travel)
     }
     onPressed: mouse => {
+        interrupted = false
         surface.stop()
         if (mouse.y >= handle.y && mouse.y <= handle.y + handle.height) {
             grab = mouse.y - handle.y
@@ -42,7 +52,7 @@ MouseArea {
             scrub(mouse.y)
         }
     }
-    onPositionChanged: mouse => { if (pressed) scrub(mouse.y) }
+    onPositionChanged: mouse => { if (scrubbing) scrub(mouse.y) }
     onReleased: dragPosition = -1
     onCanceled: dragPosition = -1
     Accessible.role: Accessible.ScrollBar

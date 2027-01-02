@@ -58,6 +58,12 @@ void checkResponsiveness(const QString &path, const QUrl &source)
     auto startup = Gate::hold(&external,{},Lane::Settings);
     reliquary::startSettings();
 
+    {
+        Drawer explicitCatalogue(path);
+        explicitCatalogue.watch();
+        check(QTest::qWaitFor([&]{return !explicitCatalogue.busy() && explicitCatalogue.total()==2;}));
+        check(!reliquary::settingsLoaded());
+    }
     Drawer drawer(QString{});
     drawer.watch();
     Account account;

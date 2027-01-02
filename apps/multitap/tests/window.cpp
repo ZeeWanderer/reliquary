@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
+#include <QSemaphore>
 #include <atomic>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -61,8 +62,16 @@ private slots:
         // Construct a panel and begin searching before the GUI has had a
         // chance to receive the settings snapshot from the worker.
         QSettings{}.setValue("friends/startupFilter", 2);
+        using namespace reliquary::jobs;
+        auto gate=std::make_shared<QSemaphore>();
+        QVERIFY(submit(this,"block",Lane::Settings,Priority::Control,[gate](std::stop_token) {
+            gate->tryAcquire(1,10000);
+            return Delivery{};
+        }));
+        auto release=qScopeGuard([gate]{gate->release();});
         reliquary::startSettings();
-        Panel searching({QDir::homePath(), {}, [] { return 0; }});
+        auto probes=std::make_shared<std::atomic_int>();
+        Panel searching({QDir::homePath(), {}, [probes] { return ++*probes==1 ? 123 : 0; }});
         Panel selectedAll({QDir::homePath(), {}, [] { return 0; }});
         Panel untouched({QDir::homePath(), {}, [] { return 0; }});
         QSignalSpy applySearch(&searching, &Panel::initialFilterLoaded);
@@ -71,6 +80,12 @@ private slots:
         QVERIFY(!reliquary::settingsLoaded());
         searching.search("Pip", 0);
         selectedAll.search({}, 0);
+        QTRY_COMPARE(searching.session().value("title").toString(),QString("Steam detected"));
+        searching.retry();
+        QTRY_COMPARE(searching.session().value("title").toString(),QString("Loading settings"));
+        QCOMPARE(probes->load(),2);
+        QVERIFY(!reliquary::settingsLoaded());
+        gate->release();
         QTRY_VERIFY(reliquary::settingsLoaded());
         QCOMPARE(searching.startupFilter(), 2);
         QCOMPARE(applySearch.size(), 0);

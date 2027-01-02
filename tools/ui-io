@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Review slow calls on the main Linux thread, including Qt startup and teardown.
+
+From the checkout root, run e.g. tools/ui-io bin/multitap --demo.
+Use --after SECONDS to exclude startup when reviewing a repeated interaction.
+Requires strace. Counts include Qt, the driver and the loader. Worker threads
+and child processes are excluded. Tracing adds overhead, and ordinary event
+loop sleeps are deliberately omitted. Check the call site before attributing
+a stall. For task timings use RELIQUARY_JOB_TRACE and tools/jobs separately.
+"""
+import argparse
+from collections import Counter
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("--after", type=float, default=0, help="start of sample in seconds")
+parser.add_argument("--ms", type=float, default=10, help="report calls taking at least this long")
+parser.add_argument("command", nargs=argparse.REMAINDER)
+options = parser.parse_args()
+if not options.command or not shutil.which("strace"):
+    parser.error("supply a command on Linux with strace installed")
+calls = "%file,read,write,pread64,pwrite64,fsync,fdatasync,flock,fcntl,wait4,waitid,connect,recvmsg,futex"
+pattern = re.compile(r"^(\d+\.\d+) (\w+)\(.* <(\d+\.\d+)>$")
+counts = Counter()
+worst = {}
+start = None
+# Raw arguments suppress paths and payloads. The temporary file has no
+# directory entry and is discarded as soon as the trace has been reduced.
+with tempfile.TemporaryFile(mode="w+", dir="build") as trace:
+    fd = trace.fileno()
+    status = subprocess.call(["strace", "-qq", "-ttt", "-T", "-e", "trace="+calls,
+                              "-e", "raw=all", "-o", f"/proc/self/fd/{fd}", "--", *options.command],
+                             pass_fds=(fd,))
+    trace.seek(0)
+    for line in trace:
+        match = pattern.match(line)
+        if not match:
+            continue
+        stamp, name, duration = match.groups()
+        stamp, ms = float(stamp), float(duration)*1000
+        if start is None:
+            start = stamp
+        if stamp - start < options.after:
+            continue
+        counts[name] += 1
+        worst[name] = max(worst.get(name, (0, 0)), (ms, stamp-start))
+print("main thread         calls     max ms  at second", file=sys.stderr)
+for name, (ms, at) in sorted(worst.items(), key=lambda item: -item[1][0]):
+    if ms >= options.ms:
+        print(f"{name:18} {counts[name]:6} {ms:10.3f} {at:10.3f}", file=sys.stderr)
+sys.exit(status)

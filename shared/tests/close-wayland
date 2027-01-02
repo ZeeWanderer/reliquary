@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Run only inside wayland-session. Ask the compositor to close a clean
+# application while a competing writer owns its preferences lock.
+set -euo pipefail
+[[ "$HOME" == */wayland-???????? && -f "$HOME/kwin.log" ]]
+app=${TEST_BINARY##*/}
+app=${app%d}
+app=${app%-editor}
+args=()
+case "$app" in
+    tracker) mkdir "$HOME/catalogue"; args=(--root "$HOME/catalogue");;
+    library|refspec|multitap|crosspoint) ;;
+    *) exit 1;;
+esac
+export QT_QPA_PLATFORM=wayland TMPDIR="$HOME" XDG_CONFIG_HOME="$HOME/.config"
+mkdir -p "$HOME/.config/$app"
+lock="$HOME/.config/$app/$app.conf.lock"
+printf '%s\nbash\n%s\n' "$$" "$(hostname)" >"$lock"
+
+run_script() {
+    local file="$HOME/$1.js" reply
+    cat >"$file"
+    reply=$(busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting loadScript ss "$file" "$1")
+    busctl --user call org.kde.KWin "/Scripting/Script${reply#i }" org.kde.kwin.Script run
+}
+observed() {
+    for ((attempt=0;attempt<$2;attempt++)); do
+        if grep -q "close-test $1" "$HOME/kwin.log"; then return 0; fi
+        sleep .025
+    done
+    echo "$app did not reach $1 while storage was held" >&2
+    tail -40 "$HOME/app.log" >&2
+    exit 1
+}
+
+run_script observeWindow <<JS
+workspace.windowAdded.connect(function(w) {
+    if (!w.normalWindow || w.resourceClass !== "$app") return;
+    console.warn("close-test visible");
+    workspace.windowRemoved.connect(function(closed) {
+        if (closed === w) console.warn("close-test removed");
+    });
+});
+JS
+timeout 24s "$TEST_BINARY" "${args[@]}" >"$HOME/app.log" 2>&1 &
+child=$!
+trap 'rm -f -- "$lock"; wait "$child" || true' EXIT
+observed visible 400
+run_script requestClose <<JS
+workspace.windowList().forEach(function(w) {
+    if (w.normalWindow && w.resourceClass === "$app") w.closeWindow();
+});
+JS
+observed removed 120
+[[ -f "$lock" ]]
+rm -- "$lock"
+wait "$child"
+trap - EXIT

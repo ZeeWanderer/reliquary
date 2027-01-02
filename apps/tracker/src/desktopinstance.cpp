@@ -25,7 +25,7 @@ bool executableReplaced()
 }
 }
 
-DesktopInstance::Start DesktopInstance::start(const QString &directory, bool demo)
+std::function<DesktopInstance::Start()> DesktopInstance::prepare(const QString &directory, bool demo)
 {
     // The bus can span graphical sessions. The catalogue path is deliberately
     // absent from the service name: a second --root goes to the same cabinet.
@@ -36,20 +36,24 @@ DesktopInstance::Start DesktopInstance::start(const QString &directory, bool dem
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
         const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-        if (runtime.isEmpty()) return Start::Failed;
-        fallback = std::make_unique<QLockFile>(QDir(runtime).filePath(name+".lock"));
+        if (runtime.isEmpty()) return {};
+        fallback = std::make_shared<QLockFile>(QDir(runtime).filePath(name+".lock"));
         fallback->setStaleLockTime(0);
-        if (fallback->tryLock()) return Start::Primary;
-        qWarning("Tracker is already running or its runtime lock is unavailable. No session bus for activation.");
-        return Start::Failed;
+        return [lease=fallback] {
+            if (lease->tryLock()) return Start::Primary;
+            qWarning("Tracker is already running or its runtime lock is unavailable. No session bus for activation.");
+            return Start::Failed;
+        };
     }
-    if (!bus.registerObject(endpoint,this,QDBusConnection::ExportScriptableSlots)) return Start::Failed;
+    if (!bus.registerObject(endpoint,this,QDBusConnection::ExportScriptableSlots)) return {};
     const reliquary::Activation target{name, endpoint, "org.tracker.Window",
                                       qEnvironmentVariable("XDG_ACTIVATION_TOKEN"), directory};
-    const auto result = target.claim(4000);
-    if (result == Start::Primary) service = name;
-    if (result == Start::Failed) qWarning("Could not reach the existing Tracker window.");
-    return result;
+    service=name;
+    return [target] {
+        const auto result=target.claim(4000);
+        if (result==Start::Failed) qWarning("Could not reach the existing Tracker window.");
+        return result;
+    };
 }
 
 DesktopInstance::~DesktopInstance()
