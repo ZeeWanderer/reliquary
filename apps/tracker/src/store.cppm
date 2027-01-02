@@ -30,7 +30,7 @@ public:
     Folders folders() const;
     void saveFolders(Folders &folders) const;
     Record save(Card card, const QByteArray &expected = {}, int lockTimeoutMs = 2000,
-                const QList<Record> *candidates=nullptr) const;
+                const QList<Record> *candidates=nullptr, std::stop_token stop={}) const;
 private:
     QString root;
     bool initialized = false;

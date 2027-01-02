@@ -1,5 +1,6 @@
 module;
 #include <QCryptographicHash>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -29,15 +30,32 @@ QByteArray readFile(const QString &path)
     if (f.error() != QFile::NoError) fail(f.errorString());
     return bytes;
 }
-void writeFile(const QString &path, const QByteArray &bytes)
+void checkCancelled(std::stop_token stop)
+{
+    if (stop.stop_requested()) fail("Save cancelled.");
+}
+void writeFile(const QString &path, const QByteArray &bytes, std::stop_token stop = {})
 {
     QSaveFile f(path);
     if (QFileInfo(path).isSymLink() || !f.open(QIODevice::WriteOnly)
-        || f.write(bytes) != bytes.size() || !f.commit()) fail(path + " — " + f.errorString());
+        || f.write(bytes) != bytes.size()) fail(path + " — " + f.errorString());
+    // Throwing before commit discards the temporary file. Once published,
+    // always return the receipt even if the caller stopped waiting.
+    checkCancelled(stop);
+    if (!f.commit()) fail(path + " — " + f.errorString());
 }
-void guard(const QString &root, QLockFile &lock, int timeoutMs = 2000)
+void guard(const QString &root, QLockFile &lock, int timeoutMs = 2000, std::stop_token stop = {})
 {
-    if (!lock.tryLock(timeoutMs)) fail("Catalogue is busy or read-only. Try again after the other write finishes.");
+    const QDeadlineTimer deadline(timeoutMs);
+    for (;;) {
+        checkCancelled(stop);
+        const auto remaining = deadline.remainingTime();
+        const auto wait = stop.stop_possible() && (remaining < 0 || remaining > 100) ? 100 : remaining;
+        if (lock.tryLock(int(wait))) break;
+        if (lock.error()!=QLockFile::LockFailedError || deadline.hasExpired())
+            fail("Catalogue is busy or read-only. Try again after the other write finishes.");
+    }
+    checkCancelled(stop);
     if (QFileInfo(root + "/cards").isSymLink()) fail("Use a real directory for cards.");
 }
 QByteArray revision(const QByteArray &bytes) { return QCryptographicHash::hash(bytes,QCryptographicHash::Sha256); }
@@ -162,19 +180,21 @@ void Store::saveFolders(Folders &next) const
     next.revision = revision(bytes);
 }
 
-Record Store::save(Card card, const QByteArray &expected, int lockTimeoutMs, const QList<Record> *candidates) const
+Record Store::save(Card card, const QByteArray &expected, int lockTimeoutMs, const QList<Record> *candidates,
+                   std::stop_token stop) const
 {
     if (card["id"].toString().isEmpty()) card["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
     validate(card);
     const QString file = root + "/cards/" + checkedId(card["id"].toString()) + ".json";
     QLockFile lock(root + "/.write.lock");
-    guard(root,lock,lockTimeoutMs);
+    guard(root,lock,lockTimeoutMs,stop);
     checkCatalogue(root);
     // A concurrent create can introduce a duplicate under an unrelated UUID.
     // The selected row's revision alone cannot protect that decision.
     if (candidates) {
         QStringList issues;
-        const auto rows=load(issues,*candidates);
+        const auto rows=load(issues,*candidates,stop);
+        checkCancelled(stop);
         if (!issues.isEmpty() || rows.size()!=candidates->size())
             fail("Cannot verify duplicate candidates. Check the catalogue and preview again.");
         for (qsizetype i=0;i<rows.size();++i)
@@ -184,7 +204,7 @@ Record Store::save(Card card, const QByteArray &expected, int lockTimeoutMs, con
     const auto current = QFileInfo::exists(file) ? revision(readFile(file)) : QByteArray{};
     if (current != expected) fail("Card changed on disk. Reload before editing.");
     const auto bytes = QJsonDocument(card).toJson();
-    writeFile(file,bytes);
+    writeFile(file,bytes,stop);
     return {card, revision(bytes)};
 }
 }

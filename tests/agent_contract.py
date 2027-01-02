@@ -64,15 +64,14 @@ def call(p, name, *, text=False, fail=False, **args):
     return result["structuredContent"]
 
 
-def cancel_publication(p, root, apply):
+def cancel_publication(p, lock, tool, apply):
     # Hold a real publication lock. The reader must be able to cancel an
     # active call and a queued call while the application thread is waiting.
-    lock = root/".publish.lock"
     lock.write_text(f"{os.getpid()}\n{Path('/proc/self/exe').resolve().name}\n")
     try:
         for n in [1,2]:
             print(json.dumps(dict(jsonrpc="2.0",id=n,method="tools/call",
-                                  params=dict(name="import_book",arguments=apply,_meta=META))),file=p.stdin,flush=True)
+                                  params=dict(name=tool,arguments=apply,_meta=META))),file=p.stdin,flush=True)
         time.sleep(.08)
         for n in [1,2]:
             rpc(p,"notifications/cancelled",requestId=n)
@@ -80,9 +79,6 @@ def cancel_publication(p, root, apply):
     finally:
         lock.unlink()
     assert rpc(p,"ping",_meta=META)["result"]["resultType"]=="complete"
-    with closing(sqlite3.connect(root/"catalog.sqlite")) as db:
-        assert not db.execute("SELECT 1 FROM import_receipt").fetchone()
-    assert not list(root.glob(".import-*"))
 
 
 def book(path):
@@ -128,7 +124,10 @@ def library(binary, root, inbox):
         call(p, "import_book", **apply, fail=True)
         source.write_bytes(original)
         call(p, "import_book", **dict(apply, title="Other"), fail=True)
-        cancel_publication(p,root,apply)
+        cancel_publication(p,root/".publish.lock","import_book",apply)
+        with closing(sqlite3.connect(root/"catalog.sqlite")) as db:
+            assert not db.execute("SELECT 1 FROM import_receipt").fetchone()
+        assert not list(root.glob(".import-*"))
         created = call(p, "import_book", **apply)
         (inbox/"duplicate.epub").write_bytes(original)
         duplicate = call(p,"import_book",source="duplicate.epub")
@@ -273,8 +272,16 @@ def tracker(binary, root):
         entry.write_text(old)
         target = {"title":"Moon","kind":"novel"}
         plan = call(p,"create_card",card=target)
-        written = call(p,"create_card",card=target,request_id=plan["request_id"],apply=True)
+        create = dict(card=target,request_id=plan["request_id"],apply=True)
+        cancel_publication(p,root/".write.lock","create_card",create)
+        assert not (root/"cards"/(plan["request_id"]+".json")).exists()
+        written = call(p,"create_card",**create)
         assert written["outcome"]=="created"
+        path = root/"cards"/(written["id"]+".json")
+        original = path.read_bytes()
+        edit = dict(id=written["id"], revision=written["revision"], appendNote="Cancelled")
+        cancel_publication(p,root/".write.lock","change_cards",dict(changes=[edit],apply=True))
+        assert path.read_bytes()==original
         assert call(p,"create_card",card=target,request_id=plan["request_id"],apply=True)["id"]==written["id"]
         call(p,"create_card",card=dict(target,title="Sun"),request_id=plan["request_id"],apply=True,fail=True)
         layout=dict(id=written["id"],revision=written["revision"],parts=[{"id":"42"}])

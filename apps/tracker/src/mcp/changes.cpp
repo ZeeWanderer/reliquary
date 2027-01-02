@@ -142,7 +142,7 @@ Object receipt(const Store &store, const Record &before, Card after, bool apply,
     else {
         if (personal) after["updated"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
         reliquary::mcp::checkCancelled();
-        const auto saved = store.save(after, before.revision, 2000, candidates);
+        const auto saved = store.save(after, before.revision, 2000, candidates, reliquary::mcp::cancellation());
         result["id"] = saved.card["id"];
         result["revision"] = QString::fromLatin1(saved.revision.toHex());
         result["outcome"] = old.isEmpty() ? "created" : "saved";
@@ -236,6 +236,7 @@ Object Service::mutate(const QList<Record> &rows, const QString &tool, const Obj
     Array results;
     int failed = 0;
     for (const auto &item : changes) {
+        reliquary::mcp::checkCancelled();
         const auto change = item.toObject();
         const auto id = change["id"].toString();
         try {
