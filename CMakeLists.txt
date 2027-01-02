@@ -57,6 +57,17 @@ if(BUILD_TESTING)
         add_test(NAME stdio COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/stdio.py"
             "$<TARGET_FILE:library-mcp>" "$<TARGET_FILE:tracker-mcp>")
         set_tests_properties(stdio PROPERTIES TIMEOUT 30)
+        if(TARGET crosspoint-mcp)
+            add_test(NAME agent_contract COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/agent_contract.py"
+                "$<TARGET_FILE:library-mcp>" "$<TARGET_FILE:tracker-mcp>" "$<TARGET_FILE:crosspoint-mcp>")
+            set_tests_properties(agent_contract PROPERTIES TIMEOUT 60)
+            if(RELIQUARY_PLASMA AND KWIN_WAYLAND AND DBUS_RUN_SESSION AND BUSCTL)
+                add_test(NAME agent_coexist COMMAND "${PROJECT_SOURCE_DIR}/shared/tests/wayland-session"
+                    "${DBUS_RUN_SESSION}" "${KWIN_WAYLAND}" -- "${Python3_EXECUTABLE}" -B
+                    "${PROJECT_SOURCE_DIR}/tests/coexist.py" "$<TARGET_FILE_DIR:library-mcp>")
+                set_tests_properties(agent_coexist PROPERTIES TIMEOUT 80 LABELS "integration;graphics")
+            endif()
+        endif()
     endif()
     if(reliquary_platform STREQUAL "linux" AND RELIQUARY_PLASMA)
         add_test(NAME linux_build COMMAND bash "${PROJECT_SOURCE_DIR}/tests/configure-linux"

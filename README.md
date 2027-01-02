@@ -141,4 +141,10 @@ bin/tracker-mcp /path/to/.tracker
 bin/crosspoint-mcp
 ```
 
+The servers run independently of the windows. They support direct MCP 2026-07-28 requests and clients that start with `initialize`. Tools return text by default. Pass `output: "json"` for typed results. Repeat the same arguments with `cursor` for the next page or `result_cursor` to finish a long text result.
+
+Library and Tracker reuse recent search pages in memory for up to 30 seconds on supported local filesystems. Set `RELIQUARY_MCP_CACHE=0` to bypass this cache. No search files are added to the catalogue.
+
+For older scripts, start the server with `RELIQUARY_MCP_COMPAT=1` to use the previous JSON and pagination contract.
+
 [Library MCP](apps/library/README.md#local-mcp-server) · [Tracker MCP setup](apps/tracker/docs/mcp.md) · [Crosspoint CLI and MCP](apps/crosspoint/README.md#cli-and-mcp) · [Architecture](architecture)
