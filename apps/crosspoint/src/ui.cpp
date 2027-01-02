@@ -103,11 +103,13 @@ struct EditorSession {
         const bool demo = page >= 0;
         if (!demo) reliquary::jobs::dispatch();
         if (!demo) reliquary::adoptReadySettings();
-        QObject::connect(&desk, &Desk::exitRequested, &desk, &QCoreApplication::exit);
         loadEditor(engine, desk, page);
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         if (!window)
             return false;
+        // The resident service owns the tray independently of this editor.
+        reliquary::watchClose(window, false);
+        QObject::connect(&desk, &Desk::exitRequested, &desk, &reliquary::finishClose);
         if (!owner.isEmpty()) {
             auto &link = connection.emplace(owner, desk, window);
             auto bus = QDBusConnection::sessionBus();

@@ -1,6 +1,7 @@
 #include "shelf.h"
 #include "desktopinstance.h"
 #include "readerlaunch.h"
+#include "reader.h"
 #include <QDir>
 #include <optional>
 #include <stop_token>
@@ -95,6 +96,11 @@ int main(int argc, char **argv)
                 auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(count));
                 if (window) {
                     instance.attach(window);
+                    if (!path.isEmpty()) {
+                        reliquary::watchClose(window);
+                        if (auto *reader=window->findChild<ReaderDocument *>())
+                            QObject::connect(reader,&ReaderDocument::saveFailed,window,&reliquary::recoverClose);
+                    }
                     if (managed) ReaderSessions::attach(window);
                 }
                 return window;
@@ -126,6 +132,9 @@ int main(int argc, char **argv)
                                      {"sessions",QVariant::fromValue(&sessions)}});
         engine.loadFromModule("Library.App", "Main");
         if (engine.rootObjects().isEmpty()) return app.exit(1);
-        instance.attach(qobject_cast<QQuickWindow *>(engine.rootObjects().first()),&shelf);
+        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        instance.attach(window,&shelf);
+        reliquary::watchClose(window);
+        QObject::connect(&shelf,&Shelf::problem,window,&reliquary::recoverClose);
     });
 }

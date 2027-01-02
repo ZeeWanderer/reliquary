@@ -80,9 +80,9 @@ if(reliquary_platform STREQUAL "macos")
 endif()
 target_sources(reliquary_desktop PUBLIC FILE_SET CXX_MODULES FILES desktop/finish.cppm desktop/wheel.cppm desktop/application.cppm
     PRIVATE FILE_SET internals TYPE CXX_MODULES FILES desktop/placement.cppm desktop/windowchrome.cppm
-    PRIVATE desktop/finish.cpp desktop/wheel.cpp desktop/placement.cpp desktop/windowchrome.cpp desktop/application.cpp)
+    PRIVATE desktop/finish.cpp desktop/wheel.cpp desktop/placement.cpp desktop/windowchrome.cpp desktop/application.cpp desktop/close.cpp)
 # Scan native module consumers and generated units that include the QML headers.
-set_source_files_properties(desktop/finish.cpp desktop/application.cpp desktop/wheel.cpp desktop/wheelmotion.cpp
+set_source_files_properties(desktop/finish.cpp desktop/application.cpp desktop/close.cpp desktop/wheel.cpp desktop/wheelmotion.cpp
     desktop/placement.cpp desktop/windowchrome.cpp desktop/windowplacement.cpp desktop/sessionsettings.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/reliquary_desktop_qmltyperegistrations.cpp"
     PROPERTIES CXX_SCAN_FOR_MODULES ON)
@@ -94,7 +94,7 @@ endforeach()
 target_link_libraries(reliquary_desktop PUBLIC Qt6::Quick reliquary_jobs)
 if(RELIQUARY_PLASMA)
     target_compile_definitions(reliquary_desktop PRIVATE RELIQUARY_PLASMA)
-    target_link_libraries(reliquary_desktop PRIVATE Qt6::GuiPrivate Qt6::DBus)
+    target_link_libraries(reliquary_desktop PRIVATE Qt6::GuiPrivate Qt6::DBus reliquary_resident reliquary_activation)
 endif()
 target_include_directories(reliquary_desktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/desktop")
 
@@ -120,6 +120,11 @@ if(BUILD_TESTING)
         add_test(NAME sqlite COMMAND test-sqlite)
         set_tests_properties(sqlite PROPERTIES TIMEOUT 15)
     endif()
+    add_executable(test-close tests/close.cpp)
+    set_source_files_properties(tests/close.cpp PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    target_link_libraries(test-close PRIVATE reliquary_desktop)
+    add_test(NAME close_delivery COMMAND test-close)
+    set_tests_properties(close_delivery PROPERTIES TIMEOUT 10 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(test-placement tests/placement.cpp)
     target_include_directories(test-placement PRIVATE desktop)
     target_link_libraries(test-placement PRIVATE reliquary_desktop Qt6::Test)

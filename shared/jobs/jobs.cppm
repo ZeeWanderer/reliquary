@@ -93,6 +93,8 @@ void beforeDrain(Delivery flush); // enqueue pending writes after view destructi
 void frameSwapped(); // optional presentation marker from the GUI
 void drain(); // process teardown only, after exec()
 struct DrainOnExit { ~DrainOnExit() { drain(); } };
+// Includes deliveries still queued to their owners on the application thread.
+bool pendingWrites(bool includeSettings=true);
 // Report completion of commands accepted so far, optionally for one resource.
 void fence(QObject *owner, Delivery done, QString resource = {});
 }

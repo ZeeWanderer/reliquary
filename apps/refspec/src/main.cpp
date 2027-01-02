@@ -129,6 +129,7 @@ int main(int argc,char **argv)
         engine.loadFromModule("Refspec.App","Main");
         instance.window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         if (!instance.window) return app.exit(1);
+        if (!capture) reliquary::watchClose(instance.window);
 
         if (capture) {
             settled.setSingleShot(true);

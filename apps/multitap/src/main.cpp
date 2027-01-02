@@ -67,6 +67,7 @@ int main(int argc, char **argv)
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         if (!window) return app.exit(1);
         panel.window = window;
+        if (capture.isEmpty()) reliquary::watchClose(window);
         if (!capture.isEmpty()) {
             QTimer::singleShot(12000, &app, [&] { app.exit(1); });
             snapshot.setSingleShot(true);

@@ -392,6 +392,12 @@ public:
         }
     }
 
+    bool writes(bool includeSettings) const {
+        return std::ranges::any_of(accepted,[=](const auto &job) {
+            return includeSettings ? job->durable() : job->steps.front().lane==Lane::Write;
+        });
+    }
+
     void fenceFor(QObject *owner,Delivery done,QString resource) {
         fences.push_back({serial,owner,std::move(done),std::move(resource)});
         checkFences();
@@ -485,6 +491,7 @@ bool submitGraph(QObject *owner,QString key,Priority priority,std::vector<Step> 
 void cancel(QObject *owner,const QString &key) { if (service) service->change(owner,key,std::nullopt); }
 void dispatch() { if (service) service->dispatch(); }
 void prioritize(QObject *owner,const QString &key,Priority rank) { if (service) service->change(owner,key,rank); }
+bool pendingWrites(bool includeSettings) { return service && service->writes(includeSettings); }
 void fence(QObject *owner,Delivery done,QString resource)
 {
     runtime().fenceFor(owner,std::move(done),std::move(resource));

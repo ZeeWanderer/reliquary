@@ -298,6 +298,7 @@ void ReaderDocument::open(const QString &source, const QString &id,
     fileId = id;
     root = libraryRoot;
     libraryId = expectedId;
+    connect(qApp,&QGuiApplication::lastWindowClosed,this,&ReaderDocument::flushProgress);
     connect(qApp,&QCoreApplication::aboutToQuit,this,&ReaderDocument::flushProgress);
     waitingForSettings = true;
     reliquary::settingsReady(this,[this] {
@@ -598,6 +599,7 @@ void ReaderDocument::write(std::function<void()> task)
     // in reading order, even when a window closes during an earlier save.
     const auto failed = [this](const QString &reason) {
         failure = "Could not save the reading position. " + reason;
+        emit saveFailed();
         emit pagesChanged();
     };
     const bool accepted = jobs::submit(this,"library.reader.save",jobs::Lane::Write,jobs::Priority::Foreground,

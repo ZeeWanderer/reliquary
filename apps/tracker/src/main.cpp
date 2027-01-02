@@ -117,6 +117,7 @@ int main(int argc, char **argv)
             if (!window) return app.exit(1);
             if (!interactive) drawer.reload();
             instance.attach(window);
+            if (interactive) reliquary::watchClose(window);
             if (parser.isSet("capture")) QTimer::singleShot(650,window,[&,window] {
                 app.exit(window->grabWindow().save(parser.value("capture")) ? 0 : 1);
             });

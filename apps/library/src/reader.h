@@ -90,6 +90,7 @@ public:
     QImage image(int page) const { return (previewing() ? preview.pages : pages).value(page); }
 signals:
     void pagesChanged();
+    void saveFailed();
     void thumbnailsChanged();
     void groupingChanged();
     void pageViewChanged();
