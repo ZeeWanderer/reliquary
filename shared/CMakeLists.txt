@@ -13,10 +13,10 @@ if("library" IN_LIST apps OR "tracker" IN_LIST apps OR "crosspoint" IN_LIST apps
     target_link_libraries(reliquary_sibling PUBLIC Qt6::Core)
     set_target_properties(reliquary_sibling PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 
-    add_library(reliquary_mcp STATIC mcp/entry.cpp mcp/stdio.cpp mcp/schema.cpp)
+    add_library(reliquary_mcp STATIC mcp/entry.cpp mcp/stdio.cpp mcp/schema.cpp mcp/retrieval.cpp)
     target_sources(reliquary_mcp
-        PUBLIC FILE_SET CXX_MODULES FILES mcp/entry.cppm mcp/stdio.cppm mcp/schema.cppm
-        PRIVATE FILE_SET internals TYPE CXX_MODULES FILES mcp/protocol_p.cppm)
+        PUBLIC FILE_SET CXX_MODULES FILES mcp/entry.cppm mcp/stdio.cppm mcp/schema.cppm mcp/retrieval.cppm
+        PRIVATE FILE_SET internals TYPE CXX_MODULES FILES mcp/protocol_p.cppm mcp/render_p.cppm)
     target_link_libraries(reliquary_mcp PUBLIC Qt6::Core reliquary_sibling)
     set_target_properties(reliquary_mcp PROPERTIES AUTOMOC OFF AUTOUIC OFF CXX_SCAN_FOR_MODULES ON)
 endif()

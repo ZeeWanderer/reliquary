@@ -23,4 +23,5 @@ struct Server {
 
 // One session per pair of pipes. Returns on EOF or transport failure.
 int serve(const Server &server);
+int serveTools(const Server &server);
 }

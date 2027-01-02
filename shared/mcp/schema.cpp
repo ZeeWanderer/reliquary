@@ -3,6 +3,8 @@ module;
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
+#include <limits>
+#include <cmath>
 #include <stdexcept>
 
 module reliquary.schema;
@@ -32,13 +34,13 @@ void check(const QJsonValue &v, const Object &s, QString path, Text text)
         }
     } else if (type == "array") {
         const auto a = v.toArray();
-        if (!v.isArray() || a.size() < s["minItems"].toInt() || a.size() > s["maxItems"].toInt()) invalid();
-        QSet<QString> seen;
+        if (!v.isArray() || a.size() < s["minItems"].toInt() || a.size() > s["maxItems"].toInt(std::numeric_limits<int>::max())) invalid();
+        QSet<QJsonValue> seen;
         for (int i = 0; i < a.size(); ++i) {
             check(a[i], s["items"].toObject(), path + QString("[%1]").arg(i), text);
             if (s["uniqueItems"].toBool()) {
-                if (seen.contains(a[i].toString())) fail("Duplicate value in " + path);
-                seen.insert(a[i].toString());
+                if (seen.contains(a.at(i))) fail("Duplicate value in " + path);
+                seen.insert(a.at(i));
             }
         }
     } else if (type == "string") {
@@ -51,7 +53,10 @@ void check(const QJsonValue &v, const Object &s, QString path, Text text)
         if (s.contains("enum") && !s["enum"].toArray().contains(v))
             fail("Choose " + path + " from " + s["enum"].toVariant().toStringList().join(", "));
     } else if (type == "integer") {
-        if (!v.isDouble() || v.toInt(-1) < s["minimum"].toInt() || v.toInt(-1) > s["maximum"].toInt()) invalid();
+        const auto n=v.toDouble();
+        if (!v.isDouble() || std::trunc(n)!=n ||
+            (s.contains("minimum") && n<s["minimum"].toDouble()) ||
+            (s.contains("maximum") && n>s["maximum"].toDouble())) invalid();
     } else if (type != "boolean" || !v.isBool())
         invalid();
 }
