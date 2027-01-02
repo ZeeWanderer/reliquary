@@ -41,7 +41,7 @@ def cli(*args, fail=False):
 
 @contextmanager
 def server(*command):
-    with subprocess.Popen(command, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    with subprocess.Popen(command, env=dict(os.environ, RELIQUARY_MCP_COMPAT="1"), text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE) as p:
         try:
             init = rpc(p, "initialize", protocolVersion="2025-11-25")["result"]

@@ -353,7 +353,7 @@ bin/crosspoint --cli preview_power --device DEVICE_ID --settings "$plan"
 bin/crosspoint --cli apply_power --device DEVICE_ID --settings "$plan" --revision PREVIEW_REVISION
 ```
 
-Start `bin/crosspoint-mcp` over stdio for inspection and previews. Add `--allow-edits` to save changes and manage profiles and backups. Only `list_devices` scans hardware. Switching profiles can activate existing bindings and approved scripts on devices already under control. Access permissions stay unchanged.
+Start `bin/crosspoint-mcp` over stdio for inspection and previews. Add `--allow-edits` to save changes and manage profiles and backups. Use `query` with `list_profiles`, `list_backups` or `list_fields` to narrow the list. Repeat a paged request with its `cursor`. CLI output stays JSON. For typed MCP replies, pass `output: "json"`. Only `list_devices` scans hardware. Switching profiles can activate existing bindings and approved scripts on devices already under control. Access permissions stay unchanged.
 
 ## Local files
 
