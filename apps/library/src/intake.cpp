@@ -121,7 +121,27 @@ QJsonObject Curation::intake(const QJsonObject &args) const
             if (db.filePath(file).isEmpty()) fail("The previous managed copy is unavailable. Repair the library first.");
         }
     }
-    if (file.isEmpty()) {
+    // A receipt may outlive a title correction or a collection move. Read
+    // the work and its revision together, keeping source metadata separate.
+    const auto workFields=QStringLiteral(
+        "SELECT w.id,w.revision,e.id,w.title,w.author,w.series,w.sequence,s.name FROM edition e "
+        "JOIN work w ON w.id=e.work_id JOIN section s ON s.id=w.section_id ");
+    const auto describeWork=[&](const auto &work,bool existing) {
+        plan["work_id"]=work.value(0).toString();
+        plan["revision"]=work.value(1).toLongLong();
+        plan["edition_id"]=work.value(2).toString();
+        plan["title"]=work.value(3).toString();
+        plan["author"]=work.value(4).toString();
+        if (existing || !work.value(5).toString().isEmpty()) {
+            plan["series"]=work.value(5).toString();
+            plan["sequence"]=work.value(6).toString();
+        }
+        plan["collection"]=work.value(7).toString();
+        if (existing)
+            for (auto field:{"title_source","author_source","series_source"}) plan[field]="existing work";
+    };
+    const bool replay=!file.isEmpty();
+    if (!replay) {
         QJsonArray matches;
         auto existing=db.query("SELECT w.id,e.id,f.id,w.title,w.revision FROM book_file f JOIN edition e "
                                "ON f.edition_id=e.id JOIN work w ON w.id=e.work_id WHERE f.sha256=? ORDER BY f.id LIMIT 10",{bytes});
@@ -147,18 +167,10 @@ QJsonObject Curation::intake(const QJsonObject &args) const
             if (!similar.isEmpty()) plan["same_title"]=similar;
         }
         if (!request.editionId.isEmpty()) {
-            auto target=db.query("SELECT w.id,w.revision,w.title,w.author,w.series,w.sequence FROM edition e JOIN work w ON w.id=e.work_id "
-                                 "JOIN section s ON s.id=w.section_id WHERE e.id=? AND s.name_key=?",
+            auto target=db.query(workFields+"WHERE e.id=? AND s.name_key=?",
                                  {request.editionId,request.section.toCaseFolded()});
             if (!target.next()) fail("Choose an edition in this collection.");
-            plan["work_id"]=target.value(0).toString();
-            plan["revision"]=target.value(1).toLongLong();
-            plan["edition_id"]=request.editionId;
-            plan["title"]=target.value(2).toString();
-            plan["author"]=target.value(3).toString();
-            plan["series"]=target.value(4).toString();
-            plan["sequence"]=target.value(5).toString();
-            for (auto field:{"title_source","author_source","series_source"}) plan[field]="existing work";
+            describeWork(target,true);
         }
         if (!request.releaseId.isEmpty()) {
             auto release=db.query("SELECT title FROM pending_release WHERE id=? AND revision=?",
@@ -176,12 +188,9 @@ QJsonObject Curation::intake(const QJsonObject &args) const
         file=db.publish(request,nullptr,input,bytes,generation,title,author);
         plan["outcome"]="imported";
     } else plan["outcome"]="already imported";
-    auto saved=db.query("SELECT w.id,e.id,w.revision FROM work w JOIN edition e ON e.work_id=w.id "
-                        "JOIN book_file f ON f.edition_id=e.id WHERE f.id=?",{file});
+    auto saved=db.query(workFields+"JOIN book_file f ON f.edition_id=e.id WHERE f.id=?",{file});
     if (!saved.next() || db.filePath(file).isEmpty()) fail("Could not verify the managed copy. Reconcile before retrying.");
-    plan["work_id"]=saved.value(0).toString();
-    plan["edition_id"]=saved.value(1).toString();
-    plan["revision"]=saved.value(2).toLongLong();
+    describeWork(saved,replay || !request.editionId.isEmpty());
     plan["file_id"]=file;
     plan["generation"]=db.generation();
     return plan;

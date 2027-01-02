@@ -189,6 +189,27 @@ def library(binary, root, inbox):
     with client(binary, root) as (p, _):
         assert call(p,"update_metadata",**edit)==saved
 
+    # Replaying an attachment must describe the selected work, even when
+    # the incoming file has different embedded metadata or the work changed.
+    with client(binary, root, **env) as (p, _):
+        request = dict(source="duplicate.epub", edition_id=created["edition_id"], allow_duplicate=True)
+        plan = call(p, "import_book", **request)
+        request.update(generation=plan["generation"], preview_token=plan["preview_token"])
+        attachment = call(p, "import_book", **request)
+        assert attachment["series"] == "Collected Glass" and attachment["sequence"] == "2.5"
+    with client(binary, root, **env) as (p, _):
+        replay = call(p, "import_book", **request)
+        assert replay["outcome"]=="already imported"
+        for key in ("work_id","edition_id","file_id","revision","title","author","series","sequence","title_source"):
+            assert replay.get(key) == attachment[key], key
+        change = dict(work_id=replay["work_id"],library_id=replay["library_id"],
+                      expected_revision=replay["revision"],patch={"title":"A corrected title"})
+        preview = call(p,"update_metadata",**change)
+        call(p,"update_metadata",**change,preview_token=preview["preview_token"],request_id="correct-title")
+        corrected = call(p,"import_book",**request)
+        assert corrected["title"]=="A corrected title" and corrected["revision"]>replay["revision"]
+        assert corrected["embedded_title"]=="The Glass Archive"
+
 
 def fixed_pages(binary, root, inbox):
     # A real two-page PDF with an edition-bound Reader locator.
